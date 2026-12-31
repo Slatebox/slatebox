@@ -1,7 +1,7 @@
 // The words on a design: only what the person gave, cut into numbered pieces, and at most one line written for them.
 // The model proposes the pieces; this decides. A fact nobody gave ends the run (given.mjs designProblem), so nothing invented is ever set, drawn or shown. Pure.
 import { PAGE_ID } from '../exec/design-draft.mjs'
-import { designFaults, designProblem } from './given.mjs'
+import { daysMeant, designFaults, designProblem } from './given.mjs'
 import { daysLeftOut, noticesLeftOut, turnedRound, wordsLeftOut } from './facts.mjs'
 import { withKinds } from './kinds.mjs'
 import { inventedLines } from './invented.mjs'
@@ -27,12 +27,14 @@ const COUNTS = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 
 function knownTo(design) {
   const said = saidWords(design), all = [...said]
   const recurs = said.has('every') || said.has('each')
+  // A French possessive like “mon” cannot supply a missing Monday.
+  const meant = daysMeant(`${design.words}\n${design.known ?? ''}`)
   const known = (token) => said.has(token) || JOINS.has(token) || /^\d/.test(token) // numbers: designProblem checks each
     || (/'s$/.test(token) && said.has(token.slice(0, -2))) || Boolean(inTwo(token)?.every((half) => said.has(half)))
     || (COUNTS.includes(token) && said.has(String(COUNTS.indexOf(token) + 1)))
     || design.dates.some((date) => (DAYS[date.weekday].test(token) && !token.endsWith('days')) || (token.length >= 3 && MONTHS[date.month].startsWith(token)))
     || all.some((word) => word.length >= 3 && MONTHS.some((month) => month.startsWith(word) && month.startsWith(token) && token.length >= 3))
-    || all.some((word) => DAYS.some((day) => day.test(word) && day.test(token) && (word.endsWith('days') === token.endsWith('days') || recurs)))
+    || all.some((word) => DAYS.some((day, i) => day.test(word) && day.test(token) && (!i || meant.has(i)) && (word.endsWith('days') === token.endsWith('days') || recurs)))
   return (word) => known(fold(word))
 }
 /** The words in a piece that the request does not have. may: words a line written anew for its reader may have (reader.mjs). */

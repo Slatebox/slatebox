@@ -9,11 +9,14 @@
 //   kindIn(text)                   the design their words name first, where it is known that they ask for one
 //   designEmpty(design)            whether they named what to make and gave nothing to put on it
 //   readsAs(drawn, wanted)         whether a drawn color reads as the one they named
-//   weekdaysIn, monthsIn(text)     the days and months some words name
+//   weekdaysIn, monthsIn(text)     the days and months some words name, read generously: "mon" is a Monday to them wherever it stands
+//   surelyDays(text)               what is surely a day there, so that a page may be asked for it: every English name, "mar. 5 juin", never a French "mon frère"
+//   daysMeant(text)                the days some words may mean, what surely is none left out: a page may say these
 //
 // No Meteor, no model.
 import { dateLine, designNamed, designOf, DESIGNS, DESIGN_LABELS } from '../../imports/api/common/design/request.mjs'
 import { inventedLines } from './invented.mjs'
+import { daysAt, ENGLISH_DAYS } from './when-said.mjs'
 
 const wordsOf = (node) => String(node?.options?.text ?? '').trim()
 
@@ -85,6 +88,19 @@ export function weekdaysIn(text) {
     if (day !== null) days.add(day)
   }
   return days
+}
+const without = (text, found) => found.reduce((words, { index, word }) => words.slice(0, index) + '_'.repeat(word.length) + words.slice(index + word.length), text)
+// (weekdaysIn reads the English names wherever they stand; the short names of the other languages come on top)
+const shortDays = (found, sure) => found.filter(({ word, is }) => (sure ? is === 'day' : is !== 'no') && !ENGLISH_DAYS.has(word.toLowerCase()))
+/** Some words with what is no day there blanked out (only a French "mon"), and the short names of the other languages that surely are days. */
+export function surelyDays(text) {
+  const words = String(text ?? '').normalize('NFC'), found = daysAt(words)
+  return { words: without(words, found.filter(({ word, is }) => ENGLISH_DAYS.has(word.toLowerCase()) && is !== 'day')), short: shortDays(found, true) }
+}
+/** The days some words may mean, by number: all that weekdaysIn reads but a French "mon" ("chez mon frère"), and the short names of the other languages. */
+export function daysMeant(text) {
+  const words = String(text ?? '').normalize('NFC'), found = daysAt(words)
+  return new Set([...weekdaysIn(without(words, found.filter(({ word, is }) => ENGLISH_DAYS.has(word.toLowerCase()) && is === 'no'))), ...found.some(({ word, is }) => word.toLowerCase() === 'mon' && is === 'maybe') ? [1] : [], ...shortDays(found, false).map(({ day }) => day)])
 }
 export const monthsIn = (text) => new Set(tokensOf(text).map((word) => (word === 'may' || word === 'mars' || word === 'mar' ? null : MONTH_OF[word])).filter((month) => Number.isInteger(month)))
 
@@ -204,12 +220,16 @@ export function designProblem(nodes, design) {
 
 /** The weekdays on a drawing that they neither gave nor could be worked out from a date they gave. */
 function wrongDays(texts, design) {
-  const given = weekdaysIn(`${design.words}\n${design.known ?? ''}`)
+  const said = `${design.words}\n${design.known ?? ''}`
+  const given = daysMeant(said)
+  const theirs = new Set(tokensOf(said))
   const right = new Set(design.dates.map((date) => date.weekday))
   const out = new Set()
   for (const text of texts) for (const match of text.matchAll(WEEKDAY)) {
     const sun = /^sun$/i.test(match[1])
     if (sun && !aSunday(text, match.index + match[0].toLowerCase().indexOf('sun'))) continue // the sun, not a Sunday
+    // The original word can stay on the design even when it is not a day.
+    if (!sun && match[1].length < 6 && theirs.has(match[1].toLowerCase())) continue
     const [day] = sun ? [0] : weekdaysIn(match[0])
     if (day !== undefined && !given.has(day) && !right.has(day)) out.add(match[0])
   }

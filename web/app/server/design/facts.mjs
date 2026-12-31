@@ -5,7 +5,8 @@
 // words beside it. A value on the page is turned round only when three things hold: the words beside it there are not the
 // ones beside it in the request, it has words of its own there, and those words have another value of the same sort. So a
 // value set alone, or one the request says little about, is never called wrong. Pure.
-import { monthsIn, weekdaysIn } from './given.mjs'
+import { daysMeant, monthsIn, surelyDays, weekdaysIn } from './given.mjs'
+import { isEnglish } from './when-said.mjs'
 
 const plain = (text) => String(text ?? '').normalize('NFKD').replace(/\p{M}+/gu, '').toLowerCase().replace(/[’‘`´]/g, "'")
   .replace(/\b(do|does|did|is|are|was|were|wo|should|would|could|has|have|must|need)n'?t\b/g, '$1 not').replace(/\bcan(?:'?t|not)\b/g, 'can not')
@@ -221,19 +222,31 @@ const WEEK = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 
 const NEEDED = /\b(?:need|want|due|ready|print\w*|send|finish\w*)\b[^,.;\n]{0,24}\b(?:by|before|for|on)\s+$/i
 /** Weekdays of theirs that are nowhere on the page, by name: not one whose date is there, or one a "Mon to Fri" spans. dates: [{ weekday, day }]. */
 export function daysLeftOut(pieces, said, dates = []) {
-  const page = pieces.join('\n'), on = weekdaysIn(page), numbers = new Set((page.match(/\d+/g) ?? []).map(Number)), text = String(said ?? '')
+  const page = pieces.join('\n')
+  const on = isEnglish(String(said ?? '')) ? new Set([...weekdaysIn(page), ...surelyDays(page).short.map(({ day }) => day)]) : daysMeant(page)
+  const numbers = new Set((page.match(/\d+/g) ?? []).map(Number))
+  const { words: text, short } = surelyDays(said)
   if (WHOLE_WEEK.test(page)) return []
   // "Fri to Sun" has the Saturday in it
   for (const [, from, to] of page.matchAll(/(\p{L}{3,9})\s*(?:-|–|to|thru|through|until|til+)\s*(\p{L}{3,9})/giu)) {
     const [a] = weekdaysIn(`every ${from}`), [b] = weekdaysIn(`every ${to}`)
     if (a !== undefined && b !== undefined) for (let i = a; i !== b; i = (i + 1) % 7) on.add(i)
   }
+  const adjacentDate = /^s?[\s,.]*(?:the\s+|(?!(?:ore|alle|dalle|from|starting|vanaf|desde|depuis)\s)\p{L}{3,9}\.?\s+)?(\d{1,2})(?![\d:])(?!\s*(?:am|pm|-|–|to|(?:a|à|às|até|bis|tot|alle)\s?\d|(?:h|hrs|uhr|uur|noon|midnight|horas|heures|o['’]clock)(?!\p{L})))/iu
+  const mentions = [...text.matchAll(/\p{L}+/gu)]
+  const shortAt = new Map(short.map(({ index, day }) => [index, day]))
+  const sourceDays = weekdaysIn(text)
   const out = []
   for (const [i, name] of WEEK.entries()) {
     if (on.has(i) || dates.some((date) => date.weekday === i && numbers.has(date.day))) continue
-    const at = [...text.matchAll(/\p{L}+/gu)].filter(([word]) => weekdaysIn(word).has(i) && !/^(?:sun|mon|sat|wed)$/i.test(word) || (/^(?:sun|mon|sat|wed)$/i.test(word) && weekdaysIn(text).has(i)))
-    // (beside a day of the month that is on the page: "sat may 2")
-    if (at.some((match) => !NEEDED.test(text.slice(0, match.index)) && !(/^s?[\s,.]*(?:the\s+|\p{L}{3,9}\.?\s+)?(\d{1,2})(?![\d:])(?!\s*(?:am|pm|-|to))/iu.exec(text.slice(match.index + match[0].length))?.[1] ?? '').match(/\d/) )) out.push(name)
+    const omitted = mentions.some(({ 0: word, index }) => {
+      if (shortAt.get(index) !== i && !(/^(?:sun|mon|sat|wed)$/i.test(word) ? sourceDays : weekdaysIn(word)).has(i)) return false
+      if (NEEDED.test(text.slice(0, index))) return false
+      // A date printed next to the day can stand in for it, but a missing date cannot.
+      const date = adjacentDate.exec(text.slice(index + word.length))?.[1]
+      return date === undefined || !numbers.has(Number(date))
+    })
+    if (omitted) out.push(name)
   }
   return out
 }
