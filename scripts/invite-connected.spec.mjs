@@ -108,8 +108,9 @@ test('a connected agent is added to a slate with one click on Add: cursor and ch
   expect(box && box.x >= 0 && box.y >= 0 && box.x < 1440 && box.y < 900).toBe(true)
   // Its greeting is on top there: on a new slate the start card stood over it until 2026-12-31, and one end of the frame looked out.
   await expect.poll(() => cursor.locator('[data-agent-tag]').first().evaluate((tag) => {
+    // the chip's panel opens by itself, and its clear backdrop lies over the whole page: asked is what lies under that
     const at = tag.getBoundingClientRect()
-    return [at.left + 4, at.left + at.width / 2, at.right - 4].every((x) => Boolean(document.elementFromPoint(x, at.top + at.height / 2)?.closest('[data-agent-tag]')))
+    return [at.left + 4, at.left + at.width / 2, at.right - 4].every((x) => Boolean(document.elementsFromPoint(x, at.top + at.height / 2).find((el) => !el.closest('.MuiPopover-root'))?.closest('[data-agent-tag]')))
   }), { timeout: 5000 }).toBe(true)
   await expect(panel).toHaveCount(0)
   const chipPanel = page.locator('[data-agent-panel]')
