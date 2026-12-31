@@ -19,6 +19,7 @@ import { chatUnavailableWords } from '../web/app/imports/api/common/chat-words.m
 import { createTeammate } from '../web/app/server/agents/teammate.mjs'
 import fixtures from '../web/app/server/ai-control/fixtures/infographic.mjs'
 import { buildTestRequest, runEvals } from '../web/app/server/ai-control/prompt-tests.mjs'
+import { writtenIn } from '../web/app/imports/api/common/plan-language.mjs'
 
 const KINDS = Object.keys(KIND_DATA_SCHEMAS)
 const wire = () => import('../web/app/server/infographics/wire.mjs')
@@ -425,13 +426,13 @@ test('d: the Slatebox agent\'s task says the same: never "failed", never our own
 const BRIEF = 'Make an infographic: Compare three apartments side by side: rent, size and commute.'
 const DREW = { status: 'completed', calls: [{ method: 'slates.applyOperations', ok: true, status: 200 }],
   context: { writes: [{ method: 'slates.applyOperations', input: { shareId: 'board', plan: { message: 'm', operations: [] }, mode: 'preview' }, mode: 'preview', body: {} }] } }
-async function firstDrawing({ instead = true, first, then = [DREW] }) {
+async function firstDrawing({ instead = true, first, then = [DREW], language = '' }) {
   const asked = []
   const runs = [first, ...then]
   let ran = 0
   return execChat({
     model: async (request) => { asked.push(request.prompts); return { toolCall: { name: 'exec', arguments: { intent: 'i', code: 'return 1', tell: 'I drew a table to fill in.' } } } },
-    manifest: { methods: [], types: {}, rules: '', errorDeclaration: '' }, tool: {}, shareId: 'board', board: { nodes: [] }, message: BRIEF, history: [], instead,
+    manifest: { methods: [], types: {}, rules: '', errorDeclaration: '' }, tool: {}, shareId: 'board', board: { nodes: [] }, message: BRIEF, history: [], instead, language,
     run: async () => runs[Math.min(ran++, runs.length - 1)],
   }).then((out) => ({ out, asked, ran }), (error) => ({ error, asked, ran }))
 }
@@ -448,6 +449,14 @@ for (const error of [REFUSED, { ...REFUSED, code: 'plan_incomplete' }, { code: '
     assert.doesNotMatch(said, /never draw it as notes|Make an infographic: Compare/)
   })
 }
+test('f: the drawing made in its place is in the plan\u2019s language too', async (t) => {
+  flagOn(t)
+  const German = writtenIn('German'), first = { status: 'failed', calls: [], error: REFUSED }
+  const { out, asked } = await firstDrawing({ first, language: German })
+  assert.equal(out.writes.length, 1)
+  assert.ok(JSON.stringify(asked[0]).includes(German))
+  assert.doesNotMatch(JSON.stringify((await firstDrawing({ first })).asked[0]), /Write every title, heading/)
+})
 test('f: an agent that asks for the infographic again is sent back, not ended', async (t) => {
   flagOn(t)
   const again = { status: 'failed', calls: [{ method: 'infographics.create', ok: false, code: 'plan_unusable' }], error: REFUSED }

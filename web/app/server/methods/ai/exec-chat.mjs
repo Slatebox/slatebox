@@ -367,7 +367,7 @@ async function drafted({ first, model, manifest, tool, shareId, board, message, 
     // (asked again in words that ask for a drawing: nothing it reads still says to make an infographic)
     if (other) {
       infographic = false
-      prompts = chatPrompts({ board, shareId, message: message.replace(AN_INFOGRAPHIC, 'Draw '), history, selection, view, picture, designs, actions, files, waiting })
+      prompts = chatPrompts({ board, shareId, message: message.replace(AN_INFOGRAPHIC, 'Draw '), history, selection, view, picture, designs, actions, files, waiting, language })
     }
     prompts = [
       ...prompts,
