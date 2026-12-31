@@ -10,6 +10,7 @@ import { litOnScreen, stepTarget } from '../web/app/imports/ui/components/presen
 import { linesOf } from '../web/app/imports/ui/components/presentations/timed/lines.mjs'
 import { turned } from '../web/app/imports/ui/components/presentations/timed/look.mjs'
 import { createClock, heardAt } from '../web/app/imports/ui/components/presentations/timed/clock.mjs'
+import { createPlayer } from '../web/app/imports/ui/components/presentations/timed/player.mjs'
 import { createSound } from '../web/app/imports/ui/components/presentations/timed/sound.mjs'
 
 const STEPS = ['a', 'b', 'c'].map((sid) => ({ sid, nodeIds: ['one'] }))
@@ -248,6 +249,17 @@ test('left, the second is never before the picture on screen, however far behind
     behind = gone; page = 5010
     assert.equal(clock[way](), drawn, `${way}, its sound ${gone} s behind`); assert.equal(clock[way](), drawn, 'and asked again')
   }
+})
+
+test('the next scene is counted from the picture on screen, also where its sound has just fallen far behind', () => {
+  let page = 0, behind = 0, picture = null
+  const shown = [], starts = [0, 4, 8], win = { performance: { now: () => page }, requestAnimationFrame: (draw) => { picture = draw; return 1 }, cancelAnimationFrame() {}, document: { addEventListener() {}, removeEventListener() {} } }
+  const film = { seconds: 12, before: (second) => starts.filter((one) => one < second - 1.5).at(-1) ?? 0, after: (second) => starts.find((one) => one > second + 0.05) ?? null }
+  const player = createPlayer({ win, film, stage: { show: (t) => shown.push(t), look: { on: () => false, drop() {} } }, sound: () => ({ heard: (ms) => ms / 1000 - behind, play() {}, hold() {}, turn() {}, destroy() {} }) })
+  player.play(); page = 4100; picture(page)
+  assert.ok(shown.at(-1) > 4.05, 'the second scene is on')
+  behind = 1; page = 4110; player.scene(1)
+  assert.equal(shown.at(-1), 8, 'and the way goes to the third, not to the one that is on')
 })
 
 test('sound begins at the second it was asked for, and where the picture is only when the card was slow to wake', async () => {

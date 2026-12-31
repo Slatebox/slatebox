@@ -70,7 +70,7 @@ export function createPlayer({ stage, film, win = window, tell = () => {}, onTim
       say({ playing: false, returning: false, looking: null, ended: t >= film.seconds, started: true })
     },
     /** The way out of one scene into another. */
-    scene(way) { const now = clock.read(), to = way < 0 ? film.before(now) : film.after(now); if (to !== null) api.seek(to) },
+    scene(way) { const now = clock.left(), to = way < 0 ? film.before(now) : film.after(now); if (to !== null) api.seek(to) },
     turnSound(on = !sounds) { sounds = Boolean(on && makeSound); if (sounds) { wake(); sound?.turn(true); if (clock.running) sound?.play(null) } else sound?.turn(false); say({ sound: sounds }) },
     /** A hand on the picture: it stops, and from then on the hand has the camera. moves: what stage.look.by takes. */
     async look(moves) {
