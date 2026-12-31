@@ -423,6 +423,18 @@ const kanbanItems = text => {
 const columnsOf = (text, kind, asked) => (asked || (kind && kind.id !== 'kanban') || roadmapNamed(text) || (!kind && THINGS_NAMED_IN.test(headingOf(text))) ? null
   : columnsIn(headingOf(text) || kind ? boardItems(text) : itemsOf(text), headingOf(text)))
 
+/** The columns their words name and nothing else ("Board: To do, Doing, Done"), or null. Read as resolveFirstText reads them. */
+export function namesColumns(input) {
+  const text = withHeading(input)
+  if (!text || !fitsWords(text) || wantsMore(text)) return null
+  const kind = mixedKinds(text) ? { id: 'mixed', board: 'slate' } : namedKind(text)
+  return columnsOf(text, kind, !kind && asksOf(input))?.columns ?? null
+}
+/** Whether a drawing is asked for beside the rest ("and a drawing of how a card moves"). */
+export const wantsDrawingToo = wantsMore
+/** The words before their list's colon, as a title, or ''. */
+export const listHeading = headingOf
+
 /**
  * Their own words, read with no agent call (first match wins): a launch, pipeline or budget brief; lanes
  * ("Make a workshop with Ideas, Pilot and Done" or "columns: …"); typed steps (→ or ->); a list (the lines
@@ -553,6 +565,8 @@ const CARDS_ON = /(?<!\p{L})(?:cards?|karten?)(?!\p{L}).*(?<!\p{L})(?:next (?:co
 const BARE = /^(?:.*\s)?(?:(?:no|without) skipping(?: ahead)?|one (?:step|stage) at a time|ohne überspringen|sin saltar(?:se)?|sans sauter|sem (?:pular|saltar))$/iu
 const oneAtATime = (text, heading) => text.split(/[.,;:!?()\n]+/).some(part => ONE_ON.test(part) || CARDS_ON.test(part) || (COLUMN.test(part) && SKIPS.test(part) && NEVER.test(part))) ||
   heading.split(/[,;.()]/).some(part => BARE.test(part.trim()))
+/** Whether they ask that cards never skip a column. */
+export const cardsKeepSteps = text => oneAtATime(tidy(text), tidy(text))
 // (what is said before the list; all of it where they wrote no list)
 const headOf = (plan, text) => (plan.route === 'keyword' ? text : text.includes(':') ? text.split(':')[0] : '')
 const withSteps = (plan, words) => (plan?.board?.preset === 'team-board' && oneAtATime(tidy(words), headOf(plan, tidy(words))) ? { ...plan, board: { ...plan.board, oneAtATime: true } } : plan)

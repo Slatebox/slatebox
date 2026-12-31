@@ -41,8 +41,8 @@ test("on a builder slate with no board yet, a description is the component to bu
 
 test("the page sends a description on a builder slate to the board path, and the server reads it the same way", () => {
   const page = app("imports/ui/components/NativeCanvasConversation.jsx");
-  assert.match(page, /const methodsFor=\(message,board\)=>nativeRequestKind\(message\)==='draw' && !builderDescription\(board,message\) \? 'canvasConversation' : 'nativeCanvas'/);
-  assert.match(page, /methodsFor\(message,board\)/);
+  assert.match(page, /const methodsFor=\(message,board,own=false\)=>nativeRequestKind\(message\)==='draw' && !builderDescription\(board,message\) && !\(own && namedBoard\(board,message\)\) \? 'canvasConversation' : 'nativeCanvas'/);
+  assert.match(page, /methodsFor\(message,board,isOwner\)/);
   const server = app("server/methods/native-conversation.js");
   assert.match(server, /const freeform=asked==='draw' && builderDescription\(board,message\)/);
   assert.match(server, /builderBoard\(asked,message\)/);

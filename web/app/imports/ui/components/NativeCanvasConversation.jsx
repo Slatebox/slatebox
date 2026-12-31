@@ -20,6 +20,7 @@ import {isGuestRefusal} from '../../api/common/guest-save.mjs'
 import {isAgentLimitRefusal} from '../../api/billing/next-step.mjs'
 import {agentPressHere,canvasStarters,nativeRequestKind} from '../../api/common/native-canvas-conversation.mjs'
 import {builderDescription} from '../../api/common/builder-freeform.mjs'
+import {namedBoard} from '../../api/common/named-board.mjs'
 import {agentLabel,firstNameOf} from '../../api/common/agent-label.mjs'
 import ChatTurn,{ChatWait,Told} from './ChatTurn'
 import PreviewBar,{PREVIEW_BAR} from './workshop/PreviewBar'
@@ -155,8 +156,9 @@ const agentSummary=(name,added)=>{
 
 // Drawing requests run on exec (canvasConversation.*); workshop and interactive-route requests
 // keep their own methods (nativeCanvas.*) until the registry has actions for them, and so does a smart
-// component described on a builder slate (a board of lanes, never loose notes: builder-freeform.mjs).
-const methodsFor=(message,board)=>nativeRequestKind(message)==='draw' && !builderDescription(board,message) ? 'canvasConversation' : 'nativeCanvas'
+// component described on a builder slate (a board of lanes, never loose notes: builder-freeform.mjs), and a board asked for
+// on a slate of one's own that holds none (named-board.mjs).
+const methodsFor=(message,board,own=false)=>nativeRequestKind(message)==='draw' && !builderDescription(board,message) && !(own && namedBoard(board,message)) ? 'canvasConversation' : 'nativeCanvas'
 const BOARD_FORMATS=['launch-plan','pipeline','budget']
 const staleSaid=why=>`${KEEP_WHY[why]} Say what to change and it is made for the slate as it is now, or discard it.`
 const WARNINGS={
@@ -683,7 +685,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       const drawing=made ? made.draw : message
       // the person's words choose the path (a builder slate's description is a board); a presentation's topic is drawn
       // (an answer to "Take it off or leave it on?" goes where designs are made, whatever its words)
-      const via=under ? under.via : revising ? revising.via : files?.length ? methodsFor(message,board) : made || answersIt(openIn(aiHistory()),message) ? 'canvasConversation' : methodsFor(message,board)
+      const via=under ? under.via : revising ? revising.via : files?.length ? methodsFor(message,board,isOwner) : made || quiet || answersIt(openIn(aiHistory()),message) ? 'canvasConversation' : methodsFor(message,board,isOwner)
       // The line selected on the canvas is what “this line” means.
       // a preview the server still holds is changed there; any other is made again from everything that was said
       const changes=revising && !revising.run && !stale && !sends

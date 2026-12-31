@@ -6,11 +6,14 @@ import {resolvePresentationSlate} from './creative-slates'
 import {sharedSaveConditions} from './native-slate-save.mjs'
 import {CREDIT_REFUSALS,existingDrawingRequest,nativeCanvasDraft,nativeRequestKind} from '../../imports/api/common/native-canvas-conversation.mjs'
 import {builderBoard,builderBrief,builderDescription,builderSaid} from '../../imports/api/common/builder-freeform.mjs'
+import {asAsked,boardAsWritten,boardBrief,namedBoard} from '../../imports/api/common/named-board.mjs'
 import {gridDescription} from '../../imports/api/common/builder-grid.mjs'
 import {noteRequest,noteRequestProblem} from '../../imports/api/common/note-requests.mjs'
 import {workshopFromLaneBrief} from '../../imports/api/common/native-lane-brief.mjs'
 import {businessBoardFromBrief,businessBoardSaid} from '../../imports/api/common/business-board-brief.mjs'
 import {rememberInvitedEdit} from './joined-slates'
+import {noAgentFor} from './no-agent'
+import {refusalErrorArgs} from '../metering/refusal-pay.mjs'
 import 'slateboxjs/workshops/behaviour'
 import '../../imports/api/common/library.mjs'
 import {rulebook,studioBoard} from 'slateboxjs/workshops/model'
@@ -261,9 +264,11 @@ Meteor.methods(onSlates({
     // A composed page to print ("snappable congruent pieces to compose new printable materials") is a grid sheet: a page of
     // cells and a tray of tiles (builder-grid.mjs), not lanes.
     const grid=freeform && gridDescription(message)
+    // "a board with the columns To do, Doing and Done", "a task board for the opening day": a real board, with their columns (named-board.mjs)
+    const named=asked==='draw' && !freeform ? namedBoard(board,message) : null
     // A launch plan, pipeline or budget made from a file is the agent's to draft: the sentence alone does not hold it.
     const fromFiles=attached && asked==='board'
-    const kind=freeform || fromFiles ? 'lanes' : asked
+    const kind=freeform || fromFiles || named ? 'lanes' : asked
     if(kind==='draw') throw new Meteor.Error('invalid-turn','Drawing requests use canvasConversation.preview.')
     // A library entry (Add a retro): any editor may add one, beside the boards the slate holds, up to 8
     // (library final.md §2.2, catalogFits); past that it opens on a new slate.
@@ -282,11 +287,13 @@ Meteor.methods(onSlates({
     // Too many notes at once, or markup in their words: say what to change.
     const problem=attached ? null : noteRequestProblem(message)
     if(problem) throw new Meteor.Error('invalid-turn',problem)
-    let literalWorkshop=false
-    if(kind==='lanes' && !attached) {
+    // (its cards are the agent's to write: with none here, nothing is made that only looks like what was asked for)
+    if(named && !named.alone && !ai) throw new Meteor.Error(...refusalErrorArgs(await noAgentFor(await Meteor.userAsync())))
+    let literalWorkshop=Boolean(named?.alone && !attached)
+    if(kind==='lanes' && !attached && !named) {
       try {workshopFromLaneBrief(message);literalWorkshop=true} catch {}
     }
-    let generated, drafted=false, guest=false, told=null
+    let generated=literalWorkshop && named ? boardAsWritten(named.columns,message) : undefined, drafted=false, guest=false, told=null
     // workshops.draft, and with files the same draft made from both. Read only once it is known that they may ask.
     const draftOf=async (brief,format) => {
       if(!attached) return Meteor.callAsync('workshops.draft',brief,format,undefined,shareId)
@@ -310,7 +317,7 @@ Meteor.methods(onSlates({
     // goes on it is something only the person knows (own-facts.mjs). Then it comes with its lanes and no made-up cards, and
     // Keep puts their own items on it where a tool holds them (tool-boards).
     const lanesAsked=freeform || kind==='lanes' && !literalWorkshop && !direct
-    let ofTool=lanesAsked && matchToolBoard(message) ? describedBoard({tools:await connectedTools(this.userId),message}) : null, own=null
+    let ofTool=lanesAsked && !named?.columns && matchToolBoard(message) ? describedBoard({tools:await connectedTools(this.userId),message}) : null, own=null
     if(ofTool) generated=ofTool.workshop
     else if(freeform) {
       // A draft that is no board of lanes, or none, starts the board here instead (builderBoard): a description
@@ -348,15 +355,16 @@ Meteor.methods(onSlates({
       while(first>0 && lines[first-1].length+1<=left) {first-=1;left-=lines[first].length+1}
       tail.push(...(first>0 || open[0]?.cut==='long' ? [LEFT_OUT] : []),...lines.slice(first))
       const prompt=tail.length && room>40 ? tail.join('\n').slice(-room)+'\nRequest: '+message : message
-      const made=await deciding(()=>draftOf(prompt,kind==='lanes'?'lanes':'map'))
-      generated=made.value;own=made.own
+      const made=await deciding(()=>named ? draftOf(boardBrief(prompt,named.columns),'component') : draftOf(prompt,kind==='lanes'?'lanes':'map'))
+      generated=named ? asAsked(made.value,named,message) : made.value;own=made.own
       // steps of theirs that nobody gave are asked for, never drawn
       if(own?.kind==='missing' && kind!=='lanes') return {id,mode:'play',format:'map',provider:'ai',reply:own.say,...(told && {files:told}),labels:[],links:0,warnings:[],calls:[]}
-      if(own?.kind==='missing') ofTool=describedBoard({tools:await connectedTools(this.userId),message,own,workshop:generated})
+      // (the columns they named stay: a board of a tool's own would come with others)
+      if(own?.kind==='missing') ofTool=named?.columns ? {workshop:generated,source:exampleSource(generated,own),said:own.say} : describedBoard({tools:await connectedTools(this.userId),message,own,workshop:generated})
       if(ofTool) generated=ofTool.workshop
     }
     let draft
-    try {draft=nativeCanvasDraft(board,message,id,generated,samples,ofTool ? {kind:'lanes'} : freeform || fromFiles ? {kind:grid ? 'grid' : 'lanes'} : {})}
+    try {draft=nativeCanvasDraft(board,message,id,generated,samples,ofTool ? {kind:'lanes'} : freeform || fromFiles || named ? {kind:grid ? 'grid' : 'lanes'} : {})}
     catch(e){throw new Meteor.Error('invalid-turn',e.message)}
     // A new board, marked as made in the studio look: its preview is the board Keep adds (Workshop.look).
     if(draft.workshop) draft={...draft,workshop:studioBoard(draft.workshop)}
@@ -370,7 +378,7 @@ Meteor.methods(onSlates({
     // (one that is to land by itself is placed again on the slate as it is then: nativeCanvas.land)
     if(!lands && digest(await resolve(shareId,this.userId))!==base) throw changed()
     holding.hold(this.connection,KEY,{id,boardId:board._id,uid:this.userId,base,draft,smart:freeform,...(attached && {ofFile:true})})
-    return {...shownOf(id,draft,(freeform ? drafted : generated && kind!=='board')?'ai':'direct'),
+    return {...shownOf(id,draft,(freeform ? drafted : generated && kind!=='board' && !literalWorkshop)?'ai':'direct'),
       ...(kind==='board' && {said:businessBoardSaid(draft.workshop)}),
       // A described smart component: what was made, and how it behaves (its rulebook's lines: a drafted board's lane
       // limits too, which it carries as capacities, not rules).
