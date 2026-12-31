@@ -97,6 +97,7 @@ function blocksOf(was) {
  * where a step would be gone that nobody asked to take out: then nothing is changed.
  */
 export function heldTo(was, plan, about, takenOut, compose) {
+  takenOut = reallyGone(was, plan.sections, takenOut)
   const { title, ending, blocks: old } = blocksOf(was), directed = Array.isArray(was.direction?.steps), next = plan.sections
   // (one that is named as going is meant)
   about = [...new Set([...about, ...takenOut.filter((at) => at >= 0 && at < stepsOf(was).length)])].sort((a, b) => a - b)
@@ -233,6 +234,7 @@ function asItWas(block, one) {
  * those; kept: the agent's own of them, [number before, words]; retold), or null where one would be lost all the same: then nothing is changed.
  */
 export function wholeTo(was, record, takenOut, compose) {
+  takenOut = reallyGone(was, record.direction?.steps ?? record.viewpoints, takenOut)
   const { title, ending, blocks: old } = blocksOf(was), directed = Array.isArray(record.direction?.steps), next = directed ? record.direction.steps : record.viewpoints
   const frame = (step) => ({ title: '_title', cover: '_title', finale: '_finale' })[step?.layout], framed = (block) => frame(block.steps[0]), goes = (at) => takenOut.includes(at), played = old.filter((block) => block.steps.length && !framed(block))
   const to = new Map(), from = next.map(() => null), pair = (list, free) => cameFrom(list.map(({ section, steps }) => section ?? steps[0]), free.map((k) => next[k]), { moved: true })
@@ -242,8 +244,10 @@ export function wholeTo(was, record, takenOut, compose) {
   // a closer look of Slatebox's own is the same one where it shows the same note
   for (const ours of [true, false]) for (const block of played.filter((one) => one.ours && !to.has(one))) { const k = free(ours).find((one) => inItsPlace(block, next[one])); if (k !== undefined) { to.set(block, k); from[k] = block } }
 
-  // (one that is named and in the plan all the same, as it was: Slatebox puts its closer looks and a board's notes in by itself)
+  // (one that goes and is in the plan all the same, as it was: Slatebox puts its closer looks and a board's notes in by itself, or the agent forgot it there)
   const out = new Set(played.filter((block) => to.has(block) && goes(block.at[0]) && asItWas(block, next[to.get(block)])))
+  // where steps go because somebody asked for that, Slatebox puts no new closer look of its own in their place
+  const fewer = directed && played.some((block) => !block.ours && goes(block.at[0]) && !to.has(block)), filler = (k) => fewer && own(k) && !from[k], filled = next.some((_one, k) => filler(k))
   // a slip, or told anew: nearly all of the agent's own steps are there still, or fewer are. Then the plan stands as it is, with nothing of the old in between.
   const theirs = played.filter((block) => !block.ours && !goes(block.at[0])), missing = theirs.filter((block) => !to.has(block))
   const joined = (block) => [...to].some(([other, k]) => { const mine = notesOf(block.section); return mine.length > 0 && share(next[k], block.section) === mine.length && share(other.section, block.section) < mine.length })
@@ -255,12 +259,12 @@ export function wholeTo(was, record, takenOut, compose) {
   if (slip) for (const look of played) if (look.ours && !to.has(look) && !goes(look.at[0]) && stepOf(look) && stands(stepOf(look))) back.add(look)
   const names = new Map(from.map((block, k) => [k, stepId(block?.section) || frame(next[k]) || newStepId()])), apartOf = new Set()
   const deepLost = (block) => slip && block.at.length > 1 && !goes(block.at[1]) && to.has(block) && !out.has(block) && !next[to.get(block)].detail
-  if (slip && !back.size && !out.size && !played.some(deepLost)) return undefined
-  if (out.size && next.filter((one, k) => !frame(one) && !out.has(from[k])).length + back.size === 0) return null // (never a presentation without a step)
+  if (slip && !back.size && !out.size && !filled && !played.some(deepLost)) return undefined
+  if ((out.size || filled) && next.filter((one, k) => !frame(one) && !out.has(from[k]) && !filler(k)).length + back.size === 0) return null // (never a presentation without a step)
 
   /** The presentation with what is put back in it, each after what came before it. */
   const made = () => {
-    let list = next.flatMap((one, k) => (out.has(from[k]) ? [] : [{ section: { ...one, sid: names.get(k) }, k }]))
+    let list = next.flatMap((one, k) => (out.has(from[k]) || filler(k) ? [] : [{ section: { ...one, sid: names.get(k) }, k }]))
     const placeOf = (block) => list.findIndex((one) => one.block === block || (to.has(block) && one.k === to.get(block))), tail = (start) => { let end = start + 1; while (list[end]?.k !== undefined && own(list[end].k) && !from[list[end].k]) end += 1; return end }
     const put = (one, block) => { const before = old.slice(0, old.indexOf(block) + (one.block === block ? 0 : 1)).findLast((other) => placeOf(other) >= 0); const first = list.findIndex(({ section }) => !['title', 'cover'].includes(section.layout)); list.splice(before ? tail(placeOf(before)) : Math.max(first, 0), 0, one) }
     for (const block of played) {
@@ -295,7 +299,7 @@ export function wholeTo(was, record, takenOut, compose) {
   const touched = new Set([...now.list.flatMap(({ block, section }) => (block ? [] : [stepId(section)])), '_title', '_ending'])
   // (undone: the agent never planned Slatebox's own closer looks, so its sentence is as true with them)
   const kept = played.flatMap((block) => (back.has(block) && !block.ours ? [[block.at[0], block.steps[0].narrative]] : deepLost(block) ? [[block.at[1], block.steps[1].narrative]] : []))
-  return { ...(!back.size && !out.size && !kept.length && record), direction, viewpoints: now.viewpoints, style: record.style, touched, undone: kept.length > 0, kept, retold, whole: true, back: namesBack,
+  return { ...(!back.size && !out.size && !filled && !kept.length && record), direction, viewpoints: now.viewpoints, style: record.style, touched, undone: kept.length > 0, kept, retold, whole: true, back: namesBack,
     again: (pictured) => { const mine = { ...pictured, steps: direction.steps.map((section, k) => (touched.has(stepId(section)) ? { ...pictured.steps[k], sid: section.sid } : section)) }; return { direction: mine, viewpoints: asWas(mine) } } }
 }
 
@@ -377,4 +381,15 @@ export function inRuns(numbers) {
   const runs = []
   for (const at of numbers) { const run = runs.at(-1); if (run && run[1] === at - 1) run[1] = at; else runs.push([at, at]) }
   return runs.map(([a, b]) => (a === b ? `${a}` : b === a + 1 ? `${a}, ${b}` : `${a}-${b}`)).join(', ')
+}
+
+/** The steps that go: one the plan has as it was stays, where that plan leaves another of the agent's steps out (its list then names too many). Where it leaves none out, the list is all there is to go by. */
+function reallyGone(was, next, takenOut) {
+  if (!Array.isArray(was.direction?.steps)) return takenOut
+  const theirs = blocksOf(was).blocks.filter((block) => block.steps.length && !block.ours), free = next.filter((one) => !isOurs(one)), to = new Map()
+  cameFrom(theirs.map(({ section, steps }) => section ?? steps[0]), free, { moved: true }).forEach((i, j) => { if (i >= 0) to.set(theirs[i], free[j]) })
+  // (a wide shot in front that is left out comes back from Slatebox with other words: one that is named and not as it was is left out too)
+  if (theirs.every((block) => to.has(block) && (!takenOut.includes(block.at[0]) || asItWas(block, to.get(block))))) return takenOut
+  const stays = theirs.filter((block) => to.has(block) && asItWas(block, to.get(block))).map((block) => block.at[0])
+  return takenOut.filter((at) => !stays.includes(at))
 }

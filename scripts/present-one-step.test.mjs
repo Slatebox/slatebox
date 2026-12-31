@@ -245,6 +245,37 @@ test('a step put together with one that is only named as going is one step with 
   }
 })
 
+test('only the most important steps: what the agent plans stays, also where its list names those as going, and Slatebox puts none of its own in', async () => {
+  // (as on TEST, 2026-12-31: every step from 2 on was named, the comparison and the close were in the plan, and three closer looks of Slatebox's own were all that was left)
+  // (the closer look at the money that was there before stays with its step where nobody names it)
+  for (const [some, look] of [[(old) => old.slice(1, -1).map((_one, k) => k + 1).slice(1), []], [(old) => [at(old, 'Request'), at(old, 'Parcel'), at(old, 'Again')], [NAMES[3]]]]) {
+    const old = await five(), got = await say(1, 'only the most important steps', { about: [], takenOut: some(old), segments: [F[0], F[3], F[4]], reply: 'Only these.' })
+    assert.deepEqual(await words(), [old[0], 'All', 'Money', ...look, 'Answer', old.at(-1)]); assert.match(got.reply, /^Only these\. .*Taken out: .*Request/); assert.doesNotMatch(got.reply, /Money|Answer/)
+  }
+})
+
+test('a list of steps that go names too many: what is planned stays, whether the agent calls them meant or not', async () => {
+  for (const [segments, there] of [[[F[0], F[3], F[5]], ['All', 'Money', 'Again']], [[F[0], F[1], F[4]], ['All', 'Request', 'Answer']]]) for (const meant of [true, false]) {
+    const old = await five(), most = old.slice(1, -1).map((_one, k) => k + 1).slice(1)
+    await say(1, 'only the most important steps', { about: meant ? most : [], takenOut: most, segments })
+    assert.deepEqual((await words()).filter((one) => !NAMES.includes(one) && !one.startsWith('Next: ')), [old[0], ...there, old.at(-1)], `about ${meant ? 'the same' : 'empty'}`)
+  }
+  // only the wide shot in front is left out, and Slatebox puts one in again
+  const wide = await five(); await say(1, 'without the overview', { about: [], takenOut: [1, at(wide, 'Request'), at(wide, 'Answer')], segments: F.slice(1) })
+  for (const one of ['Request', 'Parcel', 'Money', 'Answer']) assert.ok((await words()).includes(one), one)
+  // everything but the money
+  const old = await five(), k = at(old, 'Money'), rest = old.slice(1, -1).map((_one, i) => i + 1).filter((i) => i !== k)
+  await say(k, 'everything but this one goes', { about: rest, takenOut: rest, segments: [F[3]] })
+  assert.deepEqual((await words()).filter((one) => !NAMES.includes(one)), [old[0], 'Money', old.at(-1)])
+})
+
+test('a step that is asked to go goes, also where the agent only names it and has it in its plan still', async () => {
+  for (const meant of [true, false]) {
+    const old = await five(), k = at(old, 'Money'), got = await say(1, `take out step ${k}`, { about: meant ? [k] : [], takenOut: [k], segments: F, reply: `Took out step ${k}.` })
+    assert.equal(got.version, 2); assert.ok(!(await words()).includes('Money')); assert.deepEqual(others(await words(), NAMES[3]), others(old, 'Money', NAMES[3])); assert.match(got.reply, new RegExp(`Taken out: step ${k}, Money`))
+  }
+})
+
 test('told anew: the plan is taken as it is, nothing of the old story in between, and every step that went is said', async () => {
   const old = await five(), G = [SEG(['a', 'd'], 'Asked and looked at', 'split'), SEG(['b', 'e'], 'Checked and paid', 'split'), SEG(['c', 'f'], 'Sent and heard', 'split')]
   const got = await say(1, 'tell it as a comparison instead', { about: [], segments: G, reply: 'Told as a comparison.' }), now = await words()
