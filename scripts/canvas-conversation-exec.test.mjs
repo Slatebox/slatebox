@@ -1,5 +1,6 @@
 // The in-app conversation's drawing requests on exec: Preview / Keep / Discard with the real
 // registry, gate and sealed runner, and a fake model in place of a provider.
+import { drawBriefOf } from "../web/app/server/start/talk-build.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { nativeCanvasDraft } from "../web/app/imports/api/common/native-canvas-conversation.mjs";
@@ -46,6 +47,9 @@ test("the plan gate is unchanged: only an account that may generate, with a pros
   assert.equal(aiQualifies({ canGenerate: true, message: board.options.startTalk.drawBrief, board }), true, "the brief of a plan is the agent's to draw, arrows and all");
   assert.equal(aiQualifies({ canGenerate: true, message: "Basket → Payment", board }), false, "typed steps stay typed steps there too");
   assert.equal(aiQualifies({ canGenerate: false, message: board.options.startTalk.drawBrief, board }), false);
+  const steps = drawBriefOf({ boards: [{ kind: "slate", brief: "Ask → Build → Ship" }] });
+  assert.equal(steps, "Draw ask → Build → Ship");
+  assert.equal(aiQualifies({ canGenerate: true, message: steps, board: { nodes: [], options: { startTalk: { drawBrief: steps } } } }), true, "no first box that says Draw ask");
   assert.equal(aiQualifies({ canGenerate: true, message: "short" }), false);
   for (const said of ["bolder", "thinner", "in red"]) assert.equal(aiQualifies({ canGenerate: true, message: said, page: true }), true, `on a page of a design, "${said}" is a change to it`);
   assert.equal(aiQualifies({ canGenerate: true, message: "A -> B", page: true }), false);

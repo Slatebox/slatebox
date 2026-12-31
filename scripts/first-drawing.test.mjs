@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 import test, { beforeEach } from 'node:test'
 import { meteor } from './meteor-stubs.mjs'
 import { REQUESTS, standIn } from './design-steps-model.mjs'
+import { drawBriefOf } from '../web/app/server/start/talk-build.mjs'
 import { courseSlateId } from '../web/app/server/learn/course-mark.mjs'
 import { offerDesignFonts } from '../web/app/imports/api/common/design/fonts/offer.mjs'
 import { boardStep } from '../web/app/imports/api/common/landed.mjs'
@@ -195,14 +196,18 @@ test('a published course and a slate they may only read take nothing', async () 
 })
 
 test('only what the start page put there for this very request counts as empty', async () => {
-  const board = { revision: 0, model: { version: 1, kind: 'workshop', workshop: { title: 'Plan', lanes: [{ id: 'l', label: 'Now' }], cards: [] } } }
-  const begun = { nativeCanvasDrawing: true, creative: board, 'options.workshopOrigin': { x: 0, y: 0 }, 'options.startTalk': { state: 'built', drawBrief: FLOW, added: ['main'] } }
+  const board = { revision: 0, model: { version: 1, kind: 'workshop', workshop: { version: 1, title: 'Plan', lanes: [{ id: 'l', label: 'Now' }, { id: 'm', label: 'Next' }], cards: [] } } }
+  // (a plan's brief as its own writer hands it over: the agent's to draw, arrows and all)
+  const brief = drawBriefOf({ boards: [{ kind: 'slate', brief: `Ask → Build → Ship ${round}` }] })
+  agent = [1, 2].map(() => CALL.replace('x: 100, y: 100', 'x: 5000, y: 5000')) // (beside the board)
+  const begun = { nativeCanvasDrawing: true, creative: board, 'options.workshopOrigin': { x: 0, y: 0 }, 'options.startTalk': { state: 'built', drawBrief: brief, added: ['main'] } }
   await set(begun)
   const at = tab()
-  assert.equal((await ask(at)).lands, true)
+  assert.equal((await ask(at, brief)).lands, true)
+  assert.equal(asked.length, 1, 'drawn by the agent, never read as typed steps')
   assert.notEqual((await ask(at, 'Eat -> Sleep')).lands, true, 'another request')
   await set({ 'creative.revision': 1 })
-  assert.notEqual((await ask(at)).lands, true, 'they changed the board')
+  assert.notEqual((await ask(at, brief)).lands, true, 'they changed the board')
 })
 
 test('a note added while it is made: it waits, clear of the note, and Keep and Discard are as today', async () => {
