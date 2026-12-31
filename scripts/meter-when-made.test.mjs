@@ -561,7 +561,7 @@ test('the last request of the day: an infographic inside an ask that took it sti
 })
 
 test('the limit: the server\'s settings, then an administrator\'s; a wrong setting stops the start, a wrong stored one is left out', () => {
-  const usual = { freePreviews: false, perPerson: 5, perAddress: 5, perPayer: 20, failuresInARow: 6, canceledInARow: 10, pauseMinutes: 10, freePicturesMicros: 600_000, freePicturesMicrosPerAddress: 2_000_000, freeDesignsMicros: 1_000_000, freeDesignsMicrosPerAddress: 5_000_000 }
+  const usual = { freePreviews: false, perPerson: 5, perAddress: 5, perPayer: 20, failuresInARow: 6, canceledInARow: 10, pauseMinutes: 10, freePicturesMicros: 600_000, freePicturesMicrosPerAddress: 2_000_000, designsFailed: 5, freeDesignsMicros: 1_000_000, freeDesignsMicrosPerAddress: 5_000_000 }
   assert.deepEqual(resolveMetering({}).nothingMade, usual)
   assert.deepEqual(DEFAULT_NOTHING_MADE, usual)
   assert.deepEqual(resolveMetering({ deploy: { nothingMade: { perPerson: 3, failuresInARow: 4 } } }).nothingMade, { ...usual, perPerson: 3, failuresInARow: 4 })

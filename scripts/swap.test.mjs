@@ -55,17 +55,32 @@ test('what changed is said by what it was and what it is, never that it was draw
 
 // ---- the agent's three ----------------------------------------------------------------------------------------------------
 
-function runner({ draws, held = true, refuses = null }) {
-  const told = [], settled = []
+function runner({ draws, held = true, refuses = null, takesMs }) {
+  const told = [], settled = [], failed = []
   let holds = 0
   const runs = createSwapRuns({
-    async metered(userId, fn) { if (refuses) throw refuses; return fn() }, holdCharges: () => { holds += 1; return held }, settleCharges: async (made) => { settled.push(made) },
+    async metered(userId, fn) { if (refuses) throw refuses; return fn() }, holdCharges: () => { holds += 1; return held }, settleCharges: async (made, how) => { settled.push(made); failed.push(how?.failed === true) }, ...(takesMs && { takesMs }),
     beatMs: 2, leftMs: 60, warn: () => {},
     async draw(asked, { signal }) { told.push(asked); const made = await draws(asked, signal); return made && { candidateId: `c${told.length}`, width: 100, height: 75, ...made } },
   })
-  return { runs, told, settled, holds: () => holds, start: (more = {}) => runs.start({ id: 'r1', userId: 'u1', words: 'a double scoop cone', old: pop(40), box, ...more }) }
+  return { runs, told, settled, failed, holds: () => holds, start: (more = {}) => runs.start({ id: 'r1', userId: 'u1', words: 'a double scoop cone', old: pop(40), box, ...more }) }
 }
 const inTurn = [cone, tub, crop]
+
+test('a press counts as failed only when none could be drawn: not one they took back, left, or got', async () => {
+  const ended = async (made, during = () => {}) => { const { id, done } = await made.start(); await during(made.runs, id); await done; return made.failed }
+  assert.deepEqual(await ended(runner({ draws: async () => null })), [true], 'nothing came')
+  assert.deepEqual(await ended(runner({ draws: async () => pop(40) })), [true], 'all of them too near the old one')
+  const waits = (_asked, signal) => new Promise((resolve) => { signal.addEventListener('abort', () => resolve(null)) })
+  // their page asks all the time, and the time for three is over
+  const late = runner({ draws: waits, takesMs: 30 })
+  let asking
+  assert.deepEqual(await ended(late, (runs, id) => { asking = setInterval(() => runs.read({ id, userId: 'u1' }), 5) }), [true], 'too slow')
+  clearInterval(asking)
+  assert.deepEqual(await ended(runner({ draws: waits }), (runs, id) => runs.stop({ id, userId: 'u1' })), [false], 'taken back')
+  assert.deepEqual(await ended(runner({ draws: waits })), [false], 'the page was closed')
+  assert.deepEqual(await ended(runner({ draws: async (asked) => inTurn[asked.n] })), [false], 'made, and nobody came for them')
+})
 
 test('a title however long is said by its first words, and soon', () => {
   const from = performance.now(), title = `A glass of milk with ${'.'.repeat(60000)} foam`

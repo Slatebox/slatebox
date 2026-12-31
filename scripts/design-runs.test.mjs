@@ -129,10 +129,13 @@ test('a run that never had a design costs the person nothing: not a cent, not a 
 const BALANCE = { balanceMicros: 50_000_000, refundableMicros: 50_000_000, firstTopUpAt: NOW - 90 * 86_400_000 }
 const failing = { idea: () => ({ message: { content: 'no' }, usage: { inputTokens: 3000, outputTokens: 500 } }) }
 const lostToday = (w, micros) => w.stores.counters.set(`user:u1:unmade:${dayKey(NOW)}`, { designsMicros: micros })
-const paused = (error) => { assert.deepEqual([error.error, error.reason], ['nothing-made-limit', "Designs didn't work out several times today, so new ones go on tomorrow. You weren't charged for them."]); return true }
+const failedToday = (w) => w.stores.counters.get(`user:u1:unmade:${dayKey(NOW)}`)?.designsFailed || 0
+const says = (words) => (error) => { assert.deepEqual([error.error, error.reason], ['nothing-made-limit', words]); return true }
+const paused = says("Many designs were started today and not used, so new ones go on tomorrow. You weren't charged for them. You can still ask for a board, a drawing or a presentation.")
+const didNotWork = says("Designs didn't work out several times today, so new ones go on tomorrow. You weren't charged for them. You can still ask for a board, a drawing or a presentation.")
 
 test('a design that came to nothing is never charged: not the sixth of a day, and not the sixtieth', async () => {
-  for (const [who, meter] of Object.entries({ free, 'on Pro': { person: { included: true, pro: true } }, 'on a balance': { person: { included: false }, wallet: BALANCE } })) {
+  for (const [who, meter] of Object.entries({ 'on Pro': { person: { included: true, pro: true } }, 'on a balance': { person: { included: false }, wallet: BALANCE } })) {
     const { w, start } = await world({ meter, overrides: failing })
     for (let i = 1; i <= 60; i += 1) {
       await (await start()).done
@@ -144,6 +147,45 @@ test('a design that came to nothing is never charged: not the sixth of a day, an
   full.w.stores.counters.set(`global:${dayKey(NOW)}`, { absorbedMicros: 50_000_000, givenBackMicros: 50_000_000 })
   await (await full.start()).done
   assert.deepEqual(Object.keys(kinds(full.w)), ['absorbed'])
+})
+
+test('five designs of their own that failed in a day: the sixth does not start for who pays nothing, says so, and nobody is asked', async () => {
+  for (const meter of [free, { person: { included: false, anonymous: true, emailVerified: false }, address: '203.0.113.9' }, { person: { included: true } }]) {
+    const { w, rows, model, start } = await world({ meter, overrides: failing })
+    for (let i = 1; i <= 5; i += 1) { await (await start()).done; assert.equal(failedToday(w), i) }
+    const sent = model.sent.length, kept = await rows.countDocuments({})
+    await assert.rejects(start(), didNotWork)
+    assert.deepEqual([model.sent.length, await rows.countDocuments({}), Object.keys(kinds(w)), agentDay(w).allowance_agent || 0], [sent, kept, ['absorbed'], 0])
+  }
+  // who pays goes on, and a server says its own number
+  for (const meter of [{ person: { included: true, pro: true } }, { person: { included: false }, wallet: BALANCE }]) {
+    const { w, model, start } = await world({ meter, overrides: failing })
+    w.stores.counters.set(`user:u1:unmade:${dayKey(NOW)}`, { designsFailed: 50 })
+    await (await start()).done
+    assert.deepEqual([model.sent.length > 0, Object.keys(kinds(w))], [true, ['absorbed']])
+  }
+})
+
+test('only what failed on our side counts: not one they stopped or left, not a question, not one that arrived, not one no agent answered', async () => {
+  const came = await world({ meter: free })
+  await (await came.start()).done
+  assert.equal(failedToday(came.w), 0, 'arrived')
+  const asked = await world({ meter: free, overrides: { idea: () => ({ toolCall: { name: 'design_ideas', arguments: { question: 'Which day is it?', words: [], ideas: [] } }, usage: { inputTokens: 3000, outputTokens: 500 } }) } }), one = await asked.start()
+  await one.done
+  assert.equal((await asked.runs.read({ id: one.id, userId: 'u1' })).state, 'question')
+  assert.equal(failedToday(asked.w), 0, 'a question')
+  const away = await world({ meter: free, overrides: { idea: () => null } })
+  await (await away.start()).done
+  assert.equal(failedToday(away.w), 0, 'no answer')
+  // stopped between two looks of its server, and then an answer nobody could use
+  let begun, go
+  const waits = new Promise((resolve) => { begun = resolve }), late = new Promise((resolve) => { go = resolve })
+  const stopped = await world({ meter: free, beatMs: 60_000, overrides: { idea: async () => { begun(); await late; return failing.idea() } } }), two = await stopped.start()
+  await waits
+  await stopped.runs.stop({ id: two.id, userId: 'u1' })
+  go()
+  await two.done
+  assert.equal(failedToday(stopped.w), 0, 'stopped')
 })
 
 test('past one dollar of designs that came to nothing in a day, who pays nothing hears that new ones go on tomorrow, before anything is asked', async () => {
@@ -184,7 +226,7 @@ test('guests of one network address share five dollars of them a day; nobody wit
   assert.ok(cost > 0)
   assert.equal(one.w.stores.counters.get(key).designsMicros, 4_999_999 + cost, 'theirs counts for the place too')
   const sent = one.model.sent.length
-  await assert.rejects(one.start(), (error) => { assert.deepEqual([error.error, error.reason], ['nothing-made-limit', "Designs for guests on your network didn't work out several times today, so new ones for guests go on tomorrow. Nobody was charged for them. Sign in and you can go on now."]); return true })
+  await assert.rejects(one.start(), (error) => { assert.deepEqual([error.error, error.reason], ['nothing-made-limit', 'Many designs were started by guests on your network today and not used, so new ones for guests go on tomorrow. Nobody was charged for them. Sign in and you can go on now.']); return true })
   assert.equal(one.model.sent.length, sent)
   // their own dollar is said as their own
   lostToday(one.w, 1_000_000)
@@ -257,7 +299,7 @@ test('Stop: no more is sent, the best so far stays, and a run nobody asks after 
 const secondsPass = (t, at) => { const clock = setInterval(() => { at.now += 5000 }, 5), stop = () => clearInterval(clock); t.after(stop); return stop }
 /** Reads the run until there is a version. A run that ends without one fails here instead of being asked for good. */
 const untilOne = async (read) => { for (;;) { const now = await read(); if (now.n) return now; assert.equal(now.state, 'running', 'the run ended with nothing to show'); await new Promise((r) => { setTimeout(r, 5) }) } }
-const nothingPaid = (w) => { const day = agentDay(w); assert.deepEqual([day.allowance_agent || 0, day.agentMicros || 0, day.agentHeldMicros || 0], [0, 0, 0]); assert.deepEqual(Object.keys(kinds(w)), ['absorbed']) }
+const nothingPaid = (w) => { assert.equal(failedToday(w), 0, 'it did not fail'); const day = agentDay(w); assert.deepEqual([day.allowance_agent || 0, day.agentMicros || 0, day.agentHeldMicros || 0], [0, 0, 0]); assert.deepEqual(Object.keys(kinds(w)), ['absorbed']) }
 
 test('a design their page never had costs them nothing: the page was closed, or Stop came first', async (t) => {
   // closed right after asking: a design is made, and nobody ever asks for it

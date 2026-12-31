@@ -6,7 +6,7 @@
 // over config.ceilingMicros). Nothing is charged until the person's page has been given a whole design (metering/context.mjs
 // holdCharges) or has kept one; a run whose page never had one, stopped or closed before it came, costs them nothing, however
 // many there were, and its design is gone with it. Who pays nothing waits until tomorrow when those cost too much in a day
-// (metering/unmade-limit.mjs freeDesignsMicros).
+// (metering/unmade-limit.mjs designsFailed, freeDesignsMicros).
 import { applyPlanToJSON, notePos } from 'slateboxjs/operations'
 import { loadContent } from 'slateboxjs/design'
 import { PAGE_ID } from '../exec/design-draft.mjs'
@@ -110,7 +110,7 @@ const writesOn = (row, { operations }, board, shareId) => inPlans(operations).ma
 class NothingMade extends Error {}
 
 /**
- * deps: { store, metered(opts, fn), holdCharges(), settleCharges(made), costApart?(), ask(step, request, options), picture, pixels, examples,
+ * deps: { store, metered(opts, fn), holdCharges(), settleCharges(made, { failed }), costApart?(), ask(step, request, options), picture, pixels, examples,
  *   teamLogo?({ userId, slateId, teamId, plate }) (team-logo.mjs), beatMs?, warn? }
  */
 export function createDesignRuns(deps) {
@@ -156,7 +156,7 @@ export function createDesignRuns(deps) {
     } finally {
       clearInterval(beat)
       // done before their page asked again: it is charged when the page has it, or not at all (nor when the row can't be read)
-      const last = Date.now() + LEFT_MS
+      const last = Date.now() + LEFT_MS, arrived = shown
       while (shown && !paid && Date.now() < last) {
         await mark().catch(() => {})
         if (paid || stopping.signal.aborted) break
@@ -168,10 +168,13 @@ export function createDesignRuns(deps) {
         if (gone) shown = false
         else await settle()
       }
+      // stopped or left since the last look: the row knows it, this server not yet
+      if (!arrived && !paid && !stopping.signal.aborted) await mark().catch(() => {})
       had = paid
       if (!paid) {
         paid = true
-        await deps.settleCharges(false)
+        // it could not be made: not one they stopped or left, not a question, and not one that is now made the usual way (that one tells)
+        await deps.settleCharges(false, { failed: !arrived && !stopping.signal.aborted && made?.state !== 'question' && made?.reason !== 'unfit' })
       }
       await store.end(id, { state: shown ? 'made' : made?.state === 'question' ? 'question' : 'none', reason: made?.stopped ? 'stopped' : made?.reason ?? (made ? null : 'failed'), question: made?.question, spent: made?.spent, log: made?.log }).catch((error) => warn('[design] run not closed:', error?.message))
     }

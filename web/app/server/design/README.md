@@ -207,10 +207,12 @@ low for `design.draw`, minimal for `design.look`. Every answer schema is strict,
   pictures much dearer can pass the ceiling by the first few looks.
 - **A design that comes to nothing costs the person nothing.** Charges wait until their page has been given a whole
   design (`metering/context.mjs holdCharges`). If it never was (none was made, they stopped it, the page was closed), the server's operator pays,
-  however many there were, and the free request is given back too. When those of one person cost a dollar in a day
-  (`metering.nothingMade.freeDesignsMicros`), and they have neither a plan nor a balance, new designs and new drawings in the Swap panel wait
-  until the next day: "Designs didn't work out several times today, so new ones go on tomorrow. You weren't charged for them."
-  All guests of one network address together have five dollars (`freeDesignsMicrosPerAddress`); an account is never held by that.
+  however many there were, and the free request is given back too. After five of one person's own that failed in a day
+  (`metering.nothingMade.designsFailed`), and if they have neither a plan nor a balance, new designs and new drawings in the Swap panel wait
+  until the next day, and it says that designs didn't work out. One they stopped or left, a question back, one that arrived and one no agent
+  answered never count there. Behind it stands what all of theirs that nobody got may cost in a day (`freeDesignsMicros`, one dollar), and for
+  all guests of one network address together five dollars (`freeDesignsMicrosPerAddress`); an account is never held by that. Those two say that
+  many designs were started and not used, never that they didn't work out.
 - A picture that could not be drawn for a page is not paid with it (`metering/context.mjs costApart`): the page goes without one and says so.
 - A person's or team's own AI for drafts serves the idea and the drawings, and theirs for reading pictures the looks; their
   provider bills each call as it is made. Without one for pictures, code chooses. Someone whose own AI answers drawing requests

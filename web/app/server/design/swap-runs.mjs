@@ -19,7 +19,7 @@ const KEEP_MS = 5 * 60_000
 class NothingMade extends Error {}
 
 /**
- * deps: { metered(userId, fn), holdCharges(), settleCharges(made),
+ * deps: { metered(userId, fn), holdCharges(), settleCharges(made, { failed }),
  *   draw({ ...asked, how, n, again }, { signal }) → a candidate { candidateId, title, svg, tokens?, fit?, width, height }, now?, beatMs?, leftMs?, warn? }
  */
 export function createSwapRuns(deps) {
@@ -45,13 +45,15 @@ export function createSwapRuns(deps) {
     let settled = false
     run.free = Boolean(deps.holdCharges())
     begun()
-    const settle = async (made) => { if (!settled) { settled = true; await deps.settleCharges(made) } }
+    const settle = async (made, how) => { if (!settled) { settled = true; await deps.settleCharges(made, how) } }
     run.settle = settle
-    const last = now() + TAKES_MS
+    const last = now() + (deps.takesMs ?? TAKES_MS)
+    let late = false
     // per-pod: the watch over the run this server is drawing
     const watch = setInterval(() => {
       if (run.sent > 0) settle(true).catch(() => {})
-      if (now() - run.readAt > leftMs || now() > last) { run.left = true; run.stopping.abort() }
+      if (now() - run.readAt > leftMs) { run.left = true; run.stopping.abort() }
+      else if (now() > last && !run.stopping.signal.aborted) { late = true; run.stopping.abort() }
     }, beatMs)
     let problem = null
     try {
@@ -68,10 +70,12 @@ export function createSwapRuns(deps) {
       if (run.sent > 0) await settle(true)
       else {
         // nobody has seen one: there is none to have any more, so what costs nothing brings nothing
+        // (none could be drawn, in time or at all: not a press they took back, nor drawings they left)
+        const failed = !run.made.length && (late || !run.stopping.signal.aborted)
         run.made = []
         run.state = 'none'
         run.reason ??= 'stopped'
-        await settle(false)
+        await settle(false, { failed })
       }
       run.endedAt = now()
     }

@@ -60,6 +60,7 @@ Each is kept with one conditional database update, so requests at the same momen
 | How long they wait, from the last failure or cancel | 10 minutes | `metering.nothingMade.pauseMinutes` |
 | What pictures a person on the free allowance got nothing of may cost Slatebox a day before new ones are paused | $0.60 | `metering.nothingMade.freePicturesMicros` (micro-dollars) |
 | The same for everyone on the free allowance behind one network address | $2.00 | `metering.nothingMade.freePicturesMicrosPerAddress` |
+| How many designs of one person with neither a plan nor a balance may fail in a day before new ones are paused | 5 | `metering.nothingMade.designsFailed` |
 | What designs that came to nothing may cost Slatebox a day for one person with neither a plan nor a balance before new ones are paused | $1.00 | `metering.nothingMade.freeDesignsMicros` |
 | The same for all guests behind one network address together; nobody with an account is held by it | $5.00 | `metering.nothingMade.freeDesignsMicrosPerAddress` |
 | What failed and canceled infographics of one person who pays may cost Slatebox a day | $2 | fixed (`unmade-limit.mjs PAYER_MICROS`) |
@@ -255,7 +256,7 @@ Deploy settings (`settings.json`, checked at start; a wrong value stops the serv
     "guestMicrosPerAddressPerDay": 2000000, "personMicrosPerDay": 600000,
     "guestCloudMicrosPerDay": 7000000, "cloudMicrosPerDay": 20000000
   },
-  "nothingMade": { "freePreviews": false, "perPerson": 5, "perAddress": 5, "perPayer": 20, "failuresInARow": 6, "canceledInARow": 10, "pauseMinutes": 10, "freePicturesMicros": 600000, "freePicturesMicrosPerAddress": 2000000, "freeDesignsMicros": 1000000, "freeDesignsMicrosPerAddress": 5000000 }
+  "nothingMade": { "freePreviews": false, "perPerson": 5, "perAddress": 5, "perPayer": 20, "failuresInARow": 6, "canceledInARow": 10, "pauseMinutes": 10, "freePicturesMicros": 600000, "freePicturesMicrosPerAddress": 2000000, "designsFailed": 5, "freeDesignsMicros": 1000000, "freeDesignsMicrosPerAddress": 5000000 }
 }
 ```
 
@@ -321,8 +322,9 @@ takes nothing of the person's own day, neither a request nor money, but the day 
 (`lostMicros`, `metering/when-made.mjs`), shown nowhere as used and never charged. Before it starts, what it may cost is taken there in
 one step, for the person and for their network address. Past `freePicturesMicros` or `freePicturesMicrosPerAddress` only new free
 pictures stop until the next day. Nobody who pays or uses their own key is held by it, and no refund depends on it. A design that
-came to nothing is never charged either (`design/README.md`). What those of one person cost is counted beside it (`designsMicros`), and
-past `freeDesignsMicros`, one dollar a day, only new designs stop until the next, and only for who has neither a plan nor a balance.
+came to nothing is never charged either (`design/README.md`). Five of one person's own that failed in a day (`designsFailed`), and only new
+designs stop until the next, only for who has neither a plan nor a balance. One they stopped or left doesn't count there. What all of theirs
+that nobody got cost is counted beside it (`designsMicros`), and past `freeDesignsMicros`, one dollar a day, they stop as well.
 Guests of one network address share `freeDesignsMicrosPerAddress`, five dollars a day, because a new guest starts at nothing; signing in
 leaves that behind, and no account is held by what others on its network do. What the free agent requests
 spent stays on the person's day either way, which bounds asks that keep failing. A new place that asks a model has to be entered in

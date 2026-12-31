@@ -550,7 +550,7 @@ export const stoppedAtCeiling = (response) => Boolean(response?.abort && [CEILIN
  * The running request's calls are not charged yet: it has nothing to show the person. settleCharges(true), when the first
  * whole thing is shown, charges them all and every later one as it comes; settleCharges(false), at the end of one that
  * never had anything, records them, and any still on its way, as Slatebox's own cost ('absorbed', as a failed attempt is),
- * so the person pays nothing. It ends the request's holding for good: never call it where something may still be shown.
+ * so the person pays nothing (failed: it could not be made, through no doing of theirs: meter-core.mjs designFailed). It ends the request's holding for good: never call it where something may still be shown.
  * A server that stops before either charges nobody. Never on an own key: the provider has charged its owner already.
  * → whether they are held.
  */
@@ -569,7 +569,11 @@ export function costApart() {
   const entries = []
   return { run: (fn) => apart.run(entries, fn), ours: (yes) => { for (const entry of entries) entry.again = yes } }
 }
-export const settleCharges = (made) => settle(currentAIAction(), made, { sure: true })
+export async function settleCharges(made, { failed = false } = {}) {
+  const action = currentAIAction(), held = Boolean(action?.waiting)
+  await settle(action, made, { sure: true })
+  if (held && !made && failed) await meter.designFailed?.(action)
+}
 
 /** What a call costs, in micro-dollars. */
 export const costOf = (entry) => entry.costMicros ?? aiCostMicros({ model: entry.model, usage: entry.usage, connection: entry.connection ?? null, provider: entry.provider ?? null }).costMicros

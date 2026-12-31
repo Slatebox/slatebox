@@ -104,17 +104,19 @@ export function createMeter({ enabled, io, settings: loadSettings, decide, crede
       // (free pictures are paused, and they have nothing else that pays: that is what they read)
       if (!decision.ok && opts.freePaused) throw await makeError(opts.designs ? TOO_MANY_CODE : LIMIT_CODE, opts.freePaused, { userId })
       if (!decision.ok) throw await makeError(decision.code, decision.message, { userId, ...(decision.allowance === 'used-up' && { allowance: 'used-up', limit: decision.limit }) })
-      // a design that came to nothing is never charged: past what they may cost in a day (unmade-limit.mjs freeDesignsMicros) no new one
-      // starts for who pays nothing; a balance goes on, and a count that can't be read stops nobody
+      // a design that came to nothing is never charged: past so many that failed, or what all of them may cost in a day (unmade-limit.mjs
+      // designsFailed, freeDesignsMicros), no new one starts for who pays nothing; a balance goes on, and a count that can't be read stops nobody
       const brakes = opts.designs === true && (decision.route === 'allowance' || (decision.route === 'free' && decision.pro !== true))
       const lostKey = `user:${userId}:unmade:${dayKey(now())}`
       // (all guests of one place together too, as a new guest starts at nothing; an account is never held by what others there do)
       const lostPlace = brakes && decision.allowance?.tier === 'guest' && address && !isProxyAddress(address) ? await Promise.resolve(placeOf(address, now())).catch(() => null) : null
-      const lostMost = settings.nothingMade ?? DEFAULT_NOTHING_MADE, lostOn = async (key) => (await Promise.resolve(io.get('counters', key)).catch(() => null))?.designsMicros || 0
-      const mine = brakes && await lostOn(lostKey) >= lostMost.freeDesignsMicros
-      if (mine || (lostPlace && await lostOn(`address:unmade:${lostPlace}:${dayKey(now())}`) >= lostMost.freeDesignsMicrosPerAddress)) {
-        if (decision.route === 'allowance') return meter.start({ ...opts, allowanceTaken: 'person', freePaused: designsPausedWords({ network: !mine }) })
-        if (!((await io.get('wallets', `user:${userId}`))?.balanceMicros > 0)) throw await makeError(TOO_MANY_CODE, designsPausedWords(), { userId })
+      const lostMost = settings.nothingMade ?? DEFAULT_NOTHING_MADE, lostOn = async (key) => await Promise.resolve(io.get('counters', key)).catch(() => null) ?? {}
+      const mine = brakes ? await lostOn(lostKey) : {}
+      const pause = mine.designsFailed >= lostMost.designsFailed ? 'failed' : mine.designsMicros >= lostMost.freeDesignsMicros ? 'unused'
+        : lostPlace && (await lostOn(`address:unmade:${lostPlace}:${dayKey(now())}`)).designsMicros >= lostMost.freeDesignsMicrosPerAddress ? 'network' : null
+      if (pause) {
+        if (decision.route === 'allowance') return meter.start({ ...opts, allowanceTaken: 'person', freePaused: designsPausedWords(pause) })
+        if (!((await io.get('wallets', `user:${userId}`))?.balanceMicros > 0)) throw await makeError(TOO_MANY_CODE, designsPausedWords(pause), { userId })
       }
       // what makes nothing is never charged, so past the day's limit of a person's own nothing more of the kind starts
       const mayLose = (decision.route === 'free' || decision.route === 'balance') && (opts.allOrNothing === true || opts.untilShown === true)
@@ -280,6 +282,11 @@ export function createMeter({ enabled, io, settings: loadSettings, decide, crede
       }
       return action
     },
+    /** A design of theirs could not be made, through no doing of theirs (context.mjs settleCharges): it counts towards the pause, once, if an agent answered for it. */
+    async designFailed(action) {
+      if (!action.brakes || !(action.lostMicros > 0)) return
+      await io.inc(`user:${action.userId}:unmade:${dayKey(now())}`, { designsFailed: 1 }).catch((error) => console.error('[meter] a design that failed could not be counted', error.message))
+    },
     async record(action, entry) {
       const settings = await loadSettings()
       const at = now()
@@ -311,6 +318,7 @@ export function createMeter({ enabled, io, settings: loadSettings, decide, crede
       if (out.duplicate) return { costMicros: 0, absorbed }
       if (open) (open.list ?? (action.opened ??= [])).push({ ref: entry.ref, rows: rowsOf({ route, payerType: action.payer.type, payerId: action.payer.id, month: monthKey(at), day: dayKey(at) }, action.hold?.keys) })
       await onSpend({ costMicros, route, kind, now: at })
+      if (lost) action.lostMicros = (action.lostMicros || 0) + costMicros
       if (lost && costMicros > 0) for (const whose of [`user:${action.userId}:unmade`, action.lostPlace && `address:unmade:${action.lostPlace}`].filter(Boolean)) {
         await io.inc(`${whose}:${dayKey(at)}`, { designsMicros: costMicros }).catch((error) => console.error('[meter] a design that came to nothing could not be counted', error.message))
       }
