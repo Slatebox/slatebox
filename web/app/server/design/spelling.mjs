@@ -230,6 +230,20 @@ function doubtsIn(t, text) {
   return out
 }
 
+/**
+ * The words of the request by what they say, so that a word of the page is looked up and not searched for: { by, pairs, shouted }. by: the word, as
+ * typed or put right → [{ token, k }]; of words that are the same in everything, their neighbors too, the first stands for all. pairs: two in one.
+ */
+function foundBy(t) {
+  const by = new Map(), had = new Set(), lows = new Set(t.map(({ low }) => low)), pairs = new Set(t.slice(1).map(({ low }, i) => `${t[i].low}${low}`))
+  t.forEach((token, k) => {
+    const beside = [t[k - 1], t[k + 1]].flatMap((one) => [one?.low, one?.right, one?.name]), { low, raw, right, opens, first, name, exact, link, held } = token, same = JSON.stringify([low, raw, right, opens, first, name, exact, link, held, ...beside])
+    if (had.has(same)) return
+    had.add(same)
+    for (const word of new Set([low, ...(right ? [fold(right)] : [])])) { if (!by.has(word)) by.set(word, []); by.get(word).push({ token, k }) }
+  })
+  return { by, lows, pairs, shouted: t.filter(({ raw }) => /^\p{Lu}{3,}$/u.test(raw)).length }
+}
 const reading = new WeakMap()
 /** Their request read once: its words, the ones put right, the doubtful ones, and the names typed small. */
 function readRequest(design) {
@@ -237,14 +251,15 @@ function readRequest(design) {
   const text = straight(design.words), t = tokensIn(text), english = readsEnglish(text)
   t.forEach((token) => { token.after = text.slice(token.end, token.end + 2); if (token.low === 'were') token.lead = text.slice(0, token.at).trimEnd() })
   if (english) {
+    const ofOne = /\b(?:she|he|she's|he's|shes|hes|her|his)\b/i.test(text) && !/\b(?:they|their|twins|both|them)\b/i.test(text)
     for (let i = 0; i < t.length; i += 1) {
       const day = HOLIDAYS.find(({ from }) => from.every((word, k) => t[i + k] && t[i + k].low === word && !t[i + k].held && (!k || !t[i + k].opens)))
       if (day) { day.to.forEach((word, k) => { t[i + k].right = word }); i += day.to.length - 1; continue }
-      if (!t[i].held) t[i].right = rightOf(t, i, /\b(?:she|he|she's|he's|shes|hes|her|his)\b/i.test(text) && !/\b(?:they|their|twins|both|them)\b/i.test(text))
+      if (!t[i].held) t[i].right = rightOf(t, i, ofOne)
     }
     for (const token of t) if (token.right) { token.right = cased(token.raw, token.right); if (token.right === token.raw) token.right = null }
   }
-  const out = { english, tokens: t, doubts: english ? [...new Set(doubtsIn(t, text))] : [], names: t.filter(({ name }) => name) }
+  const out = { english, tokens: t, ...foundBy(t), doubts: english ? [...new Set(doubtsIn(t, text))] : [], names: t.filter(({ name }) => name) }
   reading.set(design, out)
   return out
 }
@@ -270,7 +285,7 @@ export function spellingOf(design) {
 
 // a word typed large to stress it ("sorry, PARENT night"), where nothing else is: on the page it is a word like the others. Never one that is also a short name
 const LETTERS = set('bbq who may act sat ice aids led ram pet cat ace app bed all')
-const stressed = (raw, low, said) => /^\p{Lu}{3,}$/u.test(raw) && ORDINARY.has(low) && !LETTERS.has(low) && said.filter(({ raw: each }) => /^\p{Lu}{3,}$/u.test(each)).length * 3 <= said.length
+const stressed = (raw, low, shouted, said) => /^\p{Lu}{3,}$/u.test(raw) && ORDINARY.has(low) && !LETTERS.has(low) && shouted * 3 <= said.length
 
 const PARTS = { "'re": 'are', "'ll": 'will', "'ve": 'have', "'m": 'am', "n't": 'not' }
 const IS = set("it's she's he's that's what's there's here's who's where's how's let's")
@@ -336,9 +351,9 @@ export function sameWord(a, b) {
  * that are theirs spelled better, or with another ending. What it can't decide it leaves: words.mjs sends that back.
  */
 export function putRight(text, design, known = () => true) {
-  const { tokens: said, english, doubts } = readRequest(design)
+  const { tokens: said, english, doubts, by, lows, pairs, shouted } = readRequest(design), own = design.quoted?.length ? tight(text) : null
   // their exact words, between their own quotation marks
-  if (design.quoted?.some((words) => tight(words) === tight(text))) return { text, kept: [], fine: [] }
+  if (design.quoted?.some((words) => tight(words) === own)) return { text, kept: [], fine: [] }
   const source = straight(text) === text ? text : text.replace(/[’‘`´]/g, "'")
   const curly = /’/.test(text) || /’/.test(design.words)
   const kept = [], fine = [], asTyped = [], righted = [], t = tokensIn(source)
@@ -349,10 +364,10 @@ export function putRight(text, design, known = () => true) {
     const low = at.low, near = [t[i - 1]?.low, t[i + 1]?.low]
     // how many of the words beside it are the ones beside it in the request
     const same = (k) => [said[k - 1], said[k + 1]].filter((one, side) => one && near[side] && [one.low, one.right && fold(one.right)].includes(near[side])).length
-    let theirs = said.map((token, k) => ({ token, k })).filter(({ token }) => token.low === low || (token.right && fold(token.right) === low))
+    let theirs = by.get(low) ?? []
     // ("Walk-ins" and "T-shirts" for "walkins" and "tshirts", "Dropoff" for "drop off")
-    const joins = (a, b) => said.some((token) => token.low === `${a}${b}`)
-    const whole = (t[i + 1] && !t[i + 1].opens && joins(low, t[i + 1].low)) || (t[i - 1] && !at.opens && joins(t[i - 1].low, low)) || said.some((token, k) => said[k + 1] && `${token.low}${said[k + 1].low}` === low)
+    const joins = (a, b) => lows.has(`${a}${b}`)
+    const whole = (t[i + 1] && !t[i + 1].opens && joins(low, t[i + 1].low)) || (t[i - 1] && !at.opens && joins(t[i - 1].low, low)) || pairs.has(low)
     if (whole && !theirs.length) fine.push(low)
     else if (!theirs.length && !known(at.raw)) {
       const others = said.map((token, k) => ({ token, k })).filter(({ token }) => token.low.length > 2 && !numeric(token) && !numeric(at))
@@ -361,7 +376,7 @@ export function putRight(text, design, known = () => true) {
       // another ending of an ordinary word, beside nothing that counts it: "Lawnmower repair" for "i fix lawnmowers"
       const ending = !marked.length && others.filter(({ token }) => sameWord(token.low, low)), counted = near.some((one) => one === 'free' || /^\d/.test(one ?? '') || one === 'one' || one === 'a')
       // a letter off: their name spelled another way ("Nora" for "Norah") is theirs; a slip of theirs that the model wrote right stays right
-      const off = !marked.length && others.filter(({ token }) => same(said.indexOf(token)) && ((low.length > 3 && token.low.length > 3) || (ORDINARY.has(low) && !COMMON.has(token.low))) && (oneOff(low, token.low) || (ORDINARY.has(low) && !ORDINARY.has(token.low) && twoOff(low, token.low))))
+      const off = !marked.length && others.filter(({ token, k }) => same(k) && ((low.length > 3 && token.low.length > 3) || (ORDINARY.has(low) && !COMMON.has(token.low))) && (oneOff(low, token.low) || (ORDINARY.has(low) && !ORDINARY.has(token.low) && twoOff(low, token.low))))
       const plural = off && off.some(({ token }) => token.low === `${low}s` || low === `${token.low}s`)
       if (marked.length && !ofPast) { if (/'/.test(low) || !marked.some(({ token }) => /'/.test(token.low))) fine.push(low); else theirs = marked }
       else if (ending?.length && !(plural && counted) && ending.every(({ token }) => !/^\p{Lu}/u.test(token.raw) || token.first)) {
@@ -397,10 +412,10 @@ export function putRight(text, design, known = () => true) {
       }
       if (first.name && !first.exact && !loud && /^\p{Ll}/u.test(word) && /^\p{Ll}/u.test(first.raw)) kept.push(first)
     }
-    if (!loud && english && stressed(word, fold(word), said) && theirs.length && theirs.every(({ token }) => token.raw === at.raw && !token.name && !token.exact)) word = at.first ? capital(word.toLowerCase()) : word.toLowerCase()
+    if (!loud && english && stressed(word, fold(word), shouted, said) && theirs.length && theirs.every(({ token }) => token.raw === at.raw && !token.name && !token.exact)) word = at.first ? capital(word.toLowerCase()) : word.toLowerCase()
     if (/^Rsvp$/.test(word)) word = 'RSVP'
     // a line begins with a capital when its first word is an ordinary one
-    if (english && at.first && /^\p{Ll}/u.test(word) && COMMON.has(fold(word)) && !(theirs.length && theirs.every(({ token }) => token.name || token.exact)) && !nameHere(t, i, said)) word = word === 'rsvp' ? 'RSVP' : capital(word)
+    if (english && at.first && /^\p{Ll}/u.test(word) && COMMON.has(fold(word)) && !(theirs.length && theirs.every(({ token }) => token.name || token.exact)) && !nameHere(t, i, said, by)) word = word === 'rsvp' ? 'RSVP' : capital(word)
     out += source.slice(from, at.at) + word
     from = at.end
   })
@@ -415,7 +430,7 @@ export function putRight(text, design, known = () => true) {
   return { text: curly ? out.replace(/(?<=[\p{L}])'(?=\p{L}|\s|$)/gu, '’') : out, kept: phrases(kept, said), fine, asTyped, righted }
 }
 /** Whether a line opens with a name they typed small: "the alder room" after "called". */
-const nameHere = (t, i, said) => said.some((token, k) => token.name && /^\p{Ll}/u.test(token.raw) && token.low === t[i].low && (!said[k + 1]?.name || said[k + 1].low === t[i + 1]?.low))
+const nameHere = (t, i, said, by) => (by.get(t[i].low) ?? []).some(({ token, k }) => token.name && /^\p{Ll}/u.test(token.raw) && token.low === t[i].low && (!said[k + 1]?.name || said[k + 1].low === t[i + 1]?.low))
 /** Words that stood side by side, as one: tilde books. */
 function phrases(kept, said) {
   const out = []

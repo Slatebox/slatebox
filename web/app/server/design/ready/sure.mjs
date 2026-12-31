@@ -51,7 +51,7 @@ const PLACE_SAID = /(?:^|\n)\s*(?:where|place|location|venue|d[oó]nde|lugar|ond
 const PRICE = new RegExp(`(?:(?:[$€£]|R\\$|CHF) ?${AMOUNT}|(?<![\\d.,'’]|\\d[ \\u00a0\\u202f])${SPACED} ?(?:€|CHF|dollars|euros?))(?: (?:each|apiece|a head)(?!\\p{L})| per \\p{L}+| ?/ ?\\p{L}+| an? \\p{Ll}+(?=\\s*(?:[,;.]|$)))?`, 'iu')
 
 const everyOf = (pattern, words, at = 0) => [...String(words).matchAll(new RegExp(pattern.source, `${pattern.flags}g`))].map((found) => found[at])
-const once = (all) => all.filter((one, i) => one && all.findIndex((other) => plain(other) === plain(one)) === i)
+const once = (all) => { const seen = new Set(); return all.filter((one) => { const own = plain(one), first = !seen.has(own); seen.add(own); return one && first }) }
 // ("at St. Rita's every Thursday": the period of a short form ends no name)
 const whole = (words, name) => { const at = words.indexOf(name) + name.length, stop = new RegExp(STOP, 'iuy'); stop.lastIndex = at; return words[at] === '.' && !stop.test(words) ? name + (/^\.\s*\p{Lu}[\p{L}'’]*(?: \p{Lu}[\p{L}'’]*)*/u.exec(words.slice(at))?.[0] ?? '') : name }
 const placesIn = (words) => once([...everyOf(PLACE_SAID, words, 1), ...everyOf(AT_IS, words, 1).map((one) => whole(String(words), one)), ...everyOf(IN_IS, words, 1).filter((one) => A_PLACE.test(one)), ...everyOf(ROOM_IS, words, 1), ...everyOf(VENUE, words, 1), ...everyOf(STREET, words)].filter((one) => one && !WHEN_IS.test(one) && !new RegExp(`^${MONTH_IS}$`, 'i').test(one)))
@@ -301,7 +301,8 @@ const sameWord = (a, b) => { const [least, most] = a.length < b.length ? [a, b] 
  */
 export function nowhereOn(words, on, paper = []) {
   const there = new Set(tokensOf(plain(on.join('\n')))), names = new Set(tokensOf(plain(paper.join(' '))))
-  const missing = (word) => word.length > 2 && !namesPaper(word) && !/\d/.test(word) && !AROUND.has(word) && !SMALL.has(word) && !PAID.has(word) && !names.has(word) && !there.has(word) && ![...there].some((other) => sameWord(word, other))
+  const asked = new Map(), missing = (word) => { if (!asked.has(word)) asked.set(word, isMissing(word)); return asked.get(word) }
+  const isMissing = (word) => word.length > 2 && !namesPaper(word) && !/\d/.test(word) && !AROUND.has(word) && !SMALL.has(word) && !PAID.has(word) && !names.has(word) && !there.has(word) && ![...there].some((other) => sameWord(word, other))
   const bare = (text) => text.replace(new RegExp(WHEN_IS.source, 'giu'), ' \u0001 ').replace(new RegExp(TIME_IS.source, 'giu'), ' \u0001 ').replace(new RegExp(ORDER.source, 'giu'), ' \u0001 ')
   const ownOf = (text) => tokensOf(plain(bare(text))).filter((word) => word.length > 2 && !/\d/.test(word) && !AROUND.has(word) && !SMALL.has(word) && !PAID.has(word)), lost = (text) => ownOf(text).filter(missing)
   // ("20 € la hora": what a price is for belongs to it)
@@ -309,10 +310,11 @@ export function nowhereOn(words, on, paper = []) {
   // (the words that are missing and follow each other: "nail salon")
   const runs = (text) => bare(text).split('\u0001').filter((part) => !toUs(part.trim())).flatMap((part) => { const all = part.trim().split(/\s+/), sure = all.map((word) => tokensOf(plain(word)).some(missing)), also = all.map((word, i) => sure[i] || (word.length > 2 && !SMALL.has(plain(word)) && !tokensOf(plain(word)).some((one) => there.has(one) || PAID.has(one)))), off = all.map((_, i) => { let a = i, b = i; while (also[a - 1]) a -= 1; while (also[b + 1]) b += 1; return also[i] && sure.slice(a, b + 1).some(Boolean) }), out = []; let from = -1; for (let i = 0; i <= all.length; i += 1) { if (off[i] && from < 0) from = i; if (from >= 0 && !off[i]) { out.push(all.slice(from, i).join(' ').replace(/^[^\p{L}\d]+|[^\p{L}\d]+$/gu, '')); from = -1 } } return out }).filter((one) => one.length > 3)
   const print = [...String(words).matchAll(IS_FOR)].map(([, text]) => text.trim()).filter((text) => lost(bare(text).split('\u0001')[0]).length && WHEN_IS.exec(text)?.index !== 0), gone = []
+  const facts = factsIn(words)
   for (const sentence of linesOf(words)) {
     const own = ownOf(sentence)
     if (own.length && !own.some((word) => there.has(word)) && !asks(sentence) && own.some(missing)) { print.push(sentence); gone.push(sentence); continue }
-    for (const piece of partsOf(sentence, factsIn(words))) {
+    for (const piece of partsOf(sentence, facts)) {
       if (!lost(piece).length && !unpaid(piece)) continue
       if (!namesPaper(piece) && lost(piece).length * 2 >= ownOf(piece).length) print.push(piece.replace(/[.\s]+$/, ''))
       // ("Coffee cart menu", "a flyer to find a painter": what stands before the paper and behind it; "make us a" is said to us)

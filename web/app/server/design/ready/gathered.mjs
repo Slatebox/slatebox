@@ -17,6 +17,7 @@ import { datesAsked } from '../../../imports/api/common/design/request.mjs'
 import { offThePage } from '../asides.mjs'
 import { monthsIn, weekdaysIn } from '../given.mjs'
 import { tokensOf } from '../words.mjs'
+import { READ_MOST, readable } from './length.mjs'
 import { makesItFor, subjectIn } from './opening.mjs'
 import { namesPaper, placeStands } from './sure.mjs'
 
@@ -358,8 +359,8 @@ export function about(design, answer = null, now = new Date()) {
   // (what a file says is told to its agent in another way too, with what its pictures show: that goes with it, or when it has no words)
   const file = all.find(({ kind }) => kind === 'file'), known = joined(site, textsOf(its), textsOf(beside), !file || !off.includes(file) ? told : '')
   // what is owed line by line, the file first
-  let room = MOST
-  const order = [...its.filter(({ kind }) => kind === 'file'), ...its.filter(({ kind }) => kind !== 'file')], owed = order.filter(({ text }) => { const fits = text.length < room; if (fits) room -= text.length + 1; return fits }), over = textsOf(order.filter((one) => !owed.includes(one)))
+  let room = Math.min(MOST, READ_MOST - joined(source.turns).length)
+  const order = [...its.filter(({ kind }) => kind === 'file'), ...its.filter(({ kind }) => kind !== 'file')], owed = order.filter(({ text }) => { const fits = text.length < room && readable(text); if (fits) room -= text.length + 1; return fits }), over = textsOf(order.filter((one) => !owed.includes(one)))
   const words = owed.length ? joined(source.turns, textsOf(owed)) : source.words
   // what is not on it is said: what they told since the last page, a file and notes they chose. Of the rest of the slate only when nobody
   // could tell what the page is of

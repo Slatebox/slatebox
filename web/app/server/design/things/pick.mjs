@@ -7,6 +7,8 @@ export const fold = (text) => String(text ?? '').normalize('NFD').replace(/\p{M}
 const BY_NAME = new Map()
 for (const { key, names } of Object.values(THINGS)) names.forEach((name, i) => { const known = fold(name); if (!BY_NAME.has(known) || (i === 0 && !BY_NAME.get(known).first)) BY_NAME.set(known, { key, first: i === 0 }) })
 const LONGEST = 4
+/** What a name of several words begins with. */
+const STARTS = new Set([...BY_NAME.keys()].filter((name) => name.includes(' ')).map((name) => name.split(' ')[0]))
 /** The word itself, or one fewer ending: "tacos", "boxes", "lanternes", "Kerzen". */
 const singles = (word) => [word, ...(word.length > 3 ? [word.replace(/s$/, ''), word.replace(/(?:es|en|er|se)$/, ''), word.replace(/ies$/, 'y'), word.replace(/[nx]$/, '')] : [])]
 
@@ -22,7 +24,7 @@ export function thingsIn(text, { asked = false } = {}) {
   const plain = asked ? String(text ?? '').replace(/\b\d+[a-z]?\s+(?:\p{Lu}[\p{L}'’.]*\s+){1,3}(?:(?:st|street|rd|road|ave|avenue|ln|lane|dr|drive|blvd|way|ct|court|pl|place|sq|square|mews|terrace|n|s|e|w)\b\.?)?/giu, (found) => ' '.repeat(found.length)) : String(text ?? '')
   const found = [], tokens = [...plain.matchAll(/[\p{L}\p{N}]+/gu)].map((m) => ({ word: fold(m[0]), at: m.index }))
   for (let i = 0; i < tokens.length; i += 1) {
-    for (let long = Math.min(LONGEST, tokens.length - i); long > 0; long -= 1) {
+    for (let long = STARTS.has(tokens[i].word) ? Math.min(LONGEST, tokens.length - i) : 1; long > 0; long -= 1) {
       const words = tokens.slice(i, i + long).map(({ word }) => word), last = words.pop()
       const known = singles(last).map((one) => [...words, one].join(' ')).find((name) => BY_NAME.has(name) && !(asked && long === 1 && (WEAK.has(name) || WEAK.has(last))))
       if (!known) continue

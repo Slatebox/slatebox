@@ -27,17 +27,42 @@ function onlyWish(design, sentence) {
 }
 /** What in a message they pasted is said to us all the same: a sentence that is only a wish, or an order to us. In a resume that is no line but the last ones. */
 const saidToUs = (design, turn, pasted) => (pasted.resume ? (pasted.last ? sentencesIn(turn, pasted.last) : []) : sentencesIn(turn, pasted)).filter((one) => { const sentence = turn.slice(one.from, one.to); return ordersUs(sentence) || onlyWish(design, sentence) })
-const ASKED = new WeakMap()
 /** Their words with what they pasted blanked out (asked.mjs): every place stays where it is. */
-function askOf(design) {
-  if (typeof design.ask === 'string') return design.ask
-  if (!ASKED.has(design)) ASKED.set(design, turnsOf(design).map((turn) => {
-    const pasted = pastedAt(turn)
-    if (!pasted) return turn
-    return saidToUs(design, turn, pasted).reduce((text, { from, to }) => text.slice(0, from) + turn.slice(from, to) + text.slice(to), turn.slice(0, pasted.from) + turn.slice(pasted.from, pasted.to).replace(/[^\n.!?]/g, ' ') + turn.slice(pasted.to))
-  }).join('\n'))
+const blanked = (design) => turnsOf(design).map((turn) => {
+  const pasted = pastedAt(turn)
+  if (!pasted) return turn
+  const said = saidToUs(design, turn, pasted), all = turn.slice(0, pasted.from) + turn.slice(pasted.from, pasted.to).replace(/[^\n.!?]/g, ' ') + turn.slice(pasted.to)
+  let text = '', at = 0
+  for (const { from, to } of said) { text += all.slice(at, from) + turn.slice(from, to); at = to }
+  return text + all.slice(at)
+}).join('\n')
+/**
+ * A text without long gaps: { text, back }, back: a place in it → the place in the whole. A long gap says no more
+ * than a short one, and takes long to read: four blanks and an empty line say all that more of them do (design-draft.mjs withoutGaps).
+ */
+function shortened(whole) {
+  const cuts = []
+  for (const { 0: gap, index } of whole.matchAll(/\s{5,}/g)) {
+    // (the first and the last blanks of a line of them stay, and the first and the last end of a line)
+    const lines = gap.split('\n'), kept = (line, at) => (line.length > 4 ? [[at + 2, at + line.length - 2]] : [])
+    if (lines.length < 4) { let at = index; for (const line of lines) { cuts.push(...kept(line, at)); at += line.length + 1 } continue }
+    const last = lines.at(-1), end = index + gap.length - last.length
+    cuts.push(...kept(lines[0], index), [index + lines[0].length + 1, end - 1], ...kept(last, end))
+  }
+  if (!cuts.length) return { text: whole, back: (at) => at }
+  let text = '', at = 0
+  const from = [] // (where each kept piece begins: in the short text and in the whole)
+  for (const [a, b] of [...cuts, [whole.length, whole.length]]) { from.push([text.length, at]); text += whole.slice(at, a); at = b }
+  return { text, back: (place) => { let low = 0, high = from.length - 1; while (low < high) { const middle = (low + high + 1) >> 1; if (from[middle][0] <= place) low = middle; else high = middle - 1 } return from[low][1] + place - from[low][0] } }
+}
+const ASKED = new WeakMap()
+/** The same as the rules read it: { text, back }. */
+function askedShort(design) {
+  if (typeof design.ask === 'string') return { text: design.ask, back: (at) => at }
+  if (!ASKED.has(design)) ASKED.set(design, shortened(blanked(design)))
   return ASKED.get(design)
 }
+const askOf = (design) => askedShort(design).text
 /** A resume they pasted without what they ask below it, and that: { text, ask } (ask '' when there is none). */
 export function askedLast(design) {
   const words = String(design.words ?? ''), pasted = pastedAt(words), said = pasted?.resume && pasted.last ? saidToUs({ ...design, turns: null }, words, pasted) : []
@@ -55,10 +80,20 @@ export function ownLook(design) {
 const quotesIn = (design, words) => (design.quoted ?? []).flatMap((quote) => { const said = String(quote?.said ?? quote).toLowerCase(), all = words.toLowerCase(), out = []; for (let at = all.indexOf(said); said && at >= 0; at = all.indexOf(said, at + said.length)) out.push({ from: at, to: at + said.length }); return out })
 // ("our band The Dark Background")
 const NAMED_THE = /\p{Ll}\s+The\s+$/u
+const RULES = new Map()
+/** A rule by its words, built once: the ones with a color of theirs come and go. */
+function ruleOf(pattern) {
+  if (!RULES.has(pattern)) { if (RULES.size > 200) RULES.clear(); RULES.set(pattern, new RegExp(pattern, 'giu')) }
+  return RULES.get(pattern)
+}
+/** The words right before a place, as many as a rule looks back at. */
+const upTo = (words, at) => (at > 400 ? words.slice(at - 400, at).replace(/^\S+/, '') : words.slice(0, at))
 /** Where these words stand as a wish: [{ said, from, to }], not refused, and not in words they want printed. */
 function wishes(design, pattern) {
-  const words = askOf(design), quotes = quotesIn(design, words)
-  return [...words.matchAll(new RegExp(pattern, 'giu'))].filter((match) => !REFUSED.test(words.slice(0, match.index)) && !(NAMED_THE.test(words.slice(0, match.index)) && /^\p{Lu}/u.test(match[0].trim())) && !quotes.some(({ from, to }) => match.index < to && match.index + match[0].length > from)).map((match) => {
+  const words = askOf(design), found = [...words.matchAll(ruleOf(pattern))]
+  if (!found.length) return []
+  const quotes = quotesIn(design, words)
+  return found.filter((match) => !REFUSED.test(upTo(words, match.index)) && !(NAMED_THE.test(upTo(words, match.index)) && /^\p{Lu}/u.test(match[0].trim())) && !quotes.some(({ from, to }) => match.index < to && match.index + match[0].length > from)).map((match) => {
     const said = match[0].trim(), from = match.index + match[0].indexOf(said)
     return { said, from, to: from + said.length }
   })
@@ -257,17 +292,22 @@ function found(design) {
   return [...pictures, ...grounds, ...logos, ...manners, ...tints].filter((one, i, all) => !all.some((other, j) => j !== i && other.from <= one.from && other.to >= one.to && (j < i || other.to - other.from > one.to - one.from)))
 }
 /** The same with what each is (judged). */
-const allOf = (design) => { const words = askOf(design), all = found(design); return all.map((one) => ({ ...one, ...judged(words, one, all) })) }
+const KNOWN = new WeakMap()
+/** The same with what each is (judged): worked out once for a request, however many pages are made of it. */
+function allOf(design) {
+  if (!KNOWN.has(design)) { const words = askOf(design), all = found(design); KNOWN.set(design, all.map((one) => ({ ...one, ...judged(words, one, all) }))) }
+  return KNOWN.get(design)
+}
 const sureOf = (design) => allOf(design).filter(({ sure }) => sure)
 /** A wish that stands by itself among words they gave to print, in a line with others: it may be one and may be none. */
 function amongTheirs(design) {
-  const raw = turnsOf(design).join('\n'), blanked = askOf(design)
-  if (raw === blanked) return []
+  const raw = turnsOf(design).join('\n'), bare = blanked(design)
+  if (raw === bare) return []
   const at = [], whole = { ...design, ask: raw, colors: design.given ?? design.colors }
   let start = 0
   for (const turn of turnsOf(design)) { const pasted = pastedAt(turn); if (pasted && !pasted.resume && !pasted.quoted) at.push({ from: start + pasted.from, to: start + pasted.to }); start += turn.length + 1 }
   const tints = (whole.colors ?? []).flatMap(({ said }) => wishes(whole, `(?<=(?:^|[.,;:!?\\n])\\s*(?:in|en|em|auf)\\s+)${escaped(said)}(?=\\s*(?:[.,;!?\\n]|$))`)).map((one) => ({ ...one, piece: true }))
-  return [...allOf(whole), ...tints].filter((one) => one.piece && at.some(({ from, to }) => one.from >= from && one.to <= to) && !blanked.slice(one.from, one.to).trim())
+  return [...allOf(whole), ...tints].filter((one) => one.piece && at.some(({ from, to }) => one.from >= from && one.to <= to) && !bare.slice(one.from, one.to).trim())
 }
 /** The sure ones as the agent is told of them, beside all of their words (ask.mjs). */
 export const wishesTold = (design) => [...new Set(sureOf(design).map(({ said }) => said))]
@@ -283,6 +323,8 @@ export function unwished(design) {
   for (const span of spans) if (span.whole && /^[ \t]*(?:\n|$)/.test(words.slice(span.to))) span.from -= /(?:^|\n)([ \t]*[-–—•*][ \t]*)$/.exec(words.slice(0, span.from))?.[1].length ?? 0
   // (", please" behind a sentence that goes is said with it)
   for (const span of spans) if (span.whole) span.to += /^\s*,\s*(?:please|por favor|bitte|s['’]il (?:vous|te) plaît)(?=\s*(?:[.,;!?\n]|$))/iu.exec(words.slice(span.to))?.[0].length ?? 0
+  const { back } = askedShort(design)
+  for (const span of spans) { span.from = back(span.from); span.to = back(span.to) }
   let start = 0
   const turns = turnsOf(design).map((turn) => {
     const at = start, end = at + turn.length

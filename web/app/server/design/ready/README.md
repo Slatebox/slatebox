@@ -11,7 +11,8 @@ page. Code does the rest. No model draws anything, and every piece is an ordinar
    `in-use.mjs` says which kinds are made this way at all: one that is false there is made as it was before there were templates.
 2. A request that names no subject gets one question with quick answers, never two. "Start with samples" is always one of them.
 3. `make.mjs` (`servedBy`) finds the templates of that family that fit the size, the language's letters and the words (`choose.mjs`).
-   Fewer than three and the older way makes the design (`../route.mjs`).
+   Fewer than three and the older way makes the design (`../route.mjs`). So it does where they wrote more than a page can be made of
+   (`length.mjs`): the rules of this folder read their words many times over.
 4. One call (`ask.mjs`) writes the words and puts three templates in order. `guard.mjs` holds the answer to what the person said, with the
    same rules as every design (`../facts.mjs`, `../words.mjs`). What is wrong goes back once, by part. Still wrong, it leaves; a fact
    that is missing is put on the page in their own words.

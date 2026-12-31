@@ -29,6 +29,7 @@ import { TIME_IS, WHEN_IS, among, besides, daysToCome, inDoubt, isMixed, isNews,
 import { exampled } from './example.mjs'
 import { checkContent, heldOff, isForUs, leftOut, mended, placedIn, pricedAs, readAnswer, textsIn, thingNamed, tooLong, without } from './guard.mjs'
 import { inUse } from './in-use.mjs'
+import { readable } from './length.mjs'
 import { familyOf, kindById, kindFor, plain } from './kinds.mjs'
 import { eachItsHour } from './each-hour.mjs'
 import { anotherOf, isReplaced, mayBeTakenBack, ruledOff, standing, standsNow } from './taken-back.mjs'
@@ -110,6 +111,8 @@ export function asOne(design) {
 }
 export function servedBy(given, { templates = TEMPLATES, least = LEAST, turn = 0, recent = [] } = {}) {
   const design = asOne(given)
+  // (before anything reads it: length.mjs)
+  if (![given?.words, given?.turns?.join('\n')].every((text) => readable(text))) return null
   if (!design || (design.pages && !design.pieces) || design.noPictures || FREELY.test(plain(design.words))) return null
   const lang = langOf(`${design.words}\n${(design.turns ?? []).join('\n')}`)
   if (!lang) return null
