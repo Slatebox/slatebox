@@ -1,7 +1,7 @@
 import React, { Suspense, useEffect, useRef, useState } from 'react'
 import useWaitingPreview, { withPreview } from '../useWaitingPreview'
-import useLanded, { landNow, neverLands } from '../useLanded'
-import { landedOn, noNotes } from '../../../api/common/landed.mjs'
+import useLanded, { asItStands, landNow, neverLands, notHere, savedSince } from '../useLanded'
+import { LANDED_WORDS, landedOn, noNotes } from '../../../api/common/landed.mjs'
 import { useReleaseHold } from '../../../api/client/release-hold.mjs'
 import { createPortal } from 'react-dom'
 import PreviewBar, { previewBarReason } from './PreviewBar'
@@ -1002,12 +1002,19 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   async function land(made, { id, words }) {
     if (!made.canvas?.workshop) setLanding(made.canvas ?? null)
     try {
-      const { landed: on, waits } = await landNow({ shareId, draft: made, onKeeping })
+      const { landed: on, waits, there } = await landNow({ shareId, draft: made, onKeeping, slate: slateNow?.() })
       if (!on) { landed.over(); return { waits: { ...waits, before: readNodes?.() } } }
-      const said = made.counts ? keptReply(made) : besideReply(made, { board: boards[0]?.model?.title })
+      if (notHere(there)) {
+        landed.over()
+        append(words, { role: 'assistant', id, content: LANDED_WORDS.notHere.replace(/ Try again:.*$/, ' Load the page again to see it, or ask for it once more.') })
+        return { said: replyAnswer(LANDED_WORDS.notHere) }
+      }
+      const seen = asItStands(made, there)
+      const said = seen.counts ? keptReply(seen) : besideReply(seen, { board: boards[0]?.model?.title })
       append(words, { role: 'assistant', id, content: said })
       landed.put({ turn: id, id: made.id, via: made.via, kind: 'drawing', reply: said })
       onKept?.({ landed: true, id: made.id, ...(Array.isArray(on.revisions) && { revisions: on.revisions }), nativeConversationRevision: on.nativeConversationRevision })
+      savedSince(there)
       onStay?.()
       return { said: replyAnswer(said.replace(/ · /g, ': ')) }
     } finally { setLanding(null) }

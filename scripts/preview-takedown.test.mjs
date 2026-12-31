@@ -37,7 +37,11 @@ test('a preview that went away is forgotten; the caption alone names no kept not
 
 test('the page takes the preview down right before it draws its own run, and a preview taken down stays down', () => {
   const listener = readFileSync(new URL('../web/app/imports/ui/components/SlateOperationListener.jsx', import.meta.url), 'utf8')
-  assert.match(listener, /if \(own\) takeDownPreviewsOf\(slate\.v2 \?\? slate, runPlan\(run\)\)\s*\n(?:\s*\/\/[^\n]*\n)*\s*if \(putBack\) drawing = drawPutBack\([^\n]*\n\s*else drawing = bubble \? drawBubble\(slate, bubble\) : executeSlateOperations\(/)
+  // (restated 2026-12-31: with the plan itself, once the engine has taken it. A plan the engine refuses leaves the preview up, saved-edit-drawn.test.mjs)
+  assert.match(listener, /const previewGoes = own \? \(\) => takeDownPreviewsOf\(slate\.v2 \?\? slate, runPlan\(run\)\) : null/)
+  assert.match(listener, /onDraw: previewGoes,/)
+  const draws = readFileSync(new URL('../web/app/imports/api/client/executeSlateOperations.js', import.meta.url), 'utf8')
+  assert.match(draws, /const ownStep = \(draw\) => \{ onDraw\(\); return engine\.ownStep\(draw\) \}/)
   const preview = readFileSync(new URL('../web/app/imports/ui/components/useConversationPreview.js', import.meta.url), 'utf8')
   assert.match(preview, /const forget = showingPreview\(engine, \[\.\.\.wanted\], takeDown\)/)
   assert.match(preview, /onNotesReplaced\(\) \{ if \(gone\) return;/)

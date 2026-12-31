@@ -127,7 +127,7 @@ keeps its rooms to itself.
 - Each disconnect sends one anonymous report once connected again (how long, how many tries, the cause the page
   saw: offline, a hidden tab, a laptop asleep or the server, and what it showed). The server writes one
   `[connections]` line per 5 minutes with these and its own closes (`shutdown` or `other`). No user, address
-  or slate is recorded.
+  or slate is recorded. The same line counts saved drawings an open page had to fetch itself (`landings`: why, how it ended, how long).
 
 ## When a page breaks
 

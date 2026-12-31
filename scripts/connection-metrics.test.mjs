@@ -60,6 +60,18 @@ test('a slate\'s stalled start: which step and what was unanswered, names of thi
   assert.equal('starts' in metrics.flush(), false, 'nothing said when nothing stalled')
 })
 
+test('a saved drawing the page had to fetch itself: how, how it ended and how long, in numbers; nothing else is taken, none written when there were none', () => {
+  const metrics = createConnectionMetrics()
+  assert.equal(metrics.report({ landing: { how: 'refused', end: 'drawn', waitedMs: 210.4, notes: 31, here: 31, words: 'Ana' } }), true)
+  assert.equal(metrics.report({ landing: { how: 'missing', end: 'failed', waitedMs: 7000, notes: 29, here: 0 } }), true)
+  for (const landing of ['x', { how: 'Ana', end: 'drawn', waitedMs: 1, notes: 1, here: 1 }, { how: 'late', end: 'drawn', waitedMs: 'long', notes: 1, here: 1 }, { how: 'late', end: 'drawn', waitedMs: -1, notes: 1, here: 1 }]) assert.equal(metrics.report({ landing }), false)
+  const line = metrics.flush()
+  assert.deepEqual([line.landings.n, line.landings.how, line.landings.end, line.landings.lacked], [2, { refused: 1, missing: 1 }, { drawn: 1, failed: 1 }, 29])
+  assert.doesNotMatch(JSON.stringify(line), /Ana/)
+  metrics.closed?.('other')
+  assert.equal(metrics.flush()?.landings, undefined)
+})
+
 test('wired: every connection counted, closes while stopping are "shutdown", reports rate-limited, the last window written as it stops', () => {
   const wiring = read('server/metrics/connection.js')
   assert.match(wiring, /Meteor\.onConnection\(\(connection\) => \{\n\s+metrics\.opened\(\)\n\s+connection\.onClose\(\(\) => metrics\.closed\(isStopping\(\)\)\)/)

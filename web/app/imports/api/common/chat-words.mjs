@@ -111,10 +111,12 @@ function drawingReply(draft, labels) {
   if (draft.picker) return stop(title ? `Drew an infographic: ${title}` : 'Drew the infographic on the slate')
   const links = draft.links ?? 0
   // nothing named to list (notes without words): how many notes, never an empty "Drew ."
-  const notes = Array.isArray(draft.canvas?.nodes) ? draft.canvas.nodes.length : 0
+  const notes = draft.stands ?? (Array.isArray(draft.canvas?.nodes) ? draft.canvas.nodes.length : 0)
+  // (stands: how many of them are on the page, ui/components/useLanded.jsx asItStands)
+  const many = draft.stands ?? labels.length
   const other = labels.length > LISTED ? DREW[replyLanguage(labels.join(' '))] : null
-  if (other) return stop(other(labels.length, links))
-  const drew = labels.length > LISTED ? `${labels.length} notes` : labels.length ? (links ? labels.map(noteName).join(' → ') : listWords(labels.map(noteName))) : notes ? `${notes} ${plural(notes, 'note')}` : 'it on the slate'
+  if (other) return stop(other(many, links))
+  const drew = labels.length > LISTED ? `${many} ${plural(many, 'note')}` : labels.length ? (links ? labels.map(noteName).join(' → ') : listWords(labels.map(noteName))) : notes ? `${notes} ${plural(notes, 'note')}` : 'it on the slate'
   return stop(`Drew ${drew}${links ? `, with ${links} ${plural(links, 'connection')}` : ''}`)
 }
 
@@ -124,7 +126,7 @@ function drawingReply(draft, labels) {
  * board: the title of the board made in the same go, which the view may not show: said, so nobody takes it for a leftover.
  */
 export function besideReply(draft, { board = '' } = {}) {
-  const names = (draft.labels ?? []).map(noteName).filter(Boolean), count = (draft.labels ?? []).length || (draft.canvas?.nodes?.length ?? 0)
+  const names = (draft.labels ?? []).map(noteName).filter(Boolean), count = draft.stands ?? ((draft.labels ?? []).length || (draft.canvas?.nodes?.length ?? 0))
   const what = draft.drawing ? (draft.drawing.change ? 'Changed the drawing' : 'Added a drawing') : draft.mode === 'play' ? 'Added a playable route' : count === 1 ? 'Added a note' : count ? `Added ${count} notes` : 'It is on your slate'
   const near = board ? `It stands beside your board “${noteName(board)}”.` : ''
   if (!names.length) return [stop(what), near].filter(Boolean).join(' ')

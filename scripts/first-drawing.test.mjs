@@ -98,6 +98,29 @@ test('a drawing on an empty slate of theirs is saved at once: one save, by the a
   assert.equal((await db.slateEvents.find({ slateId: 'd1' }).toArray()).length, 1)
 })
 
+test('said to be there and the slate holds nothing: the same drawing is saved once more, asked of nobody; never over anything, never twice', async () => {
+  const at = tab(), shown = await ask(at)
+  const { landed } = await at.call('canvasConversation.land', 'share1', shown.id)
+  const { revision } = await slate(), saves = () => db.slateEvents.find({ slateId: 'd1' }).toArray()
+  // (it stands: nothing more is saved, however often it is asked)
+  assert.deepEqual(await at.call('canvasConversation.land', 'share1', shown.id, null, true), { landed })
+  assert.equal((await saves()).length, 1)
+  await set({ nodes: [] })
+  assert.deepEqual(await at.call('canvasConversation.land', 'share1', shown.id), { landed }, 'asked as ever: the answer as ever')
+  assert.deepEqual(await texts(), [])
+  const { landed: twice } = await at.call('canvasConversation.land', 'share1', shown.id, null, true)
+  assert.ok(twice.revisions.length === 1 && twice.revisions[0] > revision, 'an edit of its own, which every open page is sent')
+  assert.equal(twice.nativeConversationRevision, (await slate()).nativeConversationRevision)
+  assert.deepEqual(await texts(), ['Ask', 'Build', `Ship ${round}`])
+  assert.deepEqual([asked.length, (await saves()).length], [0, 2])
+  // somebody wrote something, or it is not theirs: nothing is put there
+  await set({ nodes: [note()] })
+  assert.deepEqual(await at.call('canvasConversation.land', 'share1', shown.id, null, true), { landed: twice })
+  await set({ nodes: [] })
+  await assert.rejects(tab('ben').call('canvasConversation.land', 'share1', shown.id, null, true))
+  assert.deepEqual(await texts(), [])
+})
+
 test('what the agent draws lands too, and is asked for and counted once', async () => {
   agent = [`const slate = await slatebox.slates.get({ shareId: 'share1' })
 return await slatebox.slates.applyOperations({ shareId: 'share1', expectedRevision: slate.revision, plan: { message: 'Notes', operations: [{ kind: 'add_nodes', count: 1, shape: 'rectangle', x: 100, y: 100, text: 'Call the venue' }] } })`]

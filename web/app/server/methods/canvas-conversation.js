@@ -22,6 +22,7 @@ import { canRevise, onePlan, waitingOf } from '../exec/waiting.mjs'
 import { WAITS_MS } from '../exec/held.mjs'
 import { held } from '../exec/held-meteor'
 import { boardMark } from '../../imports/api/common/landed.mjs'
+import { newExecId } from '../exec/keys.mjs'
 import { emptyForThem, isRequestName, landedBefore, landsAlone, refusedAsFull, solePlan, stillEmpty } from '../exec/landing.mjs'
 import { arrivals, landing } from '../exec/landing-meteor'
 import { growthStep } from '../growth/meteor.js'
@@ -634,6 +635,21 @@ async function land(call, { shareId, board, id, p }) {
   }
 }
 
+// What was kept is not on the slate, though it was said to be: its own plan is saved once more, under keys of its own (the first ones
+// would only answer what they answered), and only while the slate is empty and theirs. A plan alone: what a drawing has beside one (an
+// infographic's page) was made once and stays so. → what .keep answers, or null.
+async function putAgain(call, { shareId, board, id }) {
+  const p = held.find(call.connection, KEY, id) ?? arrivals.find(call.userId, id)
+  if (!p) throw gone()
+  if (p.uid !== call.userId || p.boardId !== board._id || p.left || p.planIds?.length || !solePlan(p.writes)) return null
+  try {
+    return await put(call, { shareId, board, id, p: { ...p, kept: false, tried: false, drawn: null, picked: null, execId: newExecId() }, fence: stillEmpty(call.userId, { message: p.message }) })
+  } catch (error) {
+    if (error?.details?.notEmpty) return null
+    throw error
+  }
+}
+
 // Somebody put something on the slate meanwhile: the same, clear of what is there, waiting for Keep or Discard.
 async function waitsNow(call, { shareId, p }) {
   const board = await resolve(shareId, call.userId), principal = sessionPrincipal(call.userId, call.connection.id), plan = solePlan(p.writes)
@@ -1048,11 +1064,14 @@ Meteor.methods(onSlates({
    * What was just made for an empty slate of theirs, on it: no Keep, one Undo. n: a design's version on their screen.
    * → { landed: what .keep answers }, or { waits } when something is on the slate by now: then it waits for Keep or Discard like any
    * other. waits: what is shown of it on the slate as it is now; {} for a design, whose page is drawn as it was.
+   * again: it was said to be there, and the slate holds nothing: the same drawing once more, asked of nobody and charged to nobody.
+   * → { landed: null } where that can't be.
    */
-  async 'canvasConversation.land'(shareId, id, n = null) {
+  async 'canvasConversation.land'(shareId, id, n = null, again = false) {
     const board = await resolve(shareId, this.userId)
     if (typeof id !== 'string' || !/^[A-Za-z0-9]{17}$/.test(id)) throw changed()
     const before = keptBefore(board, id, this.userId)
+    if (before && again === true && !board.nodes?.length) return { landed: await putAgain(this, { shareId, board, id }) }
     if (before) return { landed: before }
     const p = held.find(this.connection, KEY, id) ?? arrivals.find(this.userId, id)
     if (p && (p.uid !== this.userId || p.boardId !== board._id)) throw changed()

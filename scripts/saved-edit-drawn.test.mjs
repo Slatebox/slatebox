@@ -1,0 +1,245 @@
+// A saved drawing stands on every open page before anybody is told that it does. On 2026-12-31 the chat said "29 notes drawn" over an empty
+// slate: the plan the server handed out named one line twice, the page's engine refused all of it, and nothing looked again. The listener
+// (ui/components/SlateOperationListener.jsx), the page's save, drawStored.mjs and standsHere.mjs are the app's own, and so is the engine's
+// applying of a plan with what it refuses; the canvas and the server's answers are played here.
+import assert from 'node:assert/strict'
+import { existsSync, readFileSync } from 'node:fs'
+import { createRequire, registerHooks } from 'node:module'
+import { fileURLToPath } from 'node:url'
+import test, { beforeEach } from 'node:test'
+
+const APP = new URL('../web/app/imports/', import.meta.url).href
+const world = globalThis.__stands = { observer: null, runs: [], call: null, draw: null, connected: true }
+const RUNS = 'export const SlateOperationRuns = { find: () => ({ observe(observer) { globalThis.__stands.observer = observer; return { stop() {} } } }), findOne: ({ revision }) => globalThis.__stands.runs.find((run) => run.revision === revision) }'
+const STANDINS = {
+  react: 'export default { useMemo: (make) => make(), useCallback: (one) => one, useRef: (current) => ({ current }), useEffect: (run) => { run() } }',
+  'meteor/meteor': `const w = globalThis.__stands
+    export const Meteor = { user: () => ({ _id: 'ana' }), userId: () => 'ana', settings: { public: {} }, Error, status: () => ({ connected: w.connected }), subscribe: () => ({ stop() {} }), callAsync: async (...asked) => w.call(...asked) }`,
+  '../../api/common/models': RUNS, '../common/models': RUNS,
+  '../../api/client/executeSlateOperations': 'export default (request) => globalThis.__stands.draw(request)',
+  './connectionWatch': 'export const trackSave = (promise) => promise',
+  './offlineDevice': 'export const getOpenPage = () => null',
+  './letInAgain': 'export const letInAgain = async () => false',
+}
+registerHooks({
+  resolve(specifier, context, next) {
+    if (context.parentURL?.startsWith(APP)) {
+      if (STANDINS[specifier]) return { url: `stands:${specifier}`, shortCircuit: true }
+      if (specifier.startsWith('.') && !/\.\w+$/.test(specifier)) {
+        const url = new URL(`${specifier}.js`, context.parentURL)
+        if (existsSync(fileURLToPath(url))) return { url: url.href, format: 'module', shortCircuit: true }
+      }
+    }
+    return next(specifier, context)
+  },
+  load(url, context, next) {
+    if (url.startsWith('stands:')) return { format: 'module', source: STANDINS[url.slice(7)], shortCircuit: true }
+    if (url.endsWith('SlateOperationListener.jsx')) return { format: 'module', source: readFileSync(new URL(url), 'utf8'), shortCircuit: true }
+    return next(url, context)
+  },
+})
+const { applyPlanToJSON } = await import(createRequire(new URL('../web/app/package.json', import.meta.url)).resolve('slateboxjs/operations'))
+const { default: SlateOperationListener } = await import('../web/app/imports/ui/components/SlateOperationListener.jsx')
+const { drewChange, exportForSave, leaveSaveOf, rememberSaveBase } = await import('../web/app/imports/api/client/saveSlateLite.js')
+const { savePatch } = await import('../web/app/imports/api/common/slate-save-patch.mjs')
+const { showingPreview } = await import('../web/app/imports/api/common/conversation-preview.mjs')
+const { withStored } = await import('../web/app/imports/api/client/drawStored.mjs')
+const { standsHere } = await import('../web/app/imports/api/client/standsHere.mjs')
+const { expectOwnRuns } = await import('../web/app/imports/api/client/ownRuns.mjs')
+const { keptReply } = await import('../web/app/imports/api/common/chat-words.mjs')
+
+const copy = (value) => structuredClone(value)
+const wait = (ms) => new Promise((done) => { setTimeout(done, ms) })
+const until = async (met) => { for (let i = 0; i < 400; i += 1) { if (met()) return; await wait(10) } assert.fail(`never came: ${met}`) }
+const add = (id, x) => ({ kind: 'add_nodes', count: 1, shape: 'rectangle', ids: [id], text: `Note ${id}`, x, y: 0, width: 100, height: 50 })
+const NAMES = ['a', 'b', 'c']
+const asked = () => ({ message: 'Drew it.', operations: [...NAMES.map((id, i) => add(id, i * 200)), { kind: 'connect_nodes', from: { ids: ['a'] }, to: { ids: ['b', 'c'] } }] })
+/** The plan as the server handed it out on 2026-12-31: a line of it named twice. */
+const twice = (plan) => ({ ...plan, operations: plan.operations.map((one) => (one.kind === 'connect_nodes' ? { ...one, ids: [...one.ids, one.ids[0]] } : one)) })
+
+let slate, server, reports, calls
+/** A page with `notes` open, and the slate as the server has it. */
+function open(notes = []) {
+  const steps = []
+  const stored = server = { revision: 1, options: { id: 's1', name: 'Plan' }, nodes: copy(notes), reads: true }
+  let page = { options: { id: 's1', name: 'Plan' }, nodes: copy(notes) }
+  const nodeOf = (note) => ({ id: note.options.id, options: note.options, relationships: { associations: note.relationships.associations } })
+  slate = { shareId: 'board', options: page.options, steps, saved: () => page, set: (next) => { page = next },
+    exportJSON: () => JSON.stringify({ options: page.options, shareId: 'board', nodes: page.nodes }),
+    nodes: { get allNodes() { return page.nodes.map(nodeOf) }, one: (id) => { const found = page.nodes.find((one) => one.options.id === id); return found && nodeOf(found) } },
+    ownStep: async (draw) => { steps.push('own'); return draw() }, othersChange: async (draw) => { steps.push('others'); return draw() }, whenBuilt: () => null,
+    invoker: { onSlateReplaced: async ({ data }) => { page = { ...page, nodes: JSON.parse(data.snapshot).nodes } } } }
+  rememberSaveBase(slate)
+  reports = []; calls = []
+  world.runs = []; world.connected = true
+  world.draw = async ({ plan, onDraw, as }) => {
+    const next = applyPlanToJSON({ options: page.options, nodes: copy(page.nodes) }, plan, { replay: true }).slate // (throws for one it refuses, before anything is drawn)
+    onDraw?.()
+    steps.push(as)
+    page = { ...page, nodes: next.nodes }
+  }
+  world.call = (name, given) => {
+    calls.push(name)
+    if (given?.landing) { reports.push(given.landing); return null }
+    if (!stored.reads) throw new Error('away')
+    return { slateBase: { revision: stored.revision, options: stored.options, nodes: copy(stored.nodes) } }
+  }
+  SlateOperationListener({ slate, revision: 1, reopen: async () => world.call('open', {}), onBehind: () => { slate.behind = true } })
+}
+/** The server saves a plan. → its run, as every open page is sent it */
+function save(plan) {
+  const out = applyPlanToJSON({ options: server.options, nodes: server.nodes }, plan)
+  server.nodes = out.slate.nodes; server.revision += 1
+  return { _id: `run-${server.revision}`, slateShareId: 'board', revision: server.revision, plan: out.materializedPlan }
+}
+const send = (run) => { world.runs.push(run); world.observer.added(run) }
+const here = () => slate.saved().nodes.map(({ options }) => options.id)
+const lines = () => slate.saved().nodes.flatMap(({ relationships }) => relationships.associations.map(({ id }) => id))
+const unsaved = () => savePatch(slate.saveBase, exportForSave(slate))
+const nothingToSave = () => { const patch = unsaved(); assert.deepEqual([patch.removed, patch.added, patch.changed], [[], [], []]) }
+const lands = (more = {}) => standsHere({ shareId: 'board', slate, kept: { revisions: [2], nativeConversationRevision: 1 }, ids: NAMES, lines: 2, ms: 120, ...more })
+const { warn, error } = console
+beforeEach(() => { console.warn = () => {}; console.error = () => {} })
+test.after(() => { console.warn = warn; console.error = error })
+
+test('an edit the engine refuses is drawn from the slate as it is stored, on the page of whoever asked and on a teammate\'s', async () => {
+  for (const own of [true, false]) {
+    open([{ options: { id: 'old', text: 'Mine', xPos: 900, yPos: 0, width: 100, height: 60 }, relationships: { associations: [] } }])
+    let preview = 'up'
+    showingPreview(slate, NAMES.map((id) => `preview-${id}`), () => { preview = here().length === 1 ? 'down' : 'late' })
+    const run = save(asked()), refused = { ...run, plan: twice(run.plan) }
+    assert.throws(() => applyPlanToJSON({ options: {}, nodes: [] }, refused.plan, { replay: true }), /different connector ids/)
+    if (own) expectOwnRuns(slate, Promise.resolve({ revisions: [run.revision] }), (kept) => kept.revisions)
+    send(refused)
+    await until(() => here().length === 4 && reports.length)
+    assert.deepEqual(here().sort(), ['a', 'b', 'c', 'old'])
+    assert.equal(new Set(lines()).size, 2)
+    assert.deepEqual(slate.steps, [own ? 'own' : 'others'], 'one step: its person can undo their own, nobody else\'s')
+    assert.equal(preview, 'down', 'what showed it stood until it was drawn')
+    assert.deepEqual(reports.map(({ how, end, notes, here: at }) => [how, end, notes, at]), [['refused', 'drawn', 3, 3]])
+    await until(() => slate.saveBase.notes.has('c'))
+    nothingToSave()
+    // the edits after it are drawn as ever
+    send(save({ message: 'More', operations: [add('d', 700)] }))
+    await until(() => here().includes('d'))
+  }
+})
+
+test('... what this page\'s person changed meanwhile, and a note they took away, stay as they have them', () => {
+  const note = (id, text) => ({ options: { id, text, xPos: 0, yPos: 0, width: 100, height: 60 }, relationships: { associations: [] } })
+  open([note('mine', 'Before'), note('gone', 'Away'), note('theirs', 'Before'), note('old', 'Old')])
+  slate.set({ ...slate.saved(), nodes: [note('mine', 'My words'), note('theirs', 'Before'), note('old', 'Old')] })
+  const plan = { operations: [{ kind: 'update_nodes', target: { ids: ['mine', 'theirs', 'gone'] }, changes: { text: 'Agent' } }, { kind: 'delete_nodes', target: { ids: ['old'] } }, add('new', 0)] }
+  const doc = withStored({ here: exportForSave(slate), stored: { options: {}, nodes: [note('mine', 'Agent'), note('gone', 'Agent'), note('theirs', 'Agent'), note('new', 'New')] }, base: slate.saveBase, plan })
+  assert.deepEqual(doc.nodes.map(({ options }) => [options.id, options.text]), [['mine', 'My words'], ['theirs', 'Agent'], ['new', 'New']])
+  assert.equal(withStored({ here: doc, stored: { options: {}, nodes: doc.nodes }, base: slate.saveBase, plan: { operations: [] } }), null, 'nothing lacks: nothing is drawn again')
+})
+
+test('... and when the slate can\'t be read either, the page says that it is behind instead of nothing', async () => {
+  open()
+  server.reads = false
+  const { setTimeout: later } = globalThis
+  globalThis.setTimeout = (run, ms, ...rest) => later(run, Math.min(ms, 20), ...rest)
+  try {
+    const run = save(asked())
+    send({ ...run, plan: twice(run.plan) })
+    await until(() => slate.behind)
+  } finally { globalThis.setTimeout = later }
+  assert.deepEqual(reports.map(({ how, end }) => [how, end]), [['refused', 'failed']])
+})
+
+test('landed and drawn as it should be: nothing more is asked, nothing is counted', async () => {
+  open()
+  const run = save(asked()), there = lands()
+  await wait(40); send(run)
+  assert.deepEqual(await there, { notes: 3, lines: 2 })
+  assert.deepEqual([calls, reports], [[], []])
+})
+
+test('landed, and its edit never comes: nothing is said until the stored slate is drawn, one step; no save takes a note away meanwhile', async () => {
+  open()
+  save(asked())
+  let said = false
+  const there = lands().then((one) => { said = true; return one })
+  await wait(60)
+  assert.equal(said, false)
+  assert.deepEqual([here(), unsaved().removed, unsaved().order], [[], [], null], 'a page that lacks the notes says nothing of them')
+  assert.equal(leaveSaveOf({ slate, isGuest: true }), null, 'also as it is closed')
+  const { how, end, notes, lines: at, waitedMs } = await there
+  assert.deepEqual([how, end, notes, at], ['late', 'drawn', 3, 2])
+  assert.ok(waitedMs >= 100)
+  assert.deepEqual([here(), slate.steps], [NAMES, ['own']])
+  nothingToSave()
+  assert.deepEqual(reports, [{ how, end, waitedMs, notes: 3, here: 3 }], 'numbers, and none of their words')
+})
+
+test('... and the edit that comes after that changes nothing and doubles nothing', async () => {
+  open()
+  const run = save(asked())
+  await lands()
+  send(run)
+  await wait(80)
+  assert.deepEqual([here(), new Set(lines()).size, lines().length], [NAMES, 2, 2])
+  nothingToSave()
+})
+
+test('notes that stood and went again, with nobody taking them away, are drawn again', async () => {
+  open()
+  const run = save(asked()), there = lands({ lines: 9, ms: 400 })
+  send(run)
+  await until(() => here().length === 3 && slate.saveBase.notes.size === 3)
+  await wait(120)
+  slate.set({ ...slate.saved(), nodes: [] })
+  const { how, end, notes } = await there
+  assert.deepEqual([how, end, notes], ['emptied', 'drawn', 3])
+  nothingToSave()
+})
+
+test('... but what its person took away themselves, right after it came, stays away', async () => {
+  open()
+  const run = save(asked()), there = lands({ lines: 9, ms: 400 })
+  send(run)
+  await until(() => here().length === 3 && slate.saveBase.notes.size === 3)
+  await wait(120)
+  drewChange(slate, { type: 'onNodesDeleted', data: { ids: ['a'] } }, true)
+  slate.set({ ...slate.saved(), nodes: slate.saved().nodes.filter(({ options }) => options.id !== 'a') })
+  assert.deepEqual([(await there).notes, here(), reports], [2, ['b', 'c'], []])
+})
+
+test('other notes on the slate are not taken for it: what is stored holds none of it', async () => {
+  open([{ options: { id: 'old', text: 'Mine', xPos: 900, yPos: 0, width: 100, height: 60 }, relationships: { associations: [] } }])
+  const { how, end } = await lands()
+  assert.deepEqual([how, end, here()], ['missing', 'failed', ['old']])
+})
+
+test('the server has nothing of it either: the same drawing is put there once more, by itself; if that fails too, nothing is said to be there', async () => {
+  open()
+  let puts = 0
+  const again = async () => { puts += 1; const run = save(asked()); setTimeout(() => send(run), 20); return { revisions: [run.revision], nativeConversationRevision: 2 } }
+  const out = await lands({ again })
+  assert.deepEqual([out.how, out.end, out.notes, out.kept.nativeConversationRevision, puts], ['missing', 'again', 3, 2, 1])
+  for (const never of [null, async () => null, async () => { throw new Error('gone') }]) {
+    open()
+    const { how, end, notes } = await lands({ again: never })
+    assert.deepEqual([how, end, notes, here()], ['missing', 'failed', 0, []])
+  }
+})
+
+test('a tab nobody looks at, and a page without its server, are not taken for a drawing that will not come', async () => {
+  open()
+  const run = save(asked())
+  world.connected = false
+  const there = lands()
+  await wait(300)
+  assert.deepEqual(calls, [])
+  world.connected = true
+  send(run)
+  assert.equal((await there).how, undefined)
+})
+
+test('what is said counts what stands on the page, not what was planned', () => {
+  const labels = ['Uno', 'Dos', 'Tres', 'Cuatro', 'Cinco', 'Seis', 'Siete'].map((one) => `Paso ${one} para ahorrar con los equipos`)
+  const draft = { format: 'drawing', mode: 'draw', labels, links: 70, canvas: { nodes: labels.map((text, i) => ({ options: { id: `n${i}`, text } })) } }
+  assert.equal(keptReply({ ...draft, stands: 31, links: 30 }), '31 notas dibujadas, con 30 conexiones.')
+  assert.equal(keptReply({ ...draft, labels: labels.map((_, i) => `Step number ${i}`), stands: 9, links: 8 }), 'Drew 9 notes, with 8 connections.')
+})

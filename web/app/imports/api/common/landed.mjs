@@ -8,6 +8,7 @@ export const LANDED_WORDS = Object.freeze({
   gone: 'I took it off. The slate is empty again.',
   goneBeside: 'I took it off. The board is as it was.',
   back: 'The one before is back.',
+  notHere: 'The drawing was made, but it isn’t on your slate yet. Try again: it costs nothing more.',
 })
 
 /** Whether a page's notes (its readNodes) are none: what is asked for then may land by itself, if the server finds so too. */

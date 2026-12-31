@@ -3293,10 +3293,10 @@ export default function Canvas() {
               about={<AskAboutNote send={(ids, pkg) => updateNode([pkg], ids.map((nid) => slate.current?.v2?.getNode(nid)))} />}
               onClose={()=>setNativeChatOpen(false)}
               away={!nativeChatOpen && !askKept} canvasBar={!conversationVisible ? canvasBody.current : null} onOpen={() => setNativeChatOpen(true)}
-              onKeeping={asked=>{
+              onKeeping={(asked, there=asked)=>{
                 setKeepingOwn(n=>n+1)
                 const over=()=>setTimeout(()=>setKeepingOwn(n=>n-1),400)
-                asked.then(over,over)
+                there.then(over,over)
                 expectOwnRuns(slate.current, asked, kept=>kept?.revisions)
               }}
               onCanvasKey={kind=>canvasStep(slate.current, kind, showTools)}

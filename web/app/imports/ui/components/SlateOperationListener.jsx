@@ -27,6 +27,13 @@ function notesAsText(slate) {
   }
 }
 
+// Whether a plan that was drawn left out a note it makes (the engine passes over one it can't draw, without a word).
+const leftOut = (slate, plan) => {
+  const nodes = (slate.v2 ?? slate).nodes, operations = plan?.operations ?? []
+  const gone = new Set(operations.flatMap(({ kind, target }) => (kind === 'delete_nodes' ? target?.ids ?? [] : [])))
+  return Boolean(nodes?.one) && operations.some(({ kind, ids }) => kind === 'add_nodes' && ids?.some((id) => !gone.has(id) && !nodes.one(id)))
+}
+
 // What changes as a run draws: the notes on this canvas, how many are drawn (a note gets its
 // relationships once drawn), and their lines.
 function canvasProgress(slate) {
@@ -161,17 +168,18 @@ export default function SlateOperationListener({ slate, revision = 0, projectKey
           // infographic's record, a background), so a setting the person changes while it is drawn is still sent.
           const before = slate.saveBase ? notesAsText(slate) : null
           const keeping = keep && before && keep.folding(slate, plan)
-          const meanwhile = ownMeanwhile(slate)
+          const touched = ownMeanwhile(slate), meanwhile = ownMeanwhile(slate)
           const settings = optionsOfPlan(plan)
           const settingsBefore = slate.saveBase && settings.size ? exportForSave(slate).options || {} : null
           let drawing
           slate.noteGone?.by(run.agent?.name ?? null) // (whose deletion it is, for somebody who is writing in that note)
           try {
-            // The preview of what this run keeps goes in the same task, right before it is drawn: never on the list
-            // beside the kept notes, and never a moment with neither (conversation-preview.mjs takeDownPreviewsOf).
+            // The preview of what this run keeps goes in the same task, right before it is drawn (a plan the engine refuses
+            // leaves it up): never on the list beside the kept notes, and never a moment with neither (conversation-preview.mjs takeDownPreviewsOf).
             takeDownGhostsOf(slate.v2 ?? slate, runPlan(run))
-            if (own) takeDownPreviewsOf(slate.v2 ?? slate, runPlan(run))
+            const previewGoes = own ? () => takeDownPreviewsOf(slate.v2 ?? slate, runPlan(run)) : null
             // What an undo put back is drawn as it was stored, in place of its plan.
+            if (putBack) previewGoes?.()
             if (putBack) drawing = drawPutBack({ slate, putBack, as: own ? 'own' : 'others' })
             else drawing = bubble ? drawBubble(slate, bubble) : executeSlateOperations({
               as: own ? 'own' : 'others',
@@ -185,17 +193,39 @@ export default function SlateOperationListener({ slate, revision = 0, projectKey
               // the slate's revision behind the agent) or passes it on to the room, since every
               // open canvas that may read the slate draws runs itself.
               send: false,
+              onDraw: previewGoes,
             })
           } catch (error) {
             drawing = Promise.reject(error)
           }
+          // Refused by this page's engine, or not all of it drawn: the same plan would be again, and it is saved. So the slate is read
+          // as it is stored, and what this page lacks of it is drawn in its place (drawStored.mjs), for whoever has it open.
+          let reading = false
+          drawing = drawing.then(async () => {
+            await (slate.v2 ?? slate).whenBuilt?.()
+            // (a note its person took away meanwhile is not left out)
+            return !touched().length && !bubble && !putBack && leftOut(slate, shown) ? new Error('A note of a saved edit was not drawn.') : null
+          }, (error) => { touched(); return error }).then(async (error) => {
+            if (!error || !canvas.current.reopen) { if (error) throw error; return }
+            console.warn('A saved edit could not be drawn here, so the slate is read as it is stored.', error?.message ?? error) // eslint-disable-line no-console
+            const from = Date.now()
+            reading = true
+            try {
+              const { drawStored, madeBy, isHere } = await import('../../api/client/drawStored.mjs')
+              const stored = await drawStored(slate, { read: async () => (await canvas.current.reopen())?.slateBase ?? null, exported: exportForSave, plan: runPlan(run), as: own ? 'own' : 'others' })
+              const made = madeBy(runPlan(run)), here = isHere(slate, made)
+              // (numbers alone, for the server's own count: server/metrics/connection-metrics.mjs)
+              Meteor.callAsync(CONSTANTS.methods.connection.report, { landing: { how: 'refused', end: stored ? 'drawn' : 'failed', waitedMs: Date.now() - from, notes: made.length, here } }).catch(() => {})
+              if (!stored) { onBehind?.(); throw error }
+            } finally { reading = false }
+          })
           drawing.catch((error) => {
             // eslint-disable-next-line no-console
             console.error('Unable to apply external slate operations', error)
           })
           // The next run waits while this one keeps drawing (it may join notes this one makes);
           // only a run that has stopped changing the canvas for 10 seconds is let go.
-          const outcome = await waitForRun(drawing, { progress: () => canvasProgress(slate), stallMs: 10000 })
+          const outcome = await waitForRun(drawing, { progress: () => (reading ? Date.now() : canvasProgress(slate)), stallMs: 10000 })
           if (outcome === 'stalled') {
             // eslint-disable-next-line no-console
             console.warn('A replayed slate operation run stopped drawing; drawing the next one.')

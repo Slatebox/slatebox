@@ -260,6 +260,34 @@ for (const [where, View, given] of panels) {
     assert.deepEqual(left(), [['share1']])
   })
 
+  // The chat said "29 notes drawn" over an empty slate (2026-12-31): the page of whoever asked is looked at before anything is said.
+  test(`${where}: saved, and nothing of it on this page: nothing is said to be drawn, and Try again asks no agent`, async (t) => {
+    const notes = [], stored = []
+    const noteOf = (id) => ({ options: { id, text: id, width: 100, height: 60 }, relationships: { associations: [] } })
+    const page = { shareId: 'share1', options: { id: 's1' }, exportJSON: () => JSON.stringify({ options: { id: 's1' }, nodes: notes }), invoker: { onSlateReplaced: async ({ data }) => { notes.splice(0, notes.length, ...JSON.parse(data.snapshot).nodes) } },
+      othersChange: (draw) => draw(), ownStep: (draw) => draw(), nodes: { get allNodes() { return notes.map((one) => ({ id: one.options.id, ...one })) }, one: (id) => notes.find((one) => one.options.id === id) } }
+    answers['slates.open'] = () => ({ slateBase: { revision: 1, options: { id: 's1' }, nodes: structuredClone(stored) } })
+    t.after(() => { delete answers['slates.open'] })
+    await open(t, View, { ...given, slateNow: () => page })
+    server.preview = () => drawn('p1', ['Order', 'Pay'])
+    server.land = async (_share, _id, _n, again) => ({ landed: again ? null : { revisions: [7], nativeConversationRevision: 1 } })
+    await act(async () => getDefaultStore().set(agentStarterRun, { nonce: Math.random(), shareId: 'share1', text: 'draw a flow from order to pay' }))
+    await settle(() => named('slates.open').length)
+    await settle(() => /isn’t on your slate yet/.test(words()))
+    assert.doesNotMatch(words(), /Drew|Added 2|Added a note/)
+    assert.ok(!button(LANDED_WORDS.undo) && !button('Keep changes'), 'nothing there to take off or to keep')
+    assert.deepEqual(named('canvasConversation.land').map(([, , ...at]) => at), [['p1'], ['p1', null, true]], 'put there once more by itself')
+    assert.ok(!box().disabled && !box().readOnly, 'the message box is free')
+    if (View !== Panel) return
+    // the server has it now: the same drawing, no request to the agent
+    stored.push(...drawn('p1', ['Order', 'Pay']).canvas.nodes.map(({ options }) => noteOf(options.id)))
+    await press('Try again')
+    await settle(() => /Drew Order/.test(words()))
+    await settle(() => button(LANDED_WORDS.undo))
+    assert.doesNotMatch(words(), /isn’t on your slate yet/)
+    assert.deepEqual([notes.length, named('canvasConversation.preview').length], [2, 1])
+  })
+
   test(`${where}: a slate with something on it is asked about as ever`, async (t) => {
     await open(t, View, given)
     slate = ['theirs']

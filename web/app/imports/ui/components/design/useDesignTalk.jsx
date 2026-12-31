@@ -143,7 +143,7 @@ export default function useDesignTalk({ shareId, slateNow, readNodes, selection,
       async keep(id, n, _label, { byItself = false, turn = null } = {}) {
         const { onKeeping: keepingHere, onStay: stay, onKeep: keptHere, onLanded: landedHere } = props.current
         if (byItself) {
-          const { landed } = await landNow({ shareId, draft: { id, via: 'canvasConversation', run: true, n }, onKeeping: keepingHere })
+          const { landed } = await landNow({ shareId, draft: { id, via: 'canvasConversation', run: true, n }, onKeeping: keepingHere, slate: props.current.slateNow?.() })
           if (!landed) return false
           stay?.()
           landedHere?.({ turn, id, via: 'canvasConversation', kind: 'design' })

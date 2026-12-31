@@ -15,6 +15,10 @@
 //   {"n":1,"rows":[{"step":"login","how":"recovered","waitedMs":15210,"connected":true,"state":"queued","behind":["slates.open"]}]}
 // how: the answer came after the page connected afresh ("recovered"), or Try again was shown ("stalled"). state and behind:
 // where Meteor's queue held the step's own method when the page gave up waiting (methodWait). Never a user id, an address, a slate or a page.
+// landings (only when there were any): saved drawings that did not come onto an open page by its feed, so the page fetched them
+// (imports/api/client/standsHere.mjs), {"n":2,"how":{"refused":2},"end":{"drawn":2},"waitedMs":[210,480],"lacked":0}. how: the feed's edit never came
+// ("late"), the engine refused it or drew only part ("refused"), the notes stood and went ("emptied"), they were not stored ("missing").
+// end: it came after all, was drawn from the stored slate, was put there once more, or nothing helped. lacked: notes still not shown.
 // Plain Node, no Meteor (server/metrics/connection.js wires it).
 
 import { percentile, WINDOW_MS } from './method-timing.mjs'
@@ -61,6 +65,17 @@ export function cleanStart(start, isMethod) {
   }
 }
 
+export const LANDING_HOW = Object.freeze(['late', 'refused', 'emptied', 'missing'])
+export const LANDING_ENDS = Object.freeze(['came', 'drawn', 'again', 'failed'])
+/** A browser's landing that did not come by itself, checked: these numbers and nothing else, or null. */
+export function cleanLanding(landing) {
+  if (!landing || typeof landing !== 'object' || Array.isArray(landing)) return null
+  const { how, end, waitedMs, notes, here } = landing
+  if (!LANDING_HOW.includes(how) || !LANDING_ENDS.includes(end)) return null
+  if (![waitedMs, notes, here].every((one) => Number.isFinite(one) && one >= 0)) return null
+  return { how, end, waitedMs: Math.min(Math.round(waitedMs), MAX_DOWN_MS), lacked: Math.min(Math.max(0, Math.round(notes - here)), 10_000) }
+}
+
 export function createConnectionMetrics({ now = () => Date.now(), log = console.log, random = Math.random, isMethod = () => false } = {}) {
   let win = null
   const fresh = () => ({
@@ -74,6 +89,7 @@ export function createConnectionMetrics({ now = () => Date.now(), log = console.
     downMs: [],
     retries: [],
     starts: { n: 0, rows: [] },
+    landings: { n: 0, how: {}, end: {}, waited: [], lacked: 0 },
   })
   const current = () => {
     if (!win) win = fresh()
@@ -102,6 +118,17 @@ export function createConnectionMetrics({ now = () => Date.now(), log = console.
         if (starts.rows.length < START_ROWS) starts.rows.push(start)
         return true
       }
+      if (raw?.landing) {
+        const landing = cleanLanding(raw.landing)
+        if (!landing) return false
+        const { landings } = current()
+        landings.n += 1
+        landings.how[landing.how] = (landings.how[landing.how] ?? 0) + 1
+        landings.end[landing.end] = (landings.end[landing.end] ?? 0) + 1
+        landings.lacked += landing.lacked
+        if (landings.waited.length < SAMPLES) landings.waited.push(landing.waitedMs)
+        return true
+      }
       const report = cleanReport(raw)
       if (!report) return false
       const w = current()
@@ -117,7 +144,7 @@ export function createConnectionMetrics({ now = () => Date.now(), log = console.
     flush() {
       const w = win
       win = null
-      if (!w || (!w.open && !w.closed.shutdown && !w.closed.other && !w.n && !w.starts.n)) return null
+      if (!w || (!w.open && !w.closed.shutdown && !w.closed.other && !w.n && !w.starts.n && !w.landings.n)) return null
       const p = (list) => {
         const sorted = [...list].sort((a, b) => a - b)
         return [percentile(sorted, 50), percentile(sorted, 95)]
@@ -129,6 +156,7 @@ export function createConnectionMetrics({ now = () => Date.now(), log = console.
         closed: w.closed,
         reports: { n: w.n, cause: w.cause, notice: w.notice, unreachable: w.unreachable, downMs: p(w.downMs), retries: p(w.retries) },
         ...(w.starts.n && { starts: w.starts }),
+        ...(w.landings.n && { landings: { n: w.landings.n, how: w.landings.how, end: w.landings.end, waitedMs: p(w.landings.waited), lacked: w.landings.lacked } }),
       }
       log(`[connections] ${JSON.stringify(line)}`)
       return line

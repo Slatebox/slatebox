@@ -1,7 +1,7 @@
 import React, {Suspense,useEffect,useMemo,useRef,useState} from 'react'
 import useWaitingPreview, {withPreview} from './useWaitingPreview'
-import useLanded, {landNow,neverLands} from './useLanded'
-import {noNotes} from '../../api/common/landed.mjs'
+import useLanded, {asItStands,landNow,neverLands,notHere,savedSince,standsNow} from './useLanded'
+import {LANDED_WORDS,noNotes} from '../../api/common/landed.mjs'
 import {useReleaseHold} from '../../api/client/release-hold.mjs'
 import {createPortal} from 'react-dom'
 import {Meteor} from 'meteor/meteor'
@@ -844,12 +844,17 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
     leaveDesign()
     try {
       const keeping=withPreview(shareId,draft,()=>Meteor.callAsync(draft.via+'.keep',shareId,draft.id,...(draft.run ? [draft.n] : [])))
+      const here=keeping.then(kept=>Array.isArray(kept?.revisions) && draft.canvas?.nodes?.length ? standsNow({shareId,slate:slateNow?.(),draft,kept}) : null)
+      here.catch(()=>{}) // (a Keep that is refused is said below)
       // The page hears of the Keep before it is saved: the change it saves is drawn here as its person's own step.
-      onKeeping?.(keeping)
-      const kept=await keeping
+      onKeeping?.(keeping,here)
+      const kept=await keeping,there=await here
       // a guest's first Keep on this slate is when the save nudge asks (GuestSaveNudge, once per slate)
       markAgentKept(shareId)
-      return await isOn(draft,kept)
+      if(notHere(there)) return notYetHere(draft,there)
+      const said=await isOn(asItStands(draft,there),kept)
+      savedSince(there)
+      return said
     }
     catch(e){
       // Keep can never take it now: its card says why, and stays, to be made again or changed in other words
@@ -908,12 +913,39 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
     setBusy('keeping');keepAsked.current=true
     if(!goesToBoard(d)) setLanding(d.canvas ?? null)
     try {
-      const {landed:on,waits}=await landNow({shareId,draft:d,onKeeping})
-      if(on) return {said:await isOn(d,on,{byItself:true})}
+      const {landed:on,waits,there}=await landNow({shareId,draft:d,onKeeping,slate:slateNow?.()})
+      if(on && notHere(there)) return {said:notYetHere(d,there)}
+      if(on) {const said=await isOn(asItStands(d,there),on,{byItself:true});savedSince(there);return {said}}
       landed.over()
       before.current=readNodes()
       return {waits}
     } finally {keepAsked.current=false;setLanding(null)}
+  }
+  // The server says it is on the slate, and nothing of it is on this page, also after the slate was read and it was put there once more
+  // (standsHere.mjs): nothing is said to be drawn. Try again takes the same road once more with the same drawing, asking no agent.
+  const unseen=useRef(null)
+  function notYetHere(d,there) {
+    landed.over()
+    unseen.current=d
+    keptQuiet.current=true
+    setDraft(null);inFlight.current=false;setBusy(null)
+    // (stored nowhere: the page goes on from what the server holds, or its next save would be refused)
+    if(there.how==='missing' && Number.isInteger(there.kept?.nativeConversationRevision)) onKeep({revisions:[],nativeConversationRevision:there.kept.nativeConversationRevision,stay:true,landed:true,id:d.id})
+    remember({...turnOf(d),pending:false,waitsFor:undefined,reply:LANDED_WORDS.notHere,failed:true,next:{kind:'there'}})
+    return {text:LANDED_WORDS.notHere,ok:false}
+  }
+  async function thereAgain(turn) {
+    const d=unseen.current
+    if(d?.turn!==turn.id) return again(turn)
+    if(inFlight.current) return undefined
+    inFlight.current=true
+    remember({...turnOf(d),reply:'',pending:true})
+    try {
+      const {said,waits}=await land(d)
+      if(waits) {remember({...turnOf(d),reply:'',preview:true});setDraft(waits)}
+      return said
+    } catch(e) {remember({...turnOf(d),pending:false,reply:plainError(e),failed:true,next:{kind:'there'}});return undefined}
+    finally {inFlight.current=false;setBusy(null)}
   }
   // The slate has moved on since the preview was made: the same words again, for the slate as it is now.
   const remake = () => {const row=turnOf(draft);if(fitWhole(draft.whole ?? '')) setDraft(null);ask(draft.message,{shown:row.message,sends:draft.whole,to:'slatebox',outside:true,replace:row.id,quiet:row.quiet===true,attached:row.files?.some(f=>f.id) ? row.files : null,shownFiles:row.shownFiles===true,fresh:true})}
@@ -1331,6 +1363,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
             : turn===last && !draft && dropped?.draft.turn===turn.id ? <Button {...buttonsInSight()} size="small" data-bring-back="" disabled={Boolean(busy)} onClick={()=>bringBack()}>{PANE_WORDS.bringBack}</Button>
             : turn.next?.kind==='pay' ? <PayNotice refusal={turn.next.refusal} from="draft" retry={() => again(turn)} inline ownKey />
             : turn.next?.kind==='signIn' || turn.next?.kind==='chip' ? <Button size="small" data-turn-next={turn.next.kind} onClick={()=>openChip(turn.next.agentId)}>{turn.next.kind==='signIn' ? 'Sign in again' : 'Open its details'}</Button>
+            : turn.next?.kind==='there' ? <Button {...buttonsInSight()} size="small" data-turn-next="there" disabled={Boolean(busy)} onClick={()=>thereAgain(turn)}>Try again</Button>
             : turn.next?.kind==='retry' ? <Box {...buttonsInSight()} sx={{display:'flex',flexWrap:'wrap',gap:.5}}>
               <Button size="small" data-turn-next="retry" disabled={Boolean(busy)} onClick={()=>again(turn,{to:turn.next.agentId || 'slatebox'})}>Try again</Button>
               {/* The person's words back in the box, to say it another way (never lost to a failed turn). */}

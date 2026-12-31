@@ -22,7 +22,8 @@ Meteor.methods({
   // A browser, once connected again: how its disconnect went (imports/api/client/connectionWatch.js).
   // Guests and people signed in alike; nothing about who is kept. Or { start }: a slate's opening that stalled, which
   // step and what was unanswered (imports/api/client/startWait.js). Or { broke }: a page that broke, and in which file
-  // (imports/api/client/page-errors.js), nothing with Do Not Track on.
+  // (imports/api/client/page-errors.js), nothing with Do Not Track on. Or { landing }: a saved drawing the page had to fetch
+  // itself (imports/api/client/standsHere.mjs, drawStored.mjs), in numbers.
   async [CONSTANTS.methods.connection.report](report) {
     if (report?.broke) {
       if (!privacySignalFromHeaders(this.connection?.httpHeaders)) pageErrors.report(report.broke, this.connection)
