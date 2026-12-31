@@ -53,7 +53,7 @@ test('two labels over each other are named with what to move where, and it helps
   assert.deepEqual(await adviceOn([...wide().map((n) => ({ ...n, options: { ...n.options, x: n.options.x + 900 } })), ...bars]), [])
   const long = bars.map((n) => (n.options.id === 'file3' ? label('file3', 90, 180, '3 server/infographics/pictures/export.mjs') : n)).concat(label('file4', 90, 222, '4 presentationDeck.mjs'))
   const [said, ...rest] = await adviceOn(long)
-  const [, id, y] = /^Notes lie over each other: "file3" and "file4" \(move "(file\d)" to y (\d+)\)\.$/.exec(said) ?? assert.fail(said)
+  const [, id, y] = /^Words run into each other: "file3" and "file4" \(move "(file\d)" to y (\d+)\)\.$/.exec(said) ?? assert.fail(said)
   assert.deepEqual(rest, [])
   assert.deepEqual(await adviceOn(long.map((n) => (n.options.id === id ? { ...n, options: { ...n.options, y: Number(y) } } : n))), [])
   // where neither has room near by, no place is named that is taken
@@ -80,6 +80,38 @@ test('a frame drawn over its notes is sent to the back, not its notes moved out'
   assert.match((await adviceOn([...wide(), note('small', 2000, 40, { width: 200, height: 40, borderWidth: 0 }), note('big', 1950, 0)]))[0], /^Words are hidden under another note: "small" under "big" \(move "(big|small)" to [xy] -?\d+\)\.$/)
   // a name that could hold words is not repeated
   assert.match((await adviceOn([...wide(), { ...frame, options: { ...frame.options, id: 'my "frame"' } }]))[0], / under a note \(send the one on top to the back: order "back"\)\.$/)
+})
+
+// Notes four agents laid over each other because the thing is so (real runs, 2026-12-31): 14 pairs, every word to be read.
+const MEANT = {
+  'a door on a walkway': [['walk', 0, 405, 1355, 90, 'Walkway 90 cm'], ['door', 0, 400, 100, 100, 'Door']],
+  'wall cabinets over base cabinets': [['sink', 160, 292, 240, 240, 'Sink\nH 90', 'bottom'], ['dishwasher', 400, 292, 240, 240, 'Dishwasher\nH 90', 'bottom'], ['drawers', 640, 292, 320, 240, 'Drawers\nH 90', 'bottom'],
+    ['wall80a', 160, 292, 320, 140, 'Wall cabinet\nH 70, from 150*'], ['wall80b', 480, 292, 320, 140, 'Wall cabinet\nH 70, from 150*']],
+  'the same with a hood over the hob': [['sink', 0, 0, 240, 240, 'Sink\nh 90', 'bottom'], ['dish', 240, 0, 240, 240, 'Dishwasher\nh 90', 'bottom'], ['drawers', 480, 0, 320, 240, 'Drawers\nh 90', 'bottom'],
+    ['hob', 808, 16, 224, 216, 'Oven, hob on top\nh 90', 'bottom'], ['up1', 0, 0, 320, 140, 'Wall cabinet\nh 70\nfrom 150* to 220'], ['up2', 320, 0, 320, 140, 'Wall cabinet\nh 70\nfrom 150* to 220'], ['hood', 800, 0, 240, 140, 'Hood\nh 65*\nfrom 155* to 220']],
+  'badges on the edge of cards': [['enterprise', 4232, 'Enterprise\n3 people', 'Open role: lead'], ['partners', 4464, 'Partners\nIvan Petrov\n2 people', 'Contractors only'], ['product', 5048, 'Product\nSam Okafor\n11 people', '2 open roles'], ['support', 5724, 'Support\nTom Reyes\n9 people', '1 open role']]
+    .flatMap(([id, x, text, badge]) => [[id, x, 4620, 212, 230, text], [`${id}-badge`, x + 8, 4826, 196, 48, badge]]),
+}
+
+test('boxes that lie over each other with every word to be read are left alone; hidden words, and words that run into each other, are named', async () => {
+  const drawn = (rows) => rows.map(([id, x, y, width, height, text, textYAlign = 'middle']) => note(id, x, y, { width, height, text, textYAlign, fontSize: 22 }))
+  let over = 0
+  for (const [what, rows] of Object.entries(MEANT)) {
+    const seen = sightOf(await slatePicture(slateOf(drawn(rows))))
+    assert.deepEqual([...seen.covered, ...seen.crossing], [], what)
+    assert.deepEqual(overlapAdvice(seen), [], what)
+    // (they do lie over each other: neither holds the other)
+    const apart = ([, ax, ay, aw, ah], [, bx, by, bw, bh]) => Math.min(ax + aw, bx + bw) - Math.max(ax, bx) <= 6 || Math.min(ay + ah, by + bh) - Math.max(ay, by) <= 6
+    const holds = ([, ax, ay, aw, ah], [, bx, by, bw, bh]) => bx >= ax && by >= ay && bx + bw <= ax + aw && by + bh <= ay + ah
+    over += rows.flatMap((a, i) => rows.slice(i + 1).filter((b) => !apart(a, b) && !holds(a, b) && !holds(b, a))).length
+  }
+  assert.equal(over, 14)
+  // a heading that needs a second line, which lies under the first note below it (a real run's, too)
+  const heading = (text) => [...wide(), label('h3', 0, 700, text, { width: 300, height: 34 }), note('q1', 0, 740, { backgroundColor: '#d5f0df' })]
+  assert.match((await adviceOn(heading('What is missing when the night shift takes over')))[0], /^Words are hidden under another note: "h3" under "q1" \(move "(h3|q1)" to y -?\d+\)\.$/)
+  assert.deepEqual(await adviceOn(heading('What is missing')), [])
+  // words over words with nothing between them
+  assert.match((await adviceOn([...wide(), label('one', 0, 700, 'Alerts look at errors only'), label('two', 40, 712, 'The canary runs for two minutes')]))[0], /^Words run into each other: "one" and "two" \(move "(one|two)" to y \d+\)\.$/)
 })
 
 test('tables, charts and white boxes on white are no overlap', async () => {

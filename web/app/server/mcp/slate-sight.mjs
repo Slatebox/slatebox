@@ -1,7 +1,7 @@
 // An agent sees the slate it made. After a call that drew a slate or changed much of it, the answer carries what a person
 // will see on opening it: a small picture drawn as the exports are (where the client takes pictures), and, only where
 // something is wrong, what is wrong and what helps, in one to three sentences (server/common/slate-sight.mjs). A small
-// edit is answered as before, unless what it made or moved lies over another note: then those two are named. So is a call whose picture can't be drawn in time: a save never fails or waits long for
+// edit is answered as before, unless words are hidden or run into each other by what it made or moved: then those two are named. So is a call whose picture can't be drawn in time: a save never fails or waits long for
 // this. An agent that asks for the slate or its file (slates.view, exports.slate) sees it too.
 //
 // The words go in the text and in structuredContent (sight: beside forPerson, not declared in the tools' schemas):

@@ -18,7 +18,6 @@ const FAR = 400 // and goes no farther than this: a longer way is a new layout, 
 const COVERS = 0.6 // a fill this strong hides what is under it
 const WORK = 2000000 // steps at most for one slate (some 10 ms), each side of an outline asked about a place is one: the rest of a huge slate is not looked at
 const POINTS = 120 // of an outline at most: a finer one is thinned
-const PLACES = 160 // on an outline's edge that are asked about
 
 const meets = (a, b, by = 0) => Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x) > by && Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y) > by
 const holds = (a, b, slack = 3) => b.x >= a.x - slack && b.y >= a.y - slack && b.x + b.width <= a.x + a.width + slack && b.y + b.height <= a.y + a.height + slack
@@ -60,19 +59,6 @@ function hides(rings, line, work) {
   let run = 0
   for (let x = line.x + step / 2; x < line.x + line.width && work.left > 0; x += step) { run = inside(rings, x, y, work) ? run + 1 : 0; if (run > 1) return true }
   return false
-}
-/** Whether two notes' outlines lie over each other by more than a touch: a place on the one's edge well inside the other. */
-function overlaps(a, b, work) {
-  const edge = (from, to) => {
-    const step = Math.max(8, (4 * (from.box.width + from.box.height)) / PLACES)
-    return from.outline.some((ring) => ring.some(([ax, ay], i) => {
-      const [bx, by] = ring[(i + 1) % ring.length], n = Math.min(PLACES, Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / step)))
-      work.left -= n
-      for (let k = 0; k < n && work.left > 0; k++) if (deepIn(to, ax + ((bx - ax) * k) / n, ay + ((by - ay) * k) / n, 6, work)) return true
-      return false
-    }))
-  }
-  return edge(a, b) || edge(b, a)
 }
 /** Whether a place is inside a note and at least `by` from its edge. */
 const deepIn = (note, x, y, by, work) => x > note.box.x + by && x < note.box.x + note.box.width - by && y > note.box.y + by && y < note.box.y + note.box.height - by &&
@@ -152,8 +138,6 @@ const around = (boxes) => {
 }
 /** What a person sees of a note: its box where it is filled, and its words. */
 const seenOf = (n) => around([...(n.filled || !n.lines.length ? [n.box] : []), ...n.lines])
-/** Whether a note's box shows on what is behind it: a white one with no border on a white slate does not. */
-const stands = (n, ground) => n.filled && (Boolean(n.node.gradient) || (n.node.strokeWidth !== 0 && seen(n.node.stroke)) || String(n.node.fill).toLowerCase() !== String(ground).toLowerCase())
 
 /**
  * The shortest way to part two notes that lie over each other: { id, x } or { id, y }, where one of them goes, or null when
@@ -222,7 +206,8 @@ export function sightOf(picture, { moved = null } = {}) {
   }))
   const ground = picture.backdrop?.gradient ? null : picture.background ?? '#ffffff'
   const covered = [], crossing = [], hidden = new Set(), faint = new Set(), through = []
-  // later notes are drawn over earlier ones
+  // later notes are drawn over earlier ones; boxes that lie over each other with every word to be read are meant so (a door on a
+  // walkway, wall cabinets over the base ones, a badge on a card): nothing is said of them
   notes.forEach((n, at) => {
     if (!n.lines.length) return
     notes.forEach((other, k) => {
@@ -230,7 +215,6 @@ export function sightOf(picture, { moved = null } = {}) {
       work.left -= n.lines.length * (other.lines.length + 1)
       if (other.covers && n.lines.some((line) => meets(line, other.box, 2) && hides(other.outline, line, work))) { hidden.add(n); covered.push([n, other]) }
       else if (other.lines.some((b) => n.lines.some((a) => meets(a, b, 2)))) crossing.push([n, other])
-      else if (stands(n, ground) && stands(other, ground) && other.lines.length && meets(n.box, other.box, 6) && !holds(n.box, other.box) && !holds(other.box, n.box) && overlaps(n, other, work)) crossing.push([n, other])
     })
     const under = n.filled ? n.node.fill : notes.slice(0, at).findLast((other) => other.filled && holds(other.box, n.box))?.node.fill ?? ground
     if (n.lines.some((line) => { const c = contrast(line.color, under); return c !== null && c < 2.6 })) faint.add(n.id)
@@ -284,8 +268,8 @@ const name = (id) => (PLAIN_ID.test(id) ? `"${id}"` : 'a note')
 const some = (ids) => ids.slice(0, SHOWN).map(name).join(', ') + (ids.length > SHOWN ? ` and ${ids.length - SHOWN} more` : '')
 
 /**
- * The notes that lie over each other, two by two, and what to move where, or to lay behind or in front (x, y or order, as
- * update_nodes takes them); [] when none do.
+ * The notes whose words are hidden or run into each other, two by two, and what to move where, or to lay behind or in front
+ * (x, y or order, as update_nodes takes them); [] when none do.
  * among: only the pairs with one of these ids in them.
  */
 export function overlapAdvice(sight, among = null) {
@@ -304,7 +288,7 @@ export function overlapAdvice(sight, among = null) {
     return `${shown.map((set) => `${some(set.map(({ notes }) => notes[0]))} ${join} ${name(set[0].notes[1])} (${help(set[0], set.length)})`).join('; ')}${left ? `; and ${left} more` : ''}.`
   }
   const covered = said(sight?.covered, 'under'), crossing = said(sight?.crossing, 'and')
-  return [...(covered ? [`Words are hidden under another note: ${covered}`] : []), ...(crossing ? [`Notes lie over each other: ${crossing}`] : [])]
+  return [...(covered ? [`Words are hidden under another note: ${covered}`] : []), ...(crossing ? [`Words run into each other: ${crossing}`] : [])]
 }
 
 /**
