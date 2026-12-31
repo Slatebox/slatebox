@@ -112,7 +112,7 @@ export default definePrompts([
     slot: 'refine',
     title: 'Presentation planning: a refinement',
     // here: the step on the screen as the person said it, a JSON string of numbers and note ids (presentationReply.mjs stepOnScreen)
-    body: '{{message}}{{#slateChanged}} The slate is now: {{slate}}{{/slateChanged}}{{#onStep}} (On the screen as they say this: {{here}}. Steps are counted from 0. "Here", "this step", "this one" and words like them, in any language, mean that step alone: every other step stays as it is.){{/onStep}}',
+    body: '{{message}}{{#slateChanged}} The slate is now: {{slate}}{{/slateChanged}}{{#onStep}} (On the screen as they say this: {{here}}. Steps are counted from 0, as the person sees them; "steps" says what of your plan each one is. "Here", "this step", "this one" and words like them, in any language, mean that step alone, and so do words that name no step and speak of what is seen there, like "the words are too long": every other step stays as it is.){{/onStep}}',
     variables: { message: { type: 'string', required: true, source: 'user', untrusted: true }, slateChanged: server('boolean', false), slate: { type: 'string', required: false, source: 'slate', untrusted: true }, onStep: server('boolean', false), here: { type: 'string', required: false, source: 'slate', untrusted: true } },
   },
   {
@@ -168,12 +168,36 @@ export default definePrompts([
     body: 'Whether this plan does what they asked for, or any part of it: do every part that can be done. false only when no field of this plan can do any of it, or all of it is so already: then leave the segments and every text but the reply empty. This plan cannot choose the side a step is seen from, how far it leans, how close it is, its light or what is behind it, move or animate a note, change speaker notes that are there already, or change what stands on the slate. Never put something else in its place',
   },
   {
+    id: 'tool.create-presentation.about',
+    surface: 'presentation',
+    kind: 'tool-description',
+    slot: 'about',
+    title: 'Presentation planning: which steps a refinement is about',
+    body: 'The numbers of the steps their words mean, counted as in "steps": the one on the screen alone where they name no other, or the ones they name. A step that is split, moved, taken out or put together with another one is meant, and so is the step beside which they want a new one. Words about something that stands on several steps, such as prices or a name, mean every one of those, the title and the ending too. An empty list only where they mean the whole presentation or its style. Only these steps are changed: all else of this plan is put back as it was',
+  },
+  {
+    id: 'tool.create-presentation.removed',
+    surface: 'presentation',
+    kind: 'tool-description',
+    slot: 'removed',
+    title: 'Presentation planning: which steps a refinement takes out',
+    body: 'The numbers of all steps that are gone in this plan because their words ask for it, as "steps" counts them: taken out, or put together with another one, also where they mean the whole presentation. The person is told of each. Else an empty list',
+  },
+  {
+    id: 'tool.create-presentation.added',
+    surface: 'presentation',
+    kind: 'tool-description',
+    slot: 'added',
+    title: 'Presentation planning: how many steps a refinement adds',
+    body: 'How many more steps their words ask for: 1 for one new step, or for a step split in two. Else 0',
+  },
+  {
     id: 'tool.create-presentation.reply',
     surface: 'presentation',
     kind: 'tool-description',
     slot: 'reply',
     title: 'Presentation planning: what a refinement answers the person',
-    body: 'One plain sentence to the person in the language they wrote in: what you changed and on which step, and what of it cannot be done here and why. Only what this plan truly does. The side, closeness, light and background of a step in 3D are set by hand under Angle & light: say so when they ask for those. Nothing about cost, credits or what is free, also when asked: you do not know it',
+    body: 'One plain sentence to the person in the language they wrote in: what you changed and on which step, and what of it cannot be done here and why. Only what this plan truly does. Name a step by its number alone, the word for step in their language and the number, as in "Step 3"; never by a layout, a segment, a note id or another word of this tool, and give times in seconds. Everything in one language. The side, closeness, light and background of a step in 3D are set by hand under Angle & light: say so when they ask for those. Nothing about cost, credits or what is free, also when asked: you do not know it',
   },
   {
     id: 'tool.create-presentation.image-query',

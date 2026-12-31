@@ -74,7 +74,8 @@ import {
 } from './hidden-decks.mjs'
 import { playerLogo } from './organization-settings-core.mjs'
 import { sharingRefusal } from '../sharing/sharing-refusal.mjs'
-import { freeWhenNothingMade, placeNow, samePlan, saidOfChange, saidOfNone, saidOfWords, stepOnScreen } from './presentationReply.mjs'
+import { freeWhenNothingMade, placeNow, samePlan, saidOfNone, saidOfSteps, saidOfWords, stepOnScreen } from './presentationReply.mjs'
+import { changedSteps, framesKept, goneSteps, heldTo, inRuns, playAgain, scenesHeld, stepList, stepsMeant, wholeTo } from './presentationHold.mjs'
 import { SCENE_PROBLEMS, saveScenes, saveSteps, wholeLists } from './presentationScenes.mjs'
 import { STEP_NOTES_MOST } from '../../imports/api/common/step-changes.mjs'
 import { draftedNotes, notesCarried, notesForSteps, notesMoved, stepKey, withoutSpeakerNotes } from '../../imports/api/common/speaker-notes.mjs'
@@ -1256,9 +1257,16 @@ const userNameOf = (user) => {
 }
 
 // What a new plan is made with, of the deck before it.
-const DECK_BEFORE = { [SAVE_MARK]: 1, paidBy: 1, version: 1, name: 1, description: 1, automatic: 1, isPublished: 1, viewpointsManuallyChanged: 1, direction: 1, imagesDay: 1, imagesFound: 1, presentationData: 1, viewpoints: 1, 'deck.style': 1, 'deck.steps.sid': 1, 'deck.steps.nodeIds': 1, 'deck.steps.lift': 1, 'deck.steps.layout': 1, 'deck.steps.deep': 1, 'deck.steps.narrative': 1, 'deck.version': 1, showNarrative: 1, hideMenuOnPublish: 1, autoplayOnPublish: 1, layoutKey: 1 }
+const DECK_BEFORE = { [SAVE_MARK]: 1, paidBy: 1, version: 1, name: 1, description: 1, automatic: 1, isPublished: 1, viewpointsManuallyChanged: 1, direction: 1, imagesDay: 1, imagesFound: 1, presentationData: 1, viewpoints: 1, style: 1, 'deck.style': 1, 'deck.steps.sid': 1, 'deck.steps.nodeIds': 1, 'deck.steps.lift': 1, 'deck.steps.layout': 1, 'deck.steps.deep': 1, 'deck.steps.narrative': 1, 'deck.version': 1, showNarrative: 1, hideMenuOnPublish: 1, autoplayOnPublish: 1, layoutKey: 1 }
 // What a day of requests that came to nothing may cost a person nothing (loaded only when somebody asks for a change).
 const dayOfTries = async () => (await import('../design/meteor')).freeTries
+/** Whether this one may still come to nothing for nothing today; then it is counted. */
+const nothingMadeToday = async (userId) => {
+  const day = await dayOfTries().catch(() => null)
+  if (!day || !await day.count(userId).then((count) => count < day.most(), () => false)) return false
+  await day.add(userId).catch(() => {})
+  return true
+}
 
 // Plan the slate (or refine this person's plan) with the AI, and save the deck. `layout` is the
 // kept layout (presentationRequest.mjs): it is what the AI is sent and what its plan is checked
@@ -1295,8 +1303,9 @@ async function analyzePresentation(args, user, stored, layout, counted, options)
     const kept = await planAndKeep(args, user, stored, layout, noted, options, costs)
     end(costs.saved)
     await settlePictures(costs)
-    // it is there (or, a preview, handed over): what it cost stays
-    await delivered(paid.request)
+    // it is there (or, a preview, handed over): what it cost stays. Nothing came of it after all: it is given back, a few times a day
+    if (!(costs.planned && kept?.unchanged && await nothingMadeToday(user._id))) await delivered(paid.request)
+    else await giveBackRequest(paid.request)
     await Promise.all(costs.known)
     return kept
   } catch (error) {
@@ -1354,11 +1363,17 @@ async function planAndKeep(args, user, stored, layout, counted, { brief = '', to
   const renewed = refining && slateChanged === true
   const stepMeant = async () => {
     const { onStep, onVersion } = args
-    if (!refining || renewed || !latestDeck || !Number.isInteger(onStep) || !Number.isInteger(onVersion)) return null
-    if (onVersion === latestDeck.version) return stepOnScreen(stepsBefore, onStep)
+    if (!refining || renewed || !latestDeck || !Number.isInteger(onStep) || !Number.isInteger(onVersion)) return -1
+    if (onVersion === latestDeck.version) return onStep
     const open = await SlatePresentations.findOneAsync({ slateShareId: slate.shareId, userId: user._id, version: onVersion, ...deck }, { fields: { viewpoints: 1, 'deck.steps.sid': 1, 'deck.steps.nodeIds': 1 } })
-    return stepOnScreen(stepsBefore, placeNow(stepsBefore, (open?.deck?.steps?.length ? open.deck.steps : open?.viewpoints)?.[onStep]))
+    return placeNow(stepsBefore, (open?.deck?.steps?.length ? open.deck.steps : open?.viewpoints)?.[onStep])
   }
+  // The version before as its steps play, for what is meant and what is put back (presentationHold.mjs): a worn style's deck says what each step is
+  const before = latestDeck && { ...latestDeck, style: latestDeck.style ?? latestDeck.deck?.style ?? null, viewpoints: latestDeck.viewpoints?.length === stepsBefore.length
+    ? latestDeck.viewpoints.map((step, at) => { const { layout: kind, deep } = stepsBefore[at]; return { ...step, ...(kind && { layout: kind }), ...(deep && { deep }) } }) : stepsBefore }
+  // (what is put back goes to the page and into the new version: without the words of a note a board hides by now)
+  if (forget) Object.assign(before, forget({ viewpoints: before.viewpoints }))
+  const seenAt = await stepMeant(), here = seenAt >= 0 ? stepOnScreen(stepsBefore, seenAt, stepList(before)) : null
   const prompts = presentationPrompts({ layout, scenes, isTemplate: Boolean(slate.isTemplate) })
   const intention = prompts.settingsFor(slate.intentionId)
   // A conversation keeps the system text it was planned with, so a refinement is planned as the plan
@@ -1377,7 +1392,7 @@ async function planAndKeep(args, user, stored, layout, counted, { brief = '', to
     content: [{
       type: 'text',
       // (the page may have written a line into it that a board hides by now)
-      text: prompts.refinement((forget ? refinementWithout(refinementMessage, forget.told) : String(refinementMessage)).slice(0, MAX_SAID_CHARS), slateChanged, await stepMeant()),
+      text: prompts.refinement((forget ? refinementWithout(refinementMessage, forget.told) : String(refinementMessage)).slice(0, MAX_SAID_CHARS), slateChanged, here),
     }],
   }
   const earlier = history.filter((row) => row.prompt).map((row) => row.prompt)
@@ -1403,7 +1418,7 @@ async function planAndKeep(args, user, stored, layout, counted, { brief = '', to
   const reqOpts = {
     system: systemPrompt,
     prompts: promptsToSend,
-    functions: planFunctions(undefined, { wish: pictureWishField(pictureWords), refining, renewed }),
+    functions: planFunctions(undefined, { wish: pictureWishField(pictureWords), refining, renewed, pointed: Boolean(here) }),
     function_call: { name: 'createPresentation' },
     feature: 'presentation',
     // Named, so a plan made outside a Meteor method (presentations.create) is the person's too.
@@ -1461,6 +1476,27 @@ async function planAndKeep(args, user, stored, layout, counted, { brief = '', to
     }
     return record
   }
+  // Only the steps that are meant change: what else the plan changes is put back (the agent says which are meant, never whether it kept to them).
+  const meant = (plan) => (here ? stepsMeant(plan, stepsBefore.length) : null)
+  const composed = (direction, style = before.style ?? direction.style) => composeDeck(layout, direction, { style }).steps
+  const going = (plan) => (Array.isArray(plan.takenOut) ? plan.takenOut : []).filter(Number.isInteger)
+  // The version before with those steps as the plan has them, scenes and all, or null where a step would be lost that nobody asked to take out.
+  // Of the whole presentation: the plan with the steps in it that it left out without a word, or undefined where there are none.
+  const held = new WeakMap()
+  const heldPlan = async (plan) => {
+    if (!held.has(plan) && !meant(plan)) {
+      const whole = here ? deckOf(plan, false) : null, now = whole ? wholeTo(before, whole, going(plan), (direction) => composed(direction, whole.style)) : undefined
+      held.set(plan, now && scenesHeld(now, await liftedOf({ viewpoints: now.viewpoints, direction: now.direction, style: now.style }, false)))
+    } else if (!held.has(plan)) {
+      const sections = (before.direction?.steps && plan.direction?.steps) || (scenes.length ? deckOf(plan, false) : plan).viewpoints
+      const now = heldTo(before, { sections, direction: plan.direction, added: plan.added }, meant(plan), going(plan), (direction) => composed(direction))
+      held.set(plan, now && scenesHeld(now, await liftedOf({ viewpoints: now.viewpoints, direction: now.direction, style: now.style }, false)))
+    }
+    return held.get(plan)
+  }
+  // The meant steps' places for a picture that have none yet: only those are searched for, never another step's.
+  const theirPlaces = (one) => one.direction && { ...one.direction, ...(!one.touched.has('_title') && !one.direction.cover?.url && { cover: undefined }),
+    steps: one.direction.steps.map((step) => { if (one.touched.has(step.sid)) return step; const { image, images, ...rest } = step; return { ...rest, ...(image?.url && { image }), ...(images?.every(({ url }) => url) && { images }) } }) }
   // What somebody decided about a step (2D or 3D, its scene) stays on the step that shows the same notes; of a deck made
   // without the agent, every scene, and the scenes added after its steps.
   const withScenesOf = (row, record) => {
@@ -1470,8 +1506,11 @@ async function planAndKeep(args, user, stored, layout, counted, { brief = '', to
     const made = { ...kept, ...oneTalk(kept, { fresh: true, wrote: true }) }
     return { ...made, from, left: before.filter(decided).length > scenes }
   }
-  const titled = (plan) => ({ name: String(plan?.name || '').trim() || `${slate.name || 'Slate'} presentation`, description: String(plan?.description || '').trim() })
-  const notesDrafted = (plan, inPlan) => draftedNotes(plan, layoutIds(layout), inPlan.viewpoints)
+  const titled = (plan) => (meant(plan) ? { name: latestDeck.name, description: latestDeck.description ?? '' } : { name: String(plan?.name || '').trim() || `${slate.name || 'Slate'} presentation`, description: String(plan?.description || '').trim() })
+  const notesDrafted = (plan, inPlan) => {
+    const about = meant(plan), notes = draftedNotes(plan, layoutIds(layout), inPlan.viewpoints)
+    return about ? notes.filter(({ at }) => about.includes(inPlan.from[at])) : notes
+  }
   // A new version keeps what was written on the one before: each step still there takes its words along, stored words
   // before the agent's fresh drafts, and words of a step that is gone stay kept (speaker-notes.mjs notesCarried). Read as
   // they are stored, never from a copy cleaned for showing.
@@ -1486,9 +1525,12 @@ async function planAndKeep(args, user, stored, layout, counted, { brief = '', to
   // pictures were named: which are found for a plan shows only after it.
   let onlyWords = null // (what differs where the steps are as they were)
   const asBefore = async (plan) => {
-    if (!latestDeck || namesPictures(pictureWords)) return false
-    const now = withScenesOf(latestDeck, await liftedOf(deckOf(plan, false), false)), { before, notesBefore, notes } = await notesWith(now, notesDrafted(plan, now))
-    const was = { ...latestDeck, said: notesForSteps(before.viewpoints, notesBefore) }, is = { ...now, ...titled(plan), said: notesForSteps(now.viewpoints, notes) }
+    if (!latestDeck) return false
+    const mine = await heldPlan(plan)
+    if (mine === null) return true // (a step nobody asked to take out would be lost: nothing is changed)
+    if (namesPictures(pictureWords) && !(mine && !(mine.direction && pendingImages(theirPlaces(mine))))) return false
+    const now = withScenesOf(latestDeck, mine || await liftedOf(deckOf(plan, false), false)), { before: stored, notesBefore, notes } = await notesWith(now, notesDrafted(plan, now))
+    const was = { ...(mine ? before : latestDeck), said: notesForSteps(stored.viewpoints, notesBefore) }, is = { ...now, ...titled(plan), said: notesForSteps(now.viewpoints, notes) }
     onlyWords = saidOfWords(was, is)
     return samePlan(was, is)
   }
@@ -1523,7 +1565,8 @@ async function planAndKeep(args, user, stored, layout, counted, { brief = '', to
     throw new Meteor.Error('invalid-presentation-plan', 'There is nothing on this slate to present yet.')
   }
   costs.planned = persist // (what goes wrong from here on is that it isn't saved)
-  let record = deckOf(plan, automatic)
+  const mine = automatic ? null : await heldPlan(plan)
+  let record = mine ?? deckOf(plan, automatic)
   // Pictures for every styled deck a signed-in person makes, the AI's or Slatebox's own: the
   // pictures this person's last deck found are reused; the rest are found within the time left.
   const imageTime = pictureTime(Date.now() - started)
@@ -1544,7 +1587,7 @@ async function planAndKeep(args, user, stored, layout, counted, { brief = '', to
     .filter((place) => place === 'cover' || place.length)
   let foundImages = 0
   if (persist && styled && record.direction && !user.isAnonymous && !asItPlays) {
-    const pictured = await deckPictures(record.direction, {
+    const pictured = await deckPictures(mine ? theirPlaces(mine) : record.direction, {
       user,
       slateShareId: slate.shareId,
       earlier: latestDeck?.direction ? [latestDeck.direction] : [],
@@ -1566,15 +1609,28 @@ async function planAndKeep(args, user, stored, layout, counted, { brief = '', to
       },
     })
     foundImages = pictured.found
-    const composed = composeDeck(layout, pictured.direction, { style: record.style })
-    const checked = deckQuality(composed, record.style)
+    const direction = mine ? (record = playAgain(mine, (direction) => composed(direction), pictured.direction)).direction : pictured.direction
+    const deckNow = composeDeck(layout, direction, { style: record.style })
+    const checked = deckQuality(deckNow, record.style)
     record = stampQuality({
-      ...record, direction: pictured.direction, viewpoints: composed.steps,
+      ...record, direction, viewpoints: mine ? record.viewpoints : deckNow.steps,
       quality: { ...checked, ...(record.quality?.recomposed && { recomposed: true, feedback: record.quality.feedback }) },
     })
   }
-  record = await liftedOf(record, automatic)
+  if (!mine) record = await liftedOf(record, automatic)
+  else if (!record.quality) record = stampQuality({ ...record, quality: record.direction ? deckQuality(composeDeck(layout, record.direction, { style: record.style }), record.style) : planQuality(record.viewpoints, layout, { workshop: scenes.length > 0 }) })
   let inPlan = withScenesOf(latestDeck, record)
+  // Pictures were asked for on this step, and none was found: it is as it was, so there is no new version and nothing is charged
+  if (mine && !mine.whole && !foundImages && samePlan({ ...before, said: [] }, { ...inPlan, name: before.name, description: before.description, said: [] }) && !notesDrafted(plan, inPlan).length) return { unchanged: true, reply: saidOfNone(plan, false) }
+  // Which steps are others than they were, by number, wherever one is not the one on the screen: a sentence read as the whole presentation shows at once
+  const stepsSaid = { runs: '', others: false, gone: [], putBack: Boolean(mine?.undone) }
+  if (here) {
+    const changed = changedSteps(before, inPlan, inPlan.from, mine?.placed), frames = framesKept(before, inPlan, inPlan.from, going(plan))
+    Object.assign(stepsSaid, { runs: inRuns(changed), gone: goneSteps(before, inPlan, inPlan.from, going(plan), mine?.retold), kept: [...(mine?.kept ?? []), ...frames], ...(frames.length && { putBack: true }), others: changed.some((at) => inPlan.from[at] !== seenAt && inPlan.viewpoints[at].sid !== before.viewpoints[seenAt].sid) })
+  }
+  // (what the agent reads of its own plan the next time: what was put back is not in the presentation)
+  const putBack = mine?.whole ? inRuns(inPlan.viewpoints.flatMap(({ sid }, at) => (mine.back.has(sid) ? [at] : []))) : ''
+  const received = mine?.whole && !putBack ? PLAN_RECEIVED : mine?.whole ? `${PLAN_RECEIVED} What this plan left out without naming it in "takenOut" was put back as it was, at steps ${putBack}, as they are numbered now: plan on from there.` : mine ? `${PLAN_RECEIVED} Changed in the presentation: only what is at its steps ${stepsSaid.runs || 'named in "about"'}, as they are numbered now. All else of this plan was put back as it was before it: plan on from there.` : PLAN_RECEIVED
   const { style, quality } = record, { viewpoints } = inPlan
   // The speaker notes the AI drafted with its plan, kept for the deck's steps (speaker-notes.mjs).
   let speakerNotes = graphic ? graphic.speakerNotes : automatic ? [] : notesDrafted(plan, inPlan)
@@ -1688,11 +1744,11 @@ async function planAndKeep(args, user, stored, layout, counted, { brief = '', to
     const answer = toolUse
       ? [
           { role: 'assistant', content: response.json.content },
-          { role: 'user', content: [{ type: 'tool_result', tool_use_id: toolUse.id, content: PLAN_RECEIVED }] },
+          { role: 'user', content: [{ type: 'tool_result', tool_use_id: toolUse.id, content: received }] },
         ]
       : [
           { role: 'assistant', content: JSON.stringify(plan) },
-          { role: 'user', content: PLAN_RECEIVED },
+          { role: 'user', content: received },
         ]
     if (!refining) {
       await SlatePresentationConversations.removeAsync(conversation)
@@ -1723,7 +1779,7 @@ async function planAndKeep(args, user, stored, layout, counted, { brief = '', to
     // a refusal by the meter says which, with the pay sheet's action (the banner offers it)
     ...(automatic && { reason: planned.reason, ...(planned.pay && { code: planned.code, pay: planned.pay }) }),
     ...(planned.trivial && { trivial: true }),
-    ...(refining && { reply: onlyWords ?? saidOfChange(plan) }),
+    ...(refining && { reply: onlyWords ?? saidOfSteps(plan, stepsSaid) }),
     // words that speak of pictures, read as no wish for any, on a presentation without pictures: one line on how to get some
     // pictures asked for on steps that could not be told: never silence (PLACES_HINT)
     ...(persist && (pictureChoice.unplaced ? { picturesHint: PLACES_HINT } : pictureChoice.hint && !hasPictures(inPlan.direction) && { picturesHint: PICTURES_HINT })),

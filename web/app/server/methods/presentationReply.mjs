@@ -3,19 +3,20 @@
 import { stepKey } from '../../imports/api/common/speaker-notes.mjs'
 import { ownName, stepId } from '../../imports/api/common/step-ids.mjs'
 
-/** Said first wherever nothing came of it: the agent's own sentence may be in another language, or not plain enough. */
+/** Said first wherever nothing came of it: the agent's own sentence may not be plain enough. In their language where the agent gave it (ownWords). */
 export const NOTHING_CHANGED = 'Nothing was changed.'
 const CHANGED = 'The presentation is changed.', SAME = `${NOTHING_CHANGED} Slatebox found no way to do that here. Say it another way, or press Edit step.`
-const REPLY_MAX = 240, NOTES_MAX = 60
+const REPLY_MAX = 240, NOTES_MAX = 60, GONE_WORDS = 40, GONE_NAMED = 3
 
 /**
  * The step on the screen as the planner is told it, a JSON string: its number and the last one's as the presenter's counter
  * shows them, its layout and its notes (their ids: the planner has their words, and a hidden one's are never repeated here).
+ * list: what every step is, for a sentence that names another one (presentationHold.mjs stepList).
  * → null where there is no such step.
  */
-export function stepOnScreen(steps, at) {
+export function stepOnScreen(steps, at, list = null) {
   const step = Number.isInteger(at) && at >= 0 ? steps?.[at] : null
-  return step ? JSON.stringify({ step: at, of: steps.length - 1, layout: step.layout ?? 'group', notes: [step.nodeIds ?? []].flat().slice(0, NOTES_MAX).map(String) }) : null
+  return step ? JSON.stringify({ step: at, of: steps.length - 1, layout: step.layout ?? 'group', notes: [step.nodeIds ?? []].flat().slice(0, NOTES_MAX).map(String), ...(list && { steps: list }) }) : null
 }
 
 /**
@@ -36,11 +37,29 @@ export function replyOf(raw) {
 }
 export const saidOfChange = (raw) => replyOf(raw) || CHANGED
 /** cannot: the agent itself said so. Where it said it did something and the plan is the one there was, its sentence is not true and is left out. */
-export const saidOfNone = (raw, cannot) => (cannot && replyOf(raw) ? `${NOTHING_CHANGED} ${replyOf(raw)}` : SAME)
+export const saidOfNone = (raw, cannot) => (cannot && replyOf(raw) ? `${ownWords(raw?.nothing, NOTHING_CHANGED).replace(/([^.!?。！？।])$/, '$1.')} ${replyOf(raw)}` : SAME)
+/** A few fixed words of ours in the language they wrote in, as the agent gave them, or ours: one short line without a number. */
+const ownWords = (given, ours) => { const text = typeof given === 'string' ? given.replace(/\s+/g, ' ').trim() : ''; return text && text.length <= 60 && !/\d/.test(text) ? text : ours }
+/**
+ * What is said of a change: the agent's sentence, wherever another step than the one on the screen changed the numbers of all that
+ * did (runs: '2, 5-7'), and every step that is gone ([its number before, its words]): nobody loses one without reading it.
+ * kept: those its plan had left out without a word, put back. putBack: its plan changed more than was meant and that is undone, so its sentence may not be true.
+ */
+export function saidOfSteps(raw, { runs, others, gone = [], kept = [], putBack }) {
+  const line = (given, ours, list) => `${ownWords(given, ours).replace(/\s*[:：.]$/, '')}${list}.`, brief = (text) => { const short = text.replace(/[\s.!。…:;,]+$/, ''); return short.length > GONE_WORDS ? `${short.slice(0, GONE_WORDS).replace(/\s+\S*$/, '')}…` : short }
+  const changed = runs && (others || putBack) && line(raw?.changedSteps, 'Changed steps', `: ${runs}`)
+  const listed = (all, name) => all.map(([at, words]) => name(at, brief(words))).join('; ')
+  // (from four on how many, and some of them by their words)
+  const many = typeof raw?.goneMany === 'string' && /^[^\d]{0,60}$/.test(raw.goneMany.trim()) && raw.goneMany.match(/\bN\b/g)?.length === 1 ? raw.goneMany.trim() : 'Taken out: N steps, among them', some = gone.filter(([, words]) => brief(words)).slice(0, GONE_NAMED)
+  const out = gone.length > GONE_NAMED && some.length ? `${many.replace(/\s*[:：.]$/, '').replace(/\bN\b/, gone.length)} ${some.map(([, words]) => brief(words)).join(', ')}.`
+    : gone.length > 0 && line(raw?.gone, 'Taken out: step', ` ${listed(gone, (at, words) => [at, words].filter((one) => one !== '').join(', '))}`)
+  const back = kept.length > 0 && line(raw?.kept, 'Kept', `: ${listed(kept, (at, words) => words || at)}`)
+  return [!(putBack && (changed || out || back)) && saidOfChange(raw), changed, out, back].filter(Boolean).join(' ')
+}
 
 // What nobody sees of a step: its lasting name. A picture counts by being there: which one is found for it is not the planner's.
 const UNSEEN = new Set(['sid', 'quality']), PICTURE = new Set(['image', 'cover'])
-function seen(value) {
+export function seen(value) {
   if (Array.isArray(value)) return value.map(seen)
   if (!value || typeof value !== 'object') return value
   return Object.fromEntries(Object.keys(value).sort().filter((key) => !UNSEEN.has(key))

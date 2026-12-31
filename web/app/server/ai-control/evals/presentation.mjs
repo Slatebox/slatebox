@@ -7,5 +7,6 @@ export default [
   { name: 'With a brief', sample: 'brief', assert: ['renders', 'noPlaceholders', 'answered', 'toolCalled', 'parses', { maxLatencyMs: 20000 }] },
   { name: 'A topic alone', sample: 'points', assert: ['renders', 'noPlaceholders', 'answered', 'toolCalled', 'parses', { maxLatencyMs: 20000 }] },
   { name: 'A topic with a brief', sample: 'pointsBrief', assert: ['renders', 'noPlaceholders', 'answered', 'toolCalled', 'parses', { maxLatencyMs: 20000 }] },
+  { name: 'A change to one step', sample: 'step', assert: ['renders', 'noPlaceholders', 'answered', 'toolCalled', 'parses', { maxLatencyMs: 20000 }] },
   { name: 'A refinement', sample: 'refine', assert: ['renders', 'noPlaceholders', 'answered', 'toolCalled', 'parses', { maxLatencyMs: 20000 }] },
 ]

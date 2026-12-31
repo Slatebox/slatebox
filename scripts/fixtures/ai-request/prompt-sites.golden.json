@@ -27336,7 +27336,7 @@
             },
             "reply": {
               "type": "string",
-              "description": "One plain sentence to the person in the language they wrote in: what you changed and on which step, and what of it cannot be done here and why. Only what this plan truly does. The side, closeness, light and background of a step in 3D are set by hand under Angle & light: say so when they ask for those. Nothing about cost, credits or what is free, also when asked: you do not know it, 25 words or less"
+              "description": "One plain sentence to the person in the language they wrote in: what you changed and on which step, and what of it cannot be done here and why. Only what this plan truly does. Name a step by its number alone, the word for step in their language and the number, as in \"Step 3\"; never by a layout, a segment, a note id or another word of this tool, and give times in seconds. Everything in one language. The side, closeness, light and background of a step in 3D are set by hand under Angle & light: say so when they ask for those. Nothing about cost, credits or what is free, also when asked: you do not know it, 25 words or less"
             }
           },
           "required": [
@@ -27697,7 +27697,15 @@
             },
             "reply": {
               "type": "string",
-              "description": "One plain sentence to the person in the language they wrote in: what you changed and on which step, and what of it cannot be done here and why. Only what this plan truly does. The side, closeness, light and background of a step in 3D are set by hand under Angle & light: say so when they ask for those. Nothing about cost, credits or what is free, also when asked: you do not know it, 25 words or less"
+              "description": "One plain sentence to the person in the language they wrote in: what you changed and on which step, and what of it cannot be done here and why. Only what this plan truly does. Name a step by its number alone, the word for step in their language and the number, as in \"Step 3\"; never by a layout, a segment, a note id or another word of this tool, and give times in seconds. Everything in one language. The side, closeness, light and background of a step in 3D are set by hand under Angle & light: say so when they ask for those. Nothing about cost, credits or what is free, also when asked: you do not know it, 25 words or less"
+            },
+            "nothing": {
+              "type": "string",
+              "description": "The sentence \"Nothing was changed.\" in the language they wrote in"
+            },
+            "changedSteps": {
+              "type": "string",
+              "description": "The words \"Changed steps\" in the language they wrote in, without a number"
             }
           },
           "required": [
@@ -27709,7 +27717,9 @@
             "style",
             "title",
             "changes",
-            "reply"
+            "reply",
+            "nothing",
+            "changedSteps"
           ]
         }
       }

@@ -185,9 +185,10 @@ const imageSchemaWith = (text) => ({
  * overviews (the server adds their notes: the AI never lists every note twice). text(id) gives a
  * prompt's text: the published one for a request (planFunctions()), the built-in for PLAN_FUNCTIONS.
  * refining: somebody asked for a change, so it also says whether this plan makes it, in one sentence to them (presentationReply.mjs).
+ * pointed: it is told which step is on the screen, so it says which steps their words mean (presentationHold.mjs).
  * renewed: the slate has changed, so there is always something to change, and only the sentence is asked for.
  */
-export function planFunctions(text = promptText, { solids = solidsHere(), wish = null, refining = false, renewed = false } = {}) {
+export function planFunctions(text = promptText, { solids = solidsHere(), wish = null, refining = false, renewed = false, pointed = false } = {}) {
   // (wish: the one question about the person's words on pictures, deck-pictures-asked.mjs pictureWishField; null asks nothing)
   const imageSchema = imageSchemaWith(text)
   return [
@@ -198,6 +199,7 @@ export function planFunctions(text = promptText, { solids = solidsHere(), wish =
       type: 'object',
       properties: {
         ...(refining && !renewed && { changes: { type: 'boolean', description: text('tool.create-presentation.changes') } }),
+        ...(pointed && { about: { type: 'array', items: { type: 'integer' }, description: text('tool.create-presentation.about') }, takenOut: { type: 'array', items: { type: 'integer' }, description: text('tool.create-presentation.removed') }, added: { type: 'integer', description: text('tool.create-presentation.added') } }),
         name: { type: 'string', description: 'A creative 5 words or less name for this presentation' },
         description: { type: 'string', description: 'Describe this presentation in 15 words or less' },
         opening: { type: 'string', description: `The opening narrative over the whole slate, ${NARRATIVE_WORDS} words or less` },
@@ -250,8 +252,17 @@ export function planFunctions(text = promptText, { solids = solidsHere(), wish =
         cover: imageSchema,
         ...(wish && { pictureWish: wish }),
         ...(refining && { reply: { type: 'string', description: `${text('tool.create-presentation.reply')}, ${REPLY_WORDS} words or less` } }),
+        ...(refining && !renewed && {
+          nothing: { type: 'string', description: 'The sentence "Nothing was changed." in the language they wrote in' },
+          changedSteps: { type: 'string', description: 'The words "Changed steps" in the language they wrote in, without a number' },
+          ...(pointed && {
+            gone: { type: 'string', description: 'The words "Taken out: step" in the language they wrote in, without a number' },
+            goneMany: { type: 'string', description: 'The words "Taken out: N steps, among them" in the language they wrote in, with the letter N in the place of the number' },
+            kept: { type: 'string', description: 'The word "Kept" in the language they wrote in, as in "Kept: Costs"' },
+          }),
+        }),
       },
-      required: ['name', 'description', 'opening', 'segments', 'closing', 'style', 'title', ...(refining && !renewed ? ['changes'] : []), ...(refining ? ['reply'] : [])],
+      required: ['name', 'description', 'opening', 'segments', 'closing', 'style', 'title', ...(refining && !renewed ? ['changes'] : []), ...(pointed ? ['about', 'takenOut', 'added'] : []), ...(refining ? ['reply'] : []), ...(refining && !renewed ? ['nothing', 'changedSteps', ...(pointed ? ['gone', 'goneMany', 'kept'] : [])] : [])],
     },
   },
   ]
