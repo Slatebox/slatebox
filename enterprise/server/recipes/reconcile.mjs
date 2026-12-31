@@ -1200,6 +1200,29 @@ const planMessage = (stats, name) => {
   return `Kept ${String(name || 'this slate').slice(0, 60)} up to date${parts.length ? ': ' + parts.join(', ') : ''}`
 }
 
+/** The most columns a board holds (the engine refuses a sixth). */
+export const BOARD_LANE_LIMIT = 5
+
+// The library's boards that take any columns and come without cards. Every other one keeps the columns it came with and brings
+// made-up sample cards, which would stand on the slate as if they were the team's.
+const TAKES_ANY_LANES = Object.freeze(['team-board', 'now-next-later', 'retro', 'triage'])
+
+/** The library's board a recipe's cards go on: the one asked for where it can hold the recipe's own columns, else a team board. */
+export const boardThatHolds = (component) => (TAKES_ANY_LANES.includes(component) ? component : 'team-board')
+
+/** A recipe's board with no more columns than a board holds: the last ones share "Other". → { board, together: labels in it } */
+export function fitLanes(board) {
+  const lanes = board.lanes || []
+  if (lanes.length <= BOARD_LANE_LIMIT) return { board, together: [] }
+  const rest = lanes.slice(BOARD_LANE_LIMIT - 1)
+  const shared = new Set(rest.map((l) => l.key))
+  const other = 'other-columns'
+  return {
+    board: { ...board, lanes: [...lanes.slice(0, BOARD_LANE_LIMIT - 1), { key: other, label: 'Other' }], cards: (board.cards || []).map((card) => (shared.has(card.lane) ? { ...card, lane: other } : card)) },
+    together: rest.map((l) => l.label),
+  }
+}
+
 /**
  * A board's edits (workshop_edits) toward the cards a run wants.
  *   desired   { key, component, title, lanes: [{ key, label }], cards: [{ key, label, lane, reclaim? }], keepRules? }

@@ -214,12 +214,17 @@ function slatesAdapter() {
       const board = slate && slateBoards(slate).find((b) => b.id === row.noteId)
       if (!board) return null
       const w = board.model.workshop
-      return { boardId: board.id, lanes: (w.lanes || []).map((l) => ({ id: l.id, label: String(l.label || '') })), cards: (w.cards || []).map((c) => ({ id: c.id, label: String(c.label || c.title || ''), laneId: c.laneId })), rules: (w.behaviour?.rules || []).map((r) => ({ id: r.id, kind: r.kind })) }
+      return { boardId: board.id, revision: board.revision ?? 0, lanes: (w.lanes || []).map((l) => ({ id: l.id, label: String(l.label || '') })), cards: (w.cards || []).map((c) => ({ id: c.id, label: String(c.label || c.title || ''), laneId: c.laneId })), rules: (w.behaviour?.rules || []).map((r) => ({ id: r.id, kind: r.kind })) }
     },
     async addBoard(principal, slateId, { key, component, title, instanceId }) {
       const read = await slateRow(slateId)
       const { body } = await registry.run(principal, 'slates.applyOperations', { shareId: read.shareId, plan: { message: `Add ${title}`, operations: [{ kind: 'add_component', component, topic: boardText(title, BOARD_TEXT.title), expectedRevision: read.revision ?? 0 }] }, mode: 'save' }, { idempotencyKey: `${principal.runId}:${slateId}:board:${key}` })
       if (body?.boardId) await store.notes.updateOne({ _id: `${instanceId}:${slateId}:${body.boardId}` }, { $set: { instanceId, slateId, noteId: body.boardId, key, kind: 'board', owner: 'recipe', personProps: [], hash: component, gone: false, pending: false, updated: new Date() } }, { upsert: true })
+    },
+    // A board the recipe added and nobody changed goes the way a person's delete does: kept for Undo.
+    async takeBoard(principal, slateId, boardId) {
+      const { shareId } = await slateRow(slateId)
+      await registry.run({ ...principal, direct: true }, 'slates.applyOperations', { shareId, plan: { message: 'Put a board with the recipe\'s own columns in its place', operations: [{ kind: 'delete_board', boardId }] }, mode: 'save' }, { idempotencyKey: `${principal.runId}:${slateId}:${boardId}:away` })
     },
     async boardEdits(principal, slateId, boardId, edits) {
       const slate = await slateRow(slateId)

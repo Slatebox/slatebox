@@ -41,7 +41,7 @@ const withSaved = (error, changes) => {
   if (error && typeof error === 'object' && changes.length) error.savedChanges = [...changes]
   return error
 }
-import { reconcileBoard, reconcileSlate, matchNewItems, contentHash, slateCounts, BOARD_CARD_LIMIT } from './reconcile.mjs'
+import { reconcileBoard, reconcileSlate, matchNewItems, contentHash, slateCounts, boardThatHolds, fitLanes, BOARD_CARD_LIMIT } from './reconcile.mjs'
 import { takesOwnership, touchedSince } from './ownership.mjs'
 import { targetLine } from './permissions.mjs'
 import { statusDesired, STATUS_LIMITS, STATUS_ROLE } from './status-slate.mjs'
@@ -103,7 +103,7 @@ const GOES_ON = Object.freeze([...WRITE_STOPS, 'saved_meanwhile'])
 // Log lines whose words the run's person should see where the run is shown (the wizard, the recipe's card and
 // status), with the action that helps: out of agent credits (Add your own key / Top up) and a repository the
 // GitHub App cannot read (give it access). DOGFOOD-ARCH-2/3, 2026-12-05.
-export const NOTE_CODES = Object.freeze({ out_of_credits: 'credits', ai_allowance: 'credits', agent_refused: 'credits', repo_unreadable: 'github-access', person_cannot_write: 'github-write', connect_to_write: 'github-write', saved_meanwhile: 'again', preview_time: 'preview', preview_first_pass: 'preview' })
+export const NOTE_CODES = Object.freeze({ out_of_credits: 'credits', ai_allowance: 'credits', agent_refused: 'credits', repo_unreadable: 'github-access', person_cannot_write: 'github-write', connect_to_write: 'github-write', saved_meanwhile: 'again', board_refused: 'board', preview_time: 'preview', preview_first_pass: 'preview' })
 
 /** The note a run ends with: its first log line NOTE_CODES names, in words, or null. */
 export function runNote(log) {
@@ -581,7 +581,7 @@ export function createRunner(deps) {
           // one board that refuses its edits is left as it is; the slate's notes and its other boards stand
           if (!isRefusal(error)) throw withSaved(error, changes)
           refused = refused || refusalText(error)
-          log('warn', 'board_refused', `${desired.name}: the ${board.title || 'board'} board refused the update (${refusalText(error)}); it is left as it is.`)
+          log('warn', 'board_refused', `The ${board.title || desired.name} board does not show the newest cards: it refused them (${refusalText(error).replace(/\.$/, '')}).`)
           continue
         }
         for (const key of Object.keys(boardStats)) boardStats[key] += done?.[key] || 0
@@ -629,11 +629,32 @@ export function createRunner(deps) {
     return out
   }
 
-  async function applyBoard({ instance, principal, slateId, board, log }) {
+  /**
+   * Until 2.101.1 a recipe could get a board that refuses its columns, and the board's sample cards stood there instead of the
+   * recipe's. It is given up for one that holds them: taken off (kept for Undo) while nobody has changed it, else left to the
+   * people who did. → the board to go on with, or null for a new one
+   */
+  async function givenUp({ instance, principal, slateId, board, boardKey, current, log }) {
+    const row = await store.notes.findOne({ instanceId: instance._id, slateId, kind: 'board', key: boardKey })
+    if (!row || !row.hash || boardThatHolds(row.hash) === row.hash) return current
+    if (await store.notes.findOne({ instanceId: instance._id, slateId, kind: { $in: ['card', 'lane'] }, boardKey })) return current // (it took the recipe's cards)
+    const untouched = current.revision === 0
+    if (untouched) await slates.takeBoard(principal, slateId, current.boardId)
+    await store.notes.deleteOne({ _id: row._id })
+    log('info', 'board_replaced', untouched
+      ? `The ${board.title || 'board'} board held only sample cards and could not take this recipe's columns: a new board is in its place.`
+      : `The ${board.title || 'board'} board could not take this recipe's columns. It stays as people left it, and the recipe's cards are on a new board beside it.`)
+    return null
+  }
+
+  async function applyBoard({ instance, principal, slateId, board: asked, log }) {
+    const { board, together } = fitLanes(asked)
+    if (together.length) log('info', 'board_columns', `The ${board.title || 'board'} board holds ${board.lanes.length} columns: ${together.join(', ')} are together in Other.`)
     const boardKey = `board:${board.key}`
     let current = await slates.board(slateId, boardKey, instance._id)
+    if (current) current = await givenUp({ instance, principal, slateId, board, boardKey, current, log })
     if (!current) {
-      await slates.addBoard(principal, slateId, { key: boardKey, component: board.component, title: board.title, instanceId: instance._id })
+      await slates.addBoard(principal, slateId, { key: boardKey, component: boardThatHolds(board.component), title: board.title, instanceId: instance._id })
       current = await slates.board(slateId, boardKey, instance._id)
       if (!current) {
         log('warn', 'board_missing', `The ${board.title} board could not be added.`)
