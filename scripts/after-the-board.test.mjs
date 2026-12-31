@@ -81,6 +81,13 @@ test('3D asked for before its switch is here comes at once and is not lost', asy
     p.board(); await turn()
     assert.deepEqual([p.said.come, p.win.location.search, p.on.size], [true, '', 0], `${name}, then the board`)
   }
+  const left = waits()
+  left.win.location.pathname = '/library'
+  left.say('keydown', { ...key, preventDefault: () => assert.fail('no shortcut on the next page') })
+  left.say(VIEW_EVENT, { detail: '3d' })
+  left.board()
+  await turn()
+  assert.deepEqual([left.win.location.search, left.said.come, left.on.size], ['', true, 0])
   let asked = false
   await solidWanted(page({ search: '?view=3d' }).win, () => { asked = true })
   assert.equal(asked, false, 'a link that opens in 3D')

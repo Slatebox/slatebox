@@ -18,9 +18,12 @@ export function solidWanted(win = window, after = afterTheBoard) {
       if (asked) win.history.replaceState(win.history.state, '', address3d(win.location.href, true))
       resolve()
     }
-    const view = (event) => { if (event.detail !== '2d') come(true) }
+    // React can leave this page before its lazy import resolves. A shortcut on
+    // the next page belongs to that page and must leave its URL alone.
+    const onCanvas = () => /^\/canvas\/./.test(win.location.pathname)
+    const view = (event) => { if (event.detail !== '2d' && onCanvas()) come(true) }
     const key = (event) => {
-      if (viewKey(event) !== '3d' || event.defaultPrevented || typing(event.target)) return
+      if (viewKey(event) !== '3d' || event.defaultPrevented || typing(event.target) || !onCanvas()) return
       event.preventDefault()
       come(true)
     }
