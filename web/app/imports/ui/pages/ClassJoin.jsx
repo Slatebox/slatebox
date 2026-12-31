@@ -85,6 +85,10 @@ export default function ClassJoin() {
     return () => comp.stop()
   }, [])
 
+  // a class code being looked up. With no connection the page says so, and looks it up by itself when it is back.
+  const [looking, setLooking] = useState(false)
+  const lookRef = useRef(null) // the current lookup; a newer one, or leaving the page, puts it aside
+
   const linkRef = useRef(link)     // the current scan's link; a fresh scan in this tab replaces it
   const scanRef = useRef(null)     // the current scan: { at, givenUp, comp }. One object per scan, never reset in place,
                                    // so a scan a newer one replaced still reads its OWN state when its late answer lands.
@@ -215,7 +219,7 @@ export default function ClassJoin() {
     // a secret stays out of the history and of anything that reads the address
     if (window.location.hash) window.history.replaceState(null, '', window.location.pathname)
     // code or a typed-code page (/c): look up a code link, and either way give the scan up on leave
-    if (link.kind !== 'card') { if (link.kind === 'code') look(link.code); return () => { if (scanRef.current) scanRef.current.givenUp = true } }
+    if (link.kind !== 'card') { if (link.kind === 'code') look(link.code); return () => { if (scanRef.current) scanRef.current.givenUp = true; lookRef.current?.stop(); lookRef.current = null } }
     let cleanup = runCardFlow()
     // A fresh scan in the SAME tab: the camera reopens /c/card/<id>#s=… over this page, and because only the hash
     // differs the browser does not load the page again — it just fires 'hashchange'. Pick up the new secret, take it
@@ -234,14 +238,27 @@ export default function ClassJoin() {
     return () => { window.removeEventListener('hashchange', onHash); if (scanRef.current) scanRef.current.givenUp = true; cleanup() }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Asked only once the connection is there: pressing Next again and again while offline asks once, with the last code.
   async function look(value) {
-    setProblem('')
+    lookRef.current?.stop()
+    const mine = { stop: () => {} }
+    lookRef.current = mine
+    const current = () => lookRef.current === mine
+    setProblem(''); setLooking(true)
     try {
-      setFound(await Meteor.callAsync('classes.lookupCode', value))
+      await new Promise((resolve) => {
+        const waiting = Tracker.autorun((c) => { if (Meteor.status().connected) { c.stop(); resolve() } })
+        mine.stop = () => waiting.stop()
+      })
+      const out = await Meteor.callAsync('classes.lookupCode', value)
+      if (current()) setFound(out)
     } catch (error) {
-      setProblem(reasonOf(error, 'That class code does not work. Check it with your teacher.'))
+      if (current()) setProblem(reasonOf(error, 'That class code does not work. Check it with your teacher.'))
     }
+    if (current()) setLooking(false)
   }
+  // a code being changed is no longer the one asked for: Next asks again
+  const putLookAside = () => { lookRef.current?.stop(); lookRef.current = null; setLooking(false) }
   // A name tap is a scan, like a card: it goes through the same gate and window. Tapped offline it sends nothing and
   // asks the child to pick again when they are back; sent but not finished in time, it cannot promise the name is
   // still free (the server gives a name out once), so it points them at the sign-in card, which works for a taken name.
@@ -286,9 +303,14 @@ export default function ClassJoin() {
       )}
       {!found && link.kind !== 'card' && (
         <Box sx={{ display: 'flex', gap: 1 }}>
-          <TextField label="Class code" value={code} onChange={(e) => setCode(e.target.value)} size="small" inputProps={{ autoCapitalize: 'characters' }} />
+          <TextField label="Class code" value={code} onChange={(e) => { setCode(e.target.value); putLookAside() }} size="small" inputProps={{ autoCapitalize: 'characters' }} />
           <Button variant="contained" onClick={() => look(code)} disabled={!code.trim()}>Next</Button>
         </Box>
+      )}
+      {looking && !found && !problem && connState !== 'working' && (
+        connState === 'failed'
+          ? <Typography role="status" sx={{ mt: 2 }} data-class-join-failed="">We couldn&rsquo;t reach Slatebox. Load this page again.</Typography>
+          : <Typography role="status" sx={{ mt: 2 }} data-class-join-offline="">You&rsquo;re offline. We&rsquo;ll find your class as soon as you&rsquo;re back online.</Typography>
       )}
       {found?.card && <Alert severity="info">Use the sign-in card your teacher gave you: scan its QR code.</Alert>}
       {found && !found.card && (

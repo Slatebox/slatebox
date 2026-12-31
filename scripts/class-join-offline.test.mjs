@@ -55,6 +55,11 @@ test('the page stores the derived WORD (not the mutable status object) and updat
   assert.match(src, /connState === 'working'[\s\S]*?Signing you in…[\s\S]*?data-class-join-offline=""[^>]*>You&rsquo;re offline\./, 'working → "Signing you in…"; otherwise the offline message')
 })
 
+test('a class code asked for with no connection says so with the card page\'s own first words, and waits for the connection by itself', () => {
+  assert.match(src, /looking && !found && !problem && connState !== 'working'[\s\S]*?data-class-join-offline="">You&rsquo;re offline\. We&rsquo;ll find your class as soon as you&rsquo;re back online\./)
+  assert.match(src, /if \(Meteor\.status\(\)\.connected\) \{ c\.stop\(\); resolve\(\) \}[\s\S]*?callAsync\('classes\.lookupCode', value\)/, 'asked once the connection is there, never queued press by press')
+})
+
 test('the word shown never decides the sign-in: the scan and the connection itself do', () => {
   assert.doesNotMatch(src, /if \(!?(online|offline|connState)\)/, 'the sign-in is not short-circuited by connection state')
   assert.doesNotMatch(src, /(connState)\s*&&\s*(cardSignIn|signInAs)/, 'the sign-in call is not conditioned on connection state')

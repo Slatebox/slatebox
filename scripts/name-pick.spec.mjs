@@ -6,6 +6,9 @@
 //  P1. Tapped while offline, NOTHING is sent to the server (Meteor would otherwise queue it with no time limit); the
 //      page says "You're offline. Pick your name again when you're back online." A login-method spy proves nothing
 //      left. Tapping again once back online signs the student in — the list is still there, its buttons work again.
+//  O. BEFORE THE NAMES — a class code typed with no connection, or a class link opened with none, says "You're offline"
+//     at once, keeps the code in its field, and shows the names within 5 s of the connection coming back, by itself.
+//     Next pressed several times asks the server once, for the code that stands there now.
 //  P2. HELD ANSWER — the tap reaches the server, but its answer comes back after the two minutes. The page cannot
 //      promise the name is still free (the server gives a name out once), so it says "We couldn't finish signing you
 //      in. Ask your teacher for a sign-in card." and the late, valid answer signs NOBODY in. RED if validateResult
@@ -18,6 +21,7 @@ import { ddp } from './disposable-account.mjs'
 import { holdLogin, installTestClock } from './hold-answer.mjs'
 
 const ORIGIN = process.env.SLATEBOX_ORIGIN || 'http://127.0.0.1:3911'
+const SHOTS = process.env.SLATEBOX_SHOTS || ''
 const WINDOW_MS = 2 * 60 * 1000
 const pw = () => ({ digest: createHash('sha256').update(randomBytes(16)).digest('hex'), algorithm: 'sha-256' })
 const toApp = (link) => link.replace(/^https?:\/\/[^/]+/, ORIGIN)
@@ -107,6 +111,50 @@ test('a name tapped offline → "pick again when back online", no login, then on
     expect(await firstName(p), 'the second tap signed Ben in').toBe('Ben')
   } finally { await p.close(); await ctx.close() }
 })
+
+// O — the code page with no connection, at a phone's and a computer's size.
+const lookups = (page) => page.evaluate(() => {
+  const conn = window.Meteor.connection, orig = conn._send.bind(conn); window.__asked = []
+  conn._send = (...args) => { if (args[0]?.msg === 'method' && args[0].method === 'classes.lookupCode') window.__asked.push(args[0].params[0]); return orig(...args) }
+})
+for (const { how, width, height } of [{ how: 'typed', width: 390, height: 780 }, { how: 'link', width: 390, height: 780 }, { how: 'typed', width: 1280, height: 800 }, { how: 'link', width: 1280, height: 800 }]) {
+  test(`a class ${how === 'typed' ? 'code typed' : 'link opened'} offline says so and goes on by itself, ${width} wide`, async () => {
+    const ctx = await browser.newContext({ viewport: { width, height } })
+    await offline(ctx)
+    const p = await ctx.newPage()
+    try {
+      const code = new URL(classLink).pathname.split('/').pop()
+      await p.goto(how === 'typed' ? `${ORIGIN}/c` : toApp(classLink), { waitUntil: 'domcontentloaded' })
+      const field = p.getByLabel('Class code'), said = p.locator('[data-class-join-offline]')
+      await field.waitFor({ timeout: 40000 })
+      await expect.poll(() => status(p), { timeout: 40000 }).not.toBe('connected')
+      if (how === 'typed') {
+        await expect(said, 'nothing is asked yet, so nothing is said').toHaveCount(0)
+        await lookups(p)
+        const next = p.getByRole('button', { name: 'Next' })
+        await field.fill('WRONG1'); await next.click(); await next.click()
+        await expect(said).toBeVisible({ timeout: 2000 })
+        await field.fill(code)
+        await expect(said, 'a changed code waits for Next').toHaveCount(0)
+        await next.click()
+      }
+      await expect(said).toHaveText('You’re offline. We’ll find your class as soon as you’re back online.', { timeout: 2000 })
+      await expect(field, 'the code stays').toHaveValue(code)
+      expect(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'nothing runs out of the page').toBe(true)
+      await p.waitForTimeout(3000)
+      await expect(said, 'it stays while the page tries again').toBeVisible()
+      if (SHOTS) await p.screenshot({ path: `${SHOTS}/code-${how}-${width}.png` })
+      const t0 = Date.now()
+      await online(ctx, p)
+      await p.getByRole('button', { name: /Dee/ }).waitFor({ timeout: 30000 })
+      const ms = Date.now() - t0
+      console.log(`[code ${how} ${width}] online→names: ${ms}ms`)
+      expect(ms, 'the names are there within 5 s').toBeLessThan(5000)
+      await expect(said).toHaveCount(0)
+      if (how === 'typed') expect(await p.evaluate(() => window.__asked), 'asked once, for the last code').toEqual([code])
+    } finally { await p.close(); await ctx.close() }
+  })
+}
 
 // P2 — the tap's answer is held past the two minutes: the client's deadline shows the "couldn't finish" sentence, and
 // the late, valid answer must be refused so nobody is signed in. RED if validateResult doesn't throw on a given-up

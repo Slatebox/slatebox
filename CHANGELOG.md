@@ -686,6 +686,10 @@ or delete one. Google controls availability in its own products. See the [setup 
 - **design:** the answer about new sizes puts the design's title in quotation marks ([f6aad1c7](https://github.com/Slatebox/slatebox/commit/f6aad1c715b2f8caa2bc75c1163a2ac3845bd60a))
 - **infographics:** a picture is asked for in the shape its place shows, so what it draws is not cut ([7d035cce](https://github.com/Slatebox/slatebox/commit/7d035cce29f59baf14a5097610208d3bebefd02c))
 - **infographics:** a page nobody changed takes its picture into the layout, its credit linked or not ([15faf0e8](https://github.com/Slatebox/slatebox/commit/15faf0e8204d1a25a86f735ae11c6b85edf49355))
+### Fixed
+
+- **A class code typed with no connection says so.** The page says you're offline, keeps the code, and shows the class by itself once
+  you're back online. A class link opened offline does the same. Before, pressing Next did nothing you could see.
 
 ## [2.93.0] - 2026-12-30
 
