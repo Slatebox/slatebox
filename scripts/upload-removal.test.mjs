@@ -1089,6 +1089,43 @@ async function referencesWorld(collections, { ready = true } = {}) {
   return { refs, colls, finds, made, stamp };
 }
 
+test("a picture in use is never cleared away", async () => {
+  // the queue's own run over the real check: whichever collection is read first, and wherever the slate is by the second
+  for (const [first, second] of [["slates", "slateTrash"], ["slateTrash", "slates"]]) {
+    const k = key(ALICE, 1);
+    const slate = { _id: "s1", nodes: [photoNote("a", k)] };
+    const w = await referencesWorld({ [first]: [], libraryItems: [], [second]: [slate] });
+    const { find } = w.colls[first];
+    w.colls[first].find = function once(...asked) {
+      const rows = find.apply(this, asked);
+      if (w.colls[second].docs.length) this.docs.push(...w.colls[second].docs.splice(0));
+      return rows;
+    };
+    const removed = [];
+    const queue = memoryQueue();
+    queue.rows.set(`file:${k}`, { _id: `file:${k}`, kind: "file", key: k, dueAt: 0, attempts: 0 });
+    const removal = createUploadRemoval({ queue, files: { remove: async (x) => { removed.push(x); } }, isUsed: w.refs.isUsed, now: () => GRACE_MS });
+    await removal.sweep();
+    assert.deepEqual(removed, [], `${first} before ${second}`);
+    // and once nothing names it any more, it goes
+    w.colls[first].docs.length = 0;
+    queue.rows.set(`file:${k}`, { _id: `file:${k}`, kind: "file", key: k, dueAt: 0, attempts: 0 });
+    await removal.sweep();
+    assert.deepEqual(removed, [k]);
+  }
+});
+
+test("only what the first look did not find is asked a second time; when all is found there is no second look", async () => {
+  const files = Array.from({ length: 200 }, (_, n) => key(ALICE, 100 + n));
+  const w = await referencesWorld({ slates: files.slice(0, 150).map((k, n) => ({ _id: `s${n}`, nodes: [photoNote("a", k)] })), slateTrash: [], libraryItems: [] });
+  assert.equal((await w.refs.isUsed(new Set(files))).size, 150);
+  assert.deepEqual(w.finds.map((f) => [f.collection, f.filter.$or[0].fileKeys.$in.length]), [["slates", 200], ["slateTrash", 200], ["libraryItems", 200], ["slates", 50], ["slateTrash", 50], ["libraryItems", 50]]);
+  assert.deepEqual(w.finds[3].filter.$or[0].fileKeys.$in, files.slice(150));
+  w.finds.length = 0;
+  assert.equal((await w.refs.isUsed(new Set(files.slice(0, 150)))).size, 150);
+  assert.deepEqual(w.finds.map((f) => f.collection), ["slates", "slateTrash", "libraryItems"]);
+});
+
 test("the check never reads find({}): one indexed query per referencing collection, and an unstamped document is read whole once, then stamped", async () => {
   const used = key(ALICE, 1);
   const unused = key(ALICE, 2);
@@ -1100,9 +1137,10 @@ test("the check never reads find({}): one indexed query per referencing collecti
   });
   const found = await w.refs.isUsed(new Set([used, unused, later]));
   assert.deepEqual([...found].sort(), [used, later].sort());
-  assert.equal(w.finds.length, 3, "one query per collection");
+  assert.deepEqual(w.finds.map((f) => f.collection), ["slates", "slateSnapshots", "libraryVersions", "slates", "slateSnapshots", "libraryVersions"], "one query per collection and look");
   assert.ok(w.finds.every((f) => Object.keys(f.filter).length > 0), "never find({})");
   assert.deepEqual(w.finds[0].filter, { $or: [{ fileKeys: { $in: [used, unused, later] } }, { fileKeys: null }] });
+  assert.deepEqual(w.finds[3].filter, { $or: [{ fileKeys: { $in: [unused] } }, { fileKeys: null }] }, "the second look asks only for what nobody named");
   assert.deepEqual(w.made, ["slates", "slateSnapshots", "libraryVersions"], "each collection gets its fileKeys index on first read");
   // every document read whole is stamped with what it names
   assert.deepEqual(w.colls.slates.docs.map((d) => d.fileKeys), [[used], []]);
@@ -1110,8 +1148,10 @@ test("the check never reads find({}): one indexed query per referencing collecti
   // the next check reads only documents naming an asked key (the unstamped ones are gone)
   w.finds.length = 0;
   assert.deepEqual([...(await w.refs.isUsed(new Set([unused])))], []);
-  assert.equal(w.finds.length, 3);
+  assert.equal(w.finds.length, 6);
+  w.finds.length = 0;
   assert.deepEqual([...(await w.refs.isUsed(new Set([used])))], [used]);
+  assert.equal(w.finds.length, 3, "found: no second look");
   assert.deepEqual(w.made.length, 3, "the index is made once per collection");
 });
 
@@ -1139,9 +1179,10 @@ test("a write after the stamp drops fileKeys, so a picture added later is still 
 test("a document written between the read and the stamp stays unstamped, and is read whole next time", async () => {
   const k = key(ALICE, 1);
   const w = await referencesWorld({ slates: [{ _id: "s1", nodes: [textNote("a", "x")] }] });
-  // the write lands while the check holds the document it read
+  // another write lands each time the check holds the document it read
   const stamp = w.stamp;
-  const raced = { stamp: async (coll, filter, update) => { coll.docs[0].nodes = [photoNote("a", k)]; return stamp(coll, filter, update); } };
+  let writes = 0;
+  const raced = { stamp: async (coll, filter, update) => { writes += 1; coll.docs[0].nodes = [photoNote("a", k), textNote("b", `write ${writes}`)]; return stamp(coll, filter, update); } };
   const { createFileKeyReferences } = await import("../web/app/server/common/file-keys.mjs");
   const refs = createFileKeyReferences({ collections: async () => ["slates"], collection: () => w.colls.slates, stamp: raced.stamp, ready: async () => true });
   await refs.isUsed(new Set([k]));
@@ -1170,7 +1211,7 @@ test("until the backfill is done the check answers every key used, and the sweep
   assert.equal(queue.rows.size, 0);
 });
 
-test("one sweep with 3 accounts and 200 files makes one isUsed call: each collection is queried at most once", async () => {
+test("one sweep with 3 accounts and 200 files makes one isUsed call: each collection is queried once, and once more for all that nobody named", async () => {
   const people = [ALICE, BOB, "C3333333333333333"];
   const files = Array.from({ length: 200 }, (_, n) => key(ALICE, 100 + n));
   const accountFiles = Object.fromEntries(people.map((p, i) => [p, [key(p, 900 + i), key(p, 950 + i)]]));
@@ -1195,7 +1236,8 @@ test("one sweep with 3 accounts and 200 files makes one isUsed call: each collec
   assert.equal(asked, 1, "one reference check per sweep");
   const perCollection = {};
   for (const f of w.finds) perCollection[f.collection] = (perCollection[f.collection] || 0) + 1;
-  assert.deepEqual(perCollection, { slates: 1, slateSnapshots: 1, libraryItems: 1, libraryVersions: 1, agentSuggestions: 1, users: 1 });
+  assert.deepEqual(perCollection, { slates: 2, slateSnapshots: 2, libraryItems: 2, libraryVersions: 2, agentSuggestions: 2, users: 2 });
+  assert.deepEqual(w.finds.map((f) => f.filter.$or[0].fileKeys.$in.length), [...Array(6).fill(206), ...Array(6).fill(204)], "all of them in one query, the second time without the two that were found");
   assert.ok(w.finds.every((f) => Object.keys(f.filter).length > 0), "never find({})");
   // and it decided right: the shown ones stay (the account's re-queued), every other file goes
   assert.equal(removed.includes(shown) || removed.includes(files[7]), false);

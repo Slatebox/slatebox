@@ -393,7 +393,7 @@ export function createUploadRemoval({ queue, files, isUsed, ready = async () => 
   /**
    * One run of the queue: the items due now, claimed so another server does not run them too. Every claimed
    * account's files and every claimed file are checked with ONE isUsed call (speed P1-2): the check reads the
-   * database once per sweep, never once per account. Nothing is claimed while ready() says the reference index is
+   * database once per sweep (twice for what nobody names), never once per account. Nothing is claimed while ready() says the reference index is
    * not there yet (file-keys.mjs): the queue waits as it is.
    */
   async function sweep({ limit = 200 } = {}) {

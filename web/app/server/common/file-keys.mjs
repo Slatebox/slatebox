@@ -1,6 +1,6 @@
 // The upload keys each document names, kept on the document as `fileKeys: [String]` with a multikey index, so the
-// upload-removal reference check is one indexed query per collection instead of a read of every document of every
-// collection (speed P1-2, 2026-12-14). MIT, runs without Meteor (scripts/upload-removal.test.mjs); the Meteor side is
+// upload-removal reference check is one indexed query per collection (and a second one for what nobody named) instead of a
+// read of every document of every collection (speed P1-2, 2026-12-14). MIT, runs without Meteor (scripts/upload-removal.test.mjs); the Meteor side is
 // server/file-keys-writes.js (the writes) and server/upload-removal.js (the check).
 //
 // How fileKeys stays true without every write path computing it:
@@ -186,16 +186,26 @@ export function createFileKeyReferences({ collections, collection, stamp, ready,
   }
 
   /**
-   * The keys of `keys` any document names: one indexed query per referencing collection. except(name, doc): a document
-   * that does not count (a removed slate's own, slate-reports/files.mjs).
+   * The keys of `keys` any document names: one indexed query per referencing collection. A key counts as named by nothing only
+   * when two looks, one after the other, find nobody: what the first one did not find is asked once more, and only that.
+   * except(name, doc): a document that does not count (a removed slate's own, slate-reports/files.mjs).
    */
   async function isUsed(keys, { except = null } = {}) {
     const asked = keys instanceof Set ? keys : new Set(keys)
     if (!asked.size) return new Set()
     // until the backfill is done, an unstamped document is not yet in the index's sense of "names nothing": all used
     if (!(await ready())) return new Set(asked)
+    const names = (await collections()).filter(isReference)
+    const found = await namedIn(names, asked, except)
+    const open = new Set([...asked].filter((key) => !found.has(key)))
+    if (open.size) for (const key of await namedIn(names, open, except)) found.add(key)
+    return found
+  }
+
+  // One look through these collections, one after another: the keys of `asked` a document there names.
+  async function namedIn(names, asked, except) {
     const found = new Set()
-    for (const name of (await collections()).filter(isReference)) {
+    for (const name of names) {
       const coll = await indexedCollection(name)
       const cursor = coll.find(referenceQuery(asked), { batchSize: READ_BATCH })
       try {

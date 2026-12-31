@@ -97,6 +97,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 #### Fixed
 
+- **Pictures that a slate still uses are checked twice** before anything is cleared away.
 - **Only the lines that were named.** When Ask Slatebox named four lines, each with its own two notes, it could draw a line from every one
   of them to every other. Now it draws the four.
 - **A drawing Slatebox made for you is always there.** Now and then the chat said "29 notes drawn" and the slate stayed empty until you
