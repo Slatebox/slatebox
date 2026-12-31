@@ -211,3 +211,9 @@ test('a name said to be a company, a shop, a product or a website is looked up',
     ['A flyer for a shop called "Hartwell"', 'hartwell'], ['Hartwell is our startup.', 'hartwell'], ['the company Oscar Health', 'oscar'], ['Compare the companies Hartwell and Juniper', 'hartwell', 'juniper'], ['Zeichne, wie die Firma Hartwell aufgebaut ist', 'hartwell'],
     ['Eine Übersicht für die Website von Hartwell', 'hartwell'], ['Dibuja cómo funciona la empresa Hartwell', 'hartwell'], ['Un mapa del sitio web de Hartwell', 'hartwell']]) assert.deepEqual(nameCandidates(words), names, words)
 })
+
+test('a place or a word of another language is no website: letters with accents belong to their name', () => {
+  // asked on TEST, 2026-12-31: "Did you mean paulo.com for this office move plan?" and "Meintest du die Website umzug.com ...?"
+  for (const words of ['Plan our move to the new office in São Paulo', 'Plane den Umzug unseres Teams von Jira zu Linear', 'Unser Umzug ins neue Büro: Aufgaben, Termine und wer was macht',
+    'Prepare the interview with Jürgen Müller for our newsletter', 'Planea la apertura de nuestra tienda en Málaga', 'Un offsite à Orléans pour l’équipe Études', 'Explain our company São Paulo to new people']) assert.deepEqual(nameCandidates(words), [], words)
+})
