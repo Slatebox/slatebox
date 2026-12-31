@@ -1,5 +1,6 @@
 import React, { Suspense, useEffect, useRef, useState } from 'react'
 import useWaitingPreview, { withPreview } from '../useWaitingPreview'
+import useHandOver, { useTaken } from '../useHandOver'
 import useLanded, { asItStands, landNow, neverLands, notHere, savedSince } from '../useLanded'
 import { landedOn, noNotes, notHereBeside } from '../../../api/common/landed.mjs'
 import { useReleaseHold } from '../../../api/client/release-hold.mjs'
@@ -282,6 +283,8 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   // The example the agent runs by itself on a guest's first library board (AgentStarters): { text, kind } until its answer.
   const starterAsk = useRef(null)
   const mounted = useRef(false)
+  // (saying: what is asked for now, for the chat that may take this one's place; onWay: its answer)
+  const hand = useHandOver(shareId), saying = useRef(null), onWay = useRef(null)
   const input = useRef(null)
   // the next message, begun on the start page while this board was made, is written on here
   useEffect(() => handNext({ box: () => input.current, set: setRequest }), [])
@@ -406,22 +409,26 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   // page: the words are about a design (the page in view goes along); does: what a sentence already chose to change on it;
   // id: the turn the reply will be. files: the ids of what was sent with the words. revise: the preview that waits, to be changed by them.
   async function drawOnSlate(message, { page = false, does = null, id = 'turn-' + Date.now(), files = null, revise = null } = {}) {
-    const turn = asked.current
+    const turn = asked.current, talk = page || revise ? null : saying.current, under = talk?.under
     const turns = []
     for (let i = 0; i + 1 < history.length; i++) {
       if (history[i].role === 'user' && history[i + 1].role === 'assistant' && history[i].content && !history[i + 1].answers && history[i + 1].content) turns.push({ ...(history[i].files?.length && { files: true }), message: history[i].content, reply: agentHeard(history[i + 1]) })
     }
     // Notes and steps for the slate are drawn through exec (canvasConversation.*); an interactive
     // route keeps its own methods (nativeCanvas.*).
-    const via = revise ? revise.via : page || files?.length || ofPlan(message) || nativeRequestKind(message) === 'draw' ? 'canvasConversation' : 'nativeCanvas'
+    const via = under ? under.via : revise ? revise.via : page || files?.length || ofPlan(message) || nativeRequestKind(message) === 'draw' ? 'canvasConversation' : 'nativeCanvas'
     const about = { ...(!revise && !does && noNotes(readNodes?.()) && { lands: Random.id() }), ...(design.on && via === 'canvasConversation' && await seenHere({ page, does })), ...(files?.length && { files }), ...(revise && { revise: revise.id }) }
     const seen = Object.keys(about).length ? about : null
     let before
     try { before = readNodes?.() } catch { /* Checked again on Keep by the server. */ }
-    const ready = await viaAgent(withPreview(shareId, revise, () => Meteor.callAsync(via + '.preview', shareId, message, talkSent(turns, { lost: history.length >= 2 * TALK_KEPT }),
+    // (another chat's, when it gave way to this one: useHandOver.js)
+    const answer = viaAgent(under ? under.answer : withPreview(shareId, revise, () => Meteor.callAsync(via + '.preview', shareId, message, talkSent(turns, { lost: history.length >= 2 * TALK_KEPT }),
       // The board in focus is context for nativeCanvas only: canvasConversation takes a card, lane, line or notes
       // (chat-selection.mjs validSelection) and refused { kind: 'board' } with "Reload the conversation".
       selected ? { kind: context.kind, label: selected.label.slice(0, 120) } : context?.kind === 'board' && via === 'nativeCanvas' ? { kind: 'board', label: model.title.slice(0, 120) } : null, ...(via === 'canvasConversation' ? [seen, { teamId: pageTeam() }] : seen ? [seen] : []))))
+    onWay.current = talk ? hand.begin({ text: message, ...talk.run, via, answer }) : null
+    if (await hand.overtaken(onWay.current)) return { over: true }
+    const ready = await answer
     // (canceled meanwhile: not sent, and dropped by who asked)
     const draft = await shownPreview(shareId, ready, { here: () => mounted.current && running.current && turn === asked.current, aloud: aloud.current })
     if (draft?.tellShown) return { drawing: { ...draft, via } }
@@ -598,7 +605,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   }
   async function runWords(said, chosenId, more) {
     // the plan's own drawing: a thing of its own on the slate, whatever its words are like (said here once, for every reader below)
-    if (!chosenId && !drawing && !preview && ofPlan(said)) more = { ...more, notFeedback: true, fresh: true, apart: true }
+    if (!chosenId && !drawing && !preview && (more.under || ofPlan(said))) more = { ...more, notFeedback: true, fresh: true, apart: true }
     const { notFeedback = false, waits = 0, quiet = false, batch = null, fresh = false, press = false } = more
     // going on with what landed is their word that it stays: what waited for that (the save card, Bring a teammate) may ask now
     if (!more.anew) { if (['here', 'changed'].includes(landed.on?.phase)) markAgentKept(shareId); landed.over() }
@@ -709,7 +716,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     }
     // "Add a retro": a library entry, added beside the boards (no board to choose).
     const lib = await libraryModule().catch(() => null)
-    const add = withFiles || waitsNow ? null : lib?.catalogAddRequest(said)
+    const add = withFiles || waitsNow || more.under ? null : lib?.catalogAddRequest(said)
     if (add && full) { const turn = newSlateTurnOf(lib, add.id, said); append(userTurn(said), { role: 'assistant', content: turn.content, opens: turn.opens }); return replyAnswer(turn.content) }
     // Which board the message is about (focus, selection, named, the only one), or the chat asks.
     const slateOnly = withFiles || Boolean(waitsNow)
@@ -749,6 +756,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     // A preview on the slate is changed by the server; one that no longer fits the slate or is no longer held there, or a design made in steps, is made again from
     // everything that was said. A board's own preview takes the sentence as the board itself would (changeProposal).
     const revise = waitsNow && waitsNow === drawing && !drawingStale && !drawing.run ? drawing : null
+    saying.current = waitsNow ? null : { under: more.under, run: { shown: more.shown ?? said, quiet, files: sentFiles, shownFiles: more.shownFiles === true } }
     const ask = text => (revise ? drawOnSlate(said, { files: fileIds, revise }).catch(err => { if (['stale', 'gone'].includes(err.error)) return drawOnSlate(made(), { files: fileIds }); throw err })
       : withFiles || (waitsNow && drawing) ? drawOnSlate(waitsNow ? made() : said, { files: fileIds }) : waitsNow ? changeProposal(said, made)
       : onSlate ? drawOnSlate(text) : propose(text, target))
@@ -788,6 +796,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
         const id = 'turn-' + Date.now()
         if (proposal.drawing.lands) {
           const on = await land(proposal.drawing, { id, words: userTurn(said) })
+          if (on.over) return undefined
           if (on.said) return on.said
           proposal = { ...proposal, drawing: on.waits }
         }
@@ -859,7 +868,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
         if (!byAgent) setRequest(now => (now.trim() ? now : more.shown ?? said))
       }
       return { text: err.reason || err.message || 'Could not prepare this change. Try again.', ok: false }
-    } finally { if (turn === asked.current) { running.current = false; if (mounted.current) setBusy(false) } }
+    } finally { if (turn === asked.current) { hand.done(); running.current = false; if (mounted.current) setBusy(false) } }
   }
 
   // A design, new or already there, as on a slate of plain notes (NativeCanvasConversation ask): what the page reads by rule is
@@ -911,6 +920,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
 
   // Leaving a proposal that is still being prepared: its answer, when it comes, is dropped. gone: the one it was to change is discarded with it.
   function cancel({ gone = false } = {}) {
+    hand.done()
     asked.current++
     neverLands(shareId)
     design.leave()
@@ -1011,6 +1021,8 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     if (!made.canvas?.workshop) setLanding(made.canvas ?? null)
     try {
       const { landed: on, waits, there } = await landNow({ shareId, draft: made, onKeeping, slate: slateNow?.() })
+      if (await hand.overtaken(onWay.current)) return { over: true }
+      hand.done(onWay.current)
       if (!on) { landed.over(); return { waits: { ...waits, before: readNodes?.() } } }
       if (notHere(there)) {
         landed.over()
@@ -1347,6 +1359,11 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     const sent = starterRun.quiet === true ? filesSent(began) : []
     submit(starterRun.text, null, { quiet: starterRun.quiet === true, ...(sent.length && { files: sent, shownFiles: true, along: true }) })
   }, [starterRun?.nonce, access, busy, locked, Boolean(drawing)])
+  // What the plain slate's chat was waiting for when this board came.
+  useTaken(shareId, access !== null && !busy && !running.current && !locked && !drawing && !boards.some(item => item.preview), one => {
+    setView(null)
+    submit(one.text, null, { under: one, quiet: one.quiet, shown: one.shown, ...(one.files?.length && { files: one.files, shownFiles: one.shownFiles, along: true }) })
+  })
   useEffect(() => {
     if (!library) return
     if (library.add) addEntry(library.add)

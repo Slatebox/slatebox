@@ -1,5 +1,6 @@
 import React, {Suspense,useEffect,useMemo,useRef,useState} from 'react'
 import useWaitingPreview, {withPreview} from './useWaitingPreview'
+import useHandOver, {useTaken} from './useHandOver'
 import useLanded, {asItStands,landNow,neverLands,notHere,savedSince,standsNow} from './useLanded'
 import {LANDED_WORDS,noNotes} from '../../api/common/landed.mjs'
 import {useReleaseHold} from '../../api/client/release-hold.mjs'
@@ -207,6 +208,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
   useEffect(()=>handNext({box:()=>input.current,set:setText}),[])
   // This page was left: nobody sees a preview that is ready now, so it is dropped and never asked for (asking charges it).
   const left=useRef(false)
+  const hand=useHandOver(shareId)
   useEffect(() => {left.current=false;return () => {left.current=true}}, [])
   // A design being made in steps (server/design): followed until it ends, its step said above the box. Each better version
   // takes the last one's place on the canvas, and any of them can be kept. A page that closes stops it.
@@ -441,7 +443,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
   // shown: what the person typed, where the message says what was picked with it ("Make a flyer: …"): the talk shows their words only.
   // While a preview waits, what is written changes it: it is sent with the preview's id (`view.revise`), and the preview that is
   // shown stays, and can be kept, until the new one is there.
-  async function ask(message,{to=null,replace=null,notFeedback=false,outside=false,byAgent=false,waits=0,quiet=false,batch=null,attached=null,press=false,fresh=false,sends=null,shownFiles=false,along=false,alone=false,anew=false,shown=message}={}) {
+  async function ask(message,{to=null,replace=null,notFeedback=false,outside=false,byAgent=false,waits=0,quiet=false,batch=null,attached=null,press=false,fresh=false,sends=null,shownFiles=false,along=false,alone=false,anew=false,under=null,shown=message}={}) {
     if(inFlight.current || !message.trim()) return
     const revising=fresh ? null : draftNow.current
     if(revising) {
@@ -467,7 +469,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
     historyNow.current.filter(row=>row.waiting && row.id!==id).forEach(waiting=>remember({...waiting,waiting:false,reply:DRAFT_WAIT_GAVE_WAY,failed:true,next:{kind:'retry'}}))
     const row={id,message:shown,...(shown!==message && {sent:message}),...(quiet && {quiet:true}),...((batch?.files || attached) && {files:batch?.files ?? attached,...(shownFiles && {shownFiles:true})})}
     const tell=entry=>remember({...row,...entry})
-    let direct=false, again=false, passed=null
+    let direct=false, again=false, passed=null, going=null
     unwrite(message)
     try {
       // Who it goes to: a named agent, the agent the conversation is with, or Slatebox (routeMessage).
@@ -503,7 +505,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       // (share, import, connect) are still read.
       const withFiles=Boolean(files?.length)
       direct=withFiles || Boolean(revising)
-      if(settled || direct) notFeedback=true // eslint-disable-line no-param-reassign
+      if(settled || direct || under) notFeedback=true // eslint-disable-line no-param-reassign
       // Feedback for the Slatebox team ("feedback: …", "I wish Slatebox could …"): a card to send, edit or dismiss,
       // or take back to the slate. No agent call. "Send feedback" with nothing more opens the dialog, empty.
       if(!notFeedback && isFeedbackRequest(message)) {
@@ -521,11 +523,11 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       // A page of a design: what plainly changes it is read by rule and lands here, with no agent call (design/talk.mjs). What
       // only an agent can say goes on with the page it is about (`does`), or in other words (`send`).
       // "What can you do?": said here, and the tray opens on it (ask-pane.mjs trayOpen)
-      if(!direct && askedWhatYouDo(message)) {
+      if(!direct && !under && askedWhatYouDo(message)) {
         tell({reply:PANE_WORDS.can})
         return replyAnswer(PANE_WORDS.can)
       }
-      const changed=settled || direct ? null : byAgent ? {send:message} : await design.answer(message,{turn:id})
+      const changed=settled || direct || under ? null : byAgent ? {send:message} : await design.answer(message,{turn:id})
       if(turn!==asked.current) return
       if(changed?.reply) {
         const {keep:unread,...kept}=changed
@@ -545,7 +547,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
         return {text:PANE_WORDS.tooMuch,ok:false}
       }
       const withLeft=answer=>(all?.left ? {...answer,warnings:[...(answer.warnings || []),{rule:'said_left',count:all.left}]} : answer)
-      const made=withFiles || all ? {draw:all?.text ?? message} : revising ? null : changed ? {draw:changed.send || message} : board.library?.mode==='build' ? null : makeRequest(message,{empty}) || (settled && {draw:message})
+      const made=under ? {draw:message} : withFiles || all ? {draw:all?.text ?? message} : revising ? null : changed ? {draw:changed.send || message} : board.library?.mode==='build' ? null : makeRequest(message,{empty}) || (settled && {draw:message})
       // An action said in words ("import from Canva", "import this file"): its card, here, with no agent call.
       // Only the person's click on the card runs the action: the same registry actions as MCP, exec and the API.
       // A tool this server has not turned on (SharePoint and OneDrive while their switch is off): it says so plainly.
@@ -664,7 +666,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       // what is drawn: the person's words, or a presentation's topic as points worth presenting
       const drawing=made ? made.draw : message
       // the person's words choose the path (a builder slate's description is a board); a presentation's topic is drawn
-      const via=revising ? revising.via : files?.length ? methodsFor(message,board) : made ? 'canvasConversation' : methodsFor(message,board)
+      const via=under ? under.via : revising ? revising.via : files?.length ? methodsFor(message,board) : made ? 'canvasConversation' : methodsFor(message,board)
       // The line selected on the canvas is what “this line” means.
       // a preview the server still holds is changed there; any other is made again from everything that was said
       const changes=revising && !revising.run && !stale && !sends
@@ -683,7 +685,11 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       // nothing here yet: what is made may be on the slate at once, if the server finds it empty and theirs too
       const lands=!revising && canEdit && !stale && noNotes(asOf)
       const seen=lands || narrow || pageId || design.on || files?.length || revising ? {...(lands && {lands:Random.id()}),...(narrow && {narrow:true}),...(pageId && {pageId}),...(design.on && via==='canvasConversation' && {choose:true}),...(changed?.does && {does:changed.does}),...(files?.length && {files}),...(changes && {revise:revising.id})} : null
-      const ready=await withPreview(shareId,changes ? revising : null,()=>Meteor.callAsync(via+'.preview',shareId,drawing,aiHistory(),...(via==='canvasConversation' ? [selection ?? null,seen,{teamId:pageTeam()}] : seen ? [selection ?? null,seen] : selection ? [selection] : [])))
+      // (another chat's, when it gave way to this one: useHandOver.js)
+      const answer=under ? under.answer : withPreview(shareId,changes ? revising : null,()=>Meteor.callAsync(via+'.preview',shareId,drawing,aiHistory(),...(via==='canvasConversation' ? [selection ?? null,seen,{teamId:pageTeam()}] : seen ? [selection ?? null,seen] : selection ? [selection] : [])))
+      going=revising ? null : hand.begin({text:message,shown,quiet,files:row.files ?? null,shownFiles:row.shownFiles===true,via,answer})
+      if(await hand.overtaken(going)) return
+      const ready=await answer
       if(turn!==asked.current) {
         // canceled while it was prepared: what it holds goes back, as on Discard
         dropPreview(via,ready?.id)
@@ -708,7 +714,8 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
         if(out.shown) {
           const shownNow={...withLeft(out.shown),...(res.files && {files:res.files}),message,via,turn:id}
           if(lands) {
-            const on=await land(shownNow)
+            const on=await land(shownNow,going)
+            if(on.over) return
             if(on.said) return on.said
           }
           settleDraft(revising)
@@ -737,7 +744,8 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
         // The preview is this turn's answer: its card stands in it. One it took the place of is named in its own turn.
         const present=made?.brief && {present:{brief:made.brief,...(made.style && {style:made.style}),...(made.near && {near:made.near}),...(made.unknown && {unknown:made.unknown})}}
         if(res.lands) {
-          const on=await land({...res,message,via,turn:id,...present})
+          const on=await land({...res,message,via,turn:id,...present},going)
+          if(on.over) return
           if(on.said) return on.said
           // somebody has something here by now: it waits, clear of that, as anything else does
           tell({reply:'',preview:true})
@@ -790,7 +798,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
         return {text:plainError(e),ok:false}
       }
     }
-    finally {if(turn===asked.current) {inFlight.current=false;setBusy(null)}}
+    finally {hand.done(going);if(turn===asked.current) {inFlight.current=false;setBusy(null)}}
     // the preview these words are about is no longer held (its ten minutes, another server): made again from everything said
     if(again==='alone') return ask(message,{shown,to,replace:id,outside,quiet,press,fresh,sends,alone:true})
     return again ? ask(message,{shown,to,replace:id,outside,quiet,attached:row.files?.some(file=>file.id) ? row.files : null,shownFiles:row.shownFiles===true,sends:wholeOf(revising,message)}) : undefined
@@ -803,6 +811,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
   // Leaving a preview that is still being prepared: its answer, when it comes, is dropped. gone: the one it was to change is discarded with it.
   function cancel({gone=false}={}) {
     asked.current++
+    hand.done()
     neverLands(shareId)
     leaveDesign();design.leave()
     inFlight.current=false;setBusy(null)
@@ -913,11 +922,13 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
   }
   // Made for an empty slate of theirs: there is nothing a Keep would protect, so it is on the slate at once, with Undo under what is
   // said of it. → { said }, or { waits: the preview that waits after all }
-  async function land(d) {
+  async function land(d,going) {
     setBusy('keeping');keepAsked.current=true
     if(!goesToBoard(d)) setLanding(d.canvas ?? null)
     try {
       const {landed:on,waits,there}=await landNow({shareId,draft:d,onKeeping,slate:slateNow?.()})
+      if(await hand.overtaken(going)) return {over:true}
+      hand.done(going)
       if(on && notHere(there)) return {said:notYetHere(d,there)}
       if(on) {const said=await isOn(asItStands(d,there),on,{byItself:true});savedSince(there);return {said}}
       landed.over()
@@ -1071,6 +1082,8 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
     const sent=starterRun.quiet===true ? filesSent(began) : []
     ask(starterRun.text,{to:'slatebox',outside:true,quiet:starterRun.quiet===true,...(sent.length && {attached:sent,shownFiles:true,along:true})})
   }, [starterRun?.nonce, busy, Boolean(draft)])
+  // What the chat before this one was waiting for (a board taken off this slate meanwhile).
+  useTaken(shareId,!busy && !inFlight.current && !draft,one=>{setView(null);ask(one.text,{to:'slatebox',outside:one.quiet,quiet:one.quiet,shown:one.shown,under:one,...(one.files?.length && {attached:one.files,shownFiles:one.shownFiles,along:true})})})
   // Talking with the agent: what it asks Slatebox goes through this conversation's own submit, and
   // "yes, keep it" presses Keep (or No on a removal), as the buttons above the box do.
   async function voiceRun({text:said='',confirm}={}) {

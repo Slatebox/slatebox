@@ -74,7 +74,7 @@ const { act } = await import('app:react')
 const { createRoot } = await import('app:react-dom/client')
 const { MemoryRouter } = await import('app:react-router')
 const { getDefaultStore } = await import('app:jotai')
-const { agentStarterRun } = await import('../web/app/imports/ui/jotai/atoms.js')
+const { agentStarterRun, answerOnItsWay } = await import('../web/app/imports/ui/jotai/atoms.js')
 await import('../web/app/imports/ui/studioParts.js') // drawings are on: the studio's part is beside the page's (withStudio.mjs)
 const { default: Panel } = await import('../web/app/imports/ui/components/NativeCanvasConversation.jsx')
 
@@ -164,6 +164,7 @@ test('Ask Slatebox on a plain slate: a Keep that is slow to answer never drops i
 test('Ask Slatebox beside boards: the page opens again looking where it looked', async (t) => {
   const was = answers['canvasConversation.preview']
   answers['canvasConversation.preview'] = () => ({ ...preview('a', ['a']), canvas: { nodes: [{ options: { id: 'n1', xPos: 0, yPos: 0, width: 320, height: 320 } }] } })
+  getDefaultStore().set(answerOnItsWay, null) // (the test before this one went while it drew)
   const said = []
   const host = document.createElement('div')
   document.body.appendChild(host)

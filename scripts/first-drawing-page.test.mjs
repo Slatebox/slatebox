@@ -72,7 +72,7 @@ const { act } = await import('app:react')
 const { createRoot } = await import('app:react-dom/client')
 const { MemoryRouter } = await import('app:react-router')
 const { getDefaultStore } = await import('app:jotai')
-const { agentStarterRun } = await import('../web/app/imports/ui/jotai/atoms.js')
+const { agentStarterRun, answerOnItsWay } = await import('../web/app/imports/ui/jotai/atoms.js')
 await import('../web/app/imports/ui/studioParts.js')
 const { default: Panel } = await import('../web/app/imports/ui/components/NativeCanvasConversation.jsx')
 const { default: BoardPanel } = await import('../web/app/imports/ui/components/workshop/WorkshopConversation.jsx')
@@ -127,7 +127,7 @@ const panels = [
 async function open(t, View, given, ask) {
   calls.length = 0; slate = []; kept = []; shown = []; steps = []; marks = []; taken = null
   server = { n: 0, preview: () => drawn('p' + ++server.n, ['Order', 'Pay']), land: async () => { await new Promise((resolve) => { setTimeout(resolve, 20) }); return { landed: { revisions: [7], nativeConversationRevision: 1 } } } }
-  localStorage.clear(); landedOver('share1')
+  localStorage.clear(); landedOver('share1'); getDefaultStore().set(answerOnItsWay, null)
   const host = document.createElement('div')
   document.body.appendChild(host)
   const root = createRoot(host)
@@ -298,6 +298,94 @@ for (const [where, View, given] of panels) {
     assert.equal(named('canvasConversation.land').length, 0)
   })
 }
+
+// The plan's board is on the page a moment after its drawing was asked for: the plain slate's chat gives way to the board's (seen on
+// TEST, 2026-12-31: 14 notes on the slate and not a word about them). The answer is the slate's, whichever chat is there when it comes.
+const [plain, beside] = panels
+const swapped = async (t, from, to, { quiet = true, when = () => named('canvasConversation.preview').length === 1 } = {}) => {
+  let swap = null, answer = null
+  function Page() {
+    const [, View, given] = from, [on, setOn] = React.useState(false)
+    swap = () => act(async () => setOn(true))
+    return on ? React.createElement(to[1], { key: 'to', ...to[2] }) : React.createElement(View, { key: 'from', ...given })
+  }
+  await open(t, Page, {})
+  const made = server.preview
+  server.preview = () => new Promise((resolve, reject) => { answer = { comes: (one) => act(async () => resolve(one ?? made())), fails: (error) => act(async () => reject(error)) } })
+  await act(async () => getDefaultStore().set(agentStarterRun, { nonce: Math.random(), shareId: 'share1', text: 'Draw a plan for the launch', quiet }))
+  await settle(when)
+  return { swap: () => swap(), answer: () => answer }
+}
+const later = (ms) => act(async () => { await new Promise((resolve) => { setTimeout(resolve, ms) }) })
+for (const [way, from, to] of [['the plain chat gives way to the board\'s', plain, beside], ['the board\'s chat gives way to the plain one', beside, plain]]) {
+  test(`${way} while the drawing is made: it lands once, and the chat that is there says so, with Undo and Make it again`, async (t) => {
+    const at = await swapped(t, from, to)
+    await at.swap()
+    await later(60)
+    await at.answer().comes()
+    await settle(() => button(LANDED_WORDS.undo) && button(LANDED_WORDS.again))
+    assert.match(words(), /Order/)
+    assert.equal(words().split('Draw a plan for the launch').length, 1, 'the plan\'s own words are never shown as theirs')
+    assert.equal(named('canvasConversation.preview').length, 1, 'asked for once')
+    assert.deepEqual(named('canvasConversation.land').map(([, ...given]) => given), [['share1', 'p1']], 'and put there once')
+    assert.deepEqual([named('canvasConversation.discard').length, left().length], [0, 0])
+    assert.ok(!box().disabled && !box().readOnly, 'the message box is free')
+    await press(LANDED_WORDS.undo)
+    await settle(() => /I took it off/.test(words()))
+  })
+
+  test(`${way} while the drawing is put on the slate: said once, by the chat that is there`, async (t) => {
+    const at = await swapped(t, from, to)
+    let put = null
+    server.land = () => (put ? { landed: { revisions: [7], nativeConversationRevision: 1 } } : new Promise((resolve) => { put = () => act(async () => resolve({ landed: { revisions: [7], nativeConversationRevision: 1 } })) }))
+    await at.answer().comes()
+    await settle(() => put)
+    await at.swap()
+    await later(60)
+    await put()
+    await settle(() => button(LANDED_WORDS.undo))
+    assert.equal(named('canvasConversation.preview').length, 1)
+    assert.equal(kept.length, 1, 'the page is told once')
+  })
+
+  test(`${way}, and the drawing may not land by itself: it waits for Keep in the chat that is there`, async (t) => {
+    const at = await swapped(t, from, to)
+    await at.swap()
+    await at.answer().comes(drawn('p1', ['Order', 'Pay'], { lands: undefined }))
+    await settle(() => button('Keep changes') && button('Discard preview'))
+    assert.equal(named('canvasConversation.discard').length, 0, 'never thrown away unseen')
+    assert.equal(named('canvasConversation.preview').length, 1)
+  })
+
+  for (const [what, error, says] of [['fails', { error: 'unavailable', reason: 'The agent could not do that.' }, /The agent could not do that\./], ['is past the free allowance', { error: 'guest', reason: 'Save your work to go on.', details: { pay: true } }, /Save your work/]]) {
+    test(`${way}, and the drawing ${what}: the chat that is there says so, and nothing is asked again by itself`, async (t) => {
+      const at = await swapped(t, from, to)
+      await at.swap()
+      await at.answer().fails(Object.assign(new Error('no'), error))
+      await settle(() => says.test(words()))
+      await later(200)
+      assert.equal(named('canvasConversation.preview').length, 1)
+      assert.ok(!box().disabled && !box().readOnly)
+    })
+  }
+
+  test(`${way} while words they typed are answered: their words stand there once, with the answer`, async (t) => {
+    const at = await swapped(t, from, to, { quiet: false })
+    await at.swap()
+    await at.answer().comes({ id: 'p1', reply: 'A launch has three phases.' })
+    await settle(() => /A launch has three phases\./.test(words()))
+    assert.equal(words().split('Draw a plan for the launch').length, 2)
+    assert.equal(named('canvasConversation.preview').length, 1)
+  })
+}
+
+test('the chat is gone and no other one comes: the drawing is on the slate all the same', async (t) => {
+  const at = await swapped(t, plain, [null, () => null, {}])
+  await at.swap()
+  await at.answer().comes()
+  await later(4300)
+  assert.deepEqual(named('canvasConversation.land').map(([, ...given]) => given), [['share1', 'p1']])
+})
 
 // A board, on the server's real methods (first-drawing-server.mjs): the page takes it, takes it off and puts it back as Canvas.jsx does.
 test('a board that landed: Undo, Redo, and Make it again that comes to nothing, each on the real server', async (t) => {

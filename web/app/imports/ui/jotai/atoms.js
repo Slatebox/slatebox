@@ -282,6 +282,8 @@ export const openChatWithAtom = atom(null)
 // An agent starter picked on a slate (AgentStarters.jsx): Ask Slatebox sends its words as they stand.
 // { shareId, text, nonce }, taken (set back to null) by that slate's conversation once it has sent it.
 export const agentStarterRun = atom(null)
+// what one chat of a slate was waiting for when another took its place (useHandOver.js)
+export const answerOnItsWay = atom(null)
 
 // The agent's own example waiting on a slate (WorkshopConversation.jsx, growth tick 55): its Keep and Discard, for the
 // note above the conversation (AgentStarters.jsx), so the decision sits where the guest reads first.

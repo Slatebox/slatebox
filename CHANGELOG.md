@@ -53,6 +53,9 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **A board keeps its look.** When something was drawn beside a board and the slate was loaded again, the board's cards took on the
   drawing's colors and letters, and one could lie over the next. A board now keeps the look it was made in. A new
   board on a slate that already has notes takes their colors once, in its own letters.
+- **A drawing planned beside a board always says that it is there.** When the board came onto the slate while its drawing was still being
+  made, the drawing could land without a word in Ask Slatebox. It now says what was drawn, with Undo and Make it again, and it says so
+  too when the drawing waits for Keep or could not be made.
 - **Pictures that a slate still uses are checked twice** before anything is cleared away.
 - **SharePoint diagram, kept in sync draws its diagrams.** On a server with SharePoint turned on, the recipe could be set up and turned on,
   and never made a slate. It now draws each file you gave it, and draws it again when the file changes. A link you paste counts when
