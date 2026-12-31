@@ -385,6 +385,17 @@ test('4. a slate goes through the queue, a presentation is public at once, and a
     await expect(other.page.locator('[data-node-id]').first()).toBeVisible({ timeout: 60000 })
     await shot(other.page, name)
   }
+  // Its author takes the presentation out again, by hand: gone for everybody, and the copy somebody made stays theirs.
+  await page.goto(ORIGIN + '/library/mine')
+  const mine = page.getByTestId('mine-row').filter({ hasText: DECK })
+  await expect(mine.getByTestId('mine-status')).toHaveText('Published', { timeout: 30000 })
+  await shot(page, '19b-presentation-in-my-library')
+  await mine.getByRole('button', { name: 'Take it out of the library' }).click()
+  await expect(mine.getByTestId('mine-status')).toHaveText('Taken out of the library', { timeout: 30000 })
+  const after = await playwright.request.newContext()
+  expect((await api(after, `/library/${deck.id}`)).status).toBe(404)
+  await after.dispose()
+  expect((await slateOf(other.page, canvasId(other.page))).userId).toBe(other.id)
   expect(shared.author.errors.concat(reviewer.errors, other.errors)).toEqual([])
   for (const who of [shared.author, reviewer, other]) await who.context.close()
 })

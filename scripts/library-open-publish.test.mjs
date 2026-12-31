@@ -14,7 +14,7 @@ import { OPEN_PUBLISH_FORMATS, OPEN_PUBLISH_KINDS, isIndexedItem, opensAtOnce } 
 import { provenanceRecord } from '../web/app/imports/api/common/infographics/model.mjs'
 import { openPublishChecks } from '../web/app/server/library/open-publish.mjs'
 import { libraryItemHead, courseHead } from '../web/app/server/library/item-meta.mjs'
-import { KIND_FILTERS, QUEUE_TABS, QUEUE_CARD_STATES, QUEUE_CARD_FINE, authorStatus, canPublishAgain, publishFormatFor, publishLineFor, publishWordsFor, publishedWords, publishesAtOnce, queueCardLine } from '../web/app/imports/ui/components/library/libraryCopy.mjs'
+import { KIND_FILTERS, QUEUE_TABS, QUEUE_CARD_STATES, QUEUE_CARD_FINE, authorActions, authorStatus, groupMine, canPublishAgain, publishFormatFor, publishLineFor, publishWordsFor, publishedWords, publishesAtOnce, queueCardLine } from '../web/app/imports/ui/components/library/libraryCopy.mjs'
 import { queueCourseActions } from '../web/app/imports/ui/components/learn/coursePage/courseModeration.mjs'
 import { readFileSync } from 'node:fs'
 import { createPresentationOg, pathBox } from '../web/app/server/library/presentation-og.mjs'
@@ -132,6 +132,40 @@ test('one that misses a check is published link only, in review: listed by an ad
   assert.deepEqual([kept.listing.catalog, kept.listing.visibility, kept.reviewStatus], ['link_only', 'unlisted', null])
   await assert.rejects(env.run(env.person('admin'), 'library.review.feature', { itemId: ig.itemId, action: 'list' }), { status: 409, code: 'not_in_review' })
   assert.equal(authorStatus((await env.run(env.person('owner'), 'library.mine', {})).items.find((item) => item.id === ig.itemId)).label, 'Published · link only')
+})
+
+test('what is public at once is Published in My library, and its author can take it out again and publish it again', async (t) => {
+  // Until 2026-12-31 it stood there as a Draft, with no button at all, for as long as no administrator had looked at it.
+  const env = await setup(t)
+  const sent = await env.run(env.person('owner'), 'library.submit', { kind: 'presentation', shareId: 'demo', title: 'Tour', summary: 'A two-step tour' })
+  const own = async () => (await env.run(env.person('owner'), 'library.mine', {})).items.find((item) => item.id === sent.itemId)
+  const found = async () => (await env.run(visitor, 'library.list', { kind: 'presentation' })).items.some((item) => item.id === sent.itemId)
+  const now = await own()
+  assert.equal(now.reviewStatus, 'auto_published')
+  assert.deepEqual(groupMine([now]).map((group) => group.id), ['published'])
+  assert.equal(authorStatus(now).label, 'Published')
+  assert.deepEqual(authorActions(now), { submit: true, withdraw: true, discard: false, reply: true })
+  assert.equal(await found(), true)
+  await env.run(env.person('owner'), 'library.withdraw', { itemId: sent.itemId })
+  assert.equal(await found(), false)
+  await assert.rejects(env.run(visitor, 'library.get', { itemId: sent.itemId }), { status: 404 })
+  const out = await own()
+  assert.equal(authorStatus(out).label, 'Taken out of the library')
+  assert.equal(authorActions(out).submit, true)
+  await env.run(env.person('owner'), 'library.submit', { kind: 'presentation', shareId: 'demo', title: 'Tour', summary: 'A two-step tour' })
+  assert.equal(await found(), true)
+  // the same for a public course, whose own page is where it is published again; a report on it changes nothing for its author
+  for (const reviewStatus of ['auto_published', 'reported', 'catalog_review', 'approved']) {
+    const course = { kind: 'course', status: 'published', reviewStatus, publishedVersion: 1 }
+    assert.deepEqual([authorStatus(course).label, authorActions(course).withdraw, authorActions(course).submit], ['Published', true, false], reviewStatus)
+  }
+})
+
+test('the publish window says who sees it and how to take it back', () => {
+  for (const line of [publishWordsFor('presentation'), publishWordsFor('slate')].map((words) => `${words.lead} ${words.line}`)) {
+    assert.match(line, /[Aa]nyone can find/)
+    assert.match(line, /take it out again in My library; copies people made stay theirs/)
+  }
 })
 
 test('harmful material is refused; smart components and slates still wait for approval', async (t) => {

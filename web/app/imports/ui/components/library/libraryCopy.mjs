@@ -78,8 +78,12 @@ export const KindTitle = (kind) => {
 }
 
 /** What an author sees of their item: the status that matters to them. */
+// Public without having waited for anybody: what an administrator does with it later (looks at it, answers a report) is no
+// state of its author's. Until 2026-12-31 it stood under Drafts here, with no way to take it out again.
+const isOut = (item) => item.status === 'published' && ['auto_published', 'reported', 'catalog_review', 'approved'].includes(item.reviewStatus)
+
 export function authorStatus(item) {
-  const waiting = item.reviewStatus || item.status
+  const waiting = isOut(item) ? 'published' : item.reviewStatus || item.status
   if (item.status === 'published' && item.reviewStatus === 'changes_requested') return { id: 'changes_requested', label: 'Update needs changes', tone: 'warning' }
   if (item.status === 'published' && item.reviewStatus === 'rejected') return { id: 'published', label: 'Published · update not accepted', tone: 'success' }
   // a presentation or infographic published link only, waiting in review for the library
@@ -119,9 +123,9 @@ export function groupMine(items = []) {
 /** What an author may do with an item now: the buttons My library shows. */
 export function authorActions(item) {
   const status = item.status
-  const review = item.reviewStatus
+  const review = isOut(item) ? null : item.reviewStatus
   return {
-    submit: ['draft', 'changes_requested', 'rejected', 'unpublished'].includes(status) || (status === 'published' && (!review || review === 'changes_requested' || review === 'rejected')),
+    submit: ['draft', 'changes_requested', 'rejected', 'unpublished'].includes(status) || (status === 'published' && item.kind !== 'course' && (!review || review === 'changes_requested' || review === 'rejected')),
     withdraw: (status === 'submitted' && review === 'submitted') || (status === 'published' && (!review || ['submitted', 'changes_requested', 'rejected'].includes(review))),
     discard: status === 'draft',
     reply: status !== 'draft',
@@ -177,9 +181,10 @@ export function diffLines(diff = {}) {
 }
 
 /** The sentence under a publish dialog: what the author agrees to. */
-export const PUBLISH_LINE = 'Once approved, anyone can find, copy and change it. Shared under CC BY 4.0.'
+const TAKE_BACK = 'You can take it out again in My library; copies people made stay theirs.'
+export const PUBLISH_LINE = `Once approved, anyone can find, copy and change it. ${TAKE_BACK} Shared under CC BY 4.0.`
 // A presentation or infographic is published at once, as a public course is (owner 2026-12-06).
-export const OPEN_PUBLISH_LINE = 'Published at once: it shows in the library under New, and anyone can find, copy and change it. Search engines and agents list it once an administrator indexes it. Shared under CC BY 4.0.'
+export const OPEN_PUBLISH_LINE = `Published at once: it shows in the library under New. Search engines and agents list it once an administrator indexes it. ${TAKE_BACK} Shared under CC BY 4.0.`
 /** The publish dialog's line for a kind (and a slate's format: an infographic slate is published at once). */
 export const publishLineFor = (kind, format = null) => (publishesAtOnce(kind, format) ? OPEN_PUBLISH_LINE : PUBLISH_LINE)
 /** Whether it is public the moment its author publishes it, or waits for an administrator (the server decides by the same rule). */
@@ -190,7 +195,7 @@ export function publishWordsFor(kind, format = null) {
   return {
     atOnce, what, line: publishLineFor(kind, format),
     lead: atOnce
-      ? `It is public as soon as you publish it. People can open a copy of your ${what} and change it as their own.`
+      ? `It is public as soon as you publish it. Anyone can find it in the library, open a copy of your ${what} and change it as their own.`
       : `An administrator reviews everything before it is public. People can then open a copy of your ${what} and change it as their own.`,
     updateTitle: atOnce ? `Publish an update of this ${what}` : `Send an update of this ${what}`,
     note: atOnce ? 'Note for the administrator (optional)' : 'Note for the reviewer (optional)',
