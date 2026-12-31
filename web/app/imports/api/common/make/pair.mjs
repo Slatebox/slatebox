@@ -80,6 +80,8 @@ const END = new RegExp(`(?<=^|[\\s,;])${AND}\\s*(?:also|auch|también|aussi)?\\s
 const ABOUT = /^\s+(?:for|about|on|für|zum|zur|am|para|sobre|pour|sur)(?!\p{L})/iu, ABOUT_IT = /(?<!\p{L})(?:for|about|to|für|zum|zur|para|sobre|pour|sur)(?!\p{L})/iu
 // ("for the team" says who works with it, not what the two are about)
 const WHO = /^\s+\p{L}+\s+(?:(?:the|our|my|all|das|die|den|unser\p{L}*|el|la|los|las|nuestr\p{L}+|l[’']|les?|nos|notre)\s*)?(?:teams?|staff|crew|helpers?|volunteers?|us|me|everyone|committee|helfer\p{L}*|mitarbeiter\p{L}*|uns|equipo|voluntari\p{L}+|personal|équipe|bénévoles|nous)(?!\p{L})/iu
+// "for the team please", "for the team too", "for the team with the jobs until then": no word of the design's
+const ONLY_MANNERS = /^\s+(?:(?:please|too|also|as well|thanks|thank you|bitte|auch|danke|por favor|también|gracias|s[’']il (?:vous|te) pla[iî]t|aussi|merci)(?:\s+(?:please|thanks|bitte|danke|gracias|merci))?|with (?:the|all the|their|our) (?:jobs|tasks|chores|to-dos|steps)(?: until then)?)[.!]?$/iu
 // a number, a day, a place, an address or a price; and what is in it or free: words that may be the design's though no comma parts them
 const FACT = /[\d@$€£"“”„«»]|\p{L}\.\p{L}|(?<!\p{L})(?:at|in|im|bei|en|à)(?!\p{L})|(?<!\p{L})(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|(?:mon|diens|donners|frei|sams|sonn)tag|mittwoch|lunes|martes|miércoles|jueves|viernes|sábado|domingo|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|tomorrow|tonight|morgen|mañana|demain)s?(?!\p{L})/iu
 const SAYS = /(?<!\p{L})(?:contain|allerg|traces?|warn|enth[aä]lt|spuren|contien|trazas|free|gratis|gratuit|kostenlos|(?:that|is|are|was|has|have|says?|notes?|notices?|reading|dass|ist|sind|hat|hinweis|que|es|son|hay|nota|est|sont)(?!\p{L}))/iu
@@ -119,7 +121,7 @@ export function besideOf(text) {
   // ("a budget of $200": the amount is the budget's)
   const facts = /budgets?$/i.test(noun) ? clause.replace(/^\s+(?:of|von|de)\s+[$€£]?\s?\d[\d.,]*\s?(?:[$€£]|dollars?|euros?|pounds?)?/iu, ' ') : clause
   // (words right behind "for the team" with no mark between, as one dictates: nobody can say whose they are)
-  const behind = WHO.test(clause) && clause.replace(WHO, '').trim()
+  const behind = WHO.test(clause) && clause.replace(WHO, '').replace(ONLY_MANNERS, '').trim()
   const doubt = list || Boolean(behind) || /^[:(]/.test(beyond) || (!carried && (MORE.test(clause) || SAYS.test(clause) || FOOD.test(clause) || FACT.test(facts) || MARK.test(facts) || clause.trim().split(/\s+/).length > 9))
   const name = !doubt ? clause : SAYS.test(clause) || FOOD.test(clause) || MARK.test(facts) ? '' : clause.slice(0, Math.min(...[HOLDS, MORE].map((sign) => sign.exec(clause)?.index ?? clause.length))).trimEnd()
   // (designNamed knows a design by its English name)

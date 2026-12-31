@@ -108,5 +108,11 @@
   {"said":"Make a task board for the team made with egg and a flyer for our bake sale on May 8","flyer":"as it is","named":"a task board"},
   {"said":"Mach einen Flyer für unser Fest am 8. Mai und eine Checkliste für das Team mit Erdnüssen gebacken","flyer":"as it is","named":"eine Checkliste"},
   {"said":"Haz un volante para nuestra feria y una lista de tareas para el equipo hecho con cacahuete","flyer":"as it is","named":"una lista de tareas"},
-  {"said":"Fais un flyer pour notre fête et un tableau pour l'équipe fait avec arachides","flyer":"as it is","named":"un tableau"}
+  {"said":"Fais un flyer pour notre fête et un tableau pour l'équipe fait avec arachides","flyer":"as it is","named":"un tableau"},
+  {"said":"Make a flyer for our bake sale on May 8 and a task board for the team please","flyer":"Make a flyer for our bake sale on May 8","named":"a task board for the team please"},
+  {"said":"Make a flyer for our bake sale on May 8 and a task board for the team too","flyer":"Make a flyer for our bake sale on May 8","named":"a task board for the team too"},
+  {"said":"Make a flyer for our bake sale on May 8 and a task board for the team with the jobs until then","flyer":"Make a flyer for our bake sale on May 8","named":"a task board for the team with the jobs until then"},
+  {"said":"Mach einen Flyer für unser Fest am 8. Mai und eine Checkliste für das Team bitte","flyer":"Mach einen Flyer für unser Fest am 8. Mai","named":"eine Checkliste für das Team bitte"},
+  {"said":"Make a flyer for our bake sale on May 8 and a task board for the team please no dogs","flyer":"as it is","named":"a task board for the team please no dogs"},
+  {"said":"Make a flyer for our bake sale on May 8 and a task board for the team with the jobs until then cash only","flyer":"as it is","named":"a task board for the team"}
 ]
