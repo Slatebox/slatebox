@@ -14,10 +14,12 @@ const SCALE = /\bto scale\b|\bsame scale\b|\bscale (?:drawing|1)|\bfloor ?plans?
 /** Whether the distances in what was asked for are measures: then none of them is changed. */
 export const drawnToScale = (asked) => SCALE.test(String(asked ?? ''))
 
+// ("if amount > 500: ask the finance lead" says nothing without its second half)
+const CONDITION = /^(?:if|when|unless|wenn|falls|si|cuando|quand|se|quando)\s|^[^:—–]*(?:[<≤≥]|(?<![-=])>)/iu
 /** A label as it is drawn on a line: "4 · payment — web server sends payment request to …" is "4 · payment". One without a break stays whole. */
 export function lineLabel(label) {
   const words = typeof label === 'string' ? label.replace(/\s+/g, ' ').trim() : ''
-  if (words.length <= NAME) return label
+  if (words.length <= NAME || CONDITION.test(words)) return label
   const name = words.split(/\s+[—–-]\s+|:\s+|;\s+|\s+\(/)[0].trim()
   return name.length <= NAME && /\p{L}{2}/u.test(name) ? name : label
 }
@@ -41,13 +43,15 @@ function apartOnPair(operations) {
   return places.size ? operations.map((op, i) => (places.has(i) ? { ...op, style: { ...op.style, labelPosition: places.get(i) } } : op)) : operations
 }
 
-/** The plan with every label it writes on a line kept to its name, and two between the same notes apart. */
-export function shortLabelsPlan(plan) {
+const plainly = (words) => String(words ?? '').replace(/\s+/g, ' ').trim().toLowerCase()
+/** The plan with every label it writes on a line kept to its name, and two between the same notes apart. asked: the person's words; what they gave for a line stays whole. */
+export function shortLabelsPlan(plan, asked = '') {
+  const theirs = plainly(asked)
   if (!Array.isArray(plan?.operations)) return plan
   let changed = false
   const operations = plan.operations.map((op) => {
     const field = op?.kind === 'connect_nodes' ? 'style' : op?.kind === 'update_connections' ? 'changes' : null, label = field && op[field]?.label
-    const name = label ? lineLabel(label) : label
+    const name = label && !theirs.includes(plainly(label)) ? lineLabel(label) : label
     if (!label || name === label) return op
     changed = true
     return { ...op, [field]: { ...op[field], label: name } }
@@ -92,10 +96,10 @@ export function roomForLabels(notes, lines) {
     for (const side of [ACROSS, DOWN]) {
       const [a, b] = one[side.at] <= two[side.at] ? [one, two] : [two, one]
       if (!neighbors(a, b, all, side)) continue
-      const start = b[side.at], more = Math.ceil((side === ACROSS ? wide + AROUND : high) - (start - a[side.at] - a[side.size]))
+      const start = b[side.at], end = b.x + b.width, more = Math.ceil((side === ACROSS ? wide + AROUND : high) - (start - a[side.at] - a[side.size]))
       if (more > 0) for (const box of all) {
         if (box[side.at] >= start) box[side.at] += more
-        else if (side === ACROSS && box.x + box.width > start) box.width += more
+        else if (side === ACROSS && box !== a && box.x <= a.x && box.x + box.width >= end) box.width += more
       }
       break
     }

@@ -723,7 +723,7 @@ export default defineAction({
       // (drawing-keep-clear.mjs): those changes are taken out, and a plan that asked only for them is refused.
       const guarded = protectedPagePlan(stickyPlan(normalizePlan(mended.plan).plan), slate, { apply: onCopy })
       if (guarded.refused) throw problem(409, 'edit_refused', 'The welcome page stays as it is, so its chips keep working. Ask for a drawing beside it instead.')
-      const normalized = fitModelPlan(shortLabelsPlan(guarded.plan), slate.nodes || []).plan
+      const normalized = fitModelPlan(shortLabelsPlan(guarded.plan, inputs.userMessage), slate.nodes || []).plan
       const credits = ctx.deps.iconCredits
       const dressed = architecturePlan(normalized, {
         request: inputs.userMessage || normalized?.message || '',

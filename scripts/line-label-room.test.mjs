@@ -72,6 +72,33 @@ test('two labeled lines between the same two parts, there and back, never have t
   assert.deepEqual(shortLabelsPlan({ message: '', operations: own }).operations, own, 'a place the plan gives stays')
 })
 
+test('words a person gives for a line stay whole, on a new line and on one that is there; so does a condition with what follows from it', async () => {
+  const model = { kind: 'agent', userId: 'guest', tokenId: 'session:c1', tokenName: 'Slatebox conversation', scopes: ['slates:read', 'slates:write'], modelPlans: true }
+  const labels = async (label, userMessage, then = null) => {
+    const w = makeExecWorld(); w.slates.push(slate())
+    try {
+      const operations = [part('a', 'A', 0, 200), part('b', 'B', 600, 200), { ...line('a', 'b', then ? 'ships' : label), ids: ['ab'] }], made = await w.registry.run(model, 'slates.applyOperations', { shareId: 'plain', expectedRevision: 0, plan: { message: 'm', operations }, userMessage: then ? 'x' : userMessage, mode: 'save' })
+      assert.ok(made.status < 300, JSON.stringify(made.body).slice(0, 300))
+      if (then) { const now = w.slates.find(({ shareId }) => shareId === 'plain'), changed = await w.registry.run(model, 'slates.applyOperations', { shareId: 'plain', expectedRevision: now.revision, plan: { message: 'm', operations: [{ kind: 'update_connections', connectionIds: [now.nodes.flatMap((n) => n.relationships?.associations ?? [])[0].id], changes: { label } }] }, userMessage, mode: 'save' }); assert.ok(changed.status < 300, JSON.stringify(changed.body).slice(0, 300)) }
+      return w.slates.find(({ shareId }) => shareId === 'plain').nodes.flatMap((n) => n.relationships?.associations ?? [])[0].label
+    } finally { await w.close() }
+  }
+  const theirs = 'Approved: ships within two days to the customer'
+  assert.equal(await labels(theirs, `Add a line from A to B that says "${theirs}"`), theirs)
+  assert.equal(await labels(theirs, `the line should say ${theirs.toLowerCase()}`, true), theirs)
+  assert.equal(await labels(theirs, 'Draw how orders ship'), 'Approved', 'the agent\'s own words are kept to their name')
+  for (const stays of ['if amount > 500: ask the finance lead first', 'wenn der Betrag stimmt: an die Buchhaltung geben', 'total ≥ 1000: needs a second signature']) assert.equal(lineLabel(stays), stays)
+  assert.equal(lineLabel('Shop -> Bank: the shop asks the bank for the money'), 'Shop -> Bank')
+})
+
+test('only what reaches over both parts grows with the gap between them', () => {
+  const box = (id, x, y, width = 200) => ({ id, box: { x, y, width, height: 80 } })
+  const at = roomForLabels([box('head', 0, 0, 430), box('a', 0, 100), box('b', 230, 100), box('under', 115, 300), box('right', 345, 300)], [{ from: 'a', to: 'b', width: 130 }])
+  assert.equal(at.get('head').width, 430 + 128)
+  assert.equal(at.has('under'), false, 'a part of the row below that only stands under the gap keeps its size and place')
+  assert.deepEqual([at.get('right').x, at.get('right').width], [345 + 128, 200])
+})
+
 test('the app\'s conversation draws it so, and Keep saves what the preview showed', async () => {
   const w = makeExecWorld(), model = { kind: 'agent', userId: 'guest', tokenId: 'session:c1', tokenName: 'Slatebox conversation', scopes: ['slates:read', 'slates:write'], modelPlans: true }
   const input = { shareId: 'plain', expectedRevision: 0, plan: structuredClone(SHOP), userMessage: 'Diagram of a web shop' }
