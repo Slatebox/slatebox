@@ -24,6 +24,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 - **Bringing in a big diagram shows all of it at once again, with its lines.** Since 2.101.0 the page could show only the first 50 notes
   until you loaded it again.
+- **Undo on a slate you have just made stays undone.** A diagram you brought in or a drawing you kept came back a few seconds later.
 - **Publishing a presentation or an infographic to the library says that it is public at once.** The window said an administrator reviews
   everything first, and its button read Send for review, while the presentation was in the library that moment. Share, the presentation's
   settings, My library and Ask Slatebox now say the same thing the library does. A slate or a smart component still waits for a review.

@@ -50,11 +50,11 @@ export function rememberSaveBase(slate, exportedSlate = exportForSave(slate), re
 }
 // A save of this page's own is one revision more, and the page still knows all up to there. Where another came between, it does not:
 // that may be a teammate's undo the page has not heard of. Then it stays at what it read. `own`: what the save was stored as, null where
-// nothing was (the answer says how far the slate is by then all the same).
+// nothing was (the answer says how far the slate is by then all the same). The first save of a slate made here is its first revision.
 const savedAs = new WeakMap()
 /** Which saves this page knows (own-words.mjs heardSince). */
 export const readUpTo = (slate) => ({ since: slate.readRevision, saves: new Set([...savedAs.get(slate) ?? [], ...runsDrawn(slate)]), drawnAt: slate.drawnAt })
-const ownRevision = (slate, revision, own = revision) => { if (Number.isInteger(own)) savedAs.set(slate, (savedAs.get(slate) ?? new Set()).add(own)); if (own === slate.readRevision + 1) slate.readRevision = own; if (Number.isInteger(revision)) answers.set(slate, [...heardBy(slate).slice(-1), ...(answers.get(slate) ?? []).filter((one) => !isHeard(one)), { at: Date.now(), revision }]) }
+const ownRevision = (slate, revision, own = revision) => { if (Number.isInteger(own)) savedAs.set(slate, (savedAs.get(slate) ?? new Set()).add(own)); if (own === (slate.readRevision ?? 0) + 1) slate.readRevision = own; if (Number.isInteger(revision)) answers.set(slate, [...heardBy(slate).slice(-1), ...(answers.get(slate) ?? []).filter((one) => !isHeard(one)), { at: Date.now(), revision }]) }
 // What a teammate had saved before an answer to this page came, it has heard in the room by HEARD_MS after that answer.
 const HEARD_MS = 10 * 1000
 const answers = new WeakMap()

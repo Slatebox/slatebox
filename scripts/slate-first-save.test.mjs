@@ -1,9 +1,12 @@
 // A new slate's first save (methods/native-slate-save.mjs): the id, the address and the settings it may have.
 import assert from 'node:assert/strict'
+import { createRequire } from 'node:module'
 import { test } from 'node:test'
 import { copyDocument } from '../web/app/server/actions/slate-copy.mjs'
-import { createImportedSlate } from '../web/app/server/actions/slate-import-core.mjs'
+import { createImportedSlate, saveIntoSlate } from '../web/app/server/actions/slate-import-core.mjs'
 import { openSlateRole } from '../web/app/server/common/slate-open-role.mjs'
+import { sawOf, undoneWhere } from '../web/app/imports/api/common/undone-notes.mjs'
+import { saveBaseOf, savePatch } from '../web/app/imports/api/common/slate-save-patch.mjs'
 import { courseSlateId } from '../web/app/server/learn/course-publish.mjs'
 import { saveNativeSlate } from '../web/app/server/methods/native-slate-save.mjs'
 import { createShareIdGenerator } from '../web/app/server/methods/share-id.mjs'
@@ -112,4 +115,37 @@ test('new slates save as they did: a page of the version before, one written off
   })
   assert.equal(made.shareId, 'import-share')
   assert.deepEqual(await stored('import'), { name: 'Imported', words: 'My words', userId: 'eve', shareId: 'import-share', projectId: undefined })
+})
+
+test('the answer to a first save says which revision it is, so an Undo of what was brought in next is no undo of somebody else\'s', async () => {
+  const w = world()
+  const { applyPlanToJSON: applySlateOperationPlanToJSON } = createRequire(new URL('../web/app/package.json', import.meta.url))('slateboxjs/operations')
+  const more = { asksRevision: true }
+  assert.equal((await w.save('bob', page('mine', 'mine-share', {}, more))).revision, 1)
+  assert.equal(await w.save('bob', page('older', 'older-share')), NOW, 'a page that does not ask is answered as before')
+  const runs = []
+  // (as Import from Mermaid saves it: more than one part, one revision)
+  const plans = [1, 2, 3].map((n) => ({ message: 'Brought in.', operations: [{ kind: 'add_nodes', count: 1, shape: 'rectangle', ids: [`s${n}`], text: `Step ${n}`, x: n * 200, y: 300, width: 120, height: 60 }] }))
+  const { revision } = await saveIntoSlate({ kind: 'person', userId: 'bob' }, await w.get('mine'), plans, {
+    deps: { saveCore: w.saveCore, applySlateOperationPlanToJSON, operationRuns: { insertAsync: async (run) => { runs.push(run) } } }, now: () => NOW, source: 'mermaid', userMessage: 'Import' })
+  assert.deepEqual([revision, runs.map((run) => [run.revision, run.parts])], [2, [[2, 3], [2, 3], [2, 3]]])
+  const drawn = await w.get('mine')
+  assert.equal(drawn.nodes.length, 4)
+  // (a page says a little more of a note once it has drawn it, so what is stored is never quite what it shows)
+  const asDrawn = drawn.nodes.map((one) => ({ ...one, options: { ...one.options, width: 131, textLines: [one.options.text] } }))
+  const undid = (known) => {
+    const base = saveBaseOf({ options: drawn.options, nodes: drawn.nodes })
+    const now = { shareId: 'mine-share', options: drawn.options, nodes: drawn.nodes.slice(0, 1) }
+    const patch = savePatch(base, now)
+    const saw = new Map(Object.entries(sawOf(['s1', 's2', 's3'], { before: asDrawn, base: null })).map(([id, one]) => [id, { saw: one, ...known }]))
+    return { ...page('mine', 'mine-share', {}, more), slate: now, patch: { ...patch, where: undoneWhere(patch, saw) } }
+  }
+  // what the page knew: nothing (until 2026-12-31), and that an agent saved revision 2 between its first save and the answer. Both stay
+  for (const known of [{ since: undefined, had: [] }, { since: 1, had: [] }]) {
+    assert.equal((await w.save('bob', undid(known))).stood?.length, 3, JSON.stringify(known))
+    assert.equal((await w.get('mine')).nodes.length, 4)
+  }
+  // its first save, and the import, which it drew as its own
+  assert.equal((await w.save('bob', undid({ since: 2, had: [] }))).stood, undefined)
+  assert.deepEqual((await w.get('mine')).nodes.map(({ options }) => options.id), ['a'])
 })

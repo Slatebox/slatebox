@@ -131,6 +131,32 @@ for (const [name, told, left, steps] of [
     assert.equal(out.left.length + out.said.filter((one) => one.what === 'undoLeft').length, told)
   })
 }
+// The same on a slate he has just made: nobody told his page how far it had read that, so his own drawing came back half a second after
+// his Undo, as somebody else's (2026-12-31). His first save is the slate's first revision; what comes after it from others is theirs.
+const slowFirst = (n) => [s(0, 'ben', 'slow line', { n })]
+for (const [name, told, left, start, steps] of [
+  ['a drawing', 0, 0, ['ben'], [keeps(), undoes()]],
+  ['a drawing, pressed at once', 0, 0, ['ben'], [keeps(), undoes(900)]],
+  ['two drawings, both taken back', 0, 0, ['ben'], [keeps(), keeps(), undoes(), undoes()]],
+  ['two drawings, one taken back', 0, 3, ['ben'], [keeps(), keeps(), undoes()]],
+  ['a drawing, brought back again', 0, 3, ['ben'], [keeps(), undoes(), s(4000, 'ben', 'redo')]],
+  ['a drawing, and she has opened it before that', 0, 0, ['ben'], [s(100, 'ana', 'open'), keeps(), undoes()]],
+  ['a drawing, and she moves another note', 0, 0, ['ben'], [s(100, 'ana', 'open'), keeps(), moves(2500, 'ana', 300, 'c'), undoes()]],
+  ["another agent's comes first: his own goes, that stays", 0, 3, ['ben'], [s(500, 'ben', 'agent draws'), keeps(), undoes()]],
+]) test(`a slate made here, ${name}: his Undo takes back what is his`, { timeout: 60000, skip: only.length > 0 }, async () => {
+  const out = await play({ seed: SEED, start, steps: [...slowFirst(60), ...steps, ...calm, ...twice(start)] }, { made: true })
+  assert.deepEqual([out.broke, out.undrawn].filter(Boolean), [])
+  for (const [who, all] of Object.entries(out.ends)) assert.equal(drawn(all).length, left, `${who}: ${JSON.stringify(drawn(all))}`)
+  assert.equal(out.left.length + out.said.filter((one) => one.what === 'undoLeft').length, told)
+})
+// (between his first save and its answer: his page has not read that, so nothing it does may go over it)
+for (const lag of [60, 900, 2500]) test(`a slate made here, and an agent writes in it before he has the answer to his first save (line ${lag}): what it wrote stays`, { timeout: 60000, skip: only.length > 0 }, async () => {
+  const early = Array.from({ length: 12 }, () => s(lag / 6 + 30, 'ana', 'agent', { n: 2, change: 'text' }))
+  const out = await play({ seed: SEED, start: [], steps: [s(1, 'ben', 'open'), s(1, 'ben', 'slow line', { n: lag }), ...early, moves(400, 'ben', 200), s(700, 'ben', 'undo'), ...calm, ...twice(['ben'])] }, { made: true })
+  assert.deepEqual([out.broke, out.undrawn].filter(Boolean), [])
+  for (const [who, all] of Object.entries(out.ends)) assert.match(all['c text'], /^agent/, `${who}: ${JSON.stringify(all)}`)
+  assert.equal(new Set(Object.values(out.ends).map((all) => all['c text'])).size, 1)
+})
 // ... and what somebody else really did stays, whether his page had heard of it (then the engine says so itself) or not.
 for (const [name, told, stays, his, steps] of [
   ['she has written in one of its notes, and he has heard', 0, ['hers'], 100, [keeps(), s(2500, 'ana', 'writes', { id: 'n1', to: 'hers' }), undoes()]],

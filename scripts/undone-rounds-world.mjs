@@ -178,16 +178,21 @@ function store(doc) {
   const get = (from, path) => path.split('.').reduce((v, k) => v?.[k], from)
   const set = (from, path, value) => { const keys = path.split('.'); const last = keys.pop(); keys.reduce((v, k) => (v[k] ??= {}), from)[last] = value }
   const match = selector => Object.entries(selector).every(([key, value]) => (get(board, key) ?? null) === (value ?? null))
-  return { board,
-    async findOne(selector) { return match(selector) ? clone(board) : null },
+  return { board, isMade: true, // (false: a slate somebody is making on their page, which the server has not been told of)
+    async findOne(selector) { return this.isMade && match(selector) ? clone(board) : null },
     async updateOne(selector, update) {
-      if (!match(selector)) return { matchedCount: 0 }
+      if (!this.isMade || !match(selector)) return { matchedCount: 0 }
       for (const [path, value] of Object.entries(update.$set || {})) set(board, path, clone(value))
       for (const [path, value] of Object.entries(update.$inc || {})) set(board, path, (get(board, path) ?? 0) + value)
       for (const [path, { $each, $slice }] of Object.entries(update.$push || {})) set(board, path, [...(get(board, path) || []), ...clone($each)].slice($slice))
       return { matchedCount: 1 }
     },
-    async insertOne() { throw new Error('unexpected insert') } }
+    async insertOne(made) {
+      if (this.isMade) throw Object.assign(new Error('unexpected insert'), { code: 11000 })
+      this.isMade = true
+      for (const key of Object.keys(board)) delete board[key]
+      Object.assign(board, clone(made))
+    } }
 }
 // (TRACE=1: how a page came to what it holds, among the diary's lines)
 const ids = nodes => nodes.map(({ options: { id, text, xPos, shape, ...more } }) => `${id}=${text}@${xPos}/${shape}${Object.keys(more).filter(key => key !== 'yPos').map(key => ` ${key}:${JSON.stringify(more[key])}`).join('')}`).join(', ')
@@ -208,7 +213,7 @@ async function serve(user, method, [first]) {
   if (!rights[user]) throw fault('save-denied', 'You can no longer edit this slate.')
   const before = view(board)
   if (world.older === user) { delete first.knew; delete first.wordsAt } // eslint-disable-line no-param-reassign
-  const answer = await saveNativeSlate({ slates, saveCore, replaced, keepFor: (...all) => world.keeper.keepFor(...all), denied: () => fault('save-denied', 'denied'), access: { find: () => ({ toArray: async () => [{ slateId: board._id, type: 'unlisted', userId: null, accessKey: 'editkey', slateAccessPermissionId: 'EDIT' }] }) },
+  const answer = await saveNativeSlate({ slates, saveCore, replaced, keepFor: (...all) => world.keeper.keepFor(...all), denied: () => fault('save-denied', 'denied'), access: { findOne: async () => null, find: () => ({ toArray: async () => [{ slateId: board._id, type: 'unlisted', userId: null, accessKey: 'editkey', slateAccessPermissionId: 'EDIT' }] }) },
     guestViews: { findOne: async () => null }, slateAdmin: async () => true, rememberInvitedEdit: async () => {}, recordGuestEdit: async () => false, now: clock }, person(user), first)
   world.diary.push([clock, `saved for ${user}`, changed(before, view(board))])
   return answer
@@ -354,7 +359,7 @@ async function mount(page) {
     onGone() { world.notes.push('gone') }, onLost(now) { page.access = { isEditable: false, isReadOnly: true, isCommentOnly: false }; if (now === null) world.notes.push('lost') },
     mayReturn: () => Boolean(page.access.isReadOnly), redraw: stored => page.slate.loadJSON(JSON.stringify(stored)), onBack: () => { page.access = { isEditable: true, isReadOnly: false, isCommentOnly: false } },
   }))
-  const load = async (slateBase) => {
+  const load = async (slateBase, isNew = false) => {
     let edit = null
     let timer = null
     const save = async (type) => { const mine = edit; await saveNow(mine, type).catch((error) => { offline.unsavedFailed(key, error); throw error }); if (mine === edit) edit = null }
@@ -376,6 +381,7 @@ async function mount(page) {
       onInitCollaboration: async () => ({ websocketUrl: 'ws://relay', websocketParams: { token: 'x' }, websocketRole: world.rights[page.user] ? 'write' : 'read', userName: page.user }),
     }, cameBack.heard))
     slate.options.events = slate.events
+    slate.shareId = key
     Object.defineProperty(slate.options, 'events', { enumerable: false })
     page.leave = () => lite.leaveSaveOf({ hasLocalEdit: Boolean(edit), routeKey: key, slate })
     page.revision = slateBase.revision ?? 0
@@ -391,12 +397,24 @@ async function mount(page) {
     if (lite.setAsideWhenOvertaken) page.stops.push(lite.setAsideWhenOvertaken(slate))
     slate.nativeConversationRevision = slateBase.nativeConversationRevision ?? 0
     Object.assign(slate, { userId: slateBase.userId, orgId: slateBase.orgId })
-    lite.rememberSaveBase(slate, undefined, slateBase.revision)
+    // (Canvas.jsx: a slate made here saves itself, and that is what the page knows of it)
+    if (isNew) await as(page, () => lite.default({ slate, routeKey: key, userId: page.user, orgId: 'team' }))
+    else lite.rememberSaveBase(slate, undefined, slateBase.revision)
     await as(page, () => slate.collab.init())
     slate.collab.role = world.rights[page.user] ? 'write' : 'read'
   }
   const follow = () => { if (page.slate) page.stops.push(offline.watchRoom(key, page.slate, roomSays => call(page, CONSTANTS.methods.slates.open, [{ shareId: key, roomSays }]), () => call(page, CONSTANTS.methods.slates.open, [{ shareId: key }]))) }
   const prep = async () => {
+    if (!world.slates.isMade) {
+      const slateBase = clone(world.slates.board)
+      delete slateBase.revision
+      page.access = level({ accessLevel: EDIT })
+      offline.rememberLoaded({ key, slateBase, accessLevel: page.access, requiresTracking: false, asEmbed: false, isNew: true })
+      await load(slateBase, true)
+      follow()
+      page.opened = true
+      return
+    }
     const open = async () => { const answer = await call(page, CONSTANTS.methods.slates.open, [{ shareId: key }]); offline.wordsWent(key, answer?.wordsGone); return answer }
     let answer = await open()
     let drawOn = null
@@ -588,6 +606,7 @@ async function step(one) {
   // (what it sets off is this tab's, until the next event)
   tab = page ?? null
   if (what === 'open') { if (!page) { const code = await pageCode(); openPage(who, USERS[who], code) } return }
+  if (!world.slates.isMade && what.startsWith('agent')) return
   if (what === 'agent' || what === 'server restores') {
     const { nodes } = world.slates.board
     const at_ = nodes[n % Math.max(1, nodes.length)]?.options.id
@@ -697,8 +716,9 @@ function openRoom() {
 }
 
 /** Plays a plan: { seed, start: [who has the slate open], steps: [{ wait, who, do, … }] }. Answers what is wrong at the end. */
+/** `made`: the first to have it open makes the slate there. */
 /** `older`: whose page is from before this release: it reads no message of what stands, and says nothing of what it knew, nor when its words were written, and never asks which went. */
-export async function play({ seed, start, steps }, { diary = false, older = null } = {}) {
+export async function play({ seed, start, steps }, { diary = false, older = null, made = false } = {}) {
   state = seed | 0
   events = []
   count = 0
@@ -706,6 +726,7 @@ export async function play({ seed, start, steps }, { diary = false, older = null
   const key = `slate-${seed}-${copies}-${real.Date.now()}-${real.random()}`
   const doc = { _id: key, userId: 'ben', orgId: 'team', shareId: key, revision: 1, recentTouches: [], lastSaved: 0, options: { id: key, name: 'Plan', shareId: key, isUnlisted: true, isPrivate: false, isPublic: false }, nodes: [note('a', 'one', 0), note('b', 'two', 100), note('c', 'three', 200)] }
   const slates = store(doc)
+  slates.isMade = !made
   const runs = []
   world = { key, slates, runs, rights: { ana: true, ben: true, cy: true, dee: true }, pages: {}, done: [], net: {}, told: [], undos: [], left: [], steps: [], diary: [], notes: [], broke: [], made: 0, room: new Y.Doc(),
     devices: Object.fromEntries(['ana', 'ben', 'cy', 'dee'].map(user => [user, offlineSlates({ backend: memoryBackend() })])) }

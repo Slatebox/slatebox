@@ -212,6 +212,8 @@ export async function saveNativeSlate({ slates, saveCore, replaced = null, resto
         await slates.deleteOne({ _id: id, shareId: snapshot.shareId, userId: user._id })
         throw denied()
       }
+      // (the page that made the slate knows it from there on: what it adds next is its own to take back)
+      if (request.asksRevision === true) revisionNow = made.revision ?? null
       return answered(now)
     }
     board = await slates.findOne({ _id: id }, { projection })
