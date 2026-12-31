@@ -23,7 +23,7 @@ import { boxOf, optionsOf, pageSized, readPages, readSelected, setOf, sizeWords,
 import { asksChange, doorAsk, paletteWords, startAsk } from '../../../api/common/design/say.mjs'
 import { dayClash } from '../../../api/common/design/day-clash.mjs'
 import { lookFor, wordedLine } from '../../../api/common/make/ready-look.mjs'
-import { besideOf } from '../../../api/common/make/pair.mjs'
+import { besideOf, withoutPlease } from '../../../api/common/make/pair.mjs'
 import { colorsAsked, plainDesign } from '../../../api/common/design/request.mjs'
 import { designEndWords, notMadeYet } from '../../../api/common/chat-words.mjs'
 import { designDrawingOf, pageInView } from '../../../api/common/design-art/brief.mjs'
@@ -842,7 +842,7 @@ export function createDesignTalk(host) {
   /** Finished designs in their words, when there is nobody to make one: null when there are none of this kind. */
   async function ready(words, { turn, why = readyWhy({ error: 'ai-unavailable' }), loose = false, agent = false }) {
     // (a board they asked for beside it is no line on the page: it is named, unless the start page's plan makes it)
-    const beside = besideOf(words), message = beside?.text ?? words, notYet = beside && !host.planned?.(turn) ? notMadeYet(beside.part, langOf(words) ?? 'en') : ''
+    const beside = besideOf(words), message = withoutPlease(beside?.text ?? words), notYet = beside && !host.planned?.(turn) ? notMadeYet(beside.part, langOf(words) ?? 'en') : ''
     // loose: with no page to be about, what only tells of an occasion ("Wren and Otis are getting married") is what it is for
     const kind = (plainDesign(message) ?? startAsk(message) ?? (loose ? doorAsk(message) : null))?.id ?? null
     const lib = kind && await host.starters()

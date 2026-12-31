@@ -37,7 +37,7 @@ import { textArea } from '../../imports/api/common/architecture/geometry.mjs'
 import { pageFields } from '../../imports/api/common/design/pages.mjs'
 import { cardOfResume, requestIn, wantsBoth } from '../../imports/api/common/make/resume-card.mjs'
 import settledDesign from '../../imports/api/common/design/settled.mjs'
-import { besideOf, namesWork, workToo } from '../../imports/api/common/make/pair.mjs'
+import { besideOf, namesWork, withoutPlease, workToo } from '../../imports/api/common/make/pair.mjs'
 import { noteLeast } from '../../imports/api/common/solids/flag.mjs'
 import { quotingArt, waitingNotes } from '../../imports/api/common/waiting-notes.mjs'
 import { boardAreas } from '../actions/beside-boards.mjs'
@@ -183,10 +183,13 @@ export function designContext(design, message, board = null, now = new Date(), h
  * goes on them, and nobody makes it there, so the reply names it (notYet). The plan of the start page makes it itself.
  */
 export function pagesContext(design, message, ...rest) {
-  const whole = designContext(design, message, ...rest), beside = whole.apart ? null : besideOf(message)
+  const whole = designContext(design, message, ...rest)
+  if (whole.apart) return whole
+  const beside = besideOf(message), words = withoutPlease(beside?.text ?? message)
   // (one of the pages is that already)
-  if (!beside || whole.pieces?.some(({ label }) => new RegExp(`^\\S+ ${label}(?!\\p{L})`, 'iu').test(beside.part))) return whole
-  return { ...designContext(design, beside.text, ...rest), notYet: beside.part }
+  if (!beside) return words === message ? whole : designContext(design, words, ...rest)
+  if (whole.pieces?.some(({ label }) => new RegExp(`^\\S+ ${label}(?!\\p{L})`, 'iu').test(beside.part))) return whole
+  return { ...designContext(design, words, ...rest), notYet: beside.part }
 }
 // they want lines or arrows on it; otherwise a design has none
 const LINES = /\b(?:arrows?|connect(?:ed|ors?|ing)?|dotted lines?|lines? (?:from|to|between))\b/i

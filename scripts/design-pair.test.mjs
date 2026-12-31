@@ -11,7 +11,7 @@ import { ideaRequest } from '../web/app/server/design/idea.mjs'
 import { chatSystemPrompt } from '../web/app/server/methods/ai/exec-chat.mjs'
 import { designOf } from '../web/app/imports/api/common/design/request.mjs'
 import { textRoute } from '../web/app/imports/api/common/first-slate.mjs'
-import { asksPair, besideOf, workPart } from '../web/app/imports/api/common/make/pair.mjs'
+import { asksPair, besideOf, withoutPlease, workPart } from '../web/app/imports/api/common/make/pair.mjs'
 
 process.env.SLATEBOX_DESIGN = '1'
 const NOW = new Date('2026-12-31T12:00:00Z')
@@ -237,4 +237,14 @@ test('words behind "for the team" with no mark between, as one dictates them, st
     ['mach einen Flyer für unser Hoffest und ein Board für das Team nur Barzahlung', 'nur Barzahlung'],
   ]) { const beside = besideOf(said); assert.ok(beside.text.includes(theirs), said) }
   assert.equal(besideOf('Make a flyer for our bake sale and a task board for the team').text, 'Make a flyer for our bake sale')
+})
+
+test('"please" at the end of a request is no line of the page, and stays where it is theirs to print', () => {
+  for (const [said, page] of [
+    ['Make a flyer for our bake sale, please', 'Make a flyer for our bake sale'],
+    ['Make a flyer for our bake sale on May 8 and a task board for the team, please.', 'Make a flyer for our bake sale on May 8.'],
+    ['We sell bread. Make a flyer for our bakery, free coffee, please!', 'We sell bread. Make a flyer for our bakery, free coffee!'],
+    ['Mach einen Flyer für unser Fest, bitte', 'Mach einen Flyer für unser Fest'], ['Haz un volante para la feria, por favor', 'Haz un volante para la feria'], ['Fais un flyer pour la fête, merci', 'Fais un flyer pour la fête'],
+  ]) { assert.equal(withoutPlease(besideOf(said)?.text ?? said), page); assert.equal(pagesContext(designOf('flyer'), said, null, NOW).words, page) }
+  for (const said of ['Make a sign that says no shoes, please', 'Make a sign: no shoes, please', 'Make a door sign. No shoes, please', 'No shoes, please', 'Make a sign “quiet, please”', 'Make a flyer for our bake sale\nCash only, please', 'Please make a flyer for our bake sale']) assert.equal(withoutPlease(said), said)
 })

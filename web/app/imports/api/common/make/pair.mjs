@@ -133,3 +133,14 @@ export function besideOf(text) {
   const rest = after.replace(BEGIN, ''), end = /[.!?](?=\s|$)|\s*[\n\r]/.exec(rest)?.index ?? rest.length
   return answer(`${before}${rest.slice(0, end)}${kept}${rest.slice(end)}`)
 }
+
+const PLEASE = /[,;]\s*(?:please|pls|bitte|por favor|s['’]il (?:vous|te) pla[iî]t|merci)\s*(?=[.!]?\s*$)/iu
+const REQUESTS = /^\s*(?:(?:hi|hello|hey|hallo|hola|bonjour|salut)[\s,!]+)?(?:make|create|design|draw|print|build|(?:can|could|would) you|(?:i|we) (?:need|want)|i['’]d like|mach\p{L}*|erstell\p{L}*|gestalt\p{L}*|(?:ich|wir) (?:brauche|brauchen|möchte|möchten)|haz(?:me|nos)?|crea(?:me|nos)?|diseña\p{L}*|necesit\p{L}+|quier\p{L}+|fais|faites|crée[rz]?|je (?:veux|voudrais)|nous voulons)(?!\p{L})/iu
+const TO_PRINT = /[:"“”„«»]|(?<!\p{L})(?:says?|saying|reads?|reading|words?|text|sagt|steht|dass|dice|diga|que|dit|disant)(?!\p{L})/iu
+/** "Make a flyer for our bake sale, please": the last word is said to us, no line of the page. On "a sign that says no shoes, please" it is theirs to print. */
+export function withoutPlease(text) {
+  const said = String(text ?? ''), at = PLEASE.exec(said)?.index
+  if (at === undefined) return said
+  const last = said.slice(0, at).split(/[.!?](?=\s)|[\n\r]/).at(-1)
+  return REQUESTS.test(last) && !TO_PRINT.test(last) ? said.replace(PLEASE, '') : said
+}
