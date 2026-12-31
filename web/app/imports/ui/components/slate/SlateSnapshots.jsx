@@ -33,12 +33,13 @@ import { followWebLink } from '../../../api/common/web-link.mjs'
 import { mirrorLoadedOptions } from '../../../api/client/slate-load-slices.mjs'
 import { failedWords, putBack, replacedNotice, restoreDoor } from '../../../api/client/putBack.mjs'
 import { REPLACED_WORDS, noteWith } from '../../../api/common/replaced-words.mjs'
-import { KEPT_AS_BEFORE, sinceWords } from '../../../api/common/version-since.mjs'
+import { KEPT_AS_BEFORE, NOT_CONNECTED, isSlip, sinceWords } from '../../../api/common/version-since.mjs'
 import { DRAWING_LEFT, exportForSave, readVersion } from '../../../api/client/saveSlateLite'
 import { besidePutBack, cardIds, comingBack, holdsNoNotes, notesPutBack, withAnswersOf } from '../../../api/common/notes-back.mjs'
 import { keepsVersionsHere } from '../../../api/common/kept-versions-flag.mjs'
 
 const SINCE_MS = 8000 // (less than what a restore itself tells of: core.mjs JUST_BEFORE)
+const OFFLINE_MS = 4000
 
 /** A version's picture: the whole slate, however large it is and whatever becomes of the box. Only looked at: nothing in it takes a press. */
 function SlateSnap({ slateSnapshot }) {
@@ -104,16 +105,18 @@ function VersionLook({ version, says, waits, failed, asks, onBack, onRestore }) 
   const back = React.useRef(null)
   // undefined: not known yet, null: it could not be read
   const [since, setSince] = React.useState(undefined)
-  useEffect(() => { back.current?.focus() }, [])
+  const [offline, setOffline] = React.useState(false)
+  const opened = React.useRef(0)
+  useEffect(() => { back.current?.focus(); opened.current = performance.now() }, [])
   // The browser's Back (a phone's swipe) leads to the list too, not off the slate: a step of its own at the same address, gone with this view.
   const leave = React.useRef(onBack)
   leave.current = onBack
   useEffect(() => {
-    let ours = true
-    const popped = () => { ours = false; leave.current() }
-    window.history.pushState(window.history.state, '')
+    const step = `look-${version._id}`
+    const popped = () => leave.current()
+    window.history.pushState({ ...window.history.state, versionLook: step }, '')
     window.addEventListener('popstate', popped)
-    return () => { window.removeEventListener('popstate', popped); if (ours) window.history.back() }
+    return () => { window.removeEventListener('popstate', popped); if (window.history.state?.versionLook === step) window.history.back() }
   }, [])
   // (somebody may change the slate while it is looked at)
   useEffect(() => {
@@ -121,8 +124,13 @@ function VersionLook({ version, says, waits, failed, asks, onBack, onRestore }) 
     let live = true
     const ask = () => asks().then((answer) => live && setSince(answer), () => live && setSince((had) => had ?? null))
     ask()
-    const again = window.setInterval(ask, SINCE_MS)
+    const again = window.setInterval(() => { if (Meteor.status().connected) ask() }, SINCE_MS)
     return () => { live = false; window.clearInterval(again) }
+  }, [])
+  // (without a connection nothing is answered and nothing restored: said while that is so)
+  useEffect(() => {
+    const looks = window.setInterval(() => setOffline(!Meteor.status().connected), OFFLINE_MS)
+    return () => window.clearInterval(looks)
   }, [])
   return (
     <Box data-version-look="" sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, flex: 1, minHeight: 0 }}>
@@ -133,9 +141,9 @@ function VersionLook({ version, says, waits, failed, asks, onBack, onRestore }) 
       <Typography variant="body2">{new Date(version.created).toLocaleString()}{says}</Typography>
       {failed && <Alert severity="error">{failed}</Alert>}
       <Box sx={{ display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, alignItems: { xs: 'stretch', sm: 'center' }, gap: { xs: 1, sm: 2 } }}>
-        <Button variant="contained" disabled={waits || !onRestore || (Boolean(asks) && since === undefined)} onClick={onRestore ?? undefined} sx={{ flexShrink: 0 }}>Restore this version</Button>
+        <Button variant="contained" disabled={waits || offline || !onRestore || (Boolean(asks) && since === undefined)} onClick={(event) => { if (!isSlip({ detail: event.detail, ms: performance.now() - opened.current })) onRestore() }} sx={{ flexShrink: 0 }}>Restore this version</Button>
         <Typography variant="body2" color="text.secondary" data-version-since="" role="status">
-          {asks ? since !== undefined && `${sinceWords(since)} ${KEPT_AS_BEFORE}` : 'Only the notes that went come back. Nothing on the slate now is replaced.'}
+          {offline ? NOT_CONNECTED : asks ? since !== undefined && `${sinceWords(since)} ${KEPT_AS_BEFORE}` : 'Only the notes that went come back. Nothing on the slate now is replaced.'}
         </Typography>
       </Box>
     </Box>

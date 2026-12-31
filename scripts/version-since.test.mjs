@@ -2,7 +2,7 @@
 // board-changes/core.mjs called), and the line under "Restore this version" (version-since.mjs).
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { sinceWords } from '../web/app/imports/api/common/version-since.mjs'
+import { isSlip, sinceWords } from '../web/app/imports/api/common/version-since.mjs'
 import { createBoardChanges } from '../web/app/server/board-changes/core.mjs'
 import { createSlateVersions } from '../web/app/server/slate-versions/core.mjs'
 
@@ -60,4 +60,10 @@ test('the line for every case', () => {
   assert.equal(sinceWords({ you: false, others: 2, names: ['Your agent', 'A guest'] }), 'Your agent and a guest have changed the slate since then.')
   assert.equal(sinceWords({ you: true, others: 6, names: ['Ana', 'Ben', 'Cem', 'Dee', 'Eli', 'Fay'] }), 'You, Ana, Ben, Cem and 3 more have changed the slate since then.')
   assert.equal(sinceWords(null), 'Who has changed the slate since then could not be read.')
+})
+
+test('the second press of a double press on a picture restores nothing; a press meant for the button and a key do', () => {
+  // the button stands where the picture was: 90, 180 and 300 ms after the first press, and a slow second one
+  for (const press of [{ detail: 2, ms: 90 }, { detail: 2, ms: 300 }, { detail: 1, ms: 300 }, { detail: 1, ms: 650 }, { detail: 2, ms: 900 }]) assert.equal(isSlip(press), true, JSON.stringify(press))
+  for (const press of [{ detail: 1, ms: 700 }, { detail: 1, ms: 5000 }, { detail: 0, ms: 50 }]) assert.equal(isSlip(press), false, JSON.stringify(press))
 })

@@ -1,7 +1,15 @@
 // Whose work goes when an earlier version is put back: the one quiet line under "Restore this version" (ui/components/slate/
 // SlateSnapshots.jsx), from what the server says of it (server/slate-versions/core.mjs changedSince). No Meteor.
 export const KEPT_AS_BEFORE = 'The slate as it is now is kept in this list as “Before the restore”.'
+export const NOT_CONNECTED = 'You are not connected. This version can be restored once you are.'
 const NAMED = 3
+const SETTLES_MS = 700
+
+/**
+ * Whether a press on "Restore this version" is the second half of a double press on the picture that opened it: the button comes to
+ * stand where a picture was. detail: how many presses in a row this one is (0: a key), ms: how long the version has been open.
+ */
+export const isSlip = ({ detail, ms }) => detail > 0 && (detail > 1 || ms < SETTLES_MS)
 
 const joined = (all) => (all.length < 2 ? all.join('') : `${all.slice(0, -1).join(', ')} and ${all.at(-1)}`)
 // (inside a sentence)
