@@ -357,6 +357,9 @@ export function checkErrorWords(error) {
 const NEVER = new Set(['not_found', 'forbidden', 'registration_required', 'session_required', 'seat_not_allowed', 'attempt_submitted', 'invalid_request', 'not_a_check', 'too_many_attempts'])
 export const answerRefused = (error) => NEVER.has(error?.error)
 
+/** What Submit says when an answer could not be sent: it stays on the board, and Submit sends it again. */
+export const NOT_SUBMITTED = 'An answer could not be saved just now, so nothing was submitted. Try again.'
+
 const samePlacements = (a, b) => JSON.stringify(a ?? []) === JSON.stringify(b ?? [])
 
 /**
@@ -366,8 +369,8 @@ const samePlacements = (a, b) => JSON.stringify(a ?? []) === JSON.stringify(b ??
  * time i drop them", on a slow connection). One answer is in flight at a time, on the revision the last one came back
  * with; moves made meanwhile go together in the next. A revision another tab moved on (stale) is read again and the
  * learner's latest placements are sent on it. Any other refusal puts the chips back where the server has them. Answers of an
- * earlier page (`earlier`) go back only at a real no (answerRefused): after anything else they stay drawn and waiting, and the
- * next move, the next Submit or the next opening sends them again.
+ * earlier page (`earlier`), and those a Submit waits for (holds), go back only at a real no (answerRefused): after anything else
+ * they stay drawn and waiting, and the next move, the next Submit or the next opening sends them again.
  *
  * send({ attemptId, rev, placements }) -> attempt; reread() -> attempt; onShown(attempt) after every change of what to
  * draw; onRefused(error) when a move did not go through; onWaiting({ attemptId, before, placements }) at every change of what
@@ -384,6 +387,7 @@ export function createAnswerSync({ send, reread, onShown = () => {}, onRefused =
   let sentNow = null
   // answers of an earlier page are among `local`; `rests`: they could not be sent just now, and wait for the next occasion
   let earlier = false, rests = false
+  let refusals = 0
   const sameAnswer = (a, ax, b, bx) => samePlacements(a, b) && JSON.stringify(ax?.response ?? null) === JSON.stringify(bx?.response ?? null)
   const current = () => (server && local ? { ...server, placements: local, ...(extra || {}) } : server)
   // the placements last said to wait: a reset leaves them waiting, and only their own answer settles them
@@ -393,7 +397,7 @@ export function createAnswerSync({ send, reread, onShown = () => {}, onRefused =
     onWaiting({ attemptId: server.attemptId, before: [server.placements ?? [], ...(sentNow ? [sentNow.placements] : [])], placements: local })
   }
   const settle = (sent) => { if (waits && samePlacements(waits, sent)) { waits = null; onWaiting(null) } }
-  const letGo = (sent) => { const last = local ?? sent; local = null; extra = null; earlier = false; settle(last) }
+  const letGo = (sent) => { const last = local ?? sent; local = null; extra = null; earlier = false; refusals += 1; settle(last) }
   const pump = () => {
     if (flying || !local || !server || server.state !== 'open') return flying
     rests = false
@@ -459,11 +463,14 @@ export function createAnswerSync({ send, reread, onShown = () => {}, onRefused =
       if (flying && sentNow && sameAnswer(local, extra, sentNow.placements, sentNow.extra)) return null
       return { placements: local, ...(extra || {}) }
     },
-    /** Resolves once every move made so far has been answered (before a submit grades them): false when some still wait. */
+    /** What is on its way stays drawn if it cannot be sent just now (a Submit waits for it). */
+    holds() { if (local) earlier = true },
+    /** Resolves once every move made so far has been answered (before a submit grades them): false when one did not get through. */
     async idle() {
+      const before = refusals
       if (rests) await pump()
       while (flying || (local && !rests && server?.state === 'open')) await (flying ?? pump())
-      return !rests
+      return !rests && refusals === before
     },
   }
 }

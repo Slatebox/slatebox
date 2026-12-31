@@ -6,7 +6,7 @@ import useMediaQuery from '@mui/material/useMediaQuery'
 import { workshopNodeIds } from 'slateboxjs/workshops/model'
 import { CreativeStates } from '../../../api/client/creativeSlateStates'
 import { LANE_DROP_KINDS, delightContext, delightFor, delightKindOf, dropDelight, gradedDelight, gradedInteractionDelight, rankClassOf, rankNeed, revealDelight } from '../../../api/common/delight.mjs'
-import { VISITOR_WORDS, answerRefused, answeredCount, checkErrorWords, checkQuestions, checkStageView, createAnswerSync, nextQuestionIndex, placementsAfterMove, PRACTICE_WORDS, questionDone, questionsLeft, questionsLeftWords, questionType, startingBoard, submitWord, takesCheck } from '../../../api/common/learn/check-taking.mjs'
+import { NOT_SUBMITTED, VISITOR_WORDS, answerRefused, answeredCount, checkErrorWords, checkQuestions, checkStageView, createAnswerSync, nextQuestionIndex, placementsAfterMove, PRACTICE_WORDS, questionDone, questionsLeft, questionsLeftWords, questionType, startingBoard, submitWord, takesCheck } from '../../../api/common/learn/check-taking.mjs'
 import { answeredOnce, answerShape, answersWhenWhole, applyResponse, componentErrorWords, courseAttempt, courseTransport, earlierOnBoard, isGraded, isRound2, responseAnswered, responseOfBoard, reopenedAttempt, retriesOnMove, revealChanges, round2Qid, ONCE_WORDS, wantsTally, withoutTruth, withTally, withTruth, writeRule, wrongWords } from '../../../api/common/learn/component-taking.mjs'
 import { hintShape, practiceHint, shuffledForAttempt } from '../../../api/common/learn/assessment.mjs'
 import { NOT_SAVED, laidOn, ownPlacements } from '../../../api/common/learn/own-placements.mjs'
@@ -505,10 +505,12 @@ export default function useComponentTaking({ source = null, shareId = null, boar
     setBusy(true)
     try {
       // Every chip let go before Submit is graded: the answers on their way are answered first.
-      // (some could not be sent just now: that is said, and nothing is graded without them)
+      // (one did not get through: nothing is graded without it, and that is said; at the server's own no its reason is)
       ownRef.current.laying = false
+      sync.holds()
       const sent = await sync.idle()
       const now = attemptRef.current
+      if (!sent && sync.pending) setSaid(NOT_SUBMITTED)
       if (!sent || !now || now.state !== 'open') return
       const graded = course ? await transport.submit(now.placements, { ...(now.response && { response: now.response }), ...(now.drawn && { drawn: now.drawn }) }) : await once('learn.submit', { shareId: slateId, ...on, attemptId: now.attemptId })
       lastState.current = graded?.state ?? null

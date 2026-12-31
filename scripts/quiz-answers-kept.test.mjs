@@ -91,6 +91,7 @@ const held = (userId = 'ava', n = 0) => Object.fromEntries((attempts.filter((one
 const both = (a, b) => ({ [Q1.cards[0]]: Q1.lanes[a], [Q2.cards[0]]: Q2.lanes[b] })
 const said = () => { if (taken.said) assert.equal(document.querySelector('[data-check-said]')?.textContent, taken.said, 'the strip says it'); return taken.said }
 const kept = () => Object.keys(localStorage).filter((key) => key.startsWith('slatebox:answers:'))
+const NOT_SUBMITTED = 'An answer could not be saved just now, so nothing was submitted. Try again.'
 const NOT_SAVED = 'An answer you gave last time could not be saved, so check your answers before you submit.'
 test.beforeEach(() => { who = 'ava'; away = false; waiting = []; calls = []; attempts = []; refuses = null; localStorage.clear(); wordsBack('ava') })
 test.afterEach(async () => { if (root) await close(); root = null })
@@ -228,7 +229,7 @@ test('what is answered next takes the waiting answer along; Submit too, and it g
   await open(); await answer(Q2, 0)
   assert.deepEqual([shown(), held(), said()], [both(1, 0), {}, 'Internal server error'])
   await act(async () => { await taken.submit() })
-  assert.deepEqual([shown(), attempts[0].state, said(), calls.some(([name]) => name === 'submit')], [both(1, 0), 'open', 'Internal server error', false])
+  assert.deepEqual([shown(), attempts[0].state, said(), calls.some(([name]) => name === 'submit')], [both(1, 0), 'open', NOT_SUBMITTED, false])
   refuses = null
   await act(async () => { await taken.submit() })
   assert.deepEqual([held(), attempts[0].state, said(), kept()], [both(1, 0), 'submitted', '', []])
@@ -343,7 +344,39 @@ test('answers of an earlier page that cannot be sent just now: a move made meanw
   assert.deepEqual([sync.current().placements, told.splice(0), waits.at(-1)?.placements], [a, [500], a])
   again = refusal('not_found')
   const idle = sync.idle(); sends[4].no(refusal('stale'))
-  assert.deepEqual([await idle, sync.current().placements, told, waits.at(-1)], [true, c, ['not_found'], null])
+  assert.deepEqual([await idle, sync.current().placements, told, waits.at(-1)], [false, c, ['not_found'], null])
+})
+
+test('Submit pressed while the last move is on its way, and that move does not get through: nothing is submitted, both answers stay, and they are told', async () => {
+  for (const error of [refusal(500, 'Internal server error'), new Error('timeout'), refusal('rate_limited')]) {
+    attempts = []; refuses = null; away = false; calls = []
+    await open(); await answer(Q1, 1); away = 'learn.answer'; await answer(Q2, 0)
+    let pressed; await act(async () => { pressed = taken.submit() })
+    refuses = { 'learn.answer': error }
+    await line.back(); await act(async () => { await pressed })
+    assert.deepEqual([attempts[0].state, calls.some(([name]) => name === 'submit'), shown(), said(), kept().length], ['open', false, both(1, 0), NOT_SUBMITTED, 1])
+    refuses = null
+    await act(async () => { await taken.submit() })
+    assert.deepEqual([attempts[0].state, held(), said(), kept()], ['submitted', both(1, 0), '', []], 'Submit again, and both are graded')
+    await close()
+  }
+})
+
+test('the page goes after such a Submit: both answers are there when the quiz opens again', async () => {
+  await open(); await answer(Q1, 1); away = 'learn.answer'; await answer(Q2, 0)
+  let pressed; await act(async () => { pressed = taken.submit() })
+  refuses = { 'learn.answer': refusal(500) }
+  await line.back(); await act(async () => { await pressed })
+  await close(); refuses = null; await open()
+  assert.deepEqual([held(), attempts[0].state, said()], [both(1, 0), 'open', ''])
+})
+
+test('the server says no to the last move as Submit waits for it: nothing is submitted without it, and its reason is said', async () => {
+  await open(); await answer(Q1, 1); away = 'learn.answer'; await answer(Q2, 0)
+  let pressed; await act(async () => { pressed = taken.submit() })
+  refuses = { 'learn.answer': refusal('invalid_request', 'Not a column of this question.') }
+  await line.back(); await act(async () => { await pressed })
+  assert.deepEqual([attempts[0].state, calls.some(([name]) => name === 'submit'), shown(), said()], ['open', false, { [Q1.cards[0]]: Q1.lanes[1] }, 'Not a column of this question.'])
 })
 
 test('Submit pressed while kept answers are on their way says why it waits', async () => {
@@ -352,7 +385,7 @@ test('Submit pressed while kept answers are on their way says why it waits', asy
   let pressed; await act(async () => { pressed = taken.submit() })
   refuses = { 'learn.answer': refusal(500, 'Internal server error') }
   await line.back(); await act(async () => { await pressed })
-  assert.deepEqual([shown(), attempts[0].state, said(), kept().length], [both(1, 0), 'open', 'Internal server error', 1])
+  assert.deepEqual([shown(), attempts[0].state, said(), kept().length], [both(1, 0), 'open', NOT_SUBMITTED, 1])
 })
 
 test('somebody else signs in as the first one\'s earlier attempts are asked for: nothing is said to them', async () => {
