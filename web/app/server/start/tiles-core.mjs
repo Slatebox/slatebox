@@ -26,7 +26,7 @@ import { personalizationOn } from '../../imports/api/common/personal-facts.mjs'
 import { factsForIdeas } from '../../imports/api/common/personal-ideas.mjs'
 import { StartError } from '../../imports/api/common/start-interview.mjs'
 import { TILE_LIMITS, TILE_WORDS, publicTile, revisedTile, sortTiles, tileFromTalk, tileTitle, validTileId } from '../../imports/api/common/personal-tiles.mjs'
-import { draftBoards, nextTry } from './talk-build.mjs'
+import { draftBoards } from './talk-build.mjs'
 import { firstChangeKind } from '../../imports/api/common/growth.mjs'
 
 const fail = (status, code, message, details) => new StartError(code, message, status, details)
@@ -156,13 +156,11 @@ export function createPersonalTiles(deps) {
     // Every board is drafted already: only the slate is left to open, so no model is asked and no use is taken.
     const drafted = pending.length === tile.plan.boards.length
     const of = `tile-${tile._id}-${tile.built?.at ? new Date(tile.built.at).getTime() : 0}`
-    const tries = drafted ? null : nextTry(tile.tries, of, now())
     if (!drafted) await deps.allowed(user, of)
     const release = await deps.lock(user._id)
     if (!release) throw fail(409, 'busy', TILE_WORDS.busy)
     try {
       const itemIds = drafted ? pending : await deps.run(user, async () => {
-        await rows.updateOne({ _id: tile._id, userId: tile.userId }, { $set: { tries } })
         const facts = await factsFor(user)
         // the drafting is shared with a start conversation's build (talk-build.mjs draftBoards)
         const drafted = await draftBoards(deps, {

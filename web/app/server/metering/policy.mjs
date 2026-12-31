@@ -532,7 +532,7 @@ function decide(input) {
   if (!decision.ok && allowance?.usedUp && decision.code === 'pro') {
     const base = messageFor('pro', null, settings)
     const rest = decision.message.startsWith(base) ? decision.message.slice(base.length) : ''
-    return { ...decision, message: usedUpWords(input.feature, settings) + rest, allowance: 'used-up', limit: 'personal' }
+    return { ...decision, message: usedUpWords(input.feature, settings, allowance.reason) + rest, allowance: 'used-up', limit: 'personal' }
   }
   if (!decision.ok && agent) return agentRefusal(agent, decision, settings)
   return decision
@@ -547,7 +547,7 @@ const PRO_NEEDED = new Set(['pro', 'pro-calls', 'pro-images', 'pro-voice', 'pro-
  * inside: it runs inside a free agent request that already took one of today's (agent-allowance.mjs agentAllowanceCheck). joined: it is part of that one and takes none.
  * planPaid: true only from server code that checked the person's plan (PLAN_PAID_FEATURES): route plan.
  * usage.allowanceToday: { feature: uses today } (allowance.mjs allowanceUsage). allowanceTaken: the
- *   allowance's hold was refused ('used-up' | 'paused', meter-core.mjs), so the meter decides.
+ *   allowance's hold was refused ('used-up' | 'tried' | 'paused', meter-core.mjs), so the meter decides.
  * person: { id, anonymous, emailVerified, freeStopped, included?, pro?, proPastDue?, creditShare?, pool?, education? }
  *   staff: Slatebox staff (staff.mjs isStaff): AI, image search and image generation take the staff route
  *   (usage.staffMonthMicros: all staff's spend and holds this month), unless their own key pays.

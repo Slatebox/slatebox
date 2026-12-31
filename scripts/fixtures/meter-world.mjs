@@ -5,7 +5,7 @@
 import { installMeter } from '../../web/app/server/metering/context.mjs'
 import { DEFAULT_METERING, dayKey, monthKey } from '../../web/app/server/metering/policy.mjs'
 import { emptyWallet } from '../../web/app/server/metering/ledger.mjs'
-import { allowanceUsage } from '../../web/app/server/metering/allowance.mjs'
+import { allowanceTried, allowanceUsage } from '../../web/app/server/metering/allowance.mjs'
 import { AGENT_FIELD, DEFAULT_AGENT_ALLOWANCE, agentUsage } from '../../web/app/server/metering/agent-allowance.mjs'
 import { createBills } from '../../web/app/server/metering/when-made.mjs'
 import { createRefundRows } from '../../web/app/server/metering/refunds.mjs'
@@ -64,7 +64,7 @@ export async function meterWorld({ keys = {}, wallet = null, globalMonth = 0, pe
       aiActionsToday: d.aiActions || 0, freeMicrosToday: (d.freeMicros || 0) + (d.heldMicros || 0),
       aiMicrosMonth: (m.aiMicros || 0) + (m.heldAiMicros || 0), voiceMinutesMonth: m.voiceMinutes || 0, videoMinutesMonth: m.videoMinutes || 0,
       // as meteor.js usageFor reads it
-      allowanceToday: allowanceUsage(d, same),
+      allowanceToday: allowanceUsage(d, same), allowanceTried: allowanceTried(d, same),
       // the free agent allowance today (agent-allowance.mjs agentUsage)
       agentToday: agentUsage(d),
       // all Slatebox staff's spend and holds this month (meteor.js staffMonthMicros, staff.mjs)

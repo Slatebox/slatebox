@@ -34,7 +34,7 @@ import { assertPublicHost, checkOwnEndpoint, ownEndpointAgent } from './own-endp
 import { NOT_AVAILABLE, describeKey, keyDocument, loadMasterKey, open as openKey, PROVIDERS } from './vault.mjs'
 import { minutesLeftFor, roomRequest, takeOut, tick, transcriptionAllowed } from './calls.mjs'
 import { runM1, runM2, runM4 } from './migrations.mjs'
-import { GUEST_FEATURES, allowanceUsage } from './allowance.mjs'
+import { GUEST_FEATURES, allowanceTried, allowanceUsage } from './allowance.mjs'
 import { AGENT_FEATURES, AGENT_FIELD, agentAddressKey, agentAllowanceSummary, agentPaidOnWords, agentTier, agentUsage, checkAgentAllowance, giveBackAgentHold } from './agent-allowance.mjs'
 import { BEAT_MS, createHoldLeases, sweepDeadHolds } from './hold-leases.mjs'
 import { createRefundRows, finishRefunds } from './refunds.mjs'
@@ -121,7 +121,7 @@ export async function usageFor(userId, now, pool = null, same = null) {
     aiActionsToday: day.aiActions || 0, freeMicrosToday: (day.freeMicros || 0) + (day.heldMicros || 0),
     aiMicrosMonth: (month.aiMicros || 0) + (month.heldAiMicros || 0), voiceMinutesMonth: month.voiceMinutes || 0, videoMinutesMonth: month.videoMinutes || 0,
     // the personalization allowance's uses today (UTC), by feature (allowance.mjs)
-    allowanceToday: allowanceUsage(day, same),
+    allowanceToday: allowanceUsage(day, same), allowanceTried: allowanceTried(day, same),
     // the free agent allowance today: uses and spend (agent-allowance.mjs)
     agentToday: agentUsage(day),
   }

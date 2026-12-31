@@ -30,20 +30,21 @@ async function day({ user = { _id: 'gus', isAnonymous: true }, person = { anonym
   const w = await meterWorld({ person, settings: settings(), address: ADDRESS, clock })
   const slates = new Map(), held = {}, field = allowance.allowanceField(feature)
   const slate = (id, plan = PLAN) => slates.set(id, { talk: { v: 1, brief: 'onboarding', state: 'talk', summary: 'For new engineers.', plan }, boards: [] }).get(id)
-  let drafted = 0
+  let drafted = 0, away = false
   const server = (draft = () => {}) => createTalkBuild({
     now: clock,
     loadUser: async () => user,
     talkOf: async (_, id) => (slates.has(id) ? structuredClone(slates.get(id).talk) : null),
     // as server/start/meteor.js allowedFor: whether one may start, in the meter's words
     allowed: async (_, shareId) => {
-      const said = route({ kind: 'ai', feature, person: { id: user._id, emailVerified: true, ...person }, keys: {}, usage: w.usage(user._id, shareId && { feature, of: `talk-${shareId}` }), wallets: {}, global: {}, settings: settings(), now: clock() })
+      const said = route({ kind: 'ai', feature, person: { id: user._id, emailVerified: true, ...person }, keys: {}, usage: w.usage(user._id, shareId && { feature, of: `talk-${shareId}` }), wallets: { personal: null }, estimateMicros: 10_000, global: { freeMicros: 0 }, settings: settings(), now: clock() })
       if (!said.ok) throw Object.assign(new Error(said.message), { status: 403, code: said.code })
     },
     unkept: (_, stays) => allowance.giveBackUnkept?.(w.io, { feature, day: `user:${user._id}:${dayKey(clock())}`, stays }, clock()),
     lock: async () => { if (held.at) return null; const mine = held.at = {}; return async () => { if (held.at === mine) held.at = null } },
     run: (_, fn, shareId) => runAIAction({ feature, userId: user._id, estimateMicros: 10_000, allOrNothing: true, ...(shareId && { sameUse: `talk-${shareId}` }) }, fn),
     draft: async () => {
+      if (away) throw Object.assign(new Error('This took too long.'), { code: 'timeout' })
       drafted += 1
       await chargeProviderCall({ ref: `again-${refs++}`, provider: 'p', model: 'm', usage: { inputTokens: 10, outputTokens: 10, totalTokens: 20 }, costMicros: 2000 })
       await draft(drafted)
@@ -59,7 +60,7 @@ async function day({ user = { _id: 'gus', isAnonymous: true }, person = { anonym
   const press = (build, shareId) => build.build({ userId: user._id }, { shareId })
   const used = () => w.stores.counters.get(`user:${user._id}:${dayKey(clock())}`)?.[field] || 0
   const usedHere = () => w.stores.counters.get(`address:${user.isAnonymous ? 'guest:' : ''}${ADDRESS}:${dayKey(clock())}`)?.[field] || 0
-  return { w, slate, slates, server, press, used, usedHere, count: () => drafted, later: (ms) => { at += ms }, serverGone: () => { held.at = null; at += 6 * 60_000 } }
+  return { w, slate, slates, server, press, used, usedHere, count: () => drafted, away: (is) => { away = is }, later: (ms) => { at += ms }, serverGone: () => { held.at = null; at += 6 * 60_000 } }
 }
 const once = (n, fn) => { let left = true; return (at) => { if (left && at === n) { left = false; return fn() } } }
 const settled = () => new Promise((done) => setTimeout(done, 60))
@@ -168,15 +169,38 @@ test('the server went away before the first board, and asked again it is drawn i
   assert.equal(d.used(), 1)
 })
 
-test('five tries a day for one build, then a plain sentence and no draft; the next day it goes on', async () => {
+test('five tries a day that the agent answered, then a sentence with the way on and no draft; the next day it goes on', async () => {
   const d = await day(), it = d.slate('one')
   const server = d.server((n) => { if (n > 1 && n < 8) throw weak() })
   for (let i = 0; i < 5; i += 1) await assert.rejects(d.press(server, 'one'), { code: 'weak_draft' })
   assert.equal(d.count(), 6)
-  for (let i = 0; i < 2; i += 1) await assert.rejects(d.press(server, 'one'), { code: 'tried', status: 409, message: 'This was tried five times today and could not be finished. Please try again tomorrow.' })
+  const message = 'This build was tried five times today and could not be finished. Save your work with a free account to keep going. Everything you made comes with you.'
+  for (let i = 0; i < 2; i += 1) await assert.rejects(d.press(server, 'one'), { code: 'guest', message })
   assert.deepEqual([d.count(), d.used(), it.boards.length], [6, 1, 1])
   d.later(24 * 3600_000)
   await assert.rejects(d.press(server, 'one'), { code: 'weak_draft' })
+  assert.equal((await d.press(server, 'one')).boards, 2)
+})
+
+test('the agent away is no try: seven presses, nothing used, and it builds as soon as the agent is back', async () => {
+  const d = await day(), it = d.slate('one')
+  d.away(true)
+  for (let i = 0; i < 7; i += 1) await assert.rejects(d.press(d.server(), 'one'), { code: 'timeout' })
+  d.away(false)
+  assert.equal((await d.press(d.server(), 'one')).boards, 2)
+  assert.deepEqual([it.boards.length, d.used()], [2, 1])
+})
+
+test('signed in: the words name the ways on, a new slate goes on, and who pays another way is not held at five', async () => {
+  const person = { included: false, pro: false }, d = await day({ user: { _id: 'ann' }, person, feature: 'personal.build' })
+  d.slate('one')
+  const server = d.server((n) => { if (n > 1 && n < 7) throw weak() })
+  for (let i = 0; i < 5; i += 1) await assert.rejects(d.press(server, 'one'), { code: 'weak_draft' })
+  await assert.rejects(d.press(server, 'one'), (error) => error.message.startsWith('This build was tried five times today and could not be finished. Keep going with Pro or your own key, start a new slate, or try again tomorrow.'))
+  d.slate('two')
+  assert.equal((await d.press(server, 'two')).boards, 2)
+  assert.equal(allowance.usedUpWords('personal.build', { ownKeys: false }, 'tried'), 'This build was tried five times today and could not be finished. Keep going with Pro, start a new slate, or try again tomorrow.')
+  Object.assign(person, { included: true, pro: true })
   assert.equal((await d.press(server, 'one')).boards, 2)
 })
 

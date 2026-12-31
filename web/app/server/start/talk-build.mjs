@@ -91,15 +91,6 @@ const cannotDraft = (error) => ['weak_draft', 'draft_unavailable'].includes(Stri
 // How long after its last sign of life (its start, a board put on the slate) a build may still be at work: as long as one board takes.
 const AT_WORK_MS = 300000
 
-// How often one build is tried in a day (UTC) before it is left until the next: each try drafts what is missing again.
-const TRIES = 5
-/** The count of tries with this one in it, for `of` (a build's name), or the refusal. kept: what the last try left ({ of, day, n }). */
-export function nextTry(kept, of, at) {
-  const day = new Date(at).toISOString().slice(0, 10), n = kept?.of === of && kept.day === day ? kept.n : 0
-  if (n >= TRIES) throw fail(409, 'tried', TILE_WORDS.tried)
-  return { of, day, n: n + 1 }
-}
-
 /** A board's brief as the drawing of the same thing: its stages as columns of notes, its page as a list of notes. */
 const drawnInstead = (board) => {
   const brief = String(board.brief || '').replace(/[<>]/g, '').trim()
@@ -212,7 +203,6 @@ export function createTalkBuild(deps) {
         const seen = await deps.talkOf(user, shareId)
         if (seen?.state === 'built') return answerTo(seen, ask) ?? { boards: 0, drawBrief: null, built: true }
         added = there(seen)
-        const tries = boards.length > added.length ? nextTry(seen?.tries, `talk-${shareId}`, now()) : null
         if (ask) await deps.setTalk(shareId, { building: ask })
         // (all of it is there: nothing is made, and the meter isn't asked)
         if (boards.length > added.length) try {
@@ -224,7 +214,7 @@ export function createTalkBuild(deps) {
           return kept
         }
         if (boards.length > added.length) await deps.run(user, async () => {
-          await deps.setTalk(shareId, { workedAt: now(), tries })
+          await deps.setTalk(shareId, { workedAt: now() })
           const facts = await deps.facts(user)
           const pending = boards.slice(added.length)
           await draftBoards(deps, {
@@ -235,7 +225,6 @@ export function createTalkBuild(deps) {
               const itemId = ids.at(-1), put = (async () => {
                 await deps.setTalk(shareId, { placing: true, workedAt: now() })
                 await deps.addBoard({ principal, shareId, itemId, key: `talk-${shareId}-${added.length}-${itemId}` })
-                await deps.partMade?.()
                 added.push(itemId)
                 await deps.setTalk(shareId, { added: [...added], workedAt: now() })
               })()
