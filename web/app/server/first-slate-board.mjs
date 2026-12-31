@@ -44,21 +44,17 @@ const slug = (label, used) => {
 
 /**
  * A library preset with its lanes renamed or dropped, a lane's limit changed, and the plan's cards. A card goes to any column, as in life, unless
- * their words ask for one column at a time (oneAtATime); a lane somebody else must pass (gate) is not gone around: no lane before it leads past it,
- * and the board says which way each goes.
+ * the plan or their words ask for one column at a time (oneAtATime): that rule is set here, whatever the library's own board has.
  */
-function presetBoard({ preset, lanes, capacity = {}, cards = [], oneAtATime = false, gate = null }) {
+function presetBoard({ preset, lanes, capacity = {}, cards = [], oneAtATime = false }) {
   const board = catalogPreset(preset)
   if (lanes) board.lanes = lanes.map(([id, label]) => ({ id, label }))
-  const kept = new Set(board.lanes.map(lane => lane.id)), order = [...kept]
+  const kept = new Set(board.lanes.map(lane => lane.id)), set = board.behaviour.rules[0]?.set
   board.behaviour.rules = board.behaviour.rules
-    .filter(rule => oneAtATime || rule.kind !== 'path' || rule.from !== 'any')
+    .filter(rule => rule.kind !== 'path' || rule.from !== 'any')
     .filter(rule => (rule.where === undefined || kept.has(rule.where)) && (rule.lane === undefined || kept.has(rule.lane)))
     .map(rule => rule.kind === 'capacity' && capacity[rule.where] ? { ...rule, max: capacity[rule.where] } : rule)
-  if (gate && !oneAtATime) {
-    const upTo = order.slice(0, order.indexOf(gate) + 1), [{ set }] = catalogPreset(preset).behaviour.rules
-    board.behaviour.rules.push(...upTo.slice(0, -1).map(from => ({ id: 'gate-' + from, on: true, severity: 'refuse', set, kind: 'path', from, to: upTo.filter(id => id !== from) })))
-  }
+  if (oneAtATime) board.behaviour.rules.unshift({ id: 'one-at-a-time', on: true, severity: 'refuse', set, kind: 'path', from: 'any', noSkip: true })
   const used = new Set(board.lanes.map(lane => lane.id))
   board.cards = cards.map(({ lane, label }) => {
     if (!kept.has(lane)) throw new Error('No lane ' + lane + ' on ' + preset)

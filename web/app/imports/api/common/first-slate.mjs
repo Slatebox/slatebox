@@ -101,7 +101,7 @@ const PLANS = {
     cards: cards('todo', 'Inbox to zero', 'Finish the proposal', 'Book 1:1s', 'Plan next week') },
     starters: [edit('Add Call the dentist to To do', 'Call the dentist'), edit('Move Plan next week to Doing'), ADD_NNL], share: null },
   'week.client': { title: 'Client work', board: { kind: 'preset', preset: 'team-board',
-    lanes: [['todo', 'Requested'], ['doing', 'In progress'], ['review', 'With client'], ['done', 'Done']], gate: 'review', // (nothing is done before the client has had it)
+    lanes: [['todo', 'Requested'], ['doing', 'In progress'], ['review', 'With client'], ['done', 'Done']], oneAtATime: true, // (nothing is done before the client has had it)
     cards: cards('todo', 'Homepage copy', 'Logo files', 'Launch checklist') },
     starters: [edit('Add Pricing page copy to Requested', 'Pricing page copy'), edit('Move Launch checklist to In progress'), ADD_GOLIVE], share: 'client' },
 
@@ -547,9 +547,11 @@ export function firstTextPlan(input) {
 // only before the list, where they say what the board is.
 const COLUMN = /(?<!\p{L})(?:columns?|lanes?|spalten?|columnas?|colonnes?|colunas?)(?!\p{L})/iu
 const SKIPS = /(?<!\p{L})(?:skip|jump|leap|überspring|übersprung|salt[aeo]|saut|pul[ae])\p{L}*/iu, NEVER = /(?<!\p{L})(?:no|not|never|without|cannot|\p{L}+n[’']t|keine?|nicht|nie|ohne|sin|nunca|sans|pas|jamais|sem|não)(?!\p{L})/iu
-const ONE_ON = /(?<!\p{L})(?:(?:one|a|single|1) (?:column|lane) at a time|(?:column|lane) by (?:column|lane)|(?:the|their) next (?:column|lane)|eine spalte (?:nach der anderen|auf einmal|weiter)|spalte für spalte|nächste spalte|una columna (?:a la|cada) vez|de columna en columna|une colonne à la fois|colonne par colonne|uma coluna (?:por|de cada) vez|coluna (?:a|por) coluna)(?!\p{L})/iu
+const ONE_ON = /(?<!\p{L})(?:(?:one|a|single|1) (?:column|lane) at a time|(?:column|lane) by (?:column|lane)|eine spalte (?:nach der anderen|auf einmal|weiter)|spalte für spalte|una columna (?:a la|cada) vez|de columna en columna|une colonne à la fois|colonne par colonne|uma coluna (?:por|de cada) vez|coluna (?:a|por) coluna)(?!\p{L})/iu
+// ("write the next column" is a task: it must be cards that go there)
+const CARDS_ON = /(?<!\p{L})(?:cards?|karten?)(?!\p{L}).*(?<!\p{L})(?:next (?:column|lane)|nächste spalte)(?!\p{L})/iu
 const BARE = /^(?:.*\s)?(?:(?:no|without) skipping(?: ahead)?|one (?:step|stage) at a time|ohne überspringen|sin saltar(?:se)?|sans sauter|sem (?:pular|saltar))$/iu
-const oneAtATime = (text, heading) => text.split(/[.,;:!?()\n]+/).some(part => ONE_ON.test(part) || (COLUMN.test(part) && SKIPS.test(part) && NEVER.test(part))) ||
+const oneAtATime = (text, heading) => text.split(/[.,;:!?()\n]+/).some(part => ONE_ON.test(part) || CARDS_ON.test(part) || (COLUMN.test(part) && SKIPS.test(part) && NEVER.test(part))) ||
   heading.split(/[,;.()]/).some(part => BARE.test(part.trim()))
 // (what is said before the list; all of it where they wrote no list)
 const headOf = (plan, text) => (plan.route === 'keyword' ? text : text.includes(':') ? text.split(':')[0] : '')

@@ -13,7 +13,7 @@ import { moveAnywaySentence } from '../web/app/imports/api/common/move-anyway.mj
 
 const { laneChangeTool, prepareLaneReply } = laneChat, boardForAgent = (board) => laneChat.boardForAgent(board)
 const made = (words) => firstWorkshop(firstTextPlan(words), { today: '2026-12-31' }), steps = (board) => (board.behaviour?.rules ?? []).some((rule) => rule.kind === 'path')
-const ruled = () => { const board = catalogPreset('team-board'); board.cards = [{ id: 'hedge', label: 'cut the hedge', laneId: 'todo' }, { id: 'tulips', label: 'plant tulips', laneId: 'todo' }]; return validateWorkshop(board) }
+const ruled = () => { const board = catalogPreset('team-board'); board.behaviour.rules = [{ ...board.behaviour.rules[0], id: 'steps', kind: 'path', from: 'any', noSkip: true }, ...board.behaviour.rules.filter((rule) => rule.kind !== 'path')]; board.cards = [{ id: 'hedge', label: 'cut the hedge', laneId: 'todo' }, { id: 'tulips', label: 'plant tulips', laneId: 'todo' }]; return validateWorkshop(board) }
 const said = (board, language, to = 'Done') => prepareLaneReply({ reply: 'Moved it.', ...(language && { language }), commands: [`Move ${board.cards[0].label} to ${to}`] }, board, null)
 
 test('a board made from a plain list lets a card go straight to any column', () => {
@@ -26,7 +26,6 @@ test('a board made from a plain list lets a card go straight to any column', () 
     assert.equal(move.override, undefined, words)
     assert.equal(move.workshop.cards[0].laneId, board.lanes.at(-1).id, words)
   }
-  assert.equal(steps(catalogPreset('team-board')), true, 'the Team board of the library keeps its rule')
 })
 
 test('where their words ask for one column at a time, the rule stands; a task that says skip asks for nothing', () => {
@@ -40,7 +39,7 @@ test('where their words ask for one column at a time, the rule stands; a task th
     for (const one of [plan, fallbackPlanOf(plan)]) assert.equal(steps(firstWorkshop(one, { today: '2026-12-31' })), on, words)
   }
   for (const words of ['Don’t skip lunch, buy milk, call Ana', 'Garden board: write a step by step guide, plant tulips, skip the fair', 'Recovery: take it one step at a time, sleep more, walk daily', 'Practice scales without skipping, buy strings, book a hall',
-    'Exam prep: read all, no skipping, sleep well', 'Hall: paint the columns, don’t skip lunch, order lights']) assert.equal(steps(made(words)), false, words)
+    'Exam prep: read all, no skipping, sleep well', 'Hall: paint the columns, don’t skip lunch, order lights', 'Today: write the next column, buy milk, call Ana', 'Heute: nächste Spalte schreiben, Milch kaufen, Ana anrufen', 'To do: write the next column, send cards to clients, buy stamps']) assert.equal(steps(made(words)), false, words)
 })
 
 test('the agent is given the rules in sentences, never as data', () => {
