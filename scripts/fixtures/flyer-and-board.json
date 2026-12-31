@@ -128,5 +128,8 @@
   {"said":"Make a flyer for our bake sale on May 8 and a board with the jobs, everything contains nuts","flyer":"Make a flyer for our bake sale on May 8, everything contains nuts","named":"a board with the jobs"},
   {"said":"Make a flyer for our bake sale on May 8 and a checklist for the team, call Ana 612-555-0142","flyer":"Make a flyer for our bake sale on May 8, call Ana 612-555-0142","named":"a checklist for the team"},
   {"said":"Make a flyer for our bake sale on May 8 and a task board, cakes $4 each","flyer":"Make a flyer for our bake sale on May 8, cakes $4 each","named":"a task board"},
-  {"said":"Make a flyer for our bake sale on May 8 and a task board call 612-555-0142","flyer":"Make a flyer for our bake sale on May 8 call 612-555-0142","named":"a task board"}
+  {"said":"Make a flyer for our bake sale on May 8 and a task board call 612-555-0142","flyer":"Make a flyer for our bake sale on May 8 call 612-555-0142","named":"a task board"},
+  {"said":"Um cartaz para a feira e uma lista com os nomes e as tarefas, contém nozes","flyer":"Um cartaz para a feira, contém nozes","named":"uma lista com os nomes e as tarefas"},
+  {"said":"Um cartaz para a feira e uma lista com os nomes e as tarefas, sem glúten","flyer":"Um cartaz para a feira, sem glúten","named":"uma lista com os nomes e as tarefas"},
+  {"said":"Un volantino per la festa e una lista con i lavori e i nomi, senza glutine","flyer":"Un volantino per la festa, senza glutine","named":"una lista con i lavori e i nomi"}
 ]
