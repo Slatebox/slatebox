@@ -114,6 +114,23 @@ test('Excalidraw: of a very long stroke or line every so-many-th point is kept, 
   assert.equal(scene.elements.length, 2)
 })
 
+test('Excalidraw: a long list of points is cut down while it is still text, to the very points the parsed list gives', () => {
+  const points = Array.from({ length: 5003 }, (_, k) => [k / 7, -(k % 13) * 1e-3, 0.5])
+  const pen = (more) => ({ id: 'pen', type: 'freedraw', x: 5, y: 7, width: 720, height: 40, angle: 0.4, points, ...more })
+  const same = (elements, write = JSON.stringify) => assert.deepEqual(readExcalidraw(write({ type: 'excalidraw', elements })), readExcalidraw(JSON.parse(JSON.stringify({ type: 'excalidraw', elements }))))
+  same([pen({ pressures: points.map((_, k) => k / 5002) })])
+  // fewer pressures than points: none belongs to a point any more, as before
+  same([pen({ pressures: points.slice(0, 2500).map(() => 0.3) })])
+  // written over many lines, two strokes, and words that look like a list
+  same([pen(), { id: 'say', type: 'text', x: 0, y: 900, width: 300, height: 25, fontSize: 20, text: '"points":[[1,2],[3,4]]' }, pen({ id: 'two', type: 'line', y: 90 })], (scene) => JSON.stringify(scene, null, '\t'))
+  // a list that holds anything else is read as it always was
+  for (const odd of [['x', 1], null, { x: 1 }, [1], [[1, 2]]]) same([pen({ points: [...points.slice(0, 2500), odd, ...points.slice(2500)] })])
+  // exactly as many as a stroke holds, and one more
+  for (const count of [2000, 2001]) same([pen({ points: points.slice(0, count) })])
+  // a file cut off in the middle of a list is still said to be broken
+  assert.throws(() => readExcalidraw(JSON.stringify({ type: 'excalidraw', elements: [pen()] }).slice(0, 60_000)), { message: /not JSON/ })
+})
+
 test('Visio: shapes at their places with master sizes, a theme color as white, groups as frames, connectors from the glue', () => {
   const { format, byText, line, slate, drawn } = open('architecture.vsdx')
   assert.equal(format, 'visio')

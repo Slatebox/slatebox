@@ -53,7 +53,7 @@ export function sniffExcalidraw(text) {
 
 /** A scene ({ type: 'excalidraw', elements }) or its JSON → the graph model. */
 export function readExcalidraw(input) {
-  const scene = typeof input === 'string' ? readJson(input, 'Excalidraw') : input
+  const scene = typeof input === 'string' ? readJson(fewerPoints(input), 'Excalidraw') : input
   const elements = Array.isArray(scene) ? scene : Array.isArray(scene?.elements) ? scene.elements : null
   if (!elements) refuse('This is not an Excalidraw drawing: it holds no elements. Export it from Excalidraw as a .excalidraw file.')
   const live = elements.filter((el) => el && typeof el === 'object' && typeof el.type === 'string' && !el.isDeleted).map(thinned)
@@ -328,14 +328,73 @@ function turnedAbout(point, middle, angle) {
   return { x: middle.x + dx * cos - dy * sin, y: middle.y + dx * sin + dy * cos }
 }
 
+// Where the next mark of a JSON text stands that is no space.
+const mark = (text, i) => {
+  while (i < text.length && (text.charCodeAt(i) === 32 || (text.charCodeAt(i) >= 9 && text.charCodeAt(i) <= 13))) i += 1
+  return i
+}
+
+/**
+ * Walks a list of points written in a JSON text, from behind its first bracket: `each(from, to)` gets where every point is
+ * written. Returns { count, end } (end: its last bracket), or null when it holds anything but points of plain numbers.
+ */
+function walkPoints(text, start, each) {
+  let count = 0
+  for (let i = mark(text, start); ; i = mark(text, i + 1)) {
+    if (text.charCodeAt(i) !== 91) return null
+    const from = i
+    let commas = 0
+    for (i += 1; text.charCodeAt(i) !== 93; i += 1) {
+      const c = text.charCodeAt(i)
+      if (c === 44) commas += 1
+      // digits, + - . e E and spaces
+      else if (!((c >= 48 && c <= 57) || c === 43 || c === 45 || c === 46 || c === 69 || c === 101 || c === 32 || (c >= 9 && c <= 13))) return null
+    }
+    if (!commas) return null
+    each?.(from, i + 1)
+    count += 1
+    i = mark(text, i + 1)
+    if (text.charCodeAt(i) === 93) return { count, end: i }
+    if (text.charCodeAt(i) !== 44) return null
+  }
+}
+
+/**
+ * The same drawing with its long lists of points cut down before the JSON is parsed: a stroke may be written with millions
+ * of them, a pen stroke here holds 2,000. The same points stay as `thinned` picks, and how many there were is written
+ * beside them. A list that holds anything but points stays as it is.
+ */
+function fewerPoints(text) {
+  const parts = []
+  let done = 0
+  for (const lists = /"points"[ \t\r\n]*:[ \t\r\n]*\[/g, most = STROKE_LIMITS.each; lists.exec(text);) {
+    const start = lists.lastIndex
+    const was = walkPoints(text, start)
+    if (!was) continue
+    lists.lastIndex = was.end
+    if (was.count <= most) continue
+    const kept = []
+    let at = 0
+    walkPoints(text, start, (from, to) => {
+      if (at === Math.round((kept.length * (was.count - 1)) / (most - 1))) kept.push(text.slice(from, to))
+      at += 1
+    })
+    parts.push(text.slice(done, start), kept.join(), `],"pointsWere":${was.count}`)
+    done = was.end + 1
+  }
+  return parts.length ? parts.join('') + text.slice(done) : text
+}
+
 /**
  * An element with at most as many points as a pen stroke holds, and the pressures that belong to them. A file may hold
  * millions of points: they are picked by their place, evenly spread, before any is looked at.
  */
 function thinned(el) {
-  if (!Array.isArray(el.points) || el.points.length <= STROKE_LIMITS.each) return el
-  const paired = Array.isArray(el.pressures) && el.pressures.length >= el.points.length
-  return { ...el, points: spread(el.points, STROKE_LIMITS.each), pressures: paired ? spread(el.pressures.slice(0, el.points.length), STROKE_LIMITS.each) : null }
+  if (!Array.isArray(el.points)) return el
+  const were = Math.max(el.points.length, num(el.pointsWere, 0))
+  if (were <= STROKE_LIMITS.each) return el
+  const paired = Array.isArray(el.pressures) && el.pressures.length >= were
+  return { ...el, points: spread(el.points, STROKE_LIMITS.each), pressures: paired ? spread(el.pressures.slice(0, were), STROKE_LIMITS.each) : null }
 }
 
 /** A line's own points where they lie on the canvas before any turn. */
