@@ -20,11 +20,28 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.98.1] - 2026-12-31
+
+### Highlights
+
 When you keep a drawing, the closing line follows the language of the reply in
 English, French, Spanish, German and Portuguese. If you ask for a poll and get
 a drawing, the reply explains how to collect votes when the room feature is on.
 New slates can take a short title from the plan or the headline of a design.
 Links to /new with a prompt fill in your request and wait for you to send it.
+
+### Changed
+
+- **chat:** use the shared iteration style in the reply language counter ([e7c78825](https://github.com/Slatebox/slatebox/commit/e7c788257d98fd147b0f60c63594e930e23aeb9d))
+
+### Fixed
+
+- **slatebox:** install the signed 2.97.0 image ([dac361a1](https://github.com/Slatebox/slatebox/commit/dac361a13861475078d18852eae3b5fd5160629c))
+- **start:** keep linked prompts editable and hide signup questions while presenting ([7a09d90b](https://github.com/Slatebox/slatebox/commit/7a09d90b4298bc38a81ade10a8df6d3eb8520185))
+- **chat:** match closing lines to the reply and distinguish a drawn poll from a live one ([5c63a2f2](https://github.com/Slatebox/slatebox/commit/5c63a2f2897b33c4adcaeba446a3dd6fbd4c3dd1))
+- **start:** keep plan and design titles in sync without overwriting a rename ([4d55961b](https://github.com/Slatebox/slatebox/commit/4d55961b80babfaedfcde66fc33caab5ede48dc0))
+- **chat:** recognize a short Spanish drawing confirmation without a poll prompt ([20b1baca](https://github.com/Slatebox/slatebox/commit/20b1bacab510121bb55c3941169d9e3ab351b3b8))
+- **start:** distinguish a drawn poll from the shared slate people can edit live ([302975fd](https://github.com/Slatebox/slatebox/commit/302975fd687941f0fc60a26a6f203786e04ca5d1))
 
 ## [2.98.0] - 2026-12-31
 
@@ -8920,7 +8937,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.98.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.98.1...HEAD
+[2.98.1]: https://github.com/Slatebox/slatebox/compare/v2.98.0...v2.98.1
 [2.98.0]: https://github.com/Slatebox/slatebox/compare/v2.97.0...v2.98.0
 [2.97.0]: https://github.com/Slatebox/slatebox/compare/v2.96.0...v2.97.0
 [2.96.0]: https://github.com/Slatebox/slatebox/compare/v2.95.0...v2.96.0
