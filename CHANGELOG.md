@@ -20,6 +20,10 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.97.0] - 2026-12-31
+
+### Highlights
+
 Server admins can open any day in the signup chart to see who joined. It starts with
 verified accounts and shows unverified accounts and known test or disposable addresses
 separately. Use Find users to search across dates by name, email, username or account ID.
@@ -27,6 +31,24 @@ separately. Use Find users to search across dates by name, email, username or ac
 On a phone, a presentation in the library draws the opening step without loading every
 other step into the preview. Open the full view to explore the whole slate. On the canvas,
 the board loads ahead of the 3D controls unless you ask for 3D right away.
+
+### Added
+
+- **admin:** separate new accounts with test or disposable addresses ([2cc39ec7](https://github.com/Slatebox/slatebox/commit/2cc39ec79e9c7c15e28cee1dff5bd49de3c47792))
+- **admin:** inspect verified signups and find users by name, address or ID ([f15a667f](https://github.com/Slatebox/slatebox/commit/f15a667f4408e84f63af3a989a513ceb2cb2bcbf))
+
+### Changed
+
+- **canvas:** the 3D switch comes after the board, not before it ([19160749](https://github.com/Slatebox/slatebox/commit/191607491678f4cb8ae8ffbbbf999e45c179f4e1))
+- **canvas:** what waits with the 3D switch is no part of 3D's own folder ([6bc3deb1](https://github.com/Slatebox/slatebox/commit/6bc3deb1f3da8e597af0a575d15216142fe026ab))
+- **library:** draw the visible step on phones and keep the full outline accessible ([abe4d535](https://github.com/Slatebox/slatebox/commit/abe4d5353c09c4e1e90549d08799073209c9174f))
+
+### Fixed
+
+- **admin:** lead with the address that explains the signup category ([a8f23867](https://github.com/Slatebox/slatebox/commit/a8f23867fa4aff10ce7721b424daff5e515cc381))
+- **canvas:** leave shortcuts alone after navigating away during a load ([942e66f4](https://github.com/Slatebox/slatebox/commit/942e66f44c968e121cf9eb3203e0eace8f7447fd))
+- **admin:** keep open tabs on the original search contract and validate paged requests separately ([8ed0b42f](https://github.com/Slatebox/slatebox/commit/8ed0b42f40e3700c13f757de8f5a087fae859756))
+- **admin:** keep the server admin guard and use the directory filter in full for signup totals ([440251f8](https://github.com/Slatebox/slatebox/commit/440251f815a8421f27205f4cb12bbb9c509ad1db))
 
 ## [2.96.0] - 2026-12-30
 
@@ -8864,7 +8886,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.96.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.97.0...HEAD
+[2.97.0]: https://github.com/Slatebox/slatebox/compare/v2.96.0...v2.97.0
 [2.96.0]: https://github.com/Slatebox/slatebox/compare/v2.95.0...v2.96.0
 [2.95.0]: https://github.com/Slatebox/slatebox/compare/v2.94.0...v2.95.0
 [2.94.0]: https://github.com/Slatebox/slatebox/compare/v2.93.0...v2.94.0
