@@ -43,7 +43,7 @@ import { quotingArt, waitingNotes } from '../../imports/api/common/waiting-notes
 import { boardAreas } from '../actions/beside-boards.mjs'
 import { tidyPage } from './design-tidy.mjs'
 import { nearest, ownPages, standing } from './design-sheets.mjs'
-import { langOf } from '../../imports/api/common/design/lang.mjs'
+import { spokenTo } from '../../imports/api/common/design/lang.mjs'
 import { keptSmall, smallTold } from '../design/spelling.mjs'
 import { safetyDoubt, safetyMadeUp, withSafety } from '../design/safety.mjs'
 import { layoutNote } from '../common/note-words.mjs'
@@ -142,7 +142,7 @@ export function cardRequest(design, message) {
   // the words of a request alone, so no line of the resume goes along (make/resume-card.mjs requestIn)
   const [first, ...facts] = card.text.split('\n'), who = card.name ? facts[0] : null
   const rows = words.split(/\r?\n/).map((row) => row.trim()).filter(Boolean), outer = [...rows.slice(0, 2), ...rows.slice(2).slice(-2)], ends = outer.map((row) => requestIn(row, who))
-  if (wantsBoth(outer, who)) return { message, says: null, design: { ...designOf('resume'), kindId: 'resume', told: CARD_NEXT[langOf(message)] ?? CARD_NEXT.en } }
+  if (wantsBoth(outer, who)) return { message, says: null, design: { ...designOf('resume'), kindId: 'resume', told: CARD_NEXT[spokenTo(message)] ?? CARD_NEXT.en } }
   const says = [card.resume.says, card.resume.asks].filter(Boolean).join(' '), asks = ends.flatMap(({ ask, wishes }) => [ask, ...wishes].filter(Boolean))
   return { message: [...(ends.some(({ ask }) => ask) ? asks : [first, ...asks]), ...facts].join('\n'), says, design: { id: design.id, label: design.label, kindId: 'business-card', card: card.facts, told: says, heard: [words] } }
 }
@@ -261,7 +261,7 @@ const CHECK_IT = {
 export function designWarning(nodes, design) {
   // (what stands only on the board beside it is said to stand there: an amount may be the board's alone, a phone number hardly)
   const { missing, added, worked, replaced } = exactCheck(design, drawnWords(nodes)), beside = exactCheck(design, drawnWords(notesOnIt(nodes, design))).missing.filter((said) => !missing.includes(said))
-  const lang = langOf(design.words) ?? 'en', says = CHECK_IT[lang] ?? CHECK_IT.en
+  const lang = spokenTo(design.words), says = CHECK_IT[lang] ?? CHECK_IT.en
   const told = [...(missing.length ? [says.off(missing)] : []), ...(beside.length ? [says.beside(beside)] : []), ...(added.length ? [`${says.shows(added.join(', '))}, ${design.seen?.length ? says.read(design.seen) : says.not}`] : [])], colon = lang === 'fr' ? ' :' : ':'
   const small = keptSmall((nodes ?? []).filter((node) => (node?.options ?? node)?.textTransform !== 'uppercase').map(wordsOf).filter(Boolean), design)
   return [...(told.length ? [`${says.check}${colon} ${told.join('; ')}.`] : []), ...(worked.length ? [`${says.worked}${colon} ${worked.join(', ')}${replaced.length ? ` (${says.replaced(replaced.join(', '))})` : ''}.`] : []), ...(small.length && says === CHECK_IT.en ? [smallTold(small)] : [])].join(' ') || null

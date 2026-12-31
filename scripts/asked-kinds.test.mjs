@@ -13,7 +13,7 @@ import { designOf } from '../web/app/imports/api/common/design/request.mjs'
 import { notMadeYet } from '../web/app/imports/api/common/chat-words.mjs'
 import { askedNow, askedOf } from '../web/app/imports/api/common/make/pair.mjs'
 import { makeExecWorld } from './exec-test-world.mjs'
-import { langOf } from '../web/app/imports/api/common/design/lang.mjs'
+import { spokenTo, langOf } from '../web/app/imports/api/common/design/lang.mjs'
 
 process.env.SLATEBOX_DESIGN = '1'
 const NOW = new Date('2026-12-31T12:00:00Z')
@@ -162,9 +162,11 @@ test('what to check on a design is said in the language it was asked for in', ()
 })
 
 test('nobody is answered in a neighbor of their language', () => {
-  for (const said of ['Un volantino per la vendita di torte, 612-555-0142', 'Fai un volantino per la festa della scuola', 'Una locandina per il concerto di Marta', 'En flyer til vores fest på lørdag', 'En affisch till vår fest och marknad']) assert.equal(langOf(said), null, said)
-  for (const [lang, said] of [['es', 'Haz un volante para la feria'], ['es', 'Un cartel con lo mejor de la feria'], ['pt', 'Faça um cartaz para a nossa feira'], ['fr', 'Fais une affiche pour la kermesse, il y a des crêpes'], ['de', 'Mach einen Flyer für den Basar, Anmeldung per Mail'], ['en', 'Make a flyer for the fair, $5 per person'], ['en', 'flyer bake sale']]) assert.equal(langOf(said), lang, said)
+  for (const said of ['Un volantino per la vendita di torte, 612-555-0142', 'Fai un volantino per la festa della scuola', 'Una locandina per il concerto di Marta', 'En flyer til vores fest på lørdag', 'En affisch till vår fest och marknad']) assert.equal(spokenTo(said), 'en', said)
+  for (const [lang, said] of [['es', 'Haz un volante para la feria'], ['es', 'Un cartel con lo mejor de la feria'], ['pt', 'Faça um cartaz para a nossa feira'], ['fr', 'Fais une affiche pour la kermesse, il y a des crêpes'], ['de', 'Mach einen Flyer für den Basar, Anmeldung per Mail'], ['en', 'Make a flyer for the fair, $5 per person'], ['en', 'flyer bake sale']]) assert.equal(spokenTo(said), lang, said)
   const said = 'Un volantino per la vendita di torte, 612-555-0142'
+  // (a finished page is still made for them)
+  assert.equal(langOf(said), 'es')
   assert.equal(designWarning([{ options: { id: 'n', text: 'Torte' } }], designContext(designOf('flyer'), said, null, NOW)), 'Check it before you use it: 612-555-0142 is not on it.')
 })
 

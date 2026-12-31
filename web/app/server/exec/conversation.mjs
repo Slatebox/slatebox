@@ -40,7 +40,7 @@ import { askMay, readMay } from '../design/ready/ask.mjs'
 import { heldIn, offPage, sortOf, standsIn } from '../../imports/api/common/design/held-back.mjs'
 import { answersIn } from '../../imports/api/common/design/held-asked.mjs'
 import { onePlan } from './waiting.mjs'
-import { langOf } from '../../imports/api/common/design/lang.mjs'
+import { spokenTo } from '../../imports/api/common/design/lang.mjs'
 import { designHere } from '../../imports/api/common/design/flag.mjs'
 import { airOperations, lookOperations, withLook } from './drawing-air.mjs'
 import { clearLines } from './drawing-lines.mjs'
@@ -828,9 +828,9 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
       }
       stands.push(...(held?.settled ?? []).map(({ value }) => value))
       // (last: what counts the pages may say the reply again)
-      if (off) tell = [tell, heldSaid(held, langOf(design.words) ?? 'en', { on: `${design.words}\n${design.known ?? ''}`, taken: off.taken, page: off.stays.join('\n'), shown: (canvasOfWrites(board, writes, shareId)?.nodes ?? []).map(({ options }) => String(options?.text ?? '')).join('\n') }), unsureSaid(unsure, langOf(design.words) ?? 'en')].filter(Boolean).join(' ')
+      if (off) tell = [tell, heldSaid(held, spokenTo(design.words), { on: `${design.words}\n${design.known ?? ''}`, taken: off.taken, page: off.stays.join('\n'), shown: (canvasOfWrites(board, writes, shareId)?.nodes ?? []).map(({ options }) => String(options?.text ?? '')).join('\n') }), unsureSaid(unsure, spokenTo(design.words))].filter(Boolean).join(' ')
       const drawnNodes = canvasOfWrites(board, writes, shareId)?.nodes ?? []
-      check = [told, design && designWarning(drawnNodes, unheldIn(design, held)), design && designSafety(drawnNodes, design, langOf(design.words) ?? 'en')].filter(Boolean).join(' ') || null
+      check = [told, design && designWarning(drawnNodes, unheldIn(design, held)), design && designSafety(drawnNodes, design, spokenTo(design.words))].filter(Boolean).join(' ') || null
       // (an infographic's own sheet knows best which facts it lacks: infographics/pipeline.mjs ownSheet)
       ownSay = writes.find(({ method, body }) => method === 'infographics.create' && typeof body?.says === 'string')?.body.says ?? own?.say ?? null
       execId = outcome.result.execId
