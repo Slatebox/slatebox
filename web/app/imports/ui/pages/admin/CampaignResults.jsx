@@ -33,7 +33,7 @@ function SignupOutcomes({ cohort }) {
     </Typography>
   }
   const { accounts, edited, shared } = cohort
-  const share = value => count(value) + ' of ' + count(accounts) + ' (' + rate(value, accounts) + '%)'
+  const share = value => `${count(value)} of ${count(accounts)} (${rate(value, accounts)}%)`
   return (
     <Box sx={{ my: 1.5 }}>
       <Typography variant="body2" component="h3" sx={{ fontWeight: 700 }}>Among accounts that signed up in this period</Typography>
@@ -117,8 +117,8 @@ export default function CampaignResults({ activity }) {
           {total > rows.length && `Showing the ${rows.length} most opened campaigns of ${count(total)}. `}
           {metric !== 'signup' && 'Open a campaign to see all its counts.'}
         </Typography>}
-        <Box role="group" aria-label={name + ' by campaign'}>
-          {ranked.map(item => <CampaignRow key={item.source + '|' + item.campaign} item={item} metric={metric} peak={ranked[0][metric]} />)}
+        <Box role="group" aria-label={`${name} by campaign`}>
+          {ranked.map(item => <CampaignRow key={`${item.source}|${item.campaign}`} item={item} metric={metric} peak={ranked[0][metric]} />)}
         </Box>
       </>}
     </Box>

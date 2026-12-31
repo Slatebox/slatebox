@@ -969,7 +969,7 @@ test('new Pro reports exclude keys, comp access, staff and accounts later identi
 })
 
 test('campaigns keep the Facebook filter ahead of the top-ten limit and hold separate sources apart', async () => {
-  const { campaignActivity } = await import('../web/app/server/growth/campaigns.mjs')
+  const { default: campaignActivity } = await import('../web/app/server/growth/campaigns.mjs')
   const day = '2026-12-30', now = Date.parse(day + 'T20:00:00Z')
   const tagged = { day, source: 'facebook', campaign: 'fb-flyer-01', step: 'landing', n: 3 }
   const rows = [
@@ -1004,7 +1004,7 @@ test('campaigns keep the Facebook filter ahead of the top-ten limit and hold sep
 })
 
 test('campaign signup outcomes compare the same accounts, including guest edits, without returning profile data', async () => {
-  const { campaignActivity } = await import('../web/app/server/growth/campaigns.mjs')
+  const { default: campaignActivity } = await import('../web/app/server/growth/campaigns.mjs')
   const since = '2026-12-23', day = '2026-12-30', now = Date.parse(day + 'T20:00:00Z')
   const tag = { source: 'facebook', campaign: 'fb-week-01' }
   const rows = [

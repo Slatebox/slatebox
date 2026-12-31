@@ -1,9 +1,5 @@
 // The legacy paid step also includes grants and user-supplied API keys. Use
 // subscription start dates for this separate snapshot, never infer revenue.
-export async function proSummary(options) {
-  return (await proBreakdown(options)).bySource
-}
-
 export async function proBreakdown({users, people, since, now, staff}) {
   const start = Date.parse(since + 'T00:00:00Z')
   const candidates = await users.find({
@@ -34,4 +30,8 @@ export async function proBreakdown({users, people, since, now, staff}) {
     bySource: [...counts].map(([source,count])=>({source,count})),
     byCampaign: [...campaigns.values()],
   }
+}
+
+export async function proSummary(options) {
+  return (await proBreakdown(options)).bySource
 }

@@ -5,7 +5,7 @@ import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createRequire, registerHooks } from 'node:module'
 import { growthSummary } from '../web/app/server/growth/funnel-core.mjs'
-import { campaignActivity } from '../web/app/server/growth/campaigns.mjs'
+import campaignActivity from '../web/app/server/growth/campaigns.mjs'
 
 registerHooks({
   resolve(specifier, context, next) {
