@@ -20,6 +20,12 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+When you keep a drawing, the closing line follows the language of the reply in
+English, French, Spanish, German and Portuguese. If you ask for a poll and get
+a drawing, the reply explains how to collect votes when the room feature is on.
+New slates can take a short title from the plan or the headline of a design.
+Links to /new with a prompt fill in your request and wait for you to send it.
+
 ## [2.98.0] - 2026-12-31
 
 ### Highlights

@@ -3,6 +3,7 @@
 /* eslint-disable no-restricted-syntax */
 /* eslint-disable react/jsx-props-no-spreading */
 /* eslint-disable no-underscore-dangle */
+import { untitledSlateName } from '../../api/common/first-note-words.mjs'
 import { Meteor } from 'meteor/meteor'
 import { Random } from 'meteor/random'
 import { Tracker } from 'meteor/tracker'
@@ -592,22 +593,6 @@ export default function Canvas() {
     // nothing more to draw (its notes come as runs, SlateOperationListener): the revision its saves name moves
     holdRevision(drawingState.revision)
   }, [awaitingOwn, drawingState?.revision, drawingState?.holdsBoard])
-  // The start conversation's Build it: the questions are over (Ask Slatebox goes on with the same talk), its
-  // boards are drawn in place as they land, and its drawing's brief goes to Ask Slatebox in memory. No reload.
-  // Built by the agent and kept: "Bring a teammate" may ask (teammate-nudge.mjs, growth tick 53).
-  const startBuilt = (out) => {
-    // (a drawing alone is still to come, and lands without a press: useLanded.jsx)
-    if (out?.boards > 0) markTeammateKept(id)
-    if (out?.boards > 0) setAwaitingOwn(true)
-    setNativeBoard(board => board && { ...board, options: { ...board.options, startTalk: { ...board.options?.startTalk, state: 'built' } } })
-    if (out?.drawBrief) {
-      if (out.design) setNativeBoard(board => board && { ...board, options: { ...board.options, startTalk: { ...board.options?.startTalk, drawBrief: out.drawBrief, design: out.design } } })
-      setNativeChatOpen(true)
-      setChatMinimised(false)
-      // (its words are the plan's, never shown as something the person said)
-      setStartDraw({ shareId: id, text: out.drawBrief, quiet: true, nonce: Date.now() })
-    }
-  }
   const [guestEditLink, setGuestEditLink] = React.useState(null)
   const [keepOffer, setKeepOffer] = React.useState(null)
   // the line someone reads on opening a slate shared with them (canvas-welcome.mjs): { key, line }, never a dialog
@@ -2325,6 +2310,23 @@ export default function Canvas() {
     if (slate.current.v2?.options) slate.current.v2.options.name = name
     setSlateName(name)
   }
+  // The start conversation's Build it: the questions are over (Ask Slatebox goes on with the same talk), its
+  // boards are drawn in place as they land, and its drawing's brief goes to Ask Slatebox in memory. No reload.
+  // Built by the agent and kept: "Bring a teammate" may ask (teammate-nudge.mjs, growth tick 53).
+  const startBuilt = (out) => {
+    // (a drawing alone is still to come, and lands without a press: useLanded.jsx)
+    if (out?.boards > 0) markTeammateKept(id)
+    if (out?.boards > 0) setAwaitingOwn(true)
+    if (out?.name && slate.current?.options?.name === out.namedFrom) takeBoardName(out.name)
+    setNativeBoard(board => board && { ...board, options: { ...board.options, startTalk: { ...board.options?.startTalk, state: 'built' } } })
+    if (out?.drawBrief) {
+      if (out.design) setNativeBoard(board => board && { ...board, options: { ...board.options, startTalk: { ...board.options?.startTalk, drawBrief: out.drawBrief, design: out.design } } })
+      setNativeChatOpen(true)
+      setChatMinimised(false)
+      // (its words are the plan's, never shown as something the person said)
+      setStartDraw({ shareId: id, text: out.drawBrief, quiet: true, nonce: Date.now() })
+    }
+  }
   // The further boards: one hook each, in fixed slots (a slate holds up to 8 boards).
   const board2 = useWorkshopOnCanvas({ ...boardOptions(boardIds[1]), check: furtherChecks[0].check })
   const board3 = useWorkshopOnCanvas({ ...boardOptions(boardIds[2]), check: furtherChecks[1].check })
@@ -3206,6 +3208,8 @@ export default function Canvas() {
                 // (what landed by itself is nothing they changed: what waits for their own hand goes on waiting)
                 markKeptChange(id, kept)
                 takeBoardName(kept?.name)
+                // The server already saved this title. Never issue another rename from this tab.
+                if(kept?.pageName && untitledSlateName(slate.current?.options?.name)) takeBoardName(kept.pageName)
                 if(Array.isArray(kept?.revisions)) { keptDrawing(kept,{stay:kept.stay}); return }
                 if(kept?.board && (slate.current?.creativeKind==='workshop' || takeBoard(kept))) {
                   if(kept.landed) boardLanded(kept)

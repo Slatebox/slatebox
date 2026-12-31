@@ -22,7 +22,7 @@ import { TILE_WORDS } from '../../imports/api/common/personal-tiles.mjs'
 import { repairComponent } from '../../imports/api/common/builder-freeform.mjs'
 import { buildProblems } from '../personal/core.mjs'
 import { firstChangeKind } from '../../imports/api/common/growth.mjs'
-import { keywordPlan } from '../../imports/api/common/first-slate.mjs'
+import { keywordPlan, slateNameOf } from '../../imports/api/common/first-slate.mjs'
 
 const fail = (status, code, message, details) => new StartError(code, message, status, details)
 
@@ -78,6 +78,7 @@ export function drawBriefOf(plan) {
  *   draft(input)                     workshops.js draftForTile
  *   library: { saveMade }
  *   addBoard({ principal, shareId, itemId, key }) → { boardId }   add_component on this slate, beside what is there
+ *   nameSlate?(shareId, { userId, was, name }) → whether the owner's slate, still called `was`, is called `name` now
  *   setTalk(shareId, patch)          $set options.startTalk.<key> for each key of patch
  *   fallback?({ principal, user, shareId, plan, key })   the fallback board added on this slate (no agent, no meter)
  *   facts(user) → ''                 About you, signed in with personalization on; never a guest's
@@ -131,13 +132,17 @@ export function createTalkBuild(deps) {
         await release()
       }
     }
+    // the slate was named with all their first words: it takes the plan's short title, unless they named it since
+    const name = typeof plan.title === 'string' ? plan.title.replace(/\s+/g, ' ').trim().slice(0, 100).replace(/[\uD800-\uDBFF]$/, '') : ''
+    const namedFrom = slateNameOf(talk.brief)
+    const named = name && await deps.nameSlate?.(shareId, { userId: principal.userId, was: namedFrom, name }).catch(() => false)
     await deps.setTalk(shareId, { state: 'built', builtAt: new Date(now()), ...(drawBrief && { drawBrief }), ...(design && { design }) })
     deps.event?.(user, 'start-built')
     // the first change on the slate (growth tick 61): once per account (the funnel keeps the first), with how long it took
     const opened = talk.openedAt instanceof Date ? talk.openedAt.getTime() : Number(talk.openedAt)
     const kind = opened > 0 ? firstChangeKind('talk', auto === true ? 'auto' : 'press', now() - opened) : null
     if (kind) deps.event?.(user, 'first-change', kind)
-    return { boards: added.length, drawBrief, ...(design && { design }) }
+    return { boards: added.length, drawBrief, ...(design && { design }), ...(named === true && { name, namedFrom }) }
   }
 
   /** A guest refused at Build: the job board their words name, on this slate (once), and the way on. */

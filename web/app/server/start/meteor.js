@@ -207,6 +207,7 @@ function createAppTalkBuild(shared) {
       return { boardId: body.boardId }
     },
     setTalk,
+    nameSlate: async (shareId, { userId, was, name }) => Boolean(was) && name !== was && await Slates.updateAsync({ shareId, userId, 'options.name': was, 'options.startTalk.v': 1 }, { $set: { 'options.name': name } }) === 1,
     fallback: ({ user, shareId, plan }) => addFallbackBoard(user, shareId, plan),
     async facts(user) {
       if (user.isAnonymous) return ''

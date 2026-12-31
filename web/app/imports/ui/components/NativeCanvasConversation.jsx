@@ -889,7 +889,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
     if(Array.isArray(kept?.revisions)) {
       keptQuiet.current=true
       setDraft(null);inFlight.current=false;setBusy(null)
-      onKeep({...byIt,revisions:kept.revisions,nativeConversationRevision:kept.nativeConversationRevision,stay:Boolean(d.present)})
+      onKeep({...byIt,...(byItself && kept.pageName && {pageName:kept.pageName}),revisions:kept.revisions,nativeConversationRevision:kept.nativeConversationRevision,stay:Boolean(d.present)})
       requestAnimationFrame(()=>input.current?.focus())
       return replyAnswer(reply)
     }

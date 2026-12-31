@@ -292,7 +292,7 @@ test('slate mode refuses: another slate, no account, a failed site, the meter', 
   await assert.rejects(shut.turn('gus', { shareId: 'talk1', message: 'hi', history: [] }), { code: 'not-found' })
 })
 
-function buildWorld(plan, state = 'talk', { refuse = null, guest = true, fallback = null } = {}) {
+function buildWorld(plan, state = 'talk', { refuse = null, guest = true, fallback = null, slate = { name: 'explanation for k12 architecture' } } = {}) {
   const calls = { allowed: 0, runs: 0, drafted: [], added: [], set: [], events: [], fallbacks: [] }
   const talk = { brief: 'explanation for k12 architecture', state, v: 1, plan, summary: 'For new engineers.' }
   const build = createTalkBuild({
@@ -314,11 +314,28 @@ function buildWorld(plan, state = 'talk', { refuse = null, guest = true, fallbac
     library: { saveMade: async (principal, input) => ({ itemId: 'item' + (calls.drafted.length) }) },
     addBoard: async (input) => { calls.added.push(input); return { boardId: 'b' + calls.added.length } },
     setTalk: async (shareId, patch) => { calls.set.push(patch); Object.assign(talk, patch) },
+    nameSlate: async (shareId, { userId, was, name }) => {
+      if (userId !== 'gus' || slate.name !== was) return false
+      slate.name = name
+      return true
+    },
     facts: async () => '',
     event: (user, step) => calls.events.push(step),
   })
-  return { calls, talk, build: (input) => build.build({ userId: 'gus' }, input) }
+  return { calls, talk, slate, build: (input) => build.build({ userId: 'gus' }, input) }
 }
+
+test('Build it: the slate takes the plan\'s short title for its name, never one a person gave it', async () => {
+  const plan = { ...K12, boards: [K12.boards[0]] }
+  const fresh = buildWorld(plan), made = await fresh.build({ shareId: 'talk1' })
+  assert.equal(fresh.slate.name, K12.title)
+  assert.equal(made.name, K12.title, 'the page is told')
+  assert.equal(made.namedFrom, 'explanation for k12 architecture', 'the page can check for a local rename')
+  const theirs = buildWorld(plan, 'talk', { slate: { name: 'Our school' } }), kept = await theirs.build({ shareId: 'talk1' })
+  assert.equal(theirs.slate.name, 'Our school')
+  assert.equal('name' in kept, false)
+  assert.equal('namedFrom' in kept, false)
+})
 
 test('Build it: a drawing only meters no build; a mix drafts the component on this slate and returns the drawing', async () => {
   const drawing = buildWorld({ ...K12, boards: [K12.boards[0]] })
