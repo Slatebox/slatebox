@@ -20,7 +20,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-### Fixed
+## [2.101.1] - 2026-12-31
+
+### Highlights
+
+#### Fixed
 
 - **Bringing in a big diagram shows all of it at once again, with its lines.** Since 2.101.0 the page could show only the first 50 notes
   until you loaded it again.
@@ -38,9 +42,21 @@ shipped early. The next release is 2.0.0, which is above both lines.
   background, and the columns were almost gone. It now looks as it does in light mode, for you, for everybody who follows and on a
   published page.
 
-### Security
+#### Security
 
 - Security fixes: update as soon as you can.
+
+### Fixed
+
+- **library:** publishing a presentation or an infographic says that it is public at once ([a9c18c0f](https://github.com/Slatebox/slatebox/commit/a9c18c0f7a7f674f8c785a0116947393f2e833fc))
+- **agents:** the greeting of an agent added to a new slate is not under the start card ([5cac40d9](https://github.com/Slatebox/slatebox/commit/5cac40d9a1b02a852344a10f6aa9c6ccb325a004))
+- **library:** what an author published at once stands under Published in My library and can be taken out again ([3315ceb4](https://github.com/Slatebox/slatebox/commit/3315ceb4e6561adbfd360929f0ee29ee782bd508))
+- **library:** taking something out of the library says so and asks first; My library says what is public at once ([ac89f37d](https://github.com/Slatebox/slatebox/commit/ac89f37d4529afdbf2dd0379f80e9cc1e4c1c940))
+- **admin:** the overview shows videos, copies, Ask Slatebox and new people ([fe07481e](https://github.com/Slatebox/slatebox/commit/fe07481e7f7fa6f3acb55d85c3831ab244a0bc11))
+- **server:** a least waiting time is counted whole, in one place ([834184f9](https://github.com/Slatebox/slatebox/commit/834184f90bae4c1fe43c2df80f89539afd4d9fda))
+- **present:** a board presented in dark mode can be read ([050f4f60](https://github.com/Slatebox/slatebox/commit/050f4f60474fb580243bafd0e9fd2a0392208d37))
+- **canvas:** an edit in several parts is drawn whole on the page of whoever made it ([fdb1138e](https://github.com/Slatebox/slatebox/commit/fdb1138e54c991ef2415d2b4bf8bf54d5515211d))
+- **slates:** an Undo on a slate just made takes back what was drawn there, for good ([7e42ccb5](https://github.com/Slatebox/slatebox/commit/7e42ccb5b1a758cc10fbb828c32cdf1b758be100))
 
 ## [2.101.0] - 2026-12-31
 
@@ -9464,7 +9480,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.101.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.101.1...HEAD
+[2.101.1]: https://github.com/Slatebox/slatebox/compare/v2.101.0...v2.101.1
 [2.101.0]: https://github.com/Slatebox/slatebox/compare/v2.100.0...v2.101.0
 [2.100.0]: https://github.com/Slatebox/slatebox/compare/v2.99.0...v2.100.0
 [2.99.0]: https://github.com/Slatebox/slatebox/compare/v2.98.1...v2.99.0
