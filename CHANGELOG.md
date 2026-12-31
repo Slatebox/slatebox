@@ -20,6 +20,10 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.98.0] - 2026-12-31
+
+### Highlights
+
 In Growth, compare tagged campaigns by signups, hands-on edits, live collaboration
 or new Pro subscriptions. Switch to Facebook to see how individual posts did. Open
 a campaign to see how many of its signup accounts edited or shared a slate, including
@@ -28,6 +32,21 @@ work they did as guests. This report uses existing Slatebox Cloud counts.
 Design Studio understands more ways to write opening days. Give it “ouvert lun-ven”
 and it can flag a missing Monday or Friday. Write “mon café” and it recognizes the
 French word for “my.” A deadline for the flyer stays separate from the day of the event.
+
+### Added
+
+- **growth:** compare tagged campaigns and measure edits and shares within signup cohorts ([77d22854](https://github.com/Slatebox/slatebox/commit/77d22854bd51a0169008dee991b96d9999ee30b1))
+
+### Changed
+
+- **growth:** distinguish signup accounts from the deduplication store and clear new lint findings ([2f3a9f3a](https://github.com/Slatebox/slatebox/commit/2f3a9f3a04387e0cd4d790477884e0aa531cf356))
+- **previews:** share touch instructions and keep repeated step titles distinct ([335cb733](https://github.com/Slatebox/slatebox/commit/335cb733212d54bc4ad9f38a89c6cb30b98b22ad))
+- **growth:** name the campaign count formatter distinctly from the tool tray renderer ([fda07c14](https://github.com/Slatebox/slatebox/commit/fda07c14a02f95243bb01c3fecce51b6d38e59d1))
+
+### Fixed
+
+- **design:** recognize short weekdays without reading French mon as Monday ([b6b21a63](https://github.com/Slatebox/slatebox/commit/b6b21a638fcfc0357af686970ef01f7b3586a92a))
+- **design:** keep a flyer deadline separate from the event and check both ends of opening ranges ([a97c966d](https://github.com/Slatebox/slatebox/commit/a97c966d51f56155cd4b4ba112d24eb945a6843b))
 
 ## [2.97.0] - 2026-12-31
 
@@ -8895,7 +8914,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.97.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.98.0...HEAD
+[2.98.0]: https://github.com/Slatebox/slatebox/compare/v2.97.0...v2.98.0
 [2.97.0]: https://github.com/Slatebox/slatebox/compare/v2.96.0...v2.97.0
 [2.96.0]: https://github.com/Slatebox/slatebox/compare/v2.95.0...v2.96.0
 [2.95.0]: https://github.com/Slatebox/slatebox/compare/v2.94.0...v2.95.0
