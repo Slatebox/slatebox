@@ -1,1 +1,4 @@
-{}
+{
+  "firstSlate.create": "Only a comment inside the check changed (what the finished design's id may be); it takes the same values as before.",
+  "organizationSettings.getByQuery": "Takes one more value, a slate's id, and may be left without it. A page of the release before sends none and gets its team's styles as before."
+}
