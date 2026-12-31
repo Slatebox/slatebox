@@ -11,7 +11,7 @@ import 'slateboxjs/workshops/behaviour'
 
 process.env.SLATEBOX_DESIGN = '1'
 process.chdir(join(fileURLToPath(new URL('..', import.meta.url)), 'web/app'))
-const { askedBoard, asAsked, boardAsWritten, namedBoard } = await import('../web/app/imports/api/common/named-board.mjs')
+const { askedBoard, asAsked, boardAsWritten, boardBrief, namedBoard, withoutColumnsLine } = await import('../web/app/imports/api/common/named-board.mjs')
 
 const SMART = "Set up a smart task board for our bakery's opening day on May 8, with an owner on every card and three cards in To do"
 const COLUMNS = 'Draw how our bakery gets ready for the opening day, as a board with the columns To do, Doing and Done and two or three cards in each'
@@ -151,4 +151,17 @@ test('Ask Slatebox takes that way for a slate of theirs, never for what a plan s
   const page = readFileSync('imports/ui/components/NativeCanvasConversation.jsx', 'utf8')
   assert.match(page, /!\(own && namedBoard\(board,message\)\) \? 'canvasConversation' : 'nativeCanvas'/)
   assert.match(page, /made \|\| quiet \|\| answersIt\(openIn\(aiHistory\(\)\),message\) \? 'canvasConversation' : methodsFor\(message,board,isOwner\)/)
+})
+
+test('our own line about the columns is no word of theirs: made-up orders do not stay on a board because it says "in this order"', async () => {
+  const { draftBy } = await import('../web/app/server/own-facts.mjs'), { listedIn } = await import('../web/app/server/exec/named-list.mjs')
+  for (const [message, label, word] of [['Set up a board for our bakery sales with the columns New, Baking and Picked up', 'Order 1: Anna Miller, sourdough', 'Example'], ['Ein Board für unseren Laden mit den Spalten Neu, Bezahlt, Verschickt', 'Order 881 Weber', 'Beispiel']]) {
+    const { columns } = namedBoard({}, message), brief = boardBrief(message, columns), wrote = withoutColumnsLine(brief)
+    assert.equal(wrote, message)
+    const board = { version: 1, title: 'Our board', lanes: columns.map((label, i) => ({ id: `l${i}`, label })), cards: [0, 1, 2].map((i) => ({ id: `c${i}`, label: `${label} ${i}`, laneId: `l${i}` })) }
+    assert.equal(draftBy({ kind: 'missing', say: 'x', word, from: null }, board, listedIn([wrote]), wrote).cards.length, 1, message)
+  }
+  assert.equal(withoutColumnsLine('A board of our orders'), 'A board of our orders')
+  // where the draft is read (Meteor's method): by the words without that line
+  assert.match(readFileSync(new URL('../web/app/server/methods/workshops.js', import.meta.url), 'utf8'), /wrote = withoutColumnsLine\(brief\), isListed = listedIn\(\[wrote\]/)
 })

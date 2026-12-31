@@ -29,6 +29,7 @@ import { componentDraftCheck, componentTool, parseComponentDraft } from './works
 import { gridDraftCheck, gridTool, parseGridDraft } from './workshop-grid-draft.mjs'
 import { decided, draftBy, holdsTheirs, ownOfDraft, readOwnFacts, turnOf, withOwnFacts } from '../own-facts.mjs'
 import languageOf from '../../imports/api/common/tongue.mjs'
+import { withoutColumnsLine } from '../../imports/api/common/named-board.mjs'
 import { listedIn } from '../exec/named-list.mjs'
 import { slateSaveCore, SlateEvents } from '../slate-save'
 import { nameOnBoard } from '../roster/board-names-meteor'
@@ -322,10 +323,10 @@ async function draftWorkshop(brief, format = 'lanes', currentDraft, forYou = nul
   if (!made) return parse(plan.toolCall.arguments)
   // (a start page board and an idea bring what the person said beside the brief)
   const { tile, personal } = forYou ?? {}
-  const isListed = listedIn([brief], files?.own), said = [brief, files?.own, tile?.summary, tile?.facts, personal?.facts].filter((one) => typeof one === 'string').join('\n')
+  const wrote = withoutColumnsLine(brief), isListed = listedIn([wrote], files?.own), said = [wrote, files?.own, tile?.summary, tile?.facts, personal?.facts].filter((one) => typeof one === 'string').join('\n')
   const board = draftBy(own, made, isListed, said)
   // their own among its cards: what stands beside the board says so, and in which language (tool-boards.mjs)
-  if (holdsTheirs(own, board, isListed, said)) decided({ ...own, some: languageOf(brief) ?? languageOf(own.say) ?? 'en' })
+  if (holdsTheirs(own, board, isListed, said)) decided({ ...own, some: languageOf(wrote) ?? languageOf(own.say) ?? 'en' })
   return board
 }
 

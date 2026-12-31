@@ -110,7 +110,10 @@ export function boardAsWritten(columns, message) {
 }
 
 /** What the drafting agent is told besides their words. */
-export const boardBrief = (prompt, columns) => (columns ? `${prompt}\nThe columns, exactly these and in this order: ${columns.join(', ')}` : prompt)
+const COLUMNS_ARE = '\nThe columns, exactly these and in this order: '
+export const boardBrief = (prompt, columns) => (columns ? `${prompt}${COLUMNS_ARE}${columns.join(', ')}` : prompt)
+/** The same without that line of ours: what the person wrote, for whoever asks whether a card is theirs ("order" is a word of the line). */
+export const withoutColumnsLine = (brief) => { const at = String(brief ?? '').lastIndexOf(COLUMNS_ARE); return at < 0 ? brief : brief.slice(0, at) }
 
 /**
  * A drafted board as they asked for it: their columns, by name, in their order; a card drafted in a column of another name stands in the
