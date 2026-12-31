@@ -202,6 +202,18 @@ test('a board of real people or things: theirs and no others, or one card in the
   // theirs, listed or named in a sentence: no example beside them, and each where the agent put it
   assert.deepEqual(kept({ ownFacts: 'missing', exampleWord: 'Example' }, ['Ana Ruiz', 'Ben Cole', 'Example: Maya Lopez'], 'Our candidates: Ana Ruiz, Ben Cole, Eva Lind').map(([label]) => label), ['Ana Ruiz', 'Ben Cole'])
   assert.deepEqual(kept({ ownFacts: 'missing', exampleWord: 'Example' }, ['Ana Ruiz, applied for support', 'Omar Reed'], 'Put Ana Ruiz on a hiring board').map(([label]) => label), ['Ana Ruiz, applied for support'])
+  // the same words in another order, ending or script are theirs still, and none of them goes without a word
+  const say = (labels, said) => kept({ ownFacts: 'missing', exampleWord: 'Example' }, labels, said).map(([label]) => label)
+  for (const [labels, said] of [
+    [['Müller: Dach', 'Weber: Bad'], 'Unsere Aufträge: Müllers Dach und das Bad von Weber'], [['Anna Schmidt', 'Ben Cole'], 'our candidates are schmidt anna, cole ben'],
+    [['Sr. Vega: presupuesto'], 'un tablero de clientes, el señor Vega espera su presupuesto'], [['Order 1042: Smith, two tables'], 'our orders, #1042 Smith two tables'],
+    [['José Nuñez', 'Muller'], 'board for jose nunez and Mullers'], [['Rossi, tetto', 'Bianchi'], 'il tetto di Rossi, poi Bianchi'], [['Lefèvre: devis'], 'nos clients : le devis de Lefevre'],
+    [['佐藤', '鈴木: 面接'], '応募者は佐藤さんと鈴木さんです'], [['Bo Li'], 'Li Bo applied yesterday'],
+  ]) assert.deepEqual(say(labels, said), labels, said)
+  // a word for what is wanted is no name: what stands behind it was made up
+  assert.deepEqual(say(['Candidate: Maya Lopez', 'Candidate: Omar Reed'], 'A board that shows where each candidate is'), ['Example: Candidate: Maya Lopez'])
+  assert.deepEqual(say(['Customer', 'Maya Lopez'], 'A board for our customers'), ['Example: Customer'])
+  assert.deepEqual(say(['Maya Lopez, designer', 'Omar Reed'], 'A hiring board for a designer'), ['Example: Maya Lopez, designer'])
   // one marked card alone is that example, whatever the decision said; any other board is as drafted
   assert.deepEqual(kept({ ownFacts: 'not_needed' }, ['Example: Maya Lopez, support lead'], none), [['Example: Maya Lopez, support lead', 'a']])
   assert.equal(kept({ ownFacts: 'not_needed' }, ['Feed the cat', 'Water the plants', 'Fold laundry'], 'chores').length, 3)
@@ -210,6 +222,13 @@ test('a board of real people or things: theirs and no others, or one card in the
   // one rule in every text that has a say in it
   for (const id of ['workshop.draft.component', 'workshop.draft.system', 'own.facts.missing']) assert.match(promptText(id), /Example: Maya Lopez, support lead/, id)
   for (const id of ['workshop.draft.component', 'workshop.draft.system']) assert.doesNotMatch(promptText(id), /sample person/, id)
+})
+
+test('a board with their own cards is never said to hold examples', async () => {
+  const from = async (own, board, said = '') => (await boardFor({ tools: [], words: ['Hiring'], title: 'Hiring', draft: async () => { decided({ say: null, word: null, from: null, ...own }); return draftBy(own, board, listedIn([said]), said) } })).source.from
+  assert.equal(await from({ kind: 'missing', word: 'Example' }, lanes('Anna Schmidt', 'Ben Cole'), 'Anna Schmidt and Ben Cole applied'), 'person')
+  assert.equal(await from({ kind: 'missing', word: 'Example' }, lanes('Anna Schmidt', 'Ben Cole')), 'examples')
+  assert.equal(await from({ kind: 'examples', word: 'Example' }, lanes('Fix login')), 'examples')
 })
 
 test('a board’s own conversation: no made-up card, examples named, the person’s cards untouched', () => {

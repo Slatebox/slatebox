@@ -24,7 +24,8 @@ export async function boardFor({ tools, uses = [], words, asked = false, title, 
   if (tool?.subject) return ofTool(tool)
   if (tool) return { board: withoutCards(drafted), source: toolSource(tool) }
   // (of what only the person knows it holds theirs, or one example: draftBy)
-  return { board: drafted, source: { from: 'examples' }, ...(own?.say && { say: own.say }) }
+  const theirs = own?.kind === 'missing' && drafted?.kind !== 'grid' && !isOneExample(own, drafted)
+  return { board: drafted, source: { from: theirs ? 'person' : 'examples' }, ...(own?.say && { say: own.say }) }
 }
 
 /**
