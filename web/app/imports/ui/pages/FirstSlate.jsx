@@ -488,6 +488,7 @@ export default function FirstSlate() {
     const live = { onOpen: () => startEmpty('/new?empty=1'), sx: { card: rowCardSx, icon: iconBox, title: cardTitle, line: cardLine } }
     const act = {
       say: (words, make) => create({ text: words, make, via: oneDoor && textRoute(words) === 'talk' ? 'talk' : 'text' }),
+      both: oneDoor ? (words, make) => create({ text: words, make, via: 'talk' }) : null,
       board: row => create({ ...tileAnswer(row.id), via: 'card', make: row.id }),
       // (asks: sent before the page was here, so what is missing is asked for there, as for words from the card)
       hand: ({ asks = false, ...pick }) => { setMake({ ...pick, asks, via: asks ? 'card' : 'page', at: Date.now() }); keepStart({ via: 'empty' }, pick.make); navigate('/new?empty=1', { replace: true }); leaveShell({ lost: words => keepAskDraft(/^\/canvas\/([^/?#]+)/.exec(window.location.pathname)?.[1], words) }) },

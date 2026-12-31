@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { gap, readMake } from '../../../api/common/make/read.mjs'
 import { makeOf } from '../../../api/common/make/list.mjs'
+import { asksPair } from '../../../api/common/make/pair.mjs'
 import { tooLongBy } from '../../../api/common/words-limit.mjs'
 import { designHere } from '../../../api/common/design/flag.mjs'
 
@@ -8,6 +9,7 @@ import { designHere } from '../../../api/common/design/flag.mjs'
  * What a press or Enter does on the page and on the card, once for both. door: useDoor's. do: what each end is there:
  *   say(words)          their own words, made as they are read       board(row)   a working board, at once
  *   hand({make,text})   Slatebox's own turn in the conversation      empty()      an empty slate
+ *   both(words, make)   a design and a board in one breath, planned together; null where there is no start conversation
  * Something still missing is asked for in the box, never on another page: { asked } is that question, with the words that go
  * on without an answer.
  */
@@ -34,6 +36,7 @@ export default function useMaker({ door, text, inputRef, act }) {
     // a design named on a server without them is still a sentence, and goes as one
     if (!row || (row.when === 'designs' && !designHere())) return act.say(words, row?.id)
     if (row.opens === 'job' && !words) return act.board(row)
+    if (act.both && asksPair(words, { tag: door.tag })) return act.both(words, row.id)
     const missing = skipped.current ? null : gap(row, read)
     // (what a newsletter tells of is asked in Ask Slatebox, where the answer goes with what was said: useMakeTurn.mjs)
     if (missing && missing.need !== 'story') { door.setTag(row.id); setAsked(missing); focus(); return undefined }
@@ -46,6 +49,7 @@ export default function useMaker({ door, text, inputRef, act }) {
     if (tooLongBy(words)) return null
     const read = readMake(words, { tag }), row = makeOf(read.kinds[0])
     if (!row || (row.when === 'designs' && !designHere())) return () => act.say(words, row?.id)
+    if (act.both && asksPair(words, { tag })) return () => act.both(words, row.id)
     if (gap(row, read)) return () => act.hand({ make: row.id, text: words, asks: true })
     return row.opens === 'job' || row.opens === 'steps' ? () => act.say(words, row.id) : () => act.hand({ make: row.id, text: words })
   }

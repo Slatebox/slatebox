@@ -46,10 +46,10 @@ async function open(Box) {
   const enter = () => act(async () => { host.querySelector('form').dispatchEvent(new win.Event('submit', { bubbles: true, cancelable: true })) })
   return { sent, host, field, paste, enter, button: () => host.querySelector('button[type="submit"]'), done: () => act(async () => root.unmount()) }
 }
-function FrontDoor({ sent }) {
+function FrontDoor({ sent, more = null }) {
   const [text, setText] = React.useState(''), inputRef = React.useRef(null)
   const door = { tag: null, enter: null, setTag() {} }
-  const act2 = { say: (words) => sent.push(words), hand: ({ text: words }) => sent.push(words), board: () => sent.push('board'), empty: () => sent.push('empty'), design: ({ text: words }) => sent.push(words) }
+  const act2 = { ...more, say: (words) => sent.push(words), hand: ({ text: words }) => sent.push(words), board: () => sent.push('board'), empty: () => sent.push('empty'), design: ({ text: words }) => sent.push(words) }
   const maker = useMaker({ door, text, inputRef, act: act2 })
   return h('div', null, h(MakeBox, { big: true, text, onText: setText, onClear() {}, onSubmit: maker.submit, ready: maker.ready, inputRef }),
     h('button', { type: 'button', 'data-design': '', onClick: () => maker.design?.({ name: 'x', text }) }, 'A finished design'))
@@ -58,6 +58,20 @@ function Chat({ sent, most }) {
   const [text, setText] = React.useState(''), inputRef = React.useRef(null)
   return h(ConversationComposer, { shareId: 's1', inputRef, value: text, onChange: setText, onSubmit: () => sent.push(text), canSubmit: Boolean(text.trim()), maxLength: most })
 }
+
+// A flyer and a board in one breath went to the chat, which only draws: no board anybody could work on (TEST, 2026-12-31).
+test('the start page: a design and a board are planned together, where there is a start conversation; one design goes on as it did', async () => {
+  const PAIR = 'Our bakery opens on Saturday, May 8 at 9 am, 12 Mill Street. Make a flyer for it and a board with the jobs until then.', ONE = 'A flyer for our yard sale on May 8, 12 Mill Street'
+  const planned = [], both = (words, make) => planned.push([words, make])
+  for (const [more, text, there, sent] of [[{ both }, PAIR, [[PAIR, 'flyer']], []], [{ both }, ONE, [], [ONE]], [{ both: null }, PAIR, [], [PAIR]]]) {
+    planned.length = 0
+    const page = await open((props) => h(FrontDoor, { ...props, more }))
+    await page.paste(text)
+    await page.enter()
+    assert.deepEqual([planned, page.sent], [there, sent], text)
+    await page.done()
+  }
+})
 
 for (const [where, Box] of [['the start page', FrontDoor], ['Ask Slatebox', Chat]]) {
   for (const [what, text] of TEXTS) test(`${where}: ${what} pasted are sent, every word`, async () => {

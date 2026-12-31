@@ -60,6 +60,8 @@ export function ideaRequest(design, { count, ownLine, recent = [], examples = []
     ...(notes.length && { notForThePage: notes.map(({ said }) => said) }),
     ...(greeting && { greeting }),
     kind: design.label,
+    // (made by itself beside this one, from the same words: none of it here)
+    ...(design.apart && { madeApartNeverOnIt: design.apart }),
     page: { width: design.page.width, height: design.page.height, size: design.page.said, keepWordsClear: safeOf(design) },
     ideas: design.noPictures ? `${count}, all of type alone` : count > 1 ? `${count}, one of them type` : '1',
     // what they said before, and what their slate says: facts from there may be used, and nothing is asked for twice

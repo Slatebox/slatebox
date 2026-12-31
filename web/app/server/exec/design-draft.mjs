@@ -36,6 +36,8 @@ import { ogCardMeasure } from '../methods/presentationCard.mjs'
 import { textArea } from '../../imports/api/common/architecture/geometry.mjs'
 import { pageFields } from '../../imports/api/common/design/pages.mjs'
 import { cardOfResume, requestIn, wantsBoth } from '../../imports/api/common/make/resume-card.mjs'
+import settledDesign from '../../imports/api/common/design/settled.mjs'
+import { namesWork, workToo } from '../../imports/api/common/make/pair.mjs'
 import { noteLeast } from '../../imports/api/common/solids/flag.mjs'
 import { quotingArt, waitingNotes } from '../../imports/api/common/waiting-notes.mjs'
 import { boardAreas } from '../actions/beside-boards.mjs'
@@ -81,6 +83,17 @@ export function createDesigns({ message, newest = message, board = null, history
   const context = (labels) => { const design = designOf(labels); return design && { ...designContext(design, message, board, now, history, files, paper), ...(answers.length && { answers }), labels: [labels].flat() } }
   const size = sizeAsked(message)
   return { settled: settled ? context(settled) : null, place: { ...placeOn(board), ...(size && { width: size.width, height: size.height }) }, read: context, paper }
+}
+
+/**
+ * What Slatebox makes beside this design from the same words, by itself: the other boards of the start conversation's plan (a flyer
+ * and a task board), by their names. Only for the drawing that plan asked for, and never one that could not be made.
+ */
+function madeApart(board, message) {
+  const talk = board?.options?.startTalk
+  if (!settledDesign(board, message)) return []
+  return (talk.plan?.boards ?? []).filter((each) => !each?.design && !(talk.missing ?? []).includes(String(each?.name ?? '').trim()))
+    .map((each) => String(each?.name ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean)
 }
 
 /** Pages more of a design that has several (page-talk.mjs pageAdded): in the room left for them when nothing stands there, else beside everything. */
@@ -152,12 +165,13 @@ function slateSources(nodes, selection) {
 }
 export function designContext(design, message, board = null, now = new Date(), history = [], files = null, paper = null, selection = null) {
   const { turns, site } = briefTurns(withoutGaps(message))
+  const apart = madeApart(board, message)
   const spec = { ...asCover(designSpec(turns, alsoAs(design, turns.join('\n')), now, paper), turns.join('\n')), ...(paper && { paper }), ...(design.kindId && { kindId: design.kindId }), ...(design.card && { card: design.card }), ...(design.heard && { heard: design.heard }), ...(design.told && { told: design.told }) }
   const { id, x, y } = placeOn(board)
   // what they said before, what their site says, and what the slate says already was given too (gave: of those, the person's own words alone)
   const earlier = (history ?? []).map((turn) => turn?.message).filter((text) => typeof text === 'string')
   const seen = seenOn(board), slate = slateSources(seen, selection), answers = answersIn(history, message)
-  const base = { ...spec, turns, words: turns.join('\n'), before: [...earlier, ...turns.slice(0, -1)].join('\n'), known: [site, ...earlier, ...seen.map(wordsOf), ...(files?.words ? [files.words] : [])].join('\n'), ...(files?.seen?.length && { seen: files.seen }), ...((earlier.length || files?.own || slate.length) && { gave: { files: withoutGaps(files?.own), earlier: earlier.map(withoutGaps), site: site ?? '', slate, told: files?.words ?? '' } }), ...(answers.length && { answers }), lines: LINES.test(message) }
+  const base = { ...spec, turns, words: turns.join('\n'), before: [...earlier, ...turns.slice(0, -1)].join('\n'), known: [site, ...earlier, ...seen.map(wordsOf), ...(files?.words ? [files.words] : [])].join('\n'), ...(files?.seen?.length && { seen: files.seen }), ...((earlier.length || files?.own || slate.length) && { gave: { files: withoutGaps(files?.own), earlier: earlier.map(withoutGaps), site: site ?? '', slate, told: files?.words ?? '' } }), ...(answers.length && { answers }), lines: LINES.test(message), ...(apart.length && { apart }) }
   if (!spec.pieces) return { ...base, page: { ...spec.page, id, x, y } }
   // a flyer, a poster and an invitation: a page for each, side by side
   let left = x
@@ -175,6 +189,7 @@ export const designLines = (design) => ({
   ...(design.pages
     ? { pages: design.pages.map(({ label, about, id, x, y, width, height, said }) => ({ kind: label, id, x, y, width, height, size: said, ...(about && { theirWords: about }) })) }
     : { page: { id: design.page.id, x: design.page.x, y: design.page.y, width: design.page.width, height: design.page.height, size: design.page.said, ...(design.page.about && { kind: design.page.label, theirWords: design.page.about }) } }),
+  ...(design.apart && { madeApart: design.apart }),
   ...(design.quoted.length && { exactWords: design.quoted }),
   ...(design.colors.length && { colors: design.colors.map(({ said, hex, exact }) => (exact ? hex : `${said}, such as ${hex}`)) }),
   ...(design.avoid.length && { colorsTheyDoNotWant: design.avoid.map(({ said }) => said) }),
@@ -190,10 +205,24 @@ export const designLines = (design) => ({
 
 const drawnWords = (nodes) => (nodes ?? []).map(wordsOf).filter(Boolean).join('\n')
 
+// the columns a board of work has: two of them on a flyer are that board, drawn on it
+const COLUMN = /^(?:to[ -]?do|doing|in progress|done|backlog|blocked|zu tun|offen|in arbeit|erledigt|fertig|por hacer|pendientes?|en (?:curso|proceso)|haciendo|hecho|à faire|en cours|terminé|fait)$/iu
+/** The name of what is made apart that the drawing holds too, as a title or by a board's columns, or null. */
+function drawnTwice(nodes, design) {
+  if (!design.apart) return null
+  const plain = (text) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim(), words = (nodes ?? []).map(wordsOf).map(plain).filter(Boolean)
+  // (a board called what the event is called stands there as the headline: only a name that says work is a board's by itself)
+  return design.apart.find((name) => namesWork(name) && words.includes(plain(name))) ?? (new Set(words.filter((said) => COLUMN.test(said))).size > 1 || apartFrom(nodes, design).size ? design.apart[0] : null)
+}
+
 /** What their last message gave and the drawing lacks, in words for its one redraft, or null. `nodes`: the notes it adds. */
 export function designProblem(nodes, design) {
-  const { missing } = exactCheck(design, drawnWords(nodes))
-  return missing.length ? `the ${design.label} leaves out ${missing.join(', ')}, which they gave in their last message. Draw the whole ${design.label} again with it, unless they asked to leave it off or to work a price out from it: then list that price in workedOut` : null
+  const { missing } = exactCheck(design, drawnWords(nodes)), twice = drawnTwice(nodes, design)
+  // (what they gave may be the other one's: a budget, a helper's number)
+  const elsewhere = design.apart ? `, or it belongs to ${design.apart.join(' or ')} and not on a ${design.label}` : ''
+  const why = [...(twice ? [`it draws ${twice}, which Slatebox makes by itself beside it. Draw the ${design.label} alone, over its whole page, with no part of ${twice}`] : []),
+    ...(missing.length ? [`the ${design.label} leaves out ${missing.join(', ')}, which they gave in their last message. Draw the whole ${design.label} again with it, unless they asked to leave it off${elsewhere} or to work a price out from it: then list that price in workedOut`] : [])]
+  return why.length ? why.join('; ') : null
 }
 
 /** What to look at before they use it, in one plain line for the person, or null. */
@@ -248,6 +277,35 @@ function pagesOf(nodes, design = null) {
   return best && holds(best) >= Math.max(2, all.length * 0.6) ? [best] : []
 }
 const ITS_PAGE = /^design-page(?:-of\d+)?(?:-(?:\d{1,3}|[a-z]))?$/i
+/**
+ * What was drawn beside the pages and is no part of them: a board, a plan or a list they asked for as well, by its notes' ids. A page
+ * used to take it in as if its words had run over: the flyer shrank to half its width with a tiny board on it (TEST, 2026-12-31).
+ * Only where something else was asked for, or a board's own columns stand there: words of the design itself are never left off its page,
+ * wherever they were drawn. It stands clear of every page and of all that touches one, three notes with words at least. What hangs
+ * together under a page is that page's words run over, also with a board beside it, unless it is headed as work or has a board's columns.
+ */
+function apartFrom(nodes, design) {
+  const pages = pagesOf(nodes ?? [], design), taken = new Set(pages.map(({ node }) => node))
+  if (!pages.length) return new Set()
+  const near = 0.05 * Math.min(...pages.map(({ box }) => Math.min(box.width, box.height)))
+  const meets = (a, b) => a.x - near < b.x + b.width && b.x - near < a.x + a.width && a.y - near < b.y + b.height && b.y - near < a.y + a.height
+  let left = (nodes ?? []).filter((node) => !taken.has(node)).map((node) => ({ node, box: boxOf(node) })).filter((n) => n.box)
+  for (let reached = pages.map(({ box }) => box); reached.length;) {
+    const [on, off] = [left.filter((n) => reached.some((box) => meets(n.box, box))), left.filter((n) => !reached.some((box) => meets(n.box, box)))]
+    reached = on.map(({ box }) => box)
+    left = off
+  }
+  const worded = (list) => list.filter(({ node }) => wordsOf(node)), said = (list) => worded(list).map(({ node }) => wordsOf(node).trim())
+  const columns = (list) => new Set(said(list).map((words) => words.toLowerCase()).filter((words) => COLUMN.test(words))).size > 1
+  if (!(design.apart || columns(left) || workToo(design.words))) return new Set()
+  const groups = []
+  for (const n of left) { const its = groups.filter((group) => group.some(({ box }) => meets(n.box, box))); for (const group of its) groups.splice(groups.indexOf(group), 1); groups.push([n, ...its.flat()]) }
+  const under = (group) => pages.some(({ box: page }) => { const x = Math.min(...group.map(({ box }) => box.x)), end = Math.max(...group.map(({ box }) => box.x + box.width)); return group.every(({ box }) => box.y >= page.y + page.height) && (x + end) / 2 > page.x && (x + end) / 2 < page.x + page.width })
+  const headed = (group) => namesWork(said([...group].sort((a, b) => a.box.y - b.box.y || a.box.x - b.box.x))[0])
+  left = groups.filter((group) => !under(group) || columns(group) || headed(group)).flat()
+  if (worded(left).length < 3) return new Set()
+  return new Set(left.map(({ node }) => node.options.id))
+}
 const ratioOf = ({ width, height }) => width / height
 /** A page keeps its shape when they gave a size, and when the kind has only one (a story fills a phone). */
 const fixedShape = (design, page = design.page) => page.asked || Boolean(design.pages) || design.id === 'story'
@@ -332,8 +390,10 @@ export function fitDesignPlan(operations, created, nodes, design) {
   const now = new Map(nodes.map((node) => [node.options.id, { node, box: boxOf(node), o: node.options }]).filter(([, n]) => n.box))
   if (!now.size) return null
   const sheets = pagesOf(nodes, design), pages = sheets.map(({ node }) => node.options.id)
+  // what stands apart from them all is no part of one, and is never brought onto one
+  const apart = apartFrom(nodes, design)
   // words drawn over another page than their own go to theirs first (design-sheets.mjs); the rest reads the drawing as if they had been there
-  const place = design.pages && sheets.length > 1 ? ownPages(sheetsRead(nodes, sheets)) : null, drawnAt = new Map([...now].map(([id, { box }]) => [id, box]))
+  const place = design.pages && sheets.length > 1 ? ownPages(sheetsRead(nodes.filter(({ options }) => !apart.has(options.id)), sheets)) : null, drawnAt = new Map([...now].map(([id, { box }]) => [id, box]))
   for (const [id, { dx, dy }] of place ?? []) { const its = now.get(id); its.box = { ...its.box, x: its.box.x + dx, y: its.box.y + dy } }
   const changes = new Map()
   const set = (id, patch) => changes.set(id, { ...(changes.get(id) ?? {}), ...patch })
@@ -342,7 +402,7 @@ export function fitDesignPlan(operations, created, nodes, design) {
   // each note belongs to the page its middle is on, else to the nearest
   const middle = (b) => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 })
   const held = new Map(pages.map((id) => [id, []]))
-  for (const [id, { box }] of now) if (!held.has(id) && pages.length) held.get(place?.get(id)?.page ?? nearest(box, sheets.map(({ node, box: its }) => ({ id: node.options.id, box: its }))).id).push(id)
+  for (const [id, { box }] of now) if (!held.has(id) && pages.length && !apart.has(id)) held.get(place?.get(id)?.page ?? nearest(box, sheets.map(({ node, box: its }) => ({ id: node.options.id, box: its }))).id).push(id)
 
   let added = null
   if (!pages.length) {
@@ -418,6 +478,15 @@ export function fitDesignPlan(operations, created, nodes, design) {
       const [dx, dy] = [to.x - p.x, to.y - p.y]
       for (const each of [id, ...held.get(id)]) at.set(each, { ...at.get(each), x: at.get(each).x + dx, y: at.get(each).y + dy })
     })
+  }
+
+  // what stands apart keeps clear of the pages now that they have their size, all of it together
+  if (apart.size) {
+    const ids = [...apart], round = (boxes) => { const x = Math.min(...boxes.map((b) => b.x)), y = Math.min(...boxes.map((b) => b.y)); return { x, y, width: Math.max(...boxes.map((b) => b.x + b.width)) - x, height: Math.max(...boxes.map((b) => b.y + b.height)) - y } }
+    const its = round(ids.map((id) => at.get(id))), was = round(pages.map((id) => now.get(id).box)), all = round(pages.map((id) => at.get(id)))
+    const under = its.y >= was.y + was.height, clear = its.x + its.width <= was.x || its.y + its.height <= was.y
+    const [dx, dy] = clear ? [0, 0] : under ? [0, Math.max(0, all.y + all.height + BESIDE - its.y)] : [Math.max(0, all.x + all.width + BESIDE - its.x), 0]
+    if (dx || dy) for (const id of ids) at.set(id, { ...at.get(id), x: at.get(id).x + dx, y: at.get(id).y + dy })
   }
 
   // words that can be read: not see-through, not the color of what is behind them, their longest word inside the note
@@ -528,8 +597,9 @@ export function fitDesignPlan(operations, created, nodes, design) {
     }
   }
 
-  // (a line that carries words stays)
-  const noLines = design.lines || operations.some((op) => op?.style?.label || op?.changes?.label) ? operations : operations.filter((op) => op?.kind !== 'connect_nodes' && op?.kind !== 'update_connections')
+  // (a line that carries words stays, and so does one of what stands apart)
+  const ofApart = (op) => [op?.from, op?.to, op?.target].some((end) => end?.ids?.some((id) => apart.has(id)))
+  const noLines = design.lines || operations.some((op) => op?.style?.label || op?.changes?.label) ? operations : operations.filter((op) => (op?.kind !== 'connect_nodes' && op?.kind !== 'update_connections') || ofApart(op))
   if (!changes.size && !added && noLines.length === operations.length) return null
   return withChanges(noLines, noLines.map((op) => created[operations.indexOf(op)]), changes, added && { ...at.get(design.page.id), id: design.page.id, color: design.colors.find(({ said }) => new RegExp(`${said}\\s+(?:back(?:ground|drop)|page|fondo|fundo|fond)`, 'i').test(design.words))?.hex ?? '#ffffff' })
 }
@@ -546,7 +616,10 @@ function madeBy(operations, board) {
 
 export function designSheets(plans, board, design) {
   const made = plans.flatMap((operations) => madeBy(operations, board).made), pages = pagesOf(made, design)
-  return design?.pages ? standing(sheetsRead(made, pages)) : null
+  if (!design?.pages) return null
+  // (a board made beside the pages is no part of the one it stands nearest to)
+  const apart = apartFrom(made, design)
+  return standing(sheetsRead(made.filter(({ options }) => !apart.has(options.id)), pages))
 }
 
 /** One note of an operation that made several, as an operation of its own. */
