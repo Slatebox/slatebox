@@ -20,7 +20,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-### Added
+## [2.101.0] - 2026-12-31
+
+### Highlights
+
+#### Added
 
 - **A link to something in the library shows what it is.** Paste one in a chat or a post and its picture has the words on the notes: the
   first step of a presentation as it plays, the part of a slate or a smart component that can be read, a design's own page, the page of an
@@ -32,11 +36,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
   is there from the first time the link is pasted, and a public slate's follows what you change. A slate with a photo of yours on it keeps
   the picture it had. A presentation published before gets the new picture when you publish it again.
 
-### Changed
+#### Changed
 
 - A link that carries a request puts it into Ask Slatebox's field, and you press to send it. The words stay there through a reload until you do.
 
-### Fixed
+#### Fixed
 
 - **A flyer planned beside a board is made.** When the board came onto the slate while a flyer, a poster or another design was still being
   made, it was given up, and Ask Slatebox spoke of ready-made ones that were not there. It is now finished and lands on the slate, with
@@ -49,9 +53,35 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - Excalidraw drawings with very long pen strokes that were refused as too large can now be imported.
 - On a self-hosted server, what you typed in Ask Slatebox before you signed in is there when you're back on the slate. The field could come up empty.
 
-### Security
+#### Security
 
 - Security fixes: update as soon as you can.
+
+### Added
+
+- **ask:** a link that carries a request puts it into Ask Slatebox's field ([382960d5](https://github.com/Slatebox/slatebox/commit/382960d52b0e157e9f2cbd58b44173297e789038))
+- **library:** a link's picture shows the words on the notes, for every kind of item ([240d1719](https://github.com/Slatebox/slatebox/commit/240d17197d8eba2474fd612390036519d1d647b3))
+- **sharing:** a shared link's picture shows the words on the notes too ([db9f8318](https://github.com/Slatebox/slatebox/commit/db9f8318913ec5ff219cc7fadb4cd431e6e72a79))
+
+### Changed
+
+- **import:** a long Excalidraw stroke takes a small part of the memory to read ([6e332013](https://github.com/Slatebox/slatebox/commit/6e3320136a32e3659c0bc4d89b20a5127d67c307))
+- **library:** a share picture that is asked for often stays in memory, however many others are drawn ([bdec7dbc](https://github.com/Slatebox/slatebox/commit/bdec7dbc55ab112ff8bbebb19ea63ce64ee0ef6e))
+
+### Fixed
+
+- **slatebox:** install the signed 2.100.0 image ([94baec60](https://github.com/Slatebox/slatebox/commit/94baec6003d30898dbe5dcb8466490061ceb6e2e))
+- **design:** a design that is being made goes on when the board's chat takes over ([d25cada3](https://github.com/Slatebox/slatebox/commit/d25cada3c002f2c95146b4d704321b1ff49e3980))
+- **ask:** the words of a link are tidied for the field ([6b0a818f](https://github.com/Slatebox/slatebox/commit/6b0a818f272a4c17b84b6560f3d44b3acd440f88))
+- **sharing:** a slate's stored picture follows its sharing ([57a74182](https://github.com/Slatebox/slatebox/commit/57a74182bc00584b60756db4dbc14a9d3c395f4e))
+- **sharing:** a slate's stored picture follows its sharing when two changes meet ([a76a80a9](https://github.com/Slatebox/slatebox/commit/a76a80a99dceb7707a3a6fe8c362328be86b1777))
+- **classes:** a class code typed offline, or a class link opened offline, says so and goes on by itself ([7668b59b](https://github.com/Slatebox/slatebox/commit/7668b59b2f2390eea8c253a7d770e868be1d8083))
+- **video:** what a scene set by hand shows is in every upright and square video of it ([97a6e72d](https://github.com/Slatebox/slatebox/commit/97a6e72d84f319607373f1ec040c2682511728d3))
+- **library:** an item's share picture keeps the five minutes its route gives it ([563c6343](https://github.com/Slatebox/slatebox/commit/563c634338acf5af260d1493203a86bbc8dce4e2))
+- **library:** the share picture's own time stands for its address in capitals too ([2db8cd01](https://github.com/Slatebox/slatebox/commit/2db8cd010c0ca222b8c284e16c8f1ebd1d81f4b8))
+- **ask:** the words kept for Ask Slatebox's field are let go of only once they stand in it ([3d69439c](https://github.com/Slatebox/slatebox/commit/3d69439c8b47acfa30644a622b6a6f66de5fbd7e))
+- **courses:** a published course's view is drawn from the copy the library's pages use ([f5ab1630](https://github.com/Slatebox/slatebox/commit/f5ab1630f986ad86fb45d583703ddf8dc9b4117e))
+- **courses:** a course page opens on its boards as a learner starts them ([91c764f8](https://github.com/Slatebox/slatebox/commit/91c764f818b6c096c43f2a56a2ed7495f5bbd833))
 
 ## [2.100.0] - 2026-12-31
 
@@ -9412,7 +9442,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.100.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.101.0...HEAD
+[2.101.0]: https://github.com/Slatebox/slatebox/compare/v2.100.0...v2.101.0
 [2.100.0]: https://github.com/Slatebox/slatebox/compare/v2.99.0...v2.100.0
 [2.99.0]: https://github.com/Slatebox/slatebox/compare/v2.98.1...v2.99.0
 [2.98.1]: https://github.com/Slatebox/slatebox/compare/v2.98.0...v2.98.1
