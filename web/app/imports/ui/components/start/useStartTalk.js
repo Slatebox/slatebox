@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
+import { Random } from 'meteor/random'
 import CONSTANTS from '../../../api/common/constants'
 import { isGuestRefusal } from '../../../api/common/guest-save.mjs'
 import { isCreditRefusal } from '../PayNotice'
@@ -133,7 +134,7 @@ export default function useStartTalk({ shareId, brief, onBuilt, typing = false }
     setError(null)
     setRefusal(null)
     try {
-      const out = await Meteor.callAsync(M.talk.build, { shareId, ...(auto === true && { auto: true }) })
+      const out = await Meteor.callAsync(M.talk.build, { shareId, ask: Random.id(), ...(auto === true && { auto: true }) })
       setBuilt(true)
       // a guest the meter refused: the job board their words name is on the slate instead, and the way on is saving
       if (out.fallback) { setError({ code: 'guest', message: START_TALK_WORDS.guestBoard }); return }

@@ -1,9 +1,11 @@
 // The language a start conversation's plan is in ("German"): the agent says it once, with the plan, from the person's own words or their wish
 // ("in Spanish"). It goes along with every board and the drawing made from that plan, so none of them guesses it again.
-const NAME = /^\p{L}[\p{L} ()'’-]{1,39}$/u
+const NAME = /^\p{L}[\p{L}\p{M} ()'’-]{1,39}$/u
+// (said in the field where no language is meant)
+const NO_NAME = /^(?:(?:none|unknown|any|auto|default|null|undefined|same)\b|not |the (?:language|same|person))/i
 
 /** The language's name as the agent gave it, or '' when it is no such name. */
-export const languageName = (raw) => (typeof raw === 'string' && NAME.test(raw.trim()) ? raw.trim() : '')
+export const languageName = (raw) => (typeof raw === 'string' && NAME.test(raw.trim()) && !NO_NAME.test(raw.trim()) ? raw.trim() : '')
 
 /** What is asked of whatever makes a part of the plan, or '' where the plan names no language. */
 export function writtenIn(language) {

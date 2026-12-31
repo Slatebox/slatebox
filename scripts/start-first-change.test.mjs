@@ -150,7 +150,7 @@ test('the build says how long the first change took, and whether it was pressed 
 
 test('wiring: the server passes auto and the slate’s creation time; the page counts down, holds on typing, says Not yet', () => {
   const meteor = app('server/start/meteor.js')
-  assert.match(meteor, /talkBuild\.build\(principal, \{ shareId: input\?\.shareId, auto: input\?\.auto === true \}\)/)
+  assert.match(meteor, /talkBuild\.build\(principal, \{ shareId: input\?\.shareId, auto: input\?\.auto === true, ask: input\?\.ask \}\)/)
   assert.match(meteor, /\{ \.\.\.talk, openedAt: access\.slateBase\?\.created \?\? null \}/)
   assert.match(meteor, /const event = \(user, step, kind = null\) => growthStep\(user\._id, step, kind\)/)
   const hook = app('imports/ui/components/start/useStartTalk.js')
@@ -159,7 +159,7 @@ test('wiring: the server passes auto and the slate’s creation time; the page c
   assert.match(hook, /useTalkAuto\(\{ turns, waiting, error, refusal, built, typing, go:/)
   assert.match(hook, /send\(AUTO_GO, \{ planNow: true, auto: true \}\)/)
   assert.match(hook, /build\(\{ auto: true \}\)/)
-  assert.match(hook, /Meteor\.callAsync\(M\.talk\.build, \{ shareId, \.\.\.\(auto === true && \{ auto: true \}\) \}\)\n\s*setBuilt\(true\)/)
+  assert.match(hook, /Meteor\.callAsync\(M\.talk\.build, \{ shareId, ask: Random\.id\(\), \.\.\.\(auto === true && \{ auto: true \}\) \}\)\n\s*setBuilt\(true\)/)
   const panel = app('imports/ui/components/start/StartTalkPanel.jsx')
   // the brief goes ahead by itself only when this page may run it at once (from-our-pages.test.mjs)
   assert.match(panel, /useStartTalk\(\{ shareId, brief: autoRun \? brief : '', onBuilt, typing: Boolean\(text\.trim\(\)\) \}\)/)

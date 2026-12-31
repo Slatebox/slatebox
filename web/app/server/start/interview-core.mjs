@@ -484,6 +484,7 @@ export function createStartInterview(deps) {
     const plan = talkFallback(turns, { orTeam })
     if (!plan || !deps.talk?.fallback) return null
     try {
+      if (await deps.talk.built?.(user, shareId)) return null
       await deps.talk.fallback(user, shareId, plan)
       return plan
     } catch (error) {

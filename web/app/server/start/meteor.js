@@ -21,6 +21,7 @@ import { aiRefusal } from '../metering/meteor'
 import { aiRefusalDetails } from '../metering/refusal-pay.mjs'
 import { COPY } from '../metering/policy.mjs'
 import { ESTIMATES } from '../metering/prices.mjs'
+import { oneAtATime } from '../common/turns.mjs'
 import { profileStore } from '../profile/meteor'
 import { connectedTools } from '../profile/integration-hooks.mjs'
 import { routeHasNoModel } from '../interview/core.mjs'
@@ -33,6 +34,7 @@ import { TILE_RATE_LIMITS } from '../actions/start-tiles.mjs'
 import { createStartInterview } from './interview-core.mjs'
 import { createPersonalTiles } from './tiles-core.mjs'
 import { createTalkBuild } from './talk-build.mjs'
+import { onTerminate, ROLLOUT } from '../shutdown.mjs'
 import { textTalk } from './text-talk-meteor'
 import { addressHash } from '../metering/address-store-meteor'
 import { createSiteReader } from '../common/site-reader.mjs'
@@ -155,7 +157,11 @@ async function addFallbackBoard(user, shareId, picked) {
   await setTalk(shareId, { fallback: plan.key })
   return true
 }
-const setTalk = (shareId, patch) => Slates.updateAsync({ shareId, 'options.startTalk.v': 1 },
+// Whether a talk's plan is built, or being built now (a build whose server went away holds no lock any more).
+const builtOf = async (user, talk) => talk?.state === 'built' || Boolean(talk?.building
+  && await Meteor.users.findOneAsync({ _id: user._id, startTileAvailableAt: { $gt: Date.now() } }, { fields: { _id: 1 } }))
+// where: what must still be so of the talk for the change to be made
+const setTalk = (shareId, patch, where = {}) => Slates.updateAsync({ shareId, 'options.startTalk.v': 1, ...where },
   { $set: Object.fromEntries(Object.entries(patch).map(([key, value]) => ['options.startTalk.' + key, value])) })
 // The sites a person named, read for the agent (settings.start.siteReader: on, the hosts a talk, the reads a day;
 // SLATEBOX_SITE_READER=off turns reading off, as a self-host may).
@@ -250,7 +256,10 @@ const interview = createStartInterview({
     readsFiles: async (user, shareId) => { await setTalk(shareId, { fromFiles: true }) },
     fromFiles: async (user, shareId) => (await talkOf(user, shareId))?.fromFiles === true,
     async savePlan(user, shareId, { plan, summary, turns }) {
-      await setTalk(shareId, { plan, summary, planAt: new Date() })
+      // (an answer that comes once Build it is pressed, after Stop or from another tab, changes nothing of what is built)
+      const talk = await talkOf(user, shareId)
+      if (await builtOf(user, talk)) return
+      await setTalk(shareId, { plan, summary, planAt: new Date() }, { 'options.startTalk.state': { $ne: 'built' }, 'options.startTalk.building': talk?.building ?? null })
       growthStep(user._id, 'start-plan')
       void turns
     },
@@ -258,6 +267,8 @@ const interview = createStartInterview({
       if (step === 'start-site' && sites?.length) growthStep(user._id, 'start-site')
     },
     // the agent could not answer, or a guest is out of turns: the job board their words name, on this slate
+    // (nor once what they planned is built: the answer came too late)
+    built: async (user, shareId) => builtOf(user, await talkOf(user, shareId)),
     fallback: (user, shareId, plan) => addFallbackBoard(user, shareId, plan),
   },
   tiles: {
@@ -274,27 +285,38 @@ const said = (error) => {
   return new Meteor.Error('unavailable', 'The talk could not continue. Try again.')
 }
 
+async function answerTurn(call, input) {
+  const user = call.userId ? await loadUser(call.userId) : null
+  // the address counts site reads per network (settings.start.siteReader.perAddressPerDay); never one the page sends
+  const principal = user ? { ...principalFromUser(user, API_TOKEN_SCOPES), address: call.connection?.clientAddress || null } : null
+  // a talk on a slate (slate mode) only while the switch is on: off, nothing is read and no agent turn is spent
+  if (input?.shareId !== undefined && input?.shareId !== null && !(await textTalk.on())) throw new Meteor.Error('turned-off', 'Talking a new slate through is off right now. Reload the page to use Ask Slatebox.')
+  try { return await interview.turn(principal, input) } catch (error) {
+    if (input?.shareId && user) growthStep(user._id, 'start-fallback')
+    throw said(error)
+  }
+}
+
 Meteor.methods({
   // The person's answer: the agent's next question, or its plan (kept as their tile). A guest's account is enough.
   async [CONSTANTS.methods.start.interview.turn](input) {
-    const user = this.userId ? await loadUser(this.userId) : null
-    // the address counts site reads per network (settings.start.siteReader.perAddressPerDay); never one the page sends
-    const principal = user ? { ...principalFromUser(user, API_TOKEN_SCOPES), address: this.connection?.clientAddress || null } : null
-    // a talk on a slate (slate mode) only while the switch is on: off, nothing is read and no agent turn is spent
-    if (input?.shareId !== undefined && input?.shareId !== null && !(await textTalk.on())) throw new Meteor.Error('turned-off', 'Talking a new slate through is off right now. Reload the page to use Ask Slatebox.')
-    try { return await interview.turn(principal, input) } catch (error) {
-      if (input?.shareId && user) growthStep(user._id, 'start-fallback')
-      throw said(error)
-    }
+    // (the agent thinks for up to a minute: the page's saves don't wait behind it. Its next message does: after Stop they send another one at once)
+    this.unblock()
+    return oneAtATime(`start turn ${this.connection?.id ?? this.userId}`, () => answerTurn(this, input))
   },
   // Build it, on a start conversation's slate: its components drafted and added there, and the drawing's brief back to the page.
   async [CONSTANTS.methods.start.talk.build](input) {
+    // (a build takes up to a minute, the same press sent again waits as long: the page's saves and its chat don't wait behind it)
+    this.unblock()
     const user = this.userId ? await loadUser(this.userId) : null
     const principal = user ? principalFromUser(user, API_TOKEN_SCOPES) : null
     if (!talkBuild) throw new Meteor.Error('unavailable', 'Building is not ready yet. Try again in a moment.')
-    try { return await talkBuild.build(principal, { shareId: input?.shareId, auto: input?.auto === true }) } catch (error) { throw said(error) }
+    try { return await talkBuild.build(principal, { shareId: input?.shareId, auto: input?.auto === true, ask: input?.ask }) } catch (error) { throw said(error) }
   },
 })
+
+// (it answers its pages for up to 7 s after the signal and ends 8 s after it: shutdown.mjs ROLLOUT; `meteor run` waits for nothing: main.js)
+onTerminate(() => talkBuild?.stop(Meteor.isProduction ? ROLLOUT.holdMs + ROLLOUT.spreadMs : 0))
 
 // A person's calls, per minute (start.interview.turn, build and rebuild are also AI methods: metering/limits.mjs).
 for (const [name, count] of Object.entries({ ...TILE_RATE_LIMITS, [CONSTANTS.methods.start.talk.build]: 6 })) {

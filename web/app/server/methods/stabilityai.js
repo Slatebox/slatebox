@@ -111,7 +111,9 @@ const side = (value) => (Number.isInteger(value) && value >= 256 && value <= 102
 
 // A generated image is counted at a fixed price for a signed-in person, with a fixed engine
 // and bounded sizes and prompt.
-method[CONSTANTS.methods.stabilityai.generate] = async (opts) => {
+method[CONSTANTS.methods.stabilityai.generate] = async function generate(opts) {
+  // (a picture takes up to a minute: the page's saves don't wait behind it)
+  this.unblock()
   check(opts, Match.ObjectIncluding({ prompts: [String], width: Match.Maybe(Number), height: Match.Maybe(Number), slateShareId: Match.Maybe(String) }))
   return generateImagesFor(await Meteor.userAsync(), opts)
 }

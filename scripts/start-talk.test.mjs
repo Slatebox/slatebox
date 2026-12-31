@@ -307,18 +307,27 @@ test('slate mode refuses: another slate, no account, a failed site, the meter', 
   await assert.rejects(shut.turn('gus', { shareId: 'talk1', message: 'hi', history: [] }), { code: 'not-found' })
 })
 
-function buildWorld(plan, state = 'talk', { refuse = null, guest = true, busy = false, fallback = null, draftFails = null, slate = { name: 'explanation for k12 architecture' } } = {}) {
+function buildWorld(plan, state = 'talk', { refuse = null, guest = true, busy = false, locks = null, on = null, wait, talkOf, drafts = null, draftFails = null, fallback = null, slate = { name: 'explanation for k12 architecture' } } = {}) {
   const calls = { allowed: 0, runs: 0, drafted: [], added: [], set: [], events: [], fallbacks: [] }
-  const talk = { brief: 'explanation for k12 architecture', state, v: 1, plan, summary: 'For new engineers.' }
+  // (on: the slate and the lock of another world: a second server over the same store)
+  const talk = on?.talk ?? { brief: 'explanation for k12 architecture', state, v: 1, plan, summary: 'For new engineers.' }
+  const held = on?.held ?? locks
   const build = createTalkBuild({
+    ...(wait && { wait }),
     loadUser: async (userId) => ({ _id: userId, isAnonymous: guest }),
-    talkOf: async (user, shareId) => (shareId === 'talk1' ? talk : null),
+    talkOf: talkOf ?? (async (user, shareId) => (shareId === 'talk1' ? talk : null)),
     allowed: async () => { calls.allowed += 1; if (refuse) throw Object.assign(new Error('Save your work to build it.'), { status: 403, code: refuse }) },
     fallback: async (input) => { calls.fallbacks.push(input); return fallback ? fallback() : true },
-    lock: async () => (busy ? null : async () => { calls.released = (calls.released ?? 0) + 1 }),
+    lock: async () => {
+      if (busy || held?.at) return null
+      const mine = {}
+      if (held) held.at = mine
+      return async () => { calls.released = (calls.released ?? 0) + 1; calls.stateAtRelease = talk.state; if (held?.at === mine) held.at = false }
+    },
     run: (user, fn) => { calls.runs += 1; return fn() },
     draft: async (input) => {
       calls.drafted.push(input)
+      await drafts?.(calls.drafted.length)
       const failure = draftFails?.(calls.drafted.length)
       if (failure) throw failure
       return parseComponentDraft({
@@ -339,7 +348,7 @@ function buildWorld(plan, state = 'talk', { refuse = null, guest = true, busy = 
     facts: async () => '',
     event: (user, step) => calls.events.push(step),
   })
-  return { calls, talk, slate, build: (input) => build.build({ userId: 'gus' }, input) }
+  return { calls, talk, slate, held, stop: build.stop, build: (input) => build.build({ userId: 'gus' }, input) }
 }
 
 test('Build it: the slate takes the plan\'s short title for its name, never one a person gave it', async () => {
@@ -379,7 +388,8 @@ test('a plan without a language, or with one that is no name, is made as before'
     assert.deepEqual(problems, []); assert.equal('language' in plan, false, String(language))
   }
   assert.equal('language' in readPlan({ ...K12, language: 'German', boards: [K12.boards[1]] }).plan, false, 'the start page\u2019s tiles do not ask for it')
-  for (const name of ['German', 'Brazilian Portuguese', 'Chinese (Traditional)', 'français']) assert.equal(languageName(` ${name} `), name)
+  for (const none of ['none', 'Unknown', 'same as the person', 'the language of the person', 'not specified', 'any', 'auto', 'default', 'null', 'undefined']) assert.equal(languageName(none), '', none)
+  for (const name of ['German', 'Brazilian Portuguese', 'Chinese (Traditional)', 'français', 'हिन्दी', 'தமிழ்', 'Anyin', 'Norwegian Bokma\u030al']) assert.equal(languageName(` ${name} `), name)
   assert.equal(writtenIn(''), '')
   const w = buildWorld(K12), out = await w.build({ shareId: 'talk1' }), board = { nodes: [], options: { startTalk: w.talk } }
   assert.equal(w.calls.drafted[0].brief, K12.boards[1].brief)
@@ -437,6 +447,128 @@ test('Build it: a board the agent cannot draft is drawn instead, so no first req
   assert.deepEqual(beside.missing, [K12.boards.find(({ kind }) => kind === 'component').name])
   // a refusal is never drawn round
   await assert.rejects(buildWorld({ ...K12, boards: [board] }, 'talk', { draftFails: failed('ai-today', 'error') }).build({ shareId: 'talk1' }))
+})
+
+test('the call sent again reaches another server, or comes when the build is done: it is told the same, and nothing is built twice', async () => {
+  const asked = { shareId: 'talk1', ask: 'aB3dE6gH9jK2mN5pQ' }, soon = () => new Promise((ok) => setTimeout(ok, 1))
+  const first = buildWorld(K12, 'talk', { locks: { at: false } }), other = buildWorld(K12, 'talk', { on: first, wait: soon })
+  const [one, two] = await Promise.all([first.build(asked), other.build(asked)])
+  assert.ok(one.drawBrief); assert.deepEqual(two, one)
+  assert.equal(first.calls.runs + other.calls.runs, 1); assert.equal(first.calls.added.length + other.calls.added.length, 1)
+  assert.deepEqual(await other.build(asked), one, 'and after it has ended')
+  // another press, another tab: it is built, and its drawing is not asked for a second time
+  assert.deepEqual(await other.build({ shareId: 'talk1', ask: 'zzzzzzzzzzzzzzzzz' }), { boards: 0, drawBrief: null, built: true })
+  assert.deepEqual(await other.build({ shareId: 'talk1' }), { boards: 0, drawBrief: null, built: true }, 'a page from before says no name')
+})
+
+test('a board drawn instead is told the same to the call sent again, with what was not made', async () => {
+  const draftFails = () => Object.assign(new Error('no'), { code: 'weak_draft' }), asked = { shareId: 'talk1', ask: 'aB3dE6gH9jK2mN5pQ' }
+  const first = buildWorld(K12, 'talk', { locks: { at: false }, draftFails }), one = await first.build(asked)
+  assert.equal(one.missing.length, 1); assert.ok(one.drawBrief)
+  const other = buildWorld(K12, 'talk', { on: first })
+  assert.deepEqual(await other.build(asked), one); assert.equal(other.calls.drafted.length, 0)
+  assert.equal(first.talk.building, null); assert.equal(first.held.at, false)
+})
+
+test('a call that waited at the lock builds only what is not there yet', async () => {
+  // it read the slate before the first build began, and got the lock when that one had let go of it
+  const first = buildWorld(K12, 'talk', { locks: { at: false } }), other = buildWorld(K12, 'talk', { on: first })
+  let read = 0
+  const before = { ...first.talk }, late = buildWorld(K12, 'talk', { on: first, talkOf: async () => ((read += 1) === 1 ? before : first.talk) })
+  const one = await first.build({ shareId: 'talk1', ask: 'aB3dE6gH9jK2mN5pQ' })
+  assert.deepEqual(await late.build({ shareId: 'talk1', ask: 'aB3dE6gH9jK2mN5pQ' }), one)
+  assert.equal(late.calls.drafted.length + late.calls.runs, 0); assert.equal(other.calls.drafted.length, 0); assert.equal(first.held.at, false)
+})
+
+test('the call sent again while another press builds, or after a build that failed, does not wait', async () => {
+  let waits = 0
+  const wait = async () => { waits += 1 }
+  const atWork = buildWorld(K12, 'talk', { busy: true, wait })
+  atWork.talk.building = 'zzzzzzzzzzzzzzzzz'
+  await assert.rejects(atWork.build({ shareId: 'talk1', ask: 'aB3dE6gH9jK2mN5pQ' }), { code: 'busy' })
+  assert.ok(waits <= 1)
+  const failed = buildWorld(K12, 'talk', { refuse: 'ai-today', guest: false })
+  await assert.rejects(failed.build({ shareId: 'talk1', ask: 'aB3dE6gH9jK2mN5pQ' }), { code: 'ai-today' })
+  assert.equal(failed.talk.building ?? null, null)
+})
+
+const PRESS = { shareId: 'talk1', ask: 'aB3dE6gH9jK2mN5pQ' }
+test('the server of a build is gone: the press sent again makes what is missing as soon as the lock is free, and does not wait on for an answer nobody gives', async () => {
+  const gone = buildWorld(K12, 'talk', { locks: { at: 'a server that is gone' } })
+  gone.talk.building = PRESS.ask
+  let waits = 0
+  const next = buildWorld(K12, 'talk', { on: gone, wait: async () => { waits += 1; if (waits === 20) gone.held.at = false; assert.ok(waits < 40, 'it waits on') } })
+  const out = await next.build(PRESS)
+  assert.ok(out.drawBrief); assert.equal(out.boards, 1)
+  assert.deepEqual([waits, next.calls.runs, next.calls.added.length], [20, 1, 1])
+  // a lock nobody ever lets go of: it ends in words, after longer than a lock is held (five minutes)
+  const never = buildWorld(K12, 'talk', { busy: true, wait: async (ms) => { waits += ms } })
+  never.talk.building = PRESS.ask; waits = 0
+  await assert.rejects(never.build(PRESS), { code: 'busy' })
+  assert.ok(waits > 300000 && waits < 400000, String(waits))
+})
+
+test('the first build fails on its server while the same press waits on another: that one builds', async () => {
+  let fails, late = 0
+  const failing = new Promise((_, no) => { fails = no })
+  const first = buildWorld(K12, 'talk', { locks: { at: false }, drafts: () => failing })
+  const other = buildWorld(K12, 'talk', { on: first, wait: async () => { late += 1; if (late === 3) fails(Object.assign(new Error('no answer'), { code: 'unavailable' })); await new Promise((ok) => setTimeout(ok, 1)) } })
+  const [one, two] = await Promise.allSettled([first.build(PRESS), other.build(PRESS)])
+  assert.equal(one.reason?.code, 'unavailable'); assert.equal(two.reason, undefined); assert.ok(two.value.drawBrief)
+  assert.equal(other.calls.added.length, 1)
+})
+
+test('a server that stops hands its build on: what is there stays, the next server makes the rest at once, and nothing is there twice', async () => {
+  const two = { ...K12, boards: [...K12.boards, { ...K12.boards.find(({ kind }) => kind === 'component'), name: 'Second board' }] }
+  let goOn
+  const slow = new Promise((ok) => { goOn = ok }), soon = () => new Promise((ok) => setTimeout(ok, 1))
+  const first = buildWorld(two, 'talk', { locks: { at: false }, wait: soon, drafts: (n) => (n === 2 ? slow : null) }), next = buildWorld(two, 'talk', { on: first, wait: soon })
+  const was = first.build(PRESS).catch((error) => error.code)
+  for (let i = 0; i < 50 && first.calls.drafted.length < 2; i += 1) await soon()
+  const again = next.build(PRESS)
+  await first.stop(5)
+  const out = await again
+  assert.ok(out.drawBrief); assert.equal(out.boards, 2)
+  goOn()
+  assert.equal(await was, 'stopping')
+  assert.deepEqual([first.calls.added.length, next.calls.added.length, first.talk.added.length, first.talk.state, first.talk.builtFor], [1, 1, 2, 'built', PRESS.ask])
+  assert.equal(first.held.at, false)
+})
+
+test('a server told to stop still answers its pages for a while: Build it pressed there is built, or handed on when the time is over', async () => {
+  let over
+  const w = buildWorld(K12, 'talk', { locks: { at: false }, wait: () => new Promise((ok) => { over = ok }) })
+  const stopping = w.stop(7000)
+  await new Promise((ok) => setTimeout(ok, 5))
+  assert.ok((await w.build(PRESS)).drawBrief)
+  assert.equal(w.talk.state, 'built')
+  over()
+  await stopping
+  const late = buildWorld(K12, 'talk', { locks: { at: false } })
+  await late.stop(0)
+  await assert.rejects(late.build(PRESS), { code: 'busy' })
+})
+
+test('the slate says it is built before the lock is let go, so a press a moment later is told so', async () => {
+  const w = buildWorld(K12, 'talk', { locks: { at: false } })
+  await w.build(PRESS)
+  assert.equal(w.calls.stateAtRelease, 'built')
+})
+
+test('two tabs press Build at the same moment: one build, and one of them alone is told the drawing', async () => {
+  const w = buildWorld(K12, 'talk', { locks: { at: false }, wait: () => new Promise((ok) => setTimeout(ok, 1)) })
+  const told = await Promise.allSettled([w.build(PRESS), w.build({ shareId: 'talk1', ask: 'zzzzzzzzzzzzzzzzz' })])
+  assert.equal(told.filter(({ value }) => value?.drawBrief).length, 1)
+  assert.deepEqual([w.calls.runs, w.calls.added.length], [1, 1])
+})
+
+test('every board is there already: the press sent again is told so, and the meter is not asked', async () => {
+  const w = buildWorld(K12, 'talk', { refuse: 'guest' })
+  w.talk.added = ['item1']
+  let read = 0
+  const late = buildWorld(K12, 'talk', { refuse: 'guest', on: w, talkOf: async () => ((read += 1) === 1 ? { ...w.talk, added: [] } : w.talk) })
+  const out = await late.build(PRESS)
+  assert.ok(out.drawBrief); assert.deepEqual([late.calls.allowed, late.calls.runs, late.calls.fallbacks.length], [0, 0, 0])
 })
 
 test('Build it: a drawing only meters no build; a mix drafts the component on this slate and returns the drawing', async () => {

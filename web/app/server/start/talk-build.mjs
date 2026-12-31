@@ -1,7 +1,8 @@
 // Building the plan a start conversation ended with, on the slate it was talked through beside (slate mode of
 // server/start/interview-core.mjs). No Meteor: server/start/meteor.js wires the real dependencies, the tests use
 // stand-ins. The plan is the one the server kept on the slate (options.startTalk.plan), never one the page sends.
-//   build(principal, { shareId, auto }) → { boards, drawBrief, design? } (design: ["flyer"] when that is what the drawing is)
+//   build(principal, { shareId, auto, ask }) → { boards, drawBrief, design? } (design: ["flyer"] when that is what the drawing is)
+//     ask: the press's own name, given by its page: the same press sent again after a lost connection has the same one.
 //     auto: the page built it on its own when its countdown ran out (growth tick 61), not on a press; it says which in
 //     the first-change step, with how long after the slate opened (talk.openedAt) the build came.
 //     its smart components and printable pages are drafted (draftBoards, the tile build's own drafting, gated the
@@ -91,6 +92,7 @@ const drawnInstead = (board) => {
  *   library: { saveMade }
  *   addBoard({ principal, shareId, itemId, key }) → { boardId }   add_component on this slate, beside what is there
  *   nameSlate?(shareId, { userId, was, name }) → whether the owner's slate, still called `was`, is called `name` now
+ *   wait?(ms)
  *   setTalk(shareId, patch)          $set options.startTalk.<key> for each key of patch
  *   fallback?({ principal, user, shareId, plan, key })   the fallback board added on this slate (no agent, no meter)
  *   facts(user) → ''                 About you, signed in with personalization on; never a guest's
@@ -100,17 +102,52 @@ const drawnInstead = (board) => {
  */
 export function createTalkBuild(deps) {
   const now = deps.now || Date.now
+  const wait = deps.wait || ((ms) => new Promise((done) => setTimeout(done, ms)))
 
   // per-pod: the builds at work. The same call again (a page that lost its connection sends it anew) gets the one at work; on
-  // another server the lock below refuses it.
+  // another server, or once it is done, the slate says so by the press's own name (ask, answerTo).
   const atWork = new Map()
+  let stopped = false
+  const locks = new Set(), adding = new Set()
   function build(principal, input = {}) {
-    const key = JSON.stringify([principal?.userId ?? null, input?.shareId ?? null])
+    const key = JSON.stringify([principal?.userId ?? null, input?.shareId ?? null, input?.ask ?? null])
     if (!atWork.has(key)) atWork.set(key, made(principal, input).finally(() => atWork.delete(key)))
     return atWork.get(key)
   }
 
-  async function made(principal, { shareId, auto = false } = {}) {
+  // What a press was told, for the same press sent again (its page has no other answer): the boards that are there and the drawing to ask for.
+  const answerTo = (talk, ask) => (talk?.state === 'built' && ask && talk.builtFor === ask
+    ? { boards: talk.added?.length ?? 0, drawBrief: talk.drawBrief ?? null, ...(talk.design && { design: talk.design }), ...(talk.missing?.length && { missing: talk.missing }), ...(talk.named && { name: talk.named, namedFrom: slateNameOf(talk.brief) }) }
+    : null)
+  // The lock, or the answer of the same press's build at work on another server. Where that build failed, or its server stopped under it, the
+  // lock comes free and this call makes what is not there yet. null: another press is at work. (330 s: longer than a lock is held)
+  async function lockOrAnswer(user, shareId, ask) {
+    let others = 0
+    for (let tries = 0; tries < 220 && !stopped; tries += 1) {
+      const release = await deps.lock(user._id)
+      if (release) return { release }
+      if (!ask) return null
+      const talk = await deps.talkOf(user, shareId), told = answerTo(talk, ask)
+      if (told) return { told }
+      // (looked at twice: a build that begins or fails says so on the slate a moment before or after its lock)
+      if (talk?.building !== ask && (others += 1) > 1) return null
+      await wait(1500)
+    }
+    return null
+  }
+  /**
+   * This server stops: it still answers its pages for `ms`, and what is built by then is (one pressed meanwhile too). The other builds add
+   * nothing more and let go of their lock, so the next server goes on at once.
+   */
+  async function stop(ms) {
+    await wait(ms)
+    stopped = true
+    await Promise.allSettled([...adding])
+    await Promise.allSettled([...locks].map((release) => release()))
+  }
+
+  async function made(principal, { shareId, auto = false, ask: named = null } = {}) {
+    const ask = typeof named === 'string' && /^[A-Za-z0-9]{17}$/.test(named) ? named : null
     if (typeof shareId !== 'string' || !/^[A-Za-z0-9]{1,40}$/.test(shareId)) throw fail(404, 'not_found', 'This slate is unavailable.')
     const user = principal?.userId ? await deps.loadUser(principal.userId) : null
     if (!user) throw fail(403, 'sign_in', 'Open Slatebox again to build it.')
@@ -121,16 +158,35 @@ export function createTalkBuild(deps) {
     let drawBrief = drawBriefOf(plan)
     let missing = []
     const design = designHere() ? plan.boards.find((board) => board.design)?.design : null
-    if (talk.state === 'built') return { boards: 0, drawBrief: null, built: true }
+    if (talk.state === 'built') return answerTo(talk, ask) ?? { boards: 0, drawBrief: null, built: true }
     const boards = plan.boards.filter((board) => board.kind === 'component' || board.kind === 'grid')
     // boards already added in an earlier try that stopped part way stay; only the rest are drafted and added
-    const added = Array.isArray(talk.added) ? talk.added.slice(0, boards.length) : []
+    const there = (one) => (Array.isArray(one?.added) ? one.added.slice(0, boards.length) : [])
+    let added = there(talk)
+    // The talk is over: the slate says so before the lock is let go, so another press at this moment is told it is built.
+    let name = '', namedFrom = '', renamed = false
+    const close = async () => {
+      // the slate was named with all their first words: it takes the plan's short title, unless they named it since
+      name = typeof plan.title === 'string' ? plan.title.replace(/\s+/g, ' ').trim().slice(0, 100).replace(/[\uD800-\uDBFF]$/, '') : ''
+      namedFrom = slateNameOf(talk.brief)
+      renamed = name && await deps.nameSlate?.(shareId, { userId: principal.userId, was: namedFrom, name }).catch(() => false)
+      await deps.setTalk(shareId, { state: 'built', builtAt: new Date(now()), ...(drawBrief && { drawBrief }), ...(design && { design }), ...(missing.length && { missing }), ...(ask && { building: null, builtFor: ask, ...(renamed === true && { named: name }) }) })
+    }
     if (boards.length > added.length) {
       // the lock first: what a build at work has set aside is no reason to refuse the same call sent again (a page that lost its connection)
-      const release = await deps.lock(user._id)
-      if (!release) throw fail(409, 'busy', TILE_WORDS.busy)
+      const got = await lockOrAnswer(user, shareId, ask)
+      if (got?.told) return got.told
+      if (!got) throw fail(409, 'busy', TILE_WORDS.busy)
+      const { release } = got
+      locks.add(release)
       try {
-        try {
+        // (another build may have ended between the first look and the lock)
+        const seen = await deps.talkOf(user, shareId)
+        if (seen?.state === 'built') return answerTo(seen, ask) ?? { boards: 0, drawBrief: null, built: true }
+        added = there(seen)
+        if (ask) await deps.setTalk(shareId, { building: ask })
+        // (all of it is there: nothing is made, and the meter isn't asked)
+        if (boards.length > added.length) try {
           await deps.allowed(user)
         } catch (refusal) {
           // (a board of their own plan is there already: no other one stands in for it)
@@ -138,43 +194,48 @@ export function createTalkBuild(deps) {
           if (!kept) throw refusal
           return kept
         }
-        await deps.run(user, async () => {
+        if (boards.length > added.length) await deps.run(user, async () => {
           const facts = await deps.facts(user)
           const pending = boards.slice(added.length)
           await draftBoards(deps, {
             principal, user, boards: pending, summary: talk.summary || plan.blurb, facts, language: plan.language, fallbackTitle: plan.title,
             madeFor: { kind: 'tile', tileId: `talk-${shareId}` },
             onSaved: async (ids) => {
-              const itemId = ids.at(-1)
-              await deps.addBoard({ principal, shareId, itemId, key: `talk-${shareId}-${added.length}-${itemId}` })
-              added.push(itemId)
-              await deps.setTalk(shareId, { added: [...added] })
+              if (stopped) throw fail(503, 'stopping', TILE_WORDS.busy)
+              const itemId = ids.at(-1), put = (async () => {
+                await deps.addBoard({ principal, shareId, itemId, key: `talk-${shareId}-${added.length}-${itemId}` })
+                added.push(itemId)
+                await deps.setTalk(shareId, { added: [...added] })
+              })()
+              adding.add(put)
+              try { await put } finally { adding.delete(put) }
             },
           })
         })
+        await close()
       } catch (error) {
+        // the plan's drawing goes ahead without a board the agent cannot draft, or the first board is drawn; what is not made is named to them
         // (the agent's own failure only: a refusal, a slate that is full or gone, is said as it is)
-        if (added.length || !cannotDraft(error)) throw error
-        // the plan's drawing goes ahead without it, or the first board is drawn; what is not made is named to them
+        const drawn = !stopped && !added.length && cannotDraft(error) ? drawBrief || drawnInstead(boards[0]) : ''
+        if (!drawn) {
+          if (ask && !stopped) await deps.setTalk(shareId, { building: null }).catch(() => {})
+          throw error
+        }
         missing = (drawBrief ? boards : boards.slice(1)).map((board) => String(board.name || '').trim()).filter(Boolean)
-        drawBrief ||= drawnInstead(boards[0])
-        if (!drawBrief) throw error
+        drawBrief = drawn
         console.warn('[start] the board could not be drafted, so it is drawn instead:', error.code ?? error.error) // eslint-disable-line no-console
+        await close()
       } finally {
+        locks.delete(release)
         await release()
       }
-    }
-    // the slate was named with all their first words: it takes the plan's short title, unless they named it since
-    const name = typeof plan.title === 'string' ? plan.title.replace(/\s+/g, ' ').trim().slice(0, 100).replace(/[\uD800-\uDBFF]$/, '') : ''
-    const namedFrom = slateNameOf(talk.brief)
-    const named = name && await deps.nameSlate?.(shareId, { userId: principal.userId, was: namedFrom, name }).catch(() => false)
-    await deps.setTalk(shareId, { state: 'built', builtAt: new Date(now()), ...(drawBrief && { drawBrief }), ...(design && { design }) })
+    } else await close()
     deps.event?.(user, 'start-built')
     // the first change on the slate (growth tick 61): once per account (the funnel keeps the first), with how long it took
     const opened = talk.openedAt instanceof Date ? talk.openedAt.getTime() : Number(talk.openedAt)
     const kind = opened > 0 ? firstChangeKind('talk', auto === true ? 'auto' : 'press', now() - opened) : null
     if (kind) deps.event?.(user, 'first-change', kind)
-    return { boards: added.length, drawBrief, ...(design && { design }), ...(missing.length && { missing }), ...(named === true && { name, namedFrom }) }
+    return { boards: added.length, drawBrief, ...(design && { design }), ...(missing.length && { missing }), ...(renamed === true && { name, namedFrom }) }
   }
 
   /** A guest refused at Build: the job board their words name, on this slate (once), and the way on. */
@@ -200,5 +261,5 @@ export function createTalkBuild(deps) {
     return { boards: 0, drawBrief: null, fallback: 'job', plan: picked, save: true }
   }
 
-  return { build }
+  return { build, stop }
 }
