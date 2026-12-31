@@ -20,7 +20,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-### Added
+## [2.99.0] - 2026-12-31
+
+### Highlights
+
+#### Added
 
 - **Slatebox answers in your language.** Write in German, French or any other language, and the questions, the board with its cards and
   the drawing beside it come in that language too. Ask for another one ("in English please") and you get that.
@@ -56,7 +60,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **A published presentation keeps its hidden lines when its team moves.** While a quiz still hides a note, the lines that give the note away
   come along for the owner, and visitors still don't get them. A file with such a presentation needs a server on this release or newer too.
 
-### Changed
+#### Changed
 
 - **Slates open faster.** While a slate opens, the page no longer draws again what it already shows.
 - **The agent answers when you ask for a change to a presentation.** It knows which step is on the screen, so "slower here"
@@ -74,7 +78,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **Campaigns shows every tagged link.** In Growth it begins with the ten most opened, and **Show all** lists every campaign with
   activity in the period you chose, for all sources or for Facebook alone.
 
-### Fixed
+#### Fixed
 
 - **Only the lines that were named.** When Ask Slatebox named four lines, each with its own two notes, it could draw a line from every one
   of them to every other. Now it draws the four.
@@ -173,9 +177,164 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **Steps lead from one to the next.** In a flow, each step hung on the title, side by side. Now each leads to the next, in rows, with its notes under it.
 - **The title stands once, by rule too.** A branch that only said the title again is left out, and what hung on it hangs on the title.
 
-### Security
+#### Security
 
 - Security fixes: update as soon as you can.
+
+### Added
+
+- **start:** a first drawing has room, its lines leave where they should, and notes added later look like the first ([424018d8](https://github.com/Slatebox/slatebox/commit/424018d89b14f99c9871c150a228a093191b6cb1))
+- **start:** first drawings lead their lines round the notes, and the first answer is in the person's own language ([f53d5cb9](https://github.com/Slatebox/slatebox/commit/f53d5cb92531e0da294d2f9bfdb25615b251d959))
+- **agents:** an address for Gemini, HTTP Basic for apps, reporting a slate, and what a disconnected app left ([0aa29ac1](https://github.com/Slatebox/slatebox/commit/0aa29ac1d98b5672937031a50dbee0d7a748f66a))
+- **reports:** a removed slate's files can come back for its 30 days ([7c28e2c5](https://github.com/Slatebox/slatebox/commit/7c28e2c5706216af93c32437b680f81bfb8f6e92))
+- **boards:** a board can be deleted from its slate, and Undo brings it back (the server) ([ffd52682](https://github.com/Slatebox/slatebox/commit/ffd52682deb8227a687e8236d630ff3c2d15b7fe))
+- Journey's flags can be read, and cards of a kind use one text size ([02b952bb](https://github.com/Slatebox/slatebox/commit/02b952bb5bd2f2fe1c48eaf9a54c2bfb53baa15d))
+- Journey's tickets have one size per column ([712ca94f](https://github.com/Slatebox/slatebox/commit/712ca94fde7420c0cebff21e60a262a3061fe39c))
+- Journey's tickets side by side have one size on a slate that grows downward too ([ed8220ec](https://github.com/Slatebox/slatebox/commit/ed8220ec565bbeb089de357ed75812c2c54c8227))
+- **team-move:** quiz answers, scores and hidden lines move with a team, and a move that stopped can be finished ([bde46b6b](https://github.com/Slatebox/slatebox/commit/bde46b6bafee7901521d0f8aef0de383f8717c6d))
+- **team-move:** the report says when a file is too old to name who was turned off ([820f7082](https://github.com/Slatebox/slatebox/commit/820f7082436b039f17bc57372746200b3aa7b1d1))
+- **present:** the agent knows the step on the screen and answers in a sentence ([4e750d7f](https://github.com/Slatebox/slatebox/commit/4e750d7fd9f0a3c280e501dbf973cc3db57d4610))
+- **library:** three presentations of people and agents at work, held on previews ([94c422f0](https://github.com/Slatebox/slatebox/commit/94c422f06fd140a60dd30a45c257f021bb5388ef))
+- **library:** two more presentations held on previews, a repair fair and an invoice sent twice ([80568d20](https://github.com/Slatebox/slatebox/commit/80568d20b55b02bbe20fc06fcf2f95745ad27915))
+- **films:** a kind of its own for films, and slates that read as a story ([177da228](https://github.com/Slatebox/slatebox/commit/177da228788685cdabbc31181d9912cc20f3705a))
+- **growth:** Campaigns lists every tagged link of the period ([017ce2ed](https://github.com/Slatebox/slatebox/commit/017ce2ed136209444783f03162b5db59b78ff9be))
+
+### Changed
+
+- **boards:** which board is first is asked of a file without the engine ([d188b282](https://github.com/Slatebox/slatebox/commit/d188b2824b92207a06dde06766038c5757b5211d))
+- **client:** a guest's sign-up names its constants by their place beside it, as every other file does ([dcf13b6f](https://github.com/Slatebox/slatebox/commit/dcf13b6ff84e2f802df86ecb50ae96f17ca9edaf))
+- **boards:** a board taken off is seen in one line, as its test reads it ([1747a935](https://github.com/Slatebox/slatebox/commit/1747a9355b14b8cfc2469945e0fe00339979a098))
+- **app:** what follows a deleted team loads only where there is one to follow ([59e69b12](https://github.com/Slatebox/slatebox/commit/59e69b12c2e46d0bee9cf9976a24938865869cb5))
+- **suggestions:** the page puts a waiting change together in the same order as the list and the slate ([d35d2694](https://github.com/Slatebox/slatebox/commit/d35d26946f8c23ebd2979c54fb5a3c74929e1328))
+- **phone:** the phone rules for the canvas's foot load with the canvas, not with every page ([9d56fea6](https://github.com/Slatebox/slatebox/commit/9d56fea681aeff7a2957d865bb8b028d274514e4))
+- **present:** the player's clock says two things once, and the player keeps its size ([b4c7551c](https://github.com/Slatebox/slatebox/commit/b4c7551c85290cb0abc43bcf698cb8a12774ffbd))
+- **app:** the server's rules for a provider's sign-in leave every page's first load ([83b3e710](https://github.com/Slatebox/slatebox/commit/83b3e710764f856d34d75746505c1fe324d09fe0))
+- **app:** the sign-in buttons come with the pages that show them, not with every page ([e0c2169f](https://github.com/Slatebox/slatebox/commit/e0c2169f36fe0ad32e630a81412ef9cc425dcd1f))
+- **library:** the full view asks the one place for the zoom control ([eb3e0ff0](https://github.com/Slatebox/slatebox/commit/eb3e0ff048e0563d2ae1013582d8e061ed4d00ba))
+- **canvas:** opening a slate no longer draws the page again for what it shows already ([306b758d](https://github.com/Slatebox/slatebox/commit/306b758dedb0d4de84184c5c1cc5a55211e7ed41))
+
+### Removed
+
+- **boards:** delete a board from its menu, the Delete key, the chat or an agent, and undo it ([d243a25f](https://github.com/Slatebox/slatebox/commit/d243a25f0613cdab95c40aa666244a3ea494cb4c))
+
+### Fixed
+
+- **slate:** a board is in its diagram files, keeps its name through Undo, and leaves with it ([aa6ba9d5](https://github.com/Slatebox/slatebox/commit/aa6ba9d534947addb5c294843ac7b487ad4049a5))
+- **boards:** a refused Undo of a board says where the board is, and names no menu entry that is not there ([94d29ece](https://github.com/Slatebox/slatebox/commit/94d29ecefadb47e8d8b684b7152529cd7f454f45))
+- **start:** names of people and companies are left alone, and what a plan sets itself stands in any order ([1d4e7329](https://github.com/Slatebox/slatebox/commit/1d4e732949dfe2650da931f0555b37222f2468d9))
+- **start:** a framed drawing shows its lines at once, and more notes are made in the look of the first ([bb56a8bc](https://github.com/Slatebox/slatebox/commit/bb56a8bc2df373cc51a56469b4d8bd44b5364f7f))
+- **boards:** the first card somebody drags finds room ([5e2331b1](https://github.com/Slatebox/slatebox/commit/5e2331b17daf43a6395b2a395532995c191c6c60))
+- **connections:** what an app left goes at once only when its person says so ([660e4247](https://github.com/Slatebox/slatebox/commit/660e4247b0131cc92026c8d2832c70bd761ebe0a))
+- **reports:** a reported slate is drawn with its drawings, and its photos can be opened ([dccb06c0](https://github.com/Slatebox/slatebox/commit/dccb06c0122ba589ca5781ac365ee214d408d58b))
+- **reports:** reports and blocks follow a student whose two accounts become one ([7b4a82fe](https://github.com/Slatebox/slatebox/commit/7b4a82fe989edcd19a79cbbb2eef1bb83e3b685a))
+- **reports:** what a reported slate's drawing leaves out is all listed ([1e38b982](https://github.com/Slatebox/slatebox/commit/1e38b9820d40f4589a252b59b8dd88f1033429c9))
+- **slate-reports:** files two slates share, a teacher's list, and the renewal of an app given less ([d7c5bdf5](https://github.com/Slatebox/slatebox/commit/d7c5bdf55ecc82c98c01b78bf963ec2f109be962))
+- **slate-reports:** the moment a file is set aside decides who keeps it ([f2670e61](https://github.com/Slatebox/slatebox/commit/f2670e6192322b67b44ccc6b98554ad49d94ca06))
+- **slate-reports:** one look after a file is set aside, and every name there counts ([8b91509b](https://github.com/Slatebox/slatebox/commit/8b91509bb39b2afa9d66b1eb20bd9bda23242604))
+- **slate-reports:** Report stands last in the slate's menu, and moved files go through the file store ([b75b6a13](https://github.com/Slatebox/slatebox/commit/b75b6a13769f181bd237021a64319b0ca8ac762f))
+- **team:** an invitation sent again follows the first one's rule for the mail ([9c4ef63b](https://github.com/Slatebox/slatebox/commit/9c4ef63b4dd9f5de349792102a73c794abcfa952))
+- **export:** making a video finds the slate without its hidden notes again ([03fa4447](https://github.com/Slatebox/slatebox/commit/03fa4447d741e83d423ab2b3905ee765aafa07d4))
+- **boards:** a course's check follows the first board still on its slate ([a457187d](https://github.com/Slatebox/slatebox/commit/a457187d9865db3c55280318cbec76799bcb4ca9))
+- **boards:** with another board in focus, Add a card steps back with the rest of its board ([f782c301](https://github.com/Slatebox/slatebox/commit/f782c3012776d11535f39ecdde4cfcfdc4bd77f8))
+- **slates:** a slate an agent made opens on its board whichever board is its first ([86b0dafc](https://github.com/Slatebox/slatebox/commit/86b0dafc724530f56b9eb667cca6b5299ab24aff))
+- **boards:** an agent asks before a whole board goes, and the conversation's own program leaves that to the person ([a7fc87ed](https://github.com/Slatebox/slatebox/commit/a7fc87ed2331d8876ff9623a3ddcf40934207558))
+- **boards:** the page asks its questions about a deleted board in the order it had ([b6c56e9c](https://github.com/Slatebox/slatebox/commit/b6c56e9c6b207d458847406081221603d21fee00))
+- **present:** a presentation whose notes an agent named like a board's cards plays its own steps ([85a1999b](https://github.com/Slatebox/slatebox/commit/85a1999bea97fc9d358d4b3ab6363849d5da8f54))
+- **present:** a slate whose notes an agent named like a board's cards keeps its share picture ([01354886](https://github.com/Slatebox/slatebox/commit/01354886bb29bb261dc7d765e5b75600136b52fe))
+- **diagrams:** a Mermaid diagram with subgraphs is refused far less often ([23410ff8](https://github.com/Slatebox/slatebox/commit/23410ff8e78258bb099ff540eb7c2f60e60285b4))
+- **present:** what a board drew is asked board by board, the presentation's copy of the slate included ([2db47320](https://github.com/Slatebox/slatebox/commit/2db473207993467799172eec3b5d036bc98e08ce))
+- Journey's sizes count square signs in full, and its flag is no picture shape ([c76031fd](https://github.com/Slatebox/slatebox/commit/c76031fd77c63c8679b459636fd855472626a58f))
+- Journey reads which way a slate grows from where the tickets stand ([dee3ca0a](https://github.com/Slatebox/slatebox/commit/dee3ca0a3a25e2815cd3964623be6b41c2fb8a57))
+- **library:** publishing starts from whole words ([b23ba129](https://github.com/Slatebox/slatebox/commit/b23ba129bc7228988e5e36d4704d7f09468fbc42))
+- **library:** the seven briefs' tellings follow their corrected packages ([15ff2048](https://github.com/Slatebox/slatebox/commit/15ff20483b104c7bb1f5b8fca58774a5d43ae209))
+- **library:** 47 minutes shows its whole red line ([53492dbe](https://github.com/Slatebox/slatebox/commit/53492dbee30a733b6a6da260456e921798830e37))
+- **library:** the renewables brief keeps its date in one piece ([8e405d9d](https://github.com/Slatebox/slatebox/commit/8e405d9d2c3eefcc9440c62745f4afbf211822fa))
+- **start:** the start page's picture of 47 minutes is taken anew ([392cee6f](https://github.com/Slatebox/slatebox/commit/392cee6f9f03fb6ce6de28e0a34bd9ae53af0eaf))
+- **team-move:** a paid move is priced for the people who aren't turned off ([d5aca417](https://github.com/Slatebox/slatebox/commit/d5aca4177977da6f437faacc70e773d91bf4b8da))
+- **team-move:** one invitation at a time for an address, one owner, and every sharing entry keeps its place ([edf41b7b](https://github.com/Slatebox/slatebox/commit/edf41b7b59576ace6279ba7411f19cce3d842c74))
+- **team-move:** an open invitation holds the next one for its address back, whoever made it ([1923b123](https://github.com/Slatebox/slatebox/commit/1923b123d21a03e7fb1ff68bc240cec487729bae))
+- **team-move:** what a move had to say when it went live can be read later ([e148f78c](https://github.com/Slatebox/slatebox/commit/e148f78c944abf16e0ec5f4f3f39f44eecab4080))
+- **team-move:** slates sent by themselves arrive with every entry ([e52a353c](https://github.com/Slatebox/slatebox/commit/e52a353c0a7eef5807f47bbde02627725c5b8b1d))
+- **selfhost:** the move page names whom its number of people leaves out ([8eb4b2e8](https://github.com/Slatebox/slatebox/commit/8eb4b2e8cc44597c839547725695040a65111424))
+- **team-move:** lines kept from visitors go with the change they are of ([ed21fa27](https://github.com/Slatebox/slatebox/commit/ed21fa274fdf8a556355eab0d542e9f0e467374f))
+- **export:** at an address without https, Video says that the address is the reason ([f876567e](https://github.com/Slatebox/slatebox/commit/f876567e15ce09797bf61a4fd82e051bd16e30d7))
+- **present:** the player's bar and "Made with Slatebox" never share space ([d7787c7e](https://github.com/Slatebox/slatebox/commit/d7787c7e706c166988f70f240e31832e10b04dbb))
+- **present:** the agent's answer to a change never speaks of cost ([de71e3d3](https://github.com/Slatebox/slatebox/commit/de71e3d36f2e0b1c76218f91f2ffe5c0cb8be0e4))
+- **present:** names, notes and a changed slate count as changes to a presentation ([f6256750](https://github.com/Slatebox/slatebox/commit/f625675013a5dfcae349f76fca2938be4613553a))
+- **present:** where only the name, description or notes changed, that is what is said ([52efbb40](https://github.com/Slatebox/slatebox/commit/52efbb40508999aed4160b94699e6e21241ee70c))
+- **present:** a presentation stays when its slate grows past 300 notes ([589ef6db](https://github.com/Slatebox/slatebox/commit/589ef6db63e9107b146e3a47b0e3cb7c4759ed31))
+- **boards:** somebody else's change to a board is drawn with no error on the page ([d5f72e1d](https://github.com/Slatebox/slatebox/commit/d5f72e1d9f9eea66cc840f122c1a69d0cce6395c))
+- **boards:** a card kept after its board is gone still looks like that card ([a6fc1b2e](https://github.com/Slatebox/slatebox/commit/a6fc1b2e6070e4f103a26b2cad7b1fa4140bf7a5))
+- **boards:** Undo of a deleted board leaves the view alone, and works after a Keep too ([f0643f9e](https://github.com/Slatebox/slatebox/commit/f0643f9ee1382b75b2f4906d8f8d7b090a4a1714))
+- **present:** a page of a file shows whole notes, and downloads wait for their fonts ([8425e83e](https://github.com/Slatebox/slatebox/commit/8425e83ec5768978e8b1154b705191478448a82a))
+- **present:** a page that steps back brings in no note the presentation never shows ([51689b5c](https://github.com/Slatebox/slatebox/commit/51689b5cf8dc2b975f0be24b0301c1cef4fa335d))
+- **files:** the chat's files and the SVG for design tools wait for their fonts too ([d2f333f6](https://github.com/Slatebox/slatebox/commit/d2f333f6a6ae7a603dc387a27922c3620192cac2))
+- **3d:** a pin in a pocket stands on its floor, and the pocket is as deep as drawn in every file ([59c52f83](https://github.com/Slatebox/slatebox/commit/59c52f830decb5d43d7cf964ce8ad18e1b382626))
+- **boards:** on a phone the words that a board was deleted never lie on a board's menu ([e8cad4e6](https://github.com/Slatebox/slatebox/commit/e8cad4e618c08ed8438b4871867fa37bec4ca44d))
+- **present:** a step headed with a clause of a long note keeps its words over a quiz nobody has tried ([6ad0de20](https://github.com/Slatebox/slatebox/commit/6ad0de20bbbab578edb20b14b493160b9bf89f42))
+- **ship:** a change reaches the app's own checks before a release, not only the full run after it ([d28ee4b1](https://github.com/Slatebox/slatebox/commit/d28ee4b141b16d918406c238800ae72a7dbdfabe))
+- **slates:** a note written in while a drawing is taken back stays stored ([adf9c17c](https://github.com/Slatebox/slatebox/commit/adf9c17caf7b759828b2afb56d96d26f870f14cd))
+- **boards:** two people keep the same deletion at once, and Undo still brings the board back ([891acf47](https://github.com/Slatebox/slatebox/commit/891acf47ba089c824dbd059ad2eb4275a74f4ef0))
+- **boards:** a deleted board that is brought back stands where it stood ([285fcc71](https://github.com/Slatebox/slatebox/commit/285fcc71cc4a8b536a43343afd571269111b5ffe))
+- **present:** a picture waits for sound that is late, and no longer goes back to it ([8def558e](https://github.com/Slatebox/slatebox/commit/8def558e7ac5ed7aa16a052fa14bb99fb754e29c))
+- **phone:** one place says how much of the screen is taken, and nothing ends under the zoom bar ([6ca5b23a](https://github.com/Slatebox/slatebox/commit/6ca5b23a53ab3d15c7d54eb6bcc41a54327be8df))
+- **phone:** a note's tools stand beside the zoom bar, and the engine hears how much of the foot is taken ([fa05d6f4](https://github.com/Slatebox/slatebox/commit/fa05d6f422c2eb66548a0f0318878d57acfe0cd6))
+- **phone:** Keep all and Discard all in one bar inside the screen ([d0f79ce1](https://github.com/Slatebox/slatebox/commit/d0f79ce1bbef4dbcffa611fbff15dcd3ff19c117))
+- **suggestions:** Keep leaves a person's newer place and colors, and says so ([71b12af3](https://github.com/Slatebox/slatebox/commit/71b12af3e957c2f3e18403d26dcd5cafdb0398c4))
+- **3d:** a second agent's change to a note is offered once the first is kept ([5c979f8f](https://github.com/Slatebox/slatebox/commit/5c979f8f6cdbe610541cc4162e9e5ee10e919174))
+- **suggestions:** a page that stays keeps its notes, and a gradient never covers a newer color ([55200876](https://github.com/Slatebox/slatebox/commit/5520087650e2dc7e4c45564ccc09fbeaf29d1023))
+- **suggestions:** a note its page took along is still the agent's, so keeping its own place lands ([8541a8df](https://github.com/Slatebox/slatebox/commit/8541a8dfec6672c78cd370b6c25bb73579b5b4e7))
+- **suggestions:** a page and its notes end in the same places whichever is kept first, and an Undo puts all of them back ([f84ac68f](https://github.com/Slatebox/slatebox/commit/f84ac68fa5a6c08067aa633b6c48174b3870c9ab))
+- **comments:** a note people are talking about stays when an agent takes its edit back, and a person's own Undo says what it took ([175c0348](https://github.com/Slatebox/slatebox/commit/175c0348d0d9ae99f4b14020fca700173c66c4ec))
+- **comments:** a deleted note's words go to editors only and leave with it, and an agent's undo of a kept change leaves commented notes too ([d3db281d](https://github.com/Slatebox/slatebox/commit/d3db281d0f10afc1bb1ad37c06299ca54f6f1613))
+- **comments:** what a deleted note said is told to the people who see it in Versions and can put it back ([6adce0c8](https://github.com/Slatebox/slatebox/commit/6adce0c87c03672b1cc1dacabe4de8fd8f82a373))
+- **phone:** a new drawing stands in the middle with the phone on its side, and at 320 px all three steps are on the screen ([59ed87d2](https://github.com/Slatebox/slatebox/commit/59ed87d23abfc631211b51377091500c005f0ff4))
+- **phone:** a phone held sideways is a phone for the cards in the corner too ([b88006c6](https://github.com/Slatebox/slatebox/commit/b88006c61da348eb33dbf86056798bec5177ec72))
+- **suggestions:** keeping an agent's new notes no longer selects one of them ([656b4f26](https://github.com/Slatebox/slatebox/commit/656b4f2684dc821817e053f5a30c6151188b446f))
+- **phone:** the smallest phone held sideways has its tools in one row along the foot too ([e2687913](https://github.com/Slatebox/slatebox/commit/e26879133c957606d83e3b127ac757208b11995d))
+- **suggestions:** a place is one thing, so a note moved by hand along the other axis stays too ([4178fb4a](https://github.com/Slatebox/slatebox/commit/4178fb4a36b885154103565b4c79e42262642559))
+- **phone:** a second agent's change no longer moves the view while the bar asks about the first ([f25c2cba](https://github.com/Slatebox/slatebox/commit/f25c2cbaeff01bebd0e6d4abd971d7a66e796570))
+- **phone:** Undo comes back once Ask Slatebox is closed over a note's tools ([bb397471](https://github.com/Slatebox/slatebox/commit/bb397471618f887eed86fa70363fa521b1a02e74))
+- **phone:** Connecting and its Cancel stand whole on a small phone held sideways ([00ca00ab](https://github.com/Slatebox/slatebox/commit/00ca00abe3d0ce961138e5c8532c5f9c59f799eb))
+- **canvas:** nothing that opens at the edge moves the view while somebody types, holds a note or has a menu open ([d5cb03cf](https://github.com/Slatebox/slatebox/commit/d5cb03cf3f361101fba4455538e1c40dad517c14))
+- **undo:** an agent's undo leaves a note somebody moved since where they put it, along both axes ([fa20f94a](https://github.com/Slatebox/slatebox/commit/fa20f94a9c4cee67bf01746b57c707056cb90c93))
+- **canvas:** the view also waits while the Keep bar asks ([62692290](https://github.com/Slatebox/slatebox/commit/626922901402e35c4631150e132cf5b76508d008))
+- **phone:** no small map over a note's tools on a phone held sideways; the bar is tried with Copy in it ([82a8053d](https://github.com/Slatebox/slatebox/commit/82a8053dcc14a7e594ed1bb69d475f6623b0487a))
+- **phone:** See the whole slate waits where the cookie notice leaves no room beside the Keep bar ([7a579014](https://github.com/Slatebox/slatebox/commit/7a579014660855cc22edde05d48b1569867edd1d))
+- **phone:** what waits beside the Keep bar takes no press while it is not seen ([db2c5f73](https://github.com/Slatebox/slatebox/commit/db2c5f7366f74b4fff26725104ac68ebc5769e5e))
+- **export:** what is said while Export is open stands at the foot, not over its title ([a27356e5](https://github.com/Slatebox/slatebox/commit/a27356e5f8127e49b3918dc6ec442130c78d5068))
+- **suggestions:** every board an agent would delete is named before Keep all, beside the real size ([202abded](https://github.com/Slatebox/slatebox/commit/202abded54820dbebec0871da3e93317e11cd5b9))
+- **suggestions:** a real size sent on its own waits with the agent's notes, never with a board to be deleted ([965ffb2d](https://github.com/Slatebox/slatebox/commit/965ffb2d40ff2849eebcbb870abd03ccdaf2a820))
+- **boards:** the page of the one whose Keep counted always says that the board was deleted, with its Undo ([36f48440](https://github.com/Slatebox/slatebox/commit/36f484401e3cc61a08775d50f2ca577963e5dfc0))
+- the agent's own brief for a drawing is never written on the slate ([af1e98bf](https://github.com/Slatebox/slatebox/commit/af1e98bf872d749476ece9b197547b28964f7b90))
+- **canvas:** a drawing begins with one title ([f1ca1892](https://github.com/Slatebox/slatebox/commit/f1ca1892be3c4231c57427b2c56a7e827eca60da))
+- **canvas:** a finished drawing names a slate nobody has named ([450de23c](https://github.com/Slatebox/slatebox/commit/450de23cd7e2703f2c8ffac4c99de97659a16be0))
+- **canvas:** the words of a branch stay inside it ([b1c28616](https://github.com/Slatebox/slatebox/commit/b1c2861615a66d32fe88ac32439b19781b744851))
+- **canvas:** no hollow box beside a note whose agent named a shape ([f386791a](https://github.com/Slatebox/slatebox/commit/f386791a12a7d8efecb40407ee253975a108c72e))
+- **canvas:** a wide drawing fits the screen, and steps lead from one to the next ([da169369](https://github.com/Slatebox/slatebox/commit/da16936904113e683cdced4c124b0e13aa2677c3))
+- **canvas:** a branch that only says a drawing's title again is left out ([fa2b9f03](https://github.com/Slatebox/slatebox/commit/fa2b9f03d9494d5d5ab47a26f041fdbd14ede519))
+- **canvas:** a flow's first step is never taken for a second title, and nothing loses its line to the title ([8117ed95](https://github.com/Slatebox/slatebox/commit/8117ed95213135f17cb25f9397d01652e638ceb6))
+- **saves:** a person's own answer about a note is saved with it, also when it comes at once ([bacbe533](https://github.com/Slatebox/slatebox/commit/bacbe5336b3544431453812858669e87cd7acf64))
+- **saves:** what a page's save wrote is known by what the save said ([fec0988c](https://github.com/Slatebox/slatebox/commit/fec0988c5bec6be79eb45cddfaebe3454ffaceab))
+- **boards:** a press on what lies over a column is its own, and opens no card under it ([4174d225](https://github.com/Slatebox/slatebox/commit/4174d225c9df547d49b55ca9d1bff1568f2cefe6))
+- **boards:** whoever opened a slate by its link and keeps an agent's deletion of a board reads that it was deleted, with its Undo ([22972100](https://github.com/Slatebox/slatebox/commit/22972100f63c154687fa368495d2b33895e057a8))
+- **library:** the parts of three held presentations lie closer, no flight over an empty slate ([6f1fe141](https://github.com/Slatebox/slatebox/commit/6f1fe14117c25b0eead4fdf13bfb2091d1d99e61))
+- **films:** the wheelchair route is whole when the agent counts the tables ([73774cb9](https://github.com/Slatebox/slatebox/commit/73774cb9a5879e364f6e27dad004509e1ebd962f))
+- **library:** the agent marks what code can't show, it does not ask ([9aeabd44](https://github.com/Slatebox/slatebox/commit/9aeabd4431f5a1f0d331967885e8ff025b712c80))
+- **library:** the 32-files sentence asks for blocks in 3D, as the film shows them ([f3077f6c](https://github.com/Slatebox/slatebox/commit/f3077f6cad0dd19a159992cb1cba453ed145602d))
+- **library:** four films reach their next scene sooner, and the last step of the 32 files has time to be read ([e5abf89f](https://github.com/Slatebox/slatebox/commit/e5abf89fcf2180cee0f0b68f014ca88205f984ac))
+- **start:** a website is read when its address is given or it is named as one ([e29932d0](https://github.com/Slatebox/slatebox/commit/e29932d0377a242e4c840cd7ec1778b5d7e1e015))
+- **start:** the drawing is in the language of the person's own words, like the board beside it ([0a4a0913](https://github.com/Slatebox/slatebox/commit/0a4a09130622cbc7e59cf34507342eb267f5c9a5))
+- **chat:** a drawing that has landed no longer says that you can keep or discard it ([1e20598d](https://github.com/Slatebox/slatebox/commit/1e20598d7ffe05647907a2a3819eb4ecf205a1e5))
+- **start:** a team board never stands in beside a board of the person's own plan ([1a7177f9](https://github.com/Slatebox/slatebox/commit/1a7177f92e70f24dbd6479c3dcfebe79eb45746e))
+- **start:** the same build asked for again while it is made gets that build ([d47bfed3](https://github.com/Slatebox/slatebox/commit/d47bfed32d3420d051c38786aec163a93cd63f16))
+- **chat:** only the offer to keep or discard the preview is left out, never a sentence of the answer ([84716446](https://github.com/Slatebox/slatebox/commit/84716446eee4b9f79a7757431123d3fab2e80c14))
+- **drawing:** a saved drawing is one every open page can draw, with only the lines that were meant ([0c396831](https://github.com/Slatebox/slatebox/commit/0c396831ae244af08e62d95d9c2e7e67ffbe4a66))
+- **drawing:** a line stored without an id can still be changed, and a line named twice is found by either name ([727dfb8f](https://github.com/Slatebox/slatebox/commit/727dfb8f73db52876232d0376ee6ba95c4c795ac))
+- **chat:** a drawing is said to be on the slate once it stands there, and every open page fetches the one it could not draw ([0525f303](https://github.com/Slatebox/slatebox/commit/0525f303f0e082a5b3f7ed7535f1ffba3cf88926))
+- **chat:** a slate left before its drawing stands is not told that the drawing is missing ([a759b334](https://github.com/Slatebox/slatebox/commit/a759b334c23fb36bc9d512f3c7559a5589283869))
+- **chat:** Undo takes off a drawing the page had to fetch itself ([b533efdd](https://github.com/Slatebox/slatebox/commit/b533efdd7126b90a66214ca7e426fb1154fce8ed))
+- **start:** the drawing a plan asked for beside its board is always drawn on the slate ([7f686a49](https://github.com/Slatebox/slatebox/commit/7f686a495f303afe497315bb6460bcfd39564f08))
 
 ## [2.98.1] - 2026-12-31
 
@@ -9092,7 +9251,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.98.1...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.99.0...HEAD
+[2.99.0]: https://github.com/Slatebox/slatebox/compare/v2.98.1...v2.99.0
 [2.98.1]: https://github.com/Slatebox/slatebox/compare/v2.98.0...v2.98.1
 [2.98.0]: https://github.com/Slatebox/slatebox/compare/v2.97.0...v2.98.0
 [2.97.0]: https://github.com/Slatebox/slatebox/compare/v2.96.0...v2.97.0
