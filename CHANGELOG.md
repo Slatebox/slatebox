@@ -20,14 +20,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-## [2.99.0] - 2026-12-31
+### Added
 
-### Highlights
-
-#### Added
-
-- **Slatebox answers in your language.** Write in German, French or any other language, and the questions, the board with its cards and
-  the drawing beside it come in that language too. Ask for another one ("in English please") and you get that.
 - **A slate saves earlier versions by itself while you work on it.** Every ten minutes of work keeps the slate as it was: all of the last
   three hours, then one an hour, for three days (fewer of a very large slate). Find them in the slate's menu under Versions, Recent.
   Open one to see it large: **Restore this version** is there, with the names of who has changed the slate since then. The slate's owner
@@ -41,6 +35,54 @@ shipped early. The next release is 2.0.0, which is above both lines.
   tells who moved what on it.
 - **`slates.undo` puts a slate's name back.** An agent that renamed a slate, or changed its description, grid, snapping or how notes grow
   with their text, takes that back with its undo as it does with notes and lines.
+
+### Changed
+
+- **Server admin shows what comes of the work.** Admin's overview counts videos made, stopped and failed, copies opened of shared
+  presentations, what people kept and discarded in Ask Slatebox, why it made nothing, and pages that broke. They are totals by day, with no
+  name, slate or word in them. On your own server they stay in its database and never reach us; `growth.enabled: false` in its settings turns them off.
+- **Campaigns stays quick with very many links.** It shows the 500 most opened ones and says how many there are.
+
+### Fixed
+
+- **Pictures that a slate still uses are checked twice** before anything is cleared away.
+- **SharePoint diagram, kept in sync draws its diagrams.** On a server with SharePoint turned on, the recipe could be set up and turned on,
+  and never made a slate. It now draws each file you gave it, and draws it again when the file changes. A link you paste counts when
+  you press Continue, also without Enter.
+- **A recipe says "Your slates are ready." only when there is one.** A recipe that waits for a webhook says that the first slate comes when
+  something is posted to it, and a first run that made nothing says so, with the reason where there is one.
+- **Setting up a recipe keeps what you chose.** Add repos on GitHub brings you back to the same step with your repositories still ticked, and
+  connecting DigitalOcean, OVHcloud or Vultr opens beside the setup, which sees the connection when you come back.
+- **In the bar at the foot of a phone or a narrow window**, the keyboard presses **Keep all** and **Discard all** also while a note is selected.
+  Enter opened the note's words instead, and held down it could keep the next agent's changes too.
+- The drawing planned for your new slate comes even when your connection drops, or Slatebox is updated, while its boards are being made.
+  What you change on the slate meanwhile is saved right away, also while Slatebox thinks about your answer or makes a picture for a note.
+- **An Excalidraw drawing looks like itself in Slatebox.** Every text came in at one size, with one width for all lines, in a heavy dashed frame.
+  Now text keeps its size, place and color, outlines and arrows keep their width, dashes and opacity, turned shapes stay turned, groups stay
+  groups, and a frame's name has room. Free-hand strokes come in as pen strokes, and an arrow that ends on nothing stays where it was. The
+  message after the import names what changed, such as hatched fills, bent arrows and links on lines. An Excalidraw file saved from Slatebox
+  keeps its sizes too.
+- **A board with a presentation has its video and its slides in Export.** On a slate that is one board, such as a new workshop,
+  Export still said "Press Present to make slides too." after you had presented it. Now you can make the video there, save its
+  slides, and send them with Save to. Asking for a video or for PowerPoint slides in the chat works for it too.
+- **In a presentation's PDF, a step's words no longer cover the slide.** They have a strip of their own above it, in your slate's
+  color, however long they are, and the slide shows all that you see when you present it. A slide that shows the same words
+  itself, such as a lane's name, has no strip. Very long words go on on a page behind it, so the slide always has half of its
+  page.
+- When you start a slate with your own words, a website is read when you give its address or name it as one, such as "our company Hartwell".
+- A first request no longer ends on an empty slate when the kind of drawing planned for it can't be made. "Compare three apartments: rent, size, commute" now becomes a table to fill in.
+- "How our setup works: users, server, database" is drawn as a diagram with its parts joined, not as a board with the parts as tasks.
+- Browsers, servers, databases, queues and other technical parts get their own shapes and icons in every technical drawing, in English, German and Spanish.
+- An earlier version you restore stays as it was saved. A note an agent had changed before that could go back to the agent's words a moment later.
+
+## [2.99.0] - 2026-12-31
+
+### Highlights
+
+#### Added
+
+- **Slatebox answers in your language.** Write in German, French or any other language, and the questions, the board with its cards and
+  the drawing beside it come in that language too. Ask for another one ("in English please") and you get that.
 - **An app you gave less than it asked for stays connected.** When you untick a permission and the app repeats its whole list as it
   renews, it is given what you ticked and never more. Before, it was refused.
 - **Report a slate, off until you turn it on.** With `public.slateReports.on`, anyone who can open somebody else's slate can
@@ -88,29 +130,17 @@ shipped early. The next release is 2.0.0, which is above both lines.
   the library, Your first month and Trail crew season, get a new version.
 - Moving a team to Slatebox Cloud is no longer charged for people who are turned off. The page names them before you pay, and
   where nothing is to be paid it names whom its number of people leaves out.
-- **Server admin shows what comes of the work.** Admin's overview counts videos made, stopped and failed, copies opened of shared
-  presentations, what people kept and discarded in Ask Slatebox, why it made nothing, and pages that broke. They are totals by day, with no
-  name, slate or word in them. On your own server they stay in its database and never reach us; `growth.enabled: false` in its settings turns them off.
 - **Campaigns shows every tagged link.** In Growth it begins with the ten most opened, and **Show all** lists every campaign with
   activity in the period you chose, for all sources or for Facebook alone.
-- **Campaigns stays quick with very many links.** It shows the 500 most opened ones and says how many there are.
 
 #### Fixed
 
-- **Pictures that a slate still uses are checked twice** before anything is cleared away.
 - **Only the lines that were named.** When Ask Slatebox named four lines, each with its own two notes, it could draw a line from every one
   of them to every other. Now it draws the four.
 - **A drawing Slatebox made for you is always there.** Now and then the chat said "29 notes drawn" and the slate stayed empty until you
   loaded the page again. It happened when the agent named the same note twice among the ends of its lines. Such a drawing is put right
   before it is saved now, and Slatebox looks whether the notes stand on your slate before it says so, and fetches them if they don't,
   for everybody who has the slate open.
-- **SharePoint diagram, kept in sync draws its diagrams.** On a server with SharePoint turned on, the recipe could be set up and turned on,
-  and never made a slate. It now draws each file you gave it, and draws it again when the file changes. A link you paste counts when
-  you press Continue, also without Enter.
-- **A recipe says "Your slates are ready." only when there is one.** A recipe that waits for a webhook says that the first slate comes when
-  something is posted to it, and a first run that made nothing says so, with the reason where there is one.
-- **Setting up a recipe keeps what you chose.** Add repos on GitHub brings you back to the same step with your repositories still ticked, and
-  connecting DigitalOcean, OVHcloud or Vultr opens beside the setup, which sees the connection when you come back.
 - **Every board an agent would delete is named.** Where an agent waits to delete several boards, or one
   board and a change of the real size, its panel now names all of it before you press Keep all.
 - **On a phone you can always reach Keep all and Discard all.** They stood beside the agent's change on the slate, so on a wide slate they
@@ -137,8 +167,6 @@ shipped early. The next release is 2.0.0, which is above both lines.
   Keep an agent’s page and the notes on it one by one, in any order: each note ends where the agent put it, and Undo puts all of it back.
   When two people press **Keep** at the same moment, the second one now reads that it has been kept already.
   Keeping an agent’s new notes no longer selects one of them.
-  In the bar at the foot of a phone or a narrow window, the keyboard presses **Keep all** and **Discard all** also while a note is selected.
-  Enter opened the note's words instead, and held down it could keep the next agent's changes too.
 - **3D shows the second agent’s change too.** When two agents suggested something for the same note and you kept one, 3D no longer offered the
   other, though the slate did. Now both do, and a note you changed by hand since still stays yours.
 - **On a phone, nothing ends under the zoom bar.** A new drawing of a few steps is shown whole, and a long one from its start. Fit
@@ -160,19 +188,12 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - The lines inside a framed drawing show as soon as you keep it, not only once the slate is opened again.
 - What you send on the start page no longer stands in the box a second time once your slate opens.
 - When the board made from your words is there and the next one is still being made, no general team board is put beside it.
-- The drawing planned for your new slate comes even when your connection drops, or Slatebox is updated, while its boards are being made.
-  What you change on the slate meanwhile is saved right away, also while Slatebox thinks about your answer or makes a picture for a note.
 - Slatebox looks up a website only when you give its address or say that a name is a company, a shop, a product or a website. A city, a
   technology or any other word with a capital letter no longer brings the question which website you mean.
 - **The first card you drag finds room.** Five example boards in the library, and a roadmap made from your own list, opened with a column
   already full, so the first move was refused. Each now has a free place there, and a full column still says why it takes no more. Asking
   why a card can't move also works when the card's name has a "to" or an "in" in it.
 - A presentation whose notes an agent had named like a board's cards plays its own steps again.
-- **An Excalidraw drawing looks like itself in Slatebox.** Every text came in at one size, with one width for all lines, in a heavy dashed frame.
-  Now text keeps its size, place and color, outlines and arrows keep their width, dashes and opacity, turned shapes stay turned, groups stay
-  groups, and a frame's name has room. Free-hand strokes come in as pen strokes, and an arrow that ends on nothing stays where it was. The
-  message after the import names what changed, such as hatched fills, bent arrows and links on lines. An Excalidraw file saved from Slatebox
-  keeps its sizes too.
 - **A Mermaid diagram with subgraphs is refused far less often.** A small one could be turned away with "holds more than fits in one frame",
   and most with a subgraph inside a subgraph and forty notes or more were. They are drawn now; only a few very full ones are still turned
   away. A subgraph whose notes stood in one long row, with the lines running through them, keeps its layers.
@@ -210,18 +231,6 @@ shipped early. The next release is 2.0.0, which is above both lines.
   beside them.
 - **Steps lead from one to the next.** In a flow, each step hung on the title, side by side. Now each leads to the next, in rows, with its notes under it.
 - **The title stands once, by rule too.** A branch that only said the title again is left out, and what hung on it hangs on the title.
-- **A board with a presentation has its video and its slides in Export.** On a slate that is one board, such as a new workshop,
-  Export still said "Press Present to make slides too." after you had presented it. Now you can make the video there, save its
-  slides, and send them with Save to. Asking for a video or for PowerPoint slides in the chat works for it too.
-- **In a presentation's PDF, a step's words no longer cover the slide.** They have a strip of their own above it, in your slate's
-  color, however long they are, and the slide shows all that you see when you present it. A slide that shows the same words
-  itself, such as a lane's name, has no strip. Very long words go on on a page behind it, so the slide always has half of its
-  page.
-- When you start a slate with your own words, a website is read when you give its address or name it as one, such as "our company Hartwell".
-- A first request no longer ends on an empty slate when the kind of drawing planned for it can't be made. "Compare three apartments: rent, size, commute" now becomes a table to fill in.
-- "How our setup works: users, server, database" is drawn as a diagram with its parts joined, not as a board with the parts as tasks.
-- Browsers, servers, databases, queues and other technical parts get their own shapes and icons in every technical drawing, in English, German and Spanish.
-- An earlier version you restore stays as it was saved. A note an agent had changed before that could go back to the agent's words a moment later.
 
 #### Security
 
