@@ -4,6 +4,7 @@
 // ctx.stored, for what the server works out of it alone (grading an answer: learn.mjs); nobody is answered with it.
 import { problem } from './errors.mjs'
 import { tokenLike } from './principal.mjs'
+import { SAME_ANSWER_MS, sameTime } from './same-time.mjs'
 import { slateForReader } from '../common/slate-for-reader.mjs'
 import { openComments, whoOf } from '../../imports/api/common/open-comments.mjs'
 
@@ -37,9 +38,7 @@ export const loadSlateForCaller = (write, { byProjectLink = false } = {}) => asy
 // What asks the Slatebox agent, asked by someone who has the slate open by a project's link and no right of their own on it.
 export const ownRightRequired = () => problem(403, 'own_right_required', 'Only people this project is shared with by name can ask Slatebox for this.')
 
-// How long a refusal takes at least: finding no slate is quicker than finding one and asking who may open it.
-export const SAME_ANSWER_MS = 150
-export const sameTime = (began, ms = SAME_ANSWER_MS) => new Promise((resolve) => setTimeout(resolve, Math.max(0, ms - (performance.now() - began))))
+export { SAME_ANSWER_MS, sameTime }
 const NOT_THERE = [404, 'not_found', 'Slate not found or unavailable.']
 
 /**

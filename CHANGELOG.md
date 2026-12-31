@@ -32,6 +32,10 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **Admin's overview shows the new counts.** Videos, presentation copies, Ask Slatebox and new people were counted since 2.100.0, but
   their cards didn't appear.
 
+### Security
+
+- Security fixes: update as soon as you can.
+
 ## [2.101.0] - 2026-12-31
 
 ### Highlights

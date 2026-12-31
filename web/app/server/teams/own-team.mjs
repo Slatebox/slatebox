@@ -14,6 +14,7 @@
 // and what Slatebox runs for its person's own click keep to nothing. The phone app is the person's own and neither does it.
 // Meteor-free: own-team-meteor.js has the real collections. Tests: scripts/own-team*.test.mjs
 import { problem } from '../actions/errors.mjs'
+import { SAME_ANSWER_MS, sameTime } from '../actions/same-time.mjs'
 import { auditContext } from '../audit/recorder.mjs'
 import { classroomRefusal } from '../../imports/api/common/classroom.mjs'
 import { slateVisibility } from '../methods/slate-role.mjs'
@@ -25,8 +26,6 @@ export const OTHER_TEAM_SLATE = 'This slate is in another of your teams. Connect
 export const OTHER_TEAM = 'This is in another of your teams. Connect in that team to work with it.'
 const NOT_THERE = [404, 'not_found', 'Slate not found or unavailable.']
 const NOT_FOUND = [404, 'not_found', 'Not found.']
-/** How long a refusal takes at least, so that no answer tells by its time what is there (actions/slate-access.mjs). */
-const SAME_ANSWER_MS = 150
 
 /** Whether a principal is a token of somebody's (a personal one, a connected app): what Slatebox runs itself has an id with a kind (chat:…, session:…). */
 export const isToken = (principal) => principal?.kind === 'agent' && Boolean(principal.tokenId) && !String(principal.tokenId).includes(':')
@@ -60,8 +59,6 @@ export function actingIn(account, team) {
 
 /** Whether one of these teams is another one the account has a place in (one that turned it off counts), and not the team it keeps to. */
 export const elsewhere = (orgIds, account, team) => team !== undefined && orgIds.some((id) => id && id !== team && membershipsOf(account).some((m) => m.orgId === id))
-
-const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms) })
 
 // What an input's field names, and where it is kept. A row says whose it is by its own team (orgId, team.orgId) and by what
 // it belongs to (a slate, a project, a recipe). only: the actions whose field of this name is that thing. Several: the first
@@ -221,7 +218,7 @@ export function createOwnTeam({ collection, ownPhone = () => false, sameMs = SAM
       const team = keptTeam(principal)
       if (team === undefined || !principal.userId) return false
       const began = performance.now()
-      const refuse = async (...said) => { await wait(Math.max(0, sameMs - (performance.now() - began))); throw problem(...said) }
+      const refuse = async (...said) => { await sameTime(began, sameMs); throw problem(...said) }
       let visits = false
       let who = person
       for (const [field, things] of Object.entries(NAMED_THINGS)) {

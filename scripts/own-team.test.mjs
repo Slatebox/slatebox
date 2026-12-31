@@ -165,7 +165,7 @@ test('no answer comes sooner than another', async () => {
     for (const shareId of ['inB', 'strange']) {
       const began = performance.now()
       await said(run(token(), id, { shareId, ...more }))
-      assert.ok(performance.now() - began >= 149, `${id} ${shareId}`)
+      assert.ok(performance.now() - began >= 150, `${id} ${shareId}`)
     }
 })
 

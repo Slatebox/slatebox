@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import test from 'node:test'
-import { SAME_ANSWER_MS, loadSlate, loadSlateForCaller, loadSlateForFile, slateForToken } from '../web/app/server/actions/slate-access.mjs'
+import { SAME_ANSWER_MS, loadSlate, loadSlateForCaller, loadSlateForFile, sameTime, slateForToken } from '../web/app/server/actions/slate-access.mjs'
 import { ActionError, problem } from '../web/app/server/actions/errors.mjs'
 import { refusalForHook } from '../web/app/server/actions/older-hook.mjs'
 import { linkedSlates, trailAnswer } from '../web/app/server/common/slate-trail.mjs'
@@ -40,7 +40,7 @@ for (const who of [agent, person, guest]) for (const [way, ask] of Object.entrie
     for (const shareId of ['secret', 'nowhere']) {
       const { ms, ...said } = await refusal(() => ask(shareId))
       assert.deepEqual(said, NO, shareId)
-      assert.ok(ms >= SAME_ANSWER_MS - 2, `${shareId} was answered after ${Math.round(ms)} ms`)
+      assert.ok(ms >= SAME_ANSWER_MS, `${shareId} was answered after ${Math.round(ms)} ms`)
     }
   })
 }
@@ -56,12 +56,28 @@ test('a slate they may read: a change is refused as a change, at once; what they
   assert.equal((await ways(agent)['an import']('mine')).shareId, 'mine')
 })
 
+test('the least time is a whole one, whatever part of a millisecond is left', async () => {
+  const short = []
+  await Promise.all(Array.from({ length: 300 }, async (_, i) => {
+    await new Promise((resolve) => { setTimeout(resolve, i % 23) })
+    const began = performance.now()
+    await new Promise(setImmediate)
+    await sameTime(began)
+    const ms = performance.now() - began
+    if (ms < SAME_ANSWER_MS) short.push(ms)
+  }))
+  assert.deepEqual(short, [])
+  const late = performance.now()
+  await sameTime(late - SAME_ANSWER_MS)
+  assert.ok(performance.now() - late < SAME_ANSWER_MS, 'nothing is waited for when the time is over')
+})
+
 test('a visitor with no token is asked for one', async () => {
   const visitor = { kind: 'visitor', userId: null, tokenId: null, tokenName: null }
   for (const shareId of ['secret', 'nowhere']) {
     const { status, ms } = await refusal(() => loadSlate(false)(visitor, { shareId }, { deps }))
     assert.equal(status, 401)
-    assert.ok(ms >= SAME_ANSWER_MS - 2, shareId)
+    assert.ok(ms >= SAME_ANSWER_MS, shareId)
   }
 })
 
@@ -72,12 +88,12 @@ test('linked slates: a trail with one they can\'t open is answered after the sam
   for (const links of [['shut1'], ['gone1'], ['open1', 'gone1']]) {
     const { answer, ms } = await timed({ shareId: 'here1', links })
     assert.deepEqual(answer.links.at(-1), { shareId: links.at(-1), state: 'none' })
-    assert.ok(ms >= SAME_ANSWER_MS - 2, links.join())
+    assert.ok(ms >= SAME_ANSWER_MS, links.join())
   }
   for (const shareId of ['shut1', 'gone1']) {
     const { answer, ms } = await timed({ shareId, links: ['open1'] })
     assert.deepEqual(answer, { trail: [], links: [] })
-    assert.ok(ms >= SAME_ANSWER_MS - 2, shareId)
+    assert.ok(ms >= SAME_ANSWER_MS, shareId)
   }
   assert.ok((await timed({ shareId: 'here1', links: ['open1'] })).ms < SAME_ANSWER_MS)
   // in the order they were asked for, however many
@@ -103,14 +119,14 @@ test('an older diagram hook reads a refusal it words truly and asks again after'
     const { asked, ms, ...said } = await hook(OLD, shareId, { at })
     assert.deepEqual(said, { status: 403, code: 'forbidden', message: 'You can no longer edit this slate on Slatebox.' }, `${at} ${shareId}`)
     assert.deepEqual(asked, [['ana', shareId]])
-    assert.ok(ms >= 2 * SAME_ANSWER_MS - 2, shareId)
+    assert.ok(ms >= 2 * SAME_ANSWER_MS, shareId)
   }
 })
 
 test('an older diagram hook hears that its person\'s own slate is in the trash, so it offers a new drawing', async () => {
   const { status, ms } = await hook(OLD, 'binned', { mayRestore: true })
   assert.equal(status, 404)
-  assert.ok(ms >= 2 * SAME_ANSWER_MS - 2)
+  assert.ok(ms >= 2 * SAME_ANSWER_MS)
 })
 
 test('everybody else, and every other refusal, is answered as it is', async () => {
