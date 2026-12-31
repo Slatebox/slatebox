@@ -230,7 +230,7 @@ export async function startApp({ build: tested, before, setup: name, work, given
     if (setup.browserHost) browser = script(join(bin, 'chromium'), `exec "${chromium}" --host-resolver-rules="MAP ${setup.browserHost} 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost" "$@"`)
     const env = (file) => ({
       ...clean, PATH: `${bin}:${process.env.PATH}`, SLATEBOX_ORIGIN: setup.origin?.[file] ? `http://${setup.origin[file]}:${at.app}` : origin, SLATEBOX_CHROMIUM: browser,
-      SLATEBOX_MONGO: mongo, SLATEBOX_TEST_MONGODB_DRIVER: driverIn(build), SLATEBOX_PROMOTE: promote, SLATEBOX_MARK_PAID: paid, SLATEBOX_RELAY: '1',
+      SLATEBOX_MONGO: mongo, SLATEBOX_LIVE_MONGO_URL: `${mongo}?directConnection=true`, SLATEBOX_TEST_MONGODB_DRIVER: driverIn(build), SLATEBOX_PROMOTE: promote, SLATEBOX_MARK_PAID: paid, SLATEBOX_RELAY: '1',
       ...((setup.helpers ?? []).includes('model') && { SLATEBOX_AI_LOG: modelLog }), ...Object.fromEntries(Object.entries(setup.spec?.(at) ?? {}).map(([key, value]) => [key, String(value)])),
     })
     return { origin, env, stop, dir, logs }
