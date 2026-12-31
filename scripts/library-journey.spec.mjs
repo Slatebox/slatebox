@@ -8,8 +8,8 @@
 //   4. the author publishes a slate from Share and a presentation from the presentation's settings; the
 //      reviewer approves the slate and finds the presentation, public at once, under New; another person opens
 //      a copy of each;
-//   5. with no AI to draft it, a board described in the builder is answered with a plain starter to keep or
-//      discard and the reason, never drawn as a note of the prompt; someone with no name is asked how to credit
+//   5. with no AI to draft it, a board described in the builder is answered with a plain starter, on the empty slate at
+//      once (since v2.88.0) with Undo under it, and the reason, never drawn as a note of the prompt; someone with no name is asked how to credit
 //      them as they submit, and is credited.
 // Throughout: the version said on approval is the stored publishedVersion (the item page's, a branch's), the
 // item page's chat examples never rename a column to a name another column has, and the old first-visit
@@ -41,7 +41,7 @@ const RUN = Date.now().toString(36).slice(-5)
 const COMPONENT = `Stand-up board ${RUN}`
 const SLATE = `Release checklist ${RUN}`
 const DECK = `Release walkthrough ${RUN}`
-const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` }) }
+const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png`, animations: 'disabled' }) }
 const panel = page => page.locator('aside[aria-label="Ask Slatebox"]')
 const bar = page => page.locator('[data-build-bar]')
 // The build bar is in the canvas header, never over the canvas: its box (and each of its buttons) lies inside the header's.
@@ -313,6 +313,8 @@ test('4. a slate goes through the queue, a presentation is public at once, and a
   const share = page.getByRole('dialog', { name: 'Share this slate' })
   await share.getByTestId('library-publish-open').click()
   let dialog = page.getByRole('dialog', { name: /Publish this slate to the library/ })
+  await expect(dialog.getByText('An administrator reviews everything before it is public.')).toBeVisible()
+  await expect(dialog.getByTestId('publish-submit')).toHaveText('Send for review')
   await dialog.getByRole('textbox', { name: 'Title' }).fill(SLATE)
   await dialog.getByRole('textbox', { name: 'One line about it' }).fill('What to check before a release goes out')
   await dialog.getByRole('textbox', { name: 'Note for the reviewer (optional)' }).fill('From the journey test')
@@ -333,6 +335,10 @@ test('4. a slate goes through the queue, a presentation is public at once, and a
   await expect(library.getByTestId('library-publish-open')).toBeEnabled({ timeout: 120000 })
   await library.getByTestId('library-publish-open').click()
   dialog = page.getByRole('dialog', { name: /Publish this presentation to the library/ })
+  // It is public at once (below), so nothing here may promise a review first.
+  await expect(dialog.getByText('It is public as soon as you publish it.')).toBeVisible()
+  await expect(dialog.getByText(/reviews everything|Once approved/)).toHaveCount(0)
+  await expect(dialog.getByTestId('publish-submit')).toHaveText('Publish')
   await dialog.getByRole('textbox', { name: 'Title' }).fill(DECK)
   await dialog.getByRole('textbox', { name: 'One line about it' }).fill('The release checklist, step by step')
   await shot(page, '16-presentation-publish-dialog')
@@ -375,6 +381,8 @@ test('4. a slate goes through the queue, a presentation is public at once, and a
     const copy = await slateOf(other.page, canvasId(other.page))
     expect(copy).toMatchObject({ isPrivate: true, userId: other.id })
     expect(copy.libraryOrigin).toMatchObject({ itemId: item.id, kind })
+    // and it is there to work on: its notes, not only its address
+    await expect(other.page.locator('[data-node-id]').first()).toBeVisible({ timeout: 60000 })
     await shot(other.page, name)
   }
   expect(shared.author.errors.concat(reviewer.errors, other.errors)).toEqual([])
@@ -382,17 +390,21 @@ test('4. a slate goes through the queue, a presentation is public at once, and a
 })
 
 test('5. with no AI, a described board gets a starter and the reason; someone with no name is asked how to credit them, and is credited', async ({ browser }) => {
-  // A guest has no AI to draft with: describing a board offers a plain starter as a preview, says so and what signing in
-  // brings, and leaves nothing on the slate once it is discarded.
+  // A guest has no AI to draft with: describing a board gets a plain starter, says so and what signing in brings. The
+  // slate is empty, so it is there at once (v2.88.0, until then it waited for Keep or Discard); Undo leaves nothing of it.
+  // What is said is read in the conversation: beside it stands a copy for screen readers (Told, v2.88.0).
   const nia = await person(browser, { first: '', last: '', start: '/new#build', beforePromote: async page => {
     await expect(bar(page)).toBeVisible({ timeout: 60000 })
     await openPanel(page)
-    const notes = await page.locator('[data-node-id]').count()
+    const notes = await page.locator('[data-node-id]').count(), said = panel(page).getByRole('list', { name: 'Conversation' })
     await say(page, 'A board where ideas go in piles of five')
-    await expect(panel(page).getByText('This is a starter from your words: sign in and the agent drafts the whole component for you.')).toBeVisible({ timeout: 30000 })
-    await expect(panel(page).getByText('Nothing is added until you keep it.')).toBeVisible()
+    await expect(said.getByText('This is a starter from your words: sign in and the agent drafts the whole component for you.')).toBeVisible({ timeout: 30000 })
+    expect(await onSlate(panel(page))).toBe('landed')
+    await expect(page.locator('[data-board-layer]').first()).toBeVisible()
+    await expect.poll(() => page.locator('[data-node-id]').count()).toBeGreaterThan(notes)
     await shot(page, '19-no-ai-starter')
-    await panel(page).getByRole('button', { name: 'Discard preview' }).click()
+    await panel(page).locator('[data-landed-undo]').click()
+    await expect(said.getByText('I took it off. The slate is empty again.')).toBeVisible({ timeout: 30000 })
     await expect(panel(page).getByRole('button', { name: 'Keep changes' })).toHaveCount(0)
     await page.waitForTimeout(1500)
     expect(await page.locator('[data-node-id]').count()).toBe(notes)
