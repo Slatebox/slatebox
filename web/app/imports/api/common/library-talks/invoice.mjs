@@ -77,7 +77,7 @@ export function invoice() {
   w.step('ask', { aside: [-113, -18], see: ['ask'], ...only('ask'), side: 'l', along: 'middle', lift: seat(16, 34, 1), say: { kicker: 'It asks', words: 'It can’t\nknow this', size: 0.12 }, ms: 6500 })
   w.step('mara', { aside: [-195, 445], see: ['ask', 'says'], ...only('ask', 'says'), side: 'l', along: 'middle', lift: seat(-14, 32, 1), say: { words: 'But Mara\nknows', size: 0.12 }, ms: 5500 })
   w.step('build', { aside: [71, 583], see: ['plan-floor'], ...only('plan', 'held', 'back'), side: 'l', along: 'middle', lift: seat(18, 44, 1.08), say: { words: 'It builds\nit her way', size: 0.11 }, ms: 6000 })
-  w.step('stops', { see: P.stops, ...only('stops'), side: 'l', along: 'middle', lift: seat(-18, 40, 1), say: { kicker: '49 crashes in a test', words: 'Nobody got\nit twice', note: 'The story is made up. The test run is real.', size: 0.11 }, ms: 7000 })
-  w.step('try', { see: P.tries, ...only('tries'), side: 'l', along: 'middle', layout: 'finale', lift: seat(10, 26, 0.98), say: { kicker: 'Try it on yours', words: 'slatebox.com\n/films/invoice', note: 'The story is made up.', size: 0.085 }, ms: 7000 })
+  w.step('stops', { see: P.stops, ...only('stops'), side: 'l', along: 'middle', lift: seat(-18, 40, 1, { glide: { ms: 1300 } }), say: { kicker: '49 crashes in a test', words: 'Nobody got\nit twice', note: 'The story is made up. The test run is real.', size: 0.11 }, ms: 7000 })
+  w.step('try', { see: P.tries, ...only('tries'), side: 'l', along: 'middle', layout: 'finale', lift: seat(10, 26, 0.98, { glide: { ms: 1300 } }), say: { kicker: 'Try it on yours', words: 'slatebox.com\n/films/invoice', note: 'The story is made up.', size: 0.085 }, ms: 7000 })
   return w
 }

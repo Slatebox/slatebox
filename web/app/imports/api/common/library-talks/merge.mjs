@@ -87,10 +87,10 @@ export function merge() {
   w.step('list', { see: P.list, ...only('list'), side: 'l', along: 'middle', lift: seat(18, 34, 1.08), say: { words: 'A list says\nwhat changed.\nNot what matters.', size: 0.095 }, ms: 4800 })
   w.step('map', { aside: [-90, -223], see: ['slate-page'], ...only('map', 'fonts', 'agent', 'dana'), side: 'l', along: 'middle', lift: seat(-16, 44, 1.1), say: { kicker: 'In Slatebox', words: 'Dana’s agent\ndraws it on\na slate', note: 'Higher means more lines.', size: 0.095 }, ms: 6000 })
   w.step('thirty', { aside: [-2587, 688], see: ['zone-fonts', 'dana-*'], ...only('fonts', 'dana'), side: 'l', along: 'middle', hold: ['zone-fonts', 'dana-*'], lift: seat(-24, 48, 1.05), say: { words: 'These 30 lines\npick the\nlanguages', size: 0.1 }, ms: 5000 })
-  w.step('ask', { aside: [-123, -10], see: P.ask, ...only('ask'), side: 'l', along: 'middle', hold: ['ask', 'ask-t', 'asks-*'], lift: seat(20, 40, 0.96), say: { words: 'So Dana asks\none question', size: 0.1 }, ms: 4800 })
+  w.step('ask', { aside: [-123, -10], see: P.ask, ...only('ask'), side: 'l', along: 'middle', hold: ['ask', 'ask-t', 'asks-*'], lift: seat(20, 40, 0.96), say: { words: 'So Dana asks\none question', note: 'Dana and her question are made up.', size: 0.1 }, ms: 4800 })
   w.step('was', { see: ['was-page'], ...only('was'), side: 'l', along: 'middle', lift: seat(-20, 44, 1.02), say: { kicker: 'Her agent draws 24 scripts', words: 'Old fonts:\nempty boxes\nin 20', size: 0.105 }, ms: 7000 })
   w.step('now', { aside: [-175, -5], see: ['now-page'], ...only('now'), side: 'l', along: 'middle', lift: seat(20, 50, 1.08), say: { kicker: 'The fonts we ship now', words: 'All 24\nare drawn', note: '173 letters tested with release 2.93.0’s fonts.', size: 0.13 }, ms: 7000 })
-  w.step('sixteen', { see: P.found, ...only('found'), side: 'l', along: 'middle', lift: seat(-14, 30, 1.08), say: { words: 'In the list, it was\nfile 16 of 32', size: 0.095 }, ms: 4600 })
-  w.step('try', { see: P.tries, ...only('tries'), side: 'l', along: 'middle', layout: 'finale', lift: seat(10, 24, 0.98), say: { kicker: 'Try it on yours', words: 'slatebox.com\n/films/32-files', note: 'Dana and her question are made up.', size: 0.085 }, ms: 7000 })
+  w.step('sixteen', { see: P.found, ...only('found'), side: 'l', along: 'middle', lift: seat(-14, 30, 1.08, { glide: { ms: 1300 } }), say: { words: 'In the list, it was\nfile 16 of 32', size: 0.095 }, ms: 4600 })
+  w.step('try', { see: P.tries, ...only('tries'), side: 'l', along: 'middle', layout: 'finale', lift: seat(10, 24, 0.98), say: { kicker: 'Try it on yours', words: 'slatebox.com\n/films/32-files', size: 0.085 }, ms: 7000 })
   return w
 }

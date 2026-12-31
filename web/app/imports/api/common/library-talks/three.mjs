@@ -89,7 +89,7 @@ export function three() {
   w.step('border', { aside: [-95, 978], see: ['board'], ...only('base', 'now', 'priya'), side: 'l', along: 'middle', lift: seat(-22, 38, 1.2), say: { words: 'She moves\none border', note: 'The price is Catalog’s now.', size: 0.115 }, ms: 6000 })
   w.step('turns', { see: G1.turn, ...only('turn'), side: 'l', along: 'middle', lift: seat(22, 50, 1.1), say: { words: 'And says who\ngoes first', size: 0.1 }, ms: 5500 })
   w.step('again', { see: G1.says, ...only('says'), side: 'l', along: 'middle', lift: seat(-16, 34, 1), say: { words: 'One agent\nmissed that.\nSlatebox\nstops it.', size: 0.1 }, ms: 7500 })
-  w.step('one', { aside: [-140, -9], see: G1.one, ...only('one'), side: 'l', along: 'middle', lift: seat(-26, 66, 1), say: { words: 'One price.\nWritten once.', size: 0.12 }, ms: 6000 })
+  w.step('one', { aside: [-140, -9], see: G1.one, ...only('one'), side: 'l', along: 'middle', lift: seat(-26, 66, 1, { glide: { ms: 1300 } }), say: { words: 'One price.\nWritten once.', size: 0.12 }, ms: 6000 })
   w.step('try', { see: G1.tries, ...only('tries'), side: 'l', along: 'middle', layout: 'finale', lift: seat(10, 26, 0.98), say: { kicker: 'Try it with yours', words: 'slatebox.com\n/films/3-agents', note: 'The shop and Priya are made up.', size: 0.085 }, ms: 7500 })
   return w
 }
