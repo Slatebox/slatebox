@@ -4,7 +4,7 @@
 const WORDS = {
   en: 'the an and for with my our make create add of to on is are how poll class they their please have your you here this we added drew changed ready',
   de: 'der die das und ein eine einen einer einem für mit mein meine meinen meiner meinem bitte ist wie mach erstelle umfrage abstimmung klasse hinzu ich habe dein deine deinen deiner deinem du hier fertig gezeichnet erstellt geändert hinzugefügt',
-  es: 'el los las un una para con mi mis por haz crea que cómo encuesta votación clase hoja añade aquí tienes tu tus listo lista hecho creado dibujado agregué añadí cambié mapa cartel invitación ahora puesto fecha debajo dentro arriba abajo',
+  es: 'el los las un una para con mi mis por haz crea que cómo encuesta votación clase hoja añade aquí tienes tu tus listo lista hecho creado dibujado agregué añadí cambié mapa cartel invitación ahora puesto fecha debajo dentro arriba abajo esto dibujo puede él usted',
   fr: 'le les un une des pour avec ma mes et crée créez fais ajoute est sondage classe bouton sur voici voilà votre vos vous nous fait ajouté changé dessiné préparé affiche prête',
   pt: 'os um uma para com minha meu meus minhas faça crie que enquete votação turma adicione da não seu sua seus suas você aqui criei fiz adicionei mudei convite cartaz cores equipe pronto pronta coloquei organizei desenho quadro já em abaixo acima',
 }

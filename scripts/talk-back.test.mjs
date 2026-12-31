@@ -14,7 +14,7 @@ test('the confirmation follows a short reply, even with decomposed accents or an
   const replies = {
     en: ['To do', 'You can do this tomorrow.', 'We’re open Mon, Wed, Fri.', 'Mon, 9 am', '42 × 80 cm'],
     fr: ['Voici votre affiche.', 'J’ai préparé votre invitation.', 'J’ai placé votre logo en haut.'],
-    es: ['He preparado tu invitación.', 'Agregué dos notas.', 'Aquí tienes tu mapa.', 'Tu invitación está lista.', 'He puesto la fecha debajo del título.'],
+    es: ['He preparado tu invitación.', 'Agregué dos notas.', 'Aquí tienes tu mapa.', 'Tu invitación está lista.', 'He puesto la fecha debajo del título.', 'Esto es un dibujo.'],
     de: ['Ich habe deinen Flyer vorbereitet.', 'Hier ist dein Plan.', 'Ich habe zwei Notizen hinzugefügt.'],
     pt: ['Aqui está seu convite.', 'Criei o seu convite.', 'Adicionei duas notas.', 'Seu cartaz está pronto.', 'Mudei as cores.', 'O título está no centro.', 'Coloquei a data em cima.'],
   }
