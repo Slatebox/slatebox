@@ -20,6 +20,38 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Added
+
+- **A link to something in the library shows what it is.** Paste one in a chat or a post and its picture has the words on the notes: the
+  first step of a presentation as it plays, the part of a slate or a smart component that can be read, a design's own page, the page of an
+  infographic, each with its title and who made it. Slates, designs and smart components had no picture before, and a presentation somebody
+  published had shapes without words. A picture goes within minutes of its item being taken down. A slate's link that has no picture shows
+  Slatebox's mark, from your own server if you host one.
+- **So does a link you share yourself.** The link of a public slate, one you made with Share and a published presentation without a style show
+  the part whose words can be read, a design's page or the first step, with the name you gave it and nothing of who made it. The picture
+  is there from the first time the link is pasted, and a public slate's follows what you change. A slate with a photo of yours on it keeps
+  the picture it had. A presentation published before gets the new picture when you publish it again.
+
+### Changed
+
+- A link that carries a request puts it into Ask Slatebox's field, and you press to send it.
+
+### Fixed
+
+- **A flyer planned beside a board is made.** When the board came onto the slate while a flyer, a poster or another design was still being
+  made, it was given up, and Ask Slatebox spoke of ready-made ones that were not there. It is now finished and lands on the slate, with
+  Undo. Stop still stops it, and one that nobody waits for any more ends by itself.
+- **An upright or square video of a 3D scene you set by hand shows what you set.** In some places close to the thing, or off to one side, the video
+  could lose it, or bring it in late. Now it is in the picture by the time the camera arrives and stays there, from the side you chose, a little
+  further back where it has to be.
+- **A class code typed with no connection says so.** The page says you're offline, keeps the code, and shows the class by itself once
+  you're back online. A class link opened offline does the same. Before, pressing Next did nothing you could see.
+- Excalidraw drawings with very long pen strokes that were refused as too large can now be imported.
+
+### Security
+
+- Security fixes: update as soon as you can.
+
 ## [2.100.0] - 2026-12-31
 
 ### Highlights
@@ -39,19 +71,9 @@ shipped early. The next release is 2.0.0, which is above both lines.
   tells who moved what on it.
 - **`slates.undo` puts a slate's name back.** An agent that renamed a slate, or changed its description, grid, snapping or how notes grow
   with their text, takes that back with its undo as it does with notes and lines.
-- **A link to something in the library shows what it is.** Paste one in a chat or a post and its picture has the words on the notes: the
-  first step of a presentation as it plays, the part of a slate or a smart component that can be read, a design's own page, the page of an
-  infographic, each with its title and who made it. Slates, designs and smart components had no picture before, and a presentation somebody
-  published had shapes without words. A picture goes within minutes of its item being taken down. A slate's link that has no picture shows
-  Slatebox's mark, from your own server if you host one.
-- **So does a link you share yourself.** The link of a public slate, one you made with Share and a published presentation without a style show
-  the part whose words can be read, a design's page or the first step, with the name you gave it and nothing of who made it. The picture
-  is there from the first time the link is pasted, and a public slate's follows what you change. A slate with a photo of yours on it keeps
-  the picture it had. A presentation published before gets the new picture when you publish it again.
 
 #### Changed
 
-- A link that carries a request puts it into Ask Slatebox's field, and you press to send it.
 - **Server admin shows what comes of the work.** Admin's overview counts videos made, stopped and failed, copies opened of shared
   presentations, what people kept and discarded in Ask Slatebox, why it made nothing, and pages that broke. They are totals by day, with no
   name, slate or word in them. On your own server they stay in its database and never reach us; `growth.enabled: false` in its settings turns them off.
@@ -70,9 +92,6 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **A drawing planned beside a board always says that it is there.** When the board came onto the slate while its drawing was still being
   made, the drawing could land without a word in Ask Slatebox. It now says what was drawn, with Undo and Make it again, and it says so
   too when the drawing waits for Keep or could not be made.
-- **A flyer planned beside a board is made.** When the board came onto the slate while a flyer, a poster or another design was still being
-  made, it was given up, and Ask Slatebox spoke of ready-made ones that were not there. It is now finished and lands on the slate, with
-  Undo. Stop still stops it, and one that nobody waits for any more ends by itself.
 - **Pictures that a slate still uses are checked twice** before anything is cleared away.
 - **SharePoint diagram, kept in sync draws its diagrams.** On a server with SharePoint turned on, the recipe could be set up and turned on,
   and never made a slate. It now draws each file you gave it, and draws it again when the file changes. A link you paste counts when
@@ -102,9 +121,6 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - "How our setup works: users, server, database" is drawn as a diagram with its parts joined, not as a board with the parts as tasks.
 - Browsers, servers, databases, queues and other technical parts get their own shapes and icons in every technical drawing, in English, German and Spanish.
 - An earlier version you restore stays as it was saved. A note an agent had changed before that could go back to the agent's words a moment later.
-- **An upright or square video of a 3D scene you set by hand shows what you set.** In some places close to the thing, or off to one side, the video
-  could lose it, or bring it in late. Now it is in the picture by the time the camera arrives and stays there, from the side you chose, a little
-  further back where it has to be.
 
 #### Security
 
@@ -689,10 +705,6 @@ or delete one. Google controls availability in its own products. See the [setup 
 - **design:** the answer about new sizes puts the design's title in quotation marks ([f6aad1c7](https://github.com/Slatebox/slatebox/commit/f6aad1c715b2f8caa2bc75c1163a2ac3845bd60a))
 - **infographics:** a picture is asked for in the shape its place shows, so what it draws is not cut ([7d035cce](https://github.com/Slatebox/slatebox/commit/7d035cce29f59baf14a5097610208d3bebefd02c))
 - **infographics:** a page nobody changed takes its picture into the layout, its credit linked or not ([15faf0e8](https://github.com/Slatebox/slatebox/commit/15faf0e8204d1a25a86f735ae11c6b85edf49355))
-### Fixed
-
-- **A class code typed with no connection says so.** The page says you're offline, keeps the code, and shows the class by itself once
-  you're back online. A class link opened offline does the same. Before, pressing Next did nothing you could see.
 
 ## [2.93.0] - 2026-12-30
 
