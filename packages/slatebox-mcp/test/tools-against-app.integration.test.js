@@ -518,9 +518,9 @@ async function instance(t) {
         const rows = [{ _id: "ver1", slateId: "canvas-id", userId: "owner", snapshot: JSON.stringify({ options: { id: "canvas-id", name: "Probe" }, nodes: [note("a", "Alpha", 0)] }), created: new Date(1) },
           // somebody else's version of the same slate: never in the owner's list
           { _id: "ver-maya", slateId: "canvas-id", userId: "maya", snapshot: "{}", created: new Date(2) }];
-        // (read as the database reads them: $in, $ne, and null for a field that is not there)
+        // (read as the database reads them: $or, $exists, $in, $ne, and null for a field that is not there)
         const is = (have, value) => (have ?? null) === value;
-        const match = (query) => (row) => Object.entries(query).every(([key, value]) => (Array.isArray(value?.$in) ? value.$in.some((one) => is(row[key], one)) : value && "$ne" in Object(value) ? !is(row[key], value.$ne) : is(row[key], value)));
+        const match = (query) => (row) => Object.entries(query).every(([key, value]) => (key === "$or" ? value.some((one) => match(one)(row)) : value && "$exists" in Object(value) ? (key in row) === value.$exists : Array.isArray(value?.$in) ? value.$in.some((one) => is(row[key], one)) : value && "$ne" in Object(value) ? !is(row[key], value.$ne) : is(row[key], value)));
         return {
           find: async (query, { skip, limit }) => rows.filter(match(query)).slice(skip, skip + limit),
           count: async (query) => rows.filter(match(query)).length,
