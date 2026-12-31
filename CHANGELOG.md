@@ -20,7 +20,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-### Added
+## [2.102.0] - 2026-12-31
+
+### Highlights
+
+#### Added
 
 - **Your team's logo from the first draft.** Say "with our logo" when you ask for a design, and the logo from your team's brand kit is on it when it
   comes, where its colors are easy to see. The reply names the file it took.
@@ -74,7 +78,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
   says **Remove note**, never Keep: at the note, in the conversation, in the agent's panel and in 3D. Where other changes go along, it says how
   many notes would go. A note you are writing in stays as you write it until you are done.
 
-### Changed
+#### Changed
 
 - **Words that only say what goes there are named before a design goes out.** Download, Send and Publish say it when a page still reads “Your
   name or group”: they name two of them and how many more, together with an empty photo place, in one note. One press goes to the first, one
@@ -87,7 +91,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **You don't pay for what you never got.** A picture the agent couldn't draw isn't paid with the page that goes without it, and an answer
   you were not shown because the slate had just changed costs nothing.
 
-### Fixed
+#### Fixed
 
 - **Small words stay small words in a design.** "Un anniversaire chez mon frère" no longer puts a Monday on the flyer, and short day names in
   French, Spanish, Portuguese, German, Italian and Dutch ("mar. 5 juin", "Mo-Fr", "cerrado lun") are now noticed when a page leaves them off.
@@ -199,6 +203,94 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **Undo in Slatebox Live brings a replaced card back.** When one update took a card off a board and put another in, Undo took the new one off
   and the old one did not return, and a later update could draw the new one twice.
 - **A run says when a board refused its cards.** The recipe's card says "done in part" and names what is missing.
+
+### Added
+
+- **design:** FACTS laid on FIRST MINUTE ([c76aac69](https://github.com/Slatebox/slatebox/commit/c76aac6993db2ece4df609ac7f2b4423f7c16998))
+- **start:** a plan made of their own words says so ([9a352a87](https://github.com/Slatebox/slatebox/commit/9a352a872a25c5934eb42a665a192a5438c5ef4a))
+- **ask:** first drawings read as one would draw them, and drawn pages are tidied ([99a16ce6](https://github.com/Slatebox/slatebox/commit/99a16ce6fc4be5a61607c1464f22cf086c34c9c2))
+- **recipes:** a last run that could not put your data on the board says so, with the button that helps ([51ebcbbf](https://github.com/Slatebox/slatebox/commit/51ebcbbfaaeb5277d06725903cbde5253a3477cd))
+- **canvas:** each suggestion for a note is a row of its own, with its own Keep and Discard ([0fa58d4c](https://github.com/Slatebox/slatebox/commit/0fa58d4c8afb77af3c6f1fc6a370d58b419d494f))
+
+### Changed
+
+- **designs:** a finished page is set three times faster, and its checks run beside each other ([269023b7](https://github.com/Slatebox/slatebox/commit/269023b75bf7da726dc19775328c85e3bfc4099e))
+- **designs:** read long pasted text faster ([b447630f](https://github.com/Slatebox/slatebox/commit/b447630f0950366efc4b440aacebbe5a2441c70d))
+- **designs:** long text is read once more quickly ([bb507925](https://github.com/Slatebox/slatebox/commit/bb50792594a48f3ad98e9acdd5906ef267c6d9e2))
+
+### Fixed
+
+- **slatebox:** install the signed 2.101.1 image ([2df7e9db](https://github.com/Slatebox/slatebox/commit/2df7e9db1e194e2332bc2456fa9fd25e29700e23))
+- **ask:** a line bends round a box, and one with two heads shows both ([f8c9c1bb](https://github.com/Slatebox/slatebox/commit/f8c9c1bb90cdc8880cd18921b9980933cb700dcf))
+- **ask:** a board of real people holds theirs, or one example ([cd95c391](https://github.com/Slatebox/slatebox/commit/cd95c391a7aa9d263012d8605f3d6aa7aa605a92))
+- **ask:** a card the person gave stays, however it is worded ([c154ba51](https://github.com/Slatebox/slatebox/commit/c154ba511e061f8ef32c8a9ffed7d9d09aa35e76))
+- **ask:** code takes a card off a board only when nothing on it is theirs ([a9eeaee7](https://github.com/Slatebox/slatebox/commit/a9eeaee71c4c0bfc325f20a1955fed3582f6e472))
+- **ask:** names in a board's title are the person's too ([9e59b98f](https://github.com/Slatebox/slatebox/commit/9e59b98f573c18b046b941be7c1b45e823fa95d1))
+- **ask:** the agent is told which end of a line has its arrowhead ([a1edc47d](https://github.com/Slatebox/slatebox/commit/a1edc47dd579bb56b0b15ee5fd92522b4e9407f3))
+- **drawings:** a line without a head is not led round for touching its note ([3fa64741](https://github.com/Slatebox/slatebox/commit/3fa647410bf14ede13c0929a3361cffc14a010fa))
+- **ask:** the one example card names nobody ([d1e049a4](https://github.com/Slatebox/slatebox/commit/d1e049a4ead966f21cab7ca19548d80370828725))
+- **boards:** a board that holds your own cards is never cleared as examples ([43a964d4](https://github.com/Slatebox/slatebox/commit/43a964d4aa31f378e0b6b8b52df2ce49276e3daf))
+- **boards:** cards written out whole in the request count as the person's own ([827aed4d](https://github.com/Slatebox/slatebox/commit/827aed4d6488cacbc31a65d848adda360bc538ad))
+- **boards:** clearing the example cards can be undone, and only what the agent calls examples is cleared ([2b8cf95e](https://github.com/Slatebox/slatebox/commit/2b8cf95ea3ed9e6fb58b5b4f935c89ff96b1e5f7))
+- **boards:** one press that cleared several boards takes back only what is still to take back ([e409f600](https://github.com/Slatebox/slatebox/commit/e409f600c0d2a60657555e738d133f9ad1d8b0aa))
+- **design:** five designs that failed pause new ones for the day, and only then is it said that they didn't work out ([6d15c674](https://github.com/Slatebox/slatebox/commit/6d15c674b1930a425b840a047a77ed40103a3f3b))
+- **start:** the rest of a build that stopped part way is the same build ([780e0b9f](https://github.com/Slatebox/slatebox/commit/780e0b9f57059ee96cb7c75dfd6b07a039d26245))
+- **start:** one build is tried five times a day, and what was put on the slate counts ([4669e127](https://github.com/Slatebox/slatebox/commit/4669e127bd8fa0fd5875b1115b55d32c4a20402e))
+- **start:** the tries of one build are counted where its use is, and only those that were answered ([1cd89106](https://github.com/Slatebox/slatebox/commit/1cd891060165b42c66cfebfad84e23d03ae0db9f))
+- **start:** of a slate in the trash only its build's state and how many boards are read ([8efdf187](https://github.com/Slatebox/slatebox/commit/8efdf18727391d049fa963104751866a2732be9b))
+- **start:** a few words before the drawing do not hide it ([a439efbb](https://github.com/Slatebox/slatebox/commit/a439efbb86a9487b83285993e087169f70c2fff8))
+- **start:** Slatebox either asks or draws, never both in one breath ([80f2a28b](https://github.com/Slatebox/slatebox/commit/80f2a28b3c2392a10d239753fe9d564017e9b07e))
+- **boards:** every card of a new board starts in the phase it belongs to ([52fecf31](https://github.com/Slatebox/slatebox/commit/52fecf312595930b96617c831c7f39beefa93ca2))
+- **draw:** the words on a line can be read, and a second drawing keeps the first one's scale ([f5156a35](https://github.com/Slatebox/slatebox/commit/f5156a359829088879618f539a94e9b7902326f8))
+- **start:** a plan's own brief is drawn by the agent, also with arrows in it ([d87ac241](https://github.com/Slatebox/slatebox/commit/d87ac24141302cd7db4941529c10c50bb4e30f54))
+- **draw:** two lines between the same two parts keep their words apart ([d9baffc9](https://github.com/Slatebox/slatebox/commit/d9baffc9a63c49eb970b1d058fc33ec0c2b02650))
+- **start:** 'our' and 'my' point at something missing only where it is what gets drawn ([16a63439](https://github.com/Slatebox/slatebox/commit/16a634394e9eb3d9c20d104b60b222321e2cd185))
+- **draw:** words a person gives for a line stay whole, and only what spans a gap grows with it ([0a29e81f](https://github.com/Slatebox/slatebox/commit/0a29e81fa7f11d12692151c529e6edaa051a9313))
+- **board:** a board's agent is given its rules as the sentences people read ([110b9537](https://github.com/Slatebox/slatebox/commit/110b9537a1a6c6a6046d54fe1415fbc49170aee1))
+- **board:** 'Move it anyway?' is asked in the language of the request ([bfb68757](https://github.com/Slatebox/slatebox/commit/bfb687575e8b481454e17c3005a4b2b4278019e7))
+- **start:** a board made from a typed list lets a card go to any column ([f5bc9b4e](https://github.com/Slatebox/slatebox/commit/f5bc9b4eff45efcc1fa82b83917ec5c19995f791))
+- **board:** a request that names a card or a column is about its board ([5146be91](https://github.com/Slatebox/slatebox/commit/5146be91342acbb6186eddb9b19b76027678a857))
+- **start:** a card goes straight to the end on the one-click boards, but past a lane somebody else must pass ([f0d8e455](https://github.com/Slatebox/slatebox/commit/f0d8e4551105ea1dfb0b4b70e27fea52303403d7))
+- **board:** the board's agent says which language it is asked in, and the question about a refused move comes in it ([3ff4bf5c](https://github.com/Slatebox/slatebox/commit/3ff4bf5c8d5f86d50870d67b4b6f69caf82adcc3))
+- **start:** whoever asks that cards never skip a column gets that, however they say it ([1a57f72c](https://github.com/Slatebox/slatebox/commit/1a57f72cd63ebb3db71f611662c0c85404ebd1c3))
+- **start page:** Client work keeps one column at a time, and a task about the next column sets no rule ([25338e53](https://github.com/Slatebox/slatebox/commit/25338e53d8021d01321217522718414e0a324105))
+- **boards:** the rulebook hears which columns there were when one goes, and a bin is offered on every board that can have one ([b8b5dcd9](https://github.com/Slatebox/slatebox/commit/b8b5dcd912fcd5446a1581963932cdfe1e44f89a))
+- **ask:** a board asked for by its columns or by name is a real board, never notes that look like one ([39456311](https://github.com/Slatebox/slatebox/commit/39456311385d3427f6fc252ae56b4e6d9f3faaa1))
+- **designs:** a flyer and a board asked for together are a flyer and a board ([4d99fa7e](https://github.com/Slatebox/slatebox/commit/4d99fa7e1531b0ad40ff7856fc975d7570609661))
+- **agents:** a save's answer names the notes that lie over each other and where to move one; a number asked for as height is thickness too ([940d5606](https://github.com/Slatebox/slatebox/commit/940d5606c7745d687ce518753c20b671e5ab0f5a))
+- **ask:** "a board with To do, Doing and Done" is a real board too, and a board that is there already is left alone ([3868b652](https://github.com/Slatebox/slatebox/commit/3868b65245bae9aae741945068d6c3abbbcdf918))
+- **agents:** a save's answer names notes only where words are hidden or run into each other ([d718782d](https://github.com/Slatebox/slatebox/commit/d718782d21dd596640f4bfd09d375af1cb5f5f28))
+- **ask:** our own line about a board's columns is no word of the person's ([0fa1aaa9](https://github.com/Slatebox/slatebox/commit/0fa1aaa97f549c652acb1e120734b434424b42ee))
+- **ask:** on a board, each thing a person gave stands in the lane they named or that follows from their words ([b83a317a](https://github.com/Slatebox/slatebox/commit/b83a317a2bd03f6dc07317ad138d8d00bb8bb43e))
+- **designs:** the reply says what stands only on the board beside a flyer, and a board of cards under it stays a board ([85c511e7](https://github.com/Slatebox/slatebox/commit/85c511e7903c9620406b574ed57b87acb562a79e))
+- **designs:** a board with Portuguese, Italian or Dutch columns beside a flyer is seen as a board ([4f347bb4](https://github.com/Slatebox/slatebox/commit/4f347bb4bc2e8068cce1b7b861a2fd1446a8a5dd))
+- **recipes:** a recipe's board holds the recipe's own columns and cards, never the library's samples ([aa4aa600](https://github.com/Slatebox/slatebox/commit/aa4aa6005c29308b55e0c7e2c582ba962ef0f264))
+- **recipes:** a recipe changes only the cards it put on that board itself, and draws none twice ([ef432eb5](https://github.com/Slatebox/slatebox/commit/ef432eb566b586c239484d5ceebca62ca1dcc492))
+- **recipes:** whose board it is, a board people touched stays, and Live's Undo brings a replaced card back ([b438969b](https://github.com/Slatebox/slatebox/commit/b438969bccb27b8158e0b6c38c30448454598477))
+- **draw:** room for a line's words never pushes a new note out of the frame it was put in ([d66ea465](https://github.com/Slatebox/slatebox/commit/d66ea4654238f3f71861b2e5a6588c9e508baa61))
+- **recipes:** "Run it again" is said only where another run helps the board ([74329e72](https://github.com/Slatebox/slatebox/commit/74329e72a68e2fb96631b14c35035736e02befc3))
+- **designs:** a board asked for with a flyer on an open slate is no line on the flyer, and the reply names it ([69d6741e](https://github.com/Slatebox/slatebox/commit/69d6741e6c2b0351984aa1365c7a6b9ee817a059))
+- **canvas:** the rows beside a note take one press each, never touch what somebody writes, and say when a note goes ([7abef179](https://github.com/Slatebox/slatebox/commit/7abef179cd56c4e008a87abc0f2b804ff71ad326))
+- **canvas:** what a person asked for on a note is seen there, also when an agent suggests something for it ([1ab19a9d](https://github.com/Slatebox/slatebox/commit/1ab19a9d0ceeeb20f4808dd900501196ec230acb))
+- **canvas:** a note somebody asked to have taken away is not shown with an agent's change over it ([d6ac67b0](https://github.com/Slatebox/slatebox/commit/d6ac67b0559db4040c710dfb57e7c4e20269d40a))
+- **designs:** only the words that name the board come off the flyer; whatever stands behind them stays, line for line ([4ccdeb69](https://github.com/Slatebox/slatebox/commit/4ccdeb69ae474f5096d42eced3c9e40231898fe3))
+- **zapier:** its package-lock holds @yeoman/types again, and a test reads every lock ([2c4f3a21](https://github.com/Slatebox/slatebox/commit/2c4f3a21b84b6fec98d45270ce340be3a89d1050))
+- **designs:** what is dictated behind "for the team" without a mark stays on the flyer, and so do food words ([bbac6944](https://github.com/Slatebox/slatebox/commit/bbac6944f4ab5e7594fd5fa0278970d4ee056ec4))
+- **designs:** "for the team please" and "with the jobs until then" are no words of the flyer ([7511a29a](https://github.com/Slatebox/slatebox/commit/7511a29ac148c252690e8d90da3aaab8b49881e2))
+- **designs:** "please" at the end of a request is no line of the page ([bd79fd9c](https://github.com/Slatebox/slatebox/commit/bd79fd9c1b092515fa67f1548d528a8a7dba95b8))
+- **tests:** the test of the lock files names their folders, so a change elsewhere does not choose it ([ffc86ed5](https://github.com/Slatebox/slatebox/commit/ffc86ed575c01cc829c2b2cba30ed24b1420a49f))
+- **designs:** a table or a mind map asked for is one, and what is asked for beside a page is named ([1182d871](https://github.com/Slatebox/slatebox/commit/1182d8712ba4aab8e347c9f78ce9335f79b34ade))
+- **designs:** what to check on a design is said in the language it was asked for in ([f54d7ef3](https://github.com/Slatebox/slatebox/commit/f54d7ef3efca003f42b06c56fa6b8acae33853f6))
+- **designs:** what belongs to the second thing asked for is no word of the page ([454f5520](https://github.com/Slatebox/slatebox/commit/454f55200a29fb8b4a98cb367720cef91c23e30f))
+- **designs:** in doubt the second thing asked for stays off the page and is named whole ([6443b9b1](https://github.com/Slatebox/slatebox/commit/6443b9b15d7d9c836662e3fdc92dc3af7221ed14))
+- **designs:** nobody is answered in a neighbor of their language ([2bea8d8b](https://github.com/Slatebox/slatebox/commit/2bea8d8be1486ef73c942ca66ed5df23b027c6bb))
+- **designs:** a request in Italian gets its finished pages again ([6d605c19](https://github.com/Slatebox/slatebox/commit/6d605c196e5fde49e962f94e723c5736a823dff6))
+- **designs:** a second thing asked for in everyday words is made or named ([68c1af6b](https://github.com/Slatebox/slatebox/commit/68c1af6b2ff117566a3033c03beb288f50c4b8ae))
+- **designs:** what is asked for beside a page is cut out by the words it is named by ([a8a0fb23](https://github.com/Slatebox/slatebox/commit/a8a0fb2324a485496bc70f79f128b238a6b9faa4))
+- **designs:** what is in the food stays on a Portuguese and an Italian page too ([94f156e1](https://github.com/Slatebox/slatebox/commit/94f156e1eadfb7a4cc3416eb23af20277c566bfa))
+- **designs:** "may contain nuts" stays on the page in Portuguese and Italian too ([3e4d49e5](https://github.com/Slatebox/slatebox/commit/3e4d49e50533f45c5c865db1a9c3de157dd8432c))
+- **designs:** a number of thousands of digits no longer stops a design ([528fb4c5](https://github.com/Slatebox/slatebox/commit/528fb4c58dd1f4f8e5a4967a954ad02499ae82c2))
+- **designs:** a design whose words include "constructor" is made ([21931344](https://github.com/Slatebox/slatebox/commit/219313443133c9855d386c87e1b4a6742e80f364))
 
 ## [2.101.1] - 2026-12-31
 
@@ -9660,7 +9752,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.101.1...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.102.0...HEAD
+[2.102.0]: https://github.com/Slatebox/slatebox/compare/v2.101.1...v2.102.0
 [2.101.1]: https://github.com/Slatebox/slatebox/compare/v2.101.0...v2.101.1
 [2.101.0]: https://github.com/Slatebox/slatebox/compare/v2.100.0...v2.101.0
 [2.100.0]: https://github.com/Slatebox/slatebox/compare/v2.99.0...v2.100.0
