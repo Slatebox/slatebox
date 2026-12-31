@@ -36,8 +36,9 @@ const key = (from, to) => JSON.stringify([from, to])
 
 const turn = () => new Promise((resolve) => { setImmediate(resolve) })
 
-/** nodes: the slate with the plan on it. own(from, to): whether the line is the plan's to change; formed(from, to): one that keeps its form. → operations for after the plan */
-export async function clearLines(nodes, own, { formed = () => false, pause = turn, clock = () => performance.now() } = {}) {
+/** nodes: the slate with the plan on it. own(from, to): whether the line is the plan's to change; formed(from, to): one whose
+ * form the plan says: it keeps it, unless it still runs behind a note so (never where the person asked for that form: asked). → operations for after the plan */
+export async function clearLines(nodes, own, { formed = () => false, asked = false, pause = turn, clock = () => performance.now() } = {}) {
   let since = clock(), spent = 0
   // (only its own work counts, not how long the others took)
   const breath = async () => { const took = clock() - since; if (took > BREATH) { spent += took; await pause(); since = clock() } }
@@ -65,9 +66,10 @@ export async function clearLines(nodes, own, { formed = () => false, pause = tur
 
   // (from one side to the same side of a note whose edge is up to 30 further in, the engine draws a line halfway: it touches neither)
   const away = (box, p) => Math.hypot(Math.max(box.x - p.x, 0, p.x - box.x - box.width), Math.max(box.y - p.y, 0, p.y - box.y - box.height))
-  const looseIn = ({ points, from, to }) => {
+  // (an arrow's head at the start stands off its note as the one at the end does)
+  const looseIn = ({ points, from, to, arrowStart }) => {
     const a = boxes.get(from), b = boxes.get(to), first = points[0], last = points.at(-1)
-    return !a || !b || !first ? 0 : Number(away(a, first) > REACHES) + Number(away(b, last) > HEAD || (b.flat && away(b, last) < 1 && !within(b, a)))
+    return !a || !b || !first ? 0 : Number(arrowStart ? away(a, first) > HEAD || (a.flat && away(a, first) < 1 && !within(a, b)) : away(a, first) > REACHES) + Number(away(b, last) > HEAD || (b.flat && away(b, last) < 1 && !within(b, a)))
   }
 
   /** What is wrong with a line where it runs now, and what it costs in all. */
@@ -97,7 +99,7 @@ export async function clearLines(nodes, own, { formed = () => false, pause = tur
       length += Math.hypot(p.x - points[i - 1].x, p.y - points[i - 1].y)
       if (i > 1 && Math.abs((p.x - points[i - 1].x) * (points[i - 1].y - points[i - 2].y) - (p.y - points[i - 1].y) * (points[i - 1].x - points[i - 2].x)) > 8) bend += 1
     })
-    return { bad: loose + behind + word + (along > 0 ? 1 : 0) + (edge > 24 ? 1 : 0) + own, cost: loose * COST.loose + behind * COST.behind + word * COST.word + along * COST.along + edge * COST.edge + cross * COST.cross + bend * COST.bend + length * COST.length }
+    return { behind, bad: loose + behind + word + (along > 0 ? 1 : 0) + (edge > 24 ? 1 : 0) + own, cost: loose * COST.loose + behind * COST.behind + word * COST.word + along * COST.along + edge * COST.edge + cross * COST.cross + bend * COST.bend + length * COST.length }
   }
   const changed = new Map() // (a line: what of it changed)
   const NAMES = ['lineType', 'sourceAnchor', 'targetAnchor', 'labelPosition']
@@ -115,11 +117,16 @@ export async function clearLines(nodes, own, { formed = () => false, pause = tur
       if (left < WAYS.length || late()) break
       const join = joinOf(line), was = look(join)
       let best = null, least = judged(lines.get(line.id))
-      for (const way of formed(line.from, line.to) ? waysOf(join.lineType) : WAYS) {
-        await breath()
-        set(join, { ...was, lineType: way.lineType, sourceAnchor: SIDES[way.fromEnd], targetAnchor: SIDES[way.toEnd] })
-        const drawn = again(line), now = judged(drawn)
-        if (now.cost < least.cost * 0.9) { best = { way, drawn, look: look(join) }; least = now }
+      const kept = formed(line.from, line.to), { lineType } = join
+      for (const ways of kept ? [waysOf(lineType), ...(asked ? [] : [WAYS])] : [WAYS]) {
+        // (in its own form nothing leads it round the note: only then it may bend)
+        if (ways === WAYS && kept && !least.behind) break
+        for (const way of ways) {
+          await breath()
+          set(join, { ...was, lineType: way.lineType, sourceAnchor: SIDES[way.fromEnd], targetAnchor: SIDES[way.toEnd] })
+          const drawn = again(line), now = judged(drawn)
+          if (now.cost < least.cost * 0.9) { best = { way, drawn, look: look(join) }; least = now }
+        }
       }
       set(join, best?.look ?? was)
       if (best) { lines.set(line.id, best.drawn); changed.set(join, best.way) }

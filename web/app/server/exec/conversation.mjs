@@ -43,7 +43,7 @@ import { langOf } from '../../imports/api/common/design/lang.mjs'
 import { designHere } from '../../imports/api/common/design/flag.mjs'
 import { airOperations, lookOperations, withLook } from './drawing-air.mjs'
 import { clearLines } from './drawing-lines.mjs'
-import { formedIn, isMindMap, listSides, nearBy, partOf, withBranches, withPlaces } from './drawing-plan.mjs'
+import { formedIn, isMindMap, linesAsked, listSides, nearBy, partOf, withBranches, withPlaces } from './drawing-plan.mjs'
 import { sizeMeant } from '../../imports/api/common/solids/note-options.mjs'
 import { PLAN_OPERATIONS } from '../infographics/land.mjs'
 import { createDesigns, designFrame, designPages, designProblem, designSafety, designSheets, designWarning, fitDesignPlan, withoutSheets } from './design-draft.mjs'
@@ -575,7 +575,7 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
       // (a line that was there keeps its form, also from one that is new the other way: a change to a line goes to both)
       const theirs = new Set((board?.nodes || []).flatMap((node) => node?.relationships?.associations ?? []).flatMap((line) => [`${line.parentId} ${line.childId}`, `${line.childId} ${line.parentId}`]))
       const mine = (from, to) => ![sided, theirs].some((lines) => lines.has(`${from} ${to}`))
-      const clear = async (operations) => withPlaces(operations, await clearLines(drawn(operations), mine, { formed }))
+      const clear = async (operations) => withPlaces(operations, await clearLines(drawn(operations), mine, { formed, asked: linesAsked(told.join('\n')) }))
       // (a plan holds so many operations: what matters least is left out first)
       const fits = (all) => all.length <= PLAN_OPERATIONS, base = [aired, placed, roomy, withPlaces(own, room), own].find(fits)
       const cleared = base && await clear(base), operations = cleared && fits(cleared) ? cleared : base

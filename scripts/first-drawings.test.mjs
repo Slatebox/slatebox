@@ -223,3 +223,33 @@ test('the lines of a large slate are left as they are, and between two of a smal
   assert.ok(turns > 5)
   assert.deepEqual(await clearLines(drawn(40), () => false), [], 'nothing of what was there is changed')
 })
+
+const step = (id, x, y, width = 280, height = 100, shape = 'roundedrectangle') => ({ kind: 'add_nodes', count: 1, ids: [id], shape, text: id, x, y, width, height })
+const line = (from, to, style = {}) => ({ kind: 'connect_nodes', from: { ids: [from] }, to: { ids: [to] }, style })
+
+test('a line with a head at both ends keeps both in sight, however little room there is', async (t) => {
+  // (the first head stands off its note as the last does: once that was read as a loose end, and the line was drawn up to the note with its head under it)
+  const plan = [step('Order', 0, 0), step('Stock', 0, 140), step('Invoice', 0, 300), step('Notes', 480, 300, 240), line('Order', 'Stock', { showParentArrow: true, showChildArrow: true }), line('Stock', 'Invoice', { showParentArrow: true, showChildArrow: true }), line('Invoice', 'Notes', { showParentArrow: true, showChildArrow: true, lineType: 'straight' })]
+  const { slate } = await kept(t, plan, 'How orders, stock and invoices are kept in step'), boxes = boxesOf(slate)
+  const drawn = slateLineLayout(slate).lines
+  assert.equal(drawn.length, 3)
+  for (const one of drawn) for (const [id, head] of [[one.from, one.arrowStart], [one.to, one.arrowEnd]]) {
+    const box = boxes.get(id), [x, y] = head.tip
+    assert.ok(!(x > box.x + 1 && x < box.x + box.width - 1 && y > box.y + 1 && y < box.y + box.height - 1), `the head at ${id} of ${one.from}>${one.to} is under its note`)
+    // (and the line leads to it from outside)
+    const end = pointsOn(one.d, 4).at(id === one.from ? 0 : -1)
+    assert.ok(Math.hypot(Math.max(box.x - end.x, 0, end.x - box.x - box.width), Math.max(box.y - end.y, 0, end.y - box.y - box.height)) >= 4, `no room for the head at ${id} of ${one.from}>${one.to}`)
+  }
+})
+
+test('a line the agent made straight bends where it would run behind a box, and stays straight where a person asked for that', async (t) => {
+  const plan = [step('Order', 0, 140, 280, 196), step('Pack', 420, 140, 280, 196), step('Ship', 840, 140, 280, 180), step('Buyer', 20, 392, 200, 110, 'ellipse'), step('Store', 478, 392, 200, 110, 'ellipse'), step('Driver', 897, 392, 200, 110, 'ellipse'),
+    ...[['Order', 'Pack'], ['Pack', 'Ship'], ['Driver', 'Order'], ['Buyer', 'Order'], ['Store', 'Pack'], ['Buyer', 'Ship']].map(([a, b]) => line(a, b, { lineType: 'straight' }))]
+  const behind = (slate) => wrongIn(slate).filter((one) => / behind /.test(one)), typesOf = (slate) => Object.fromEntries(slate.nodes.flatMap((node) => node.relationships?.associations ?? []).map((one) => [`${one.parentId}>${one.childId}`, one.lineType]))
+  assert.ok(behind(put(plan)).length > 0, 'as the agent drew it')
+  const { slate } = await kept(t, plan, 'How an order moves from the shop to the door')
+  assert.deepEqual(behind(slate), [])
+  // (only the one that needs it)
+  for (const free of ['Order>Pack', 'Pack>Ship', 'Buyer>Order']) assert.equal(typesOf(slate)[free], 'straight', free)
+  for (const asked of ['How an order moves, with straight lines', 'So läuft eine Bestellung, bitte gerade Linien', 'Cómo avanza un pedido, con líneas rectas']) assert.deepEqual([...new Set(Object.values(typesOf((await kept(t, plan, asked)).slate)))], ['straight'], asked)
+})

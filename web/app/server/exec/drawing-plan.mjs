@@ -64,6 +64,9 @@ export function withPlaces(operations, more) {
   return [...next, ...rest]
 }
 
+/** Whether the person's own words say how lines run ("straight lines", "gerade Linien", "líneas rectas"). */
+export const linesAsked = (said) => /(?<!\p{L})(?:straight(?! (?:away|to|into|forward|from|after))|gerade[nr]? (?:linien?|pfeile?|striche?)|(?:l[ií]neas?|flechas?|linhas?|setas?|linee|frecce) (?:rect|ret|dirit)\p{L}*|(?:lignes?|flèches?) droites?|curv\p{L}*|kurv\p{L}*|geschwungen\p{L}*|courb\p{L}*|right.angled?|rechtwinklig\p{L}*|orthogonal\p{L}*)(?!\p{L})/iu.test(String(said ?? ''))
+
 /**
  * The lines whose form the plan says itself (straight, square, curved): it stays, and only their sides may change. Bezier is how a line is
  * drawn that nobody said anything of, so it counts only where they spoke of curves. → formed(from, to)
