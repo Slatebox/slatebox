@@ -1879,7 +1879,7 @@ return { drawn: revealed.drawn, counts: revealed.results.rows.map((r) => r.count
   await personsOnly(`return slatebox.rosters.deleteStudent({ connectionId: ${CONN}, studentId: "u1" })`);
   assert.equal((await done(`return slatebox.rosters.disconnect({ connectionId: ${CONN} })`)).status, "disconnected");
 
-  // A design: find one for the words, start it beside what the slate holds, check its page, and be told where its file is made.
+  // A design: find one for the words, start it beside what the slate holds, check its page, make it in another size, and be told where its file is made.
   {
     const found = await ok(`return slatebox.designs.starters({ kind: "invitation", words: "a wedding invitation for Wren and Otis" })`);
     assert.ok(found.starters.length > 0 && found.sizes.length > 0);
@@ -1887,6 +1887,9 @@ return { drawn: revealed.drawn, counts: revealed.results.rows.map((r) => r.count
     assert.ok((await stored("canvas")).nodes.some((n) => /Wren/.test(n.options.text ?? "")));
     const checked = await ok(`return slatebox.designs.check({ shareId: ${JSON.stringify(started.shareId)} })`);
     assert.ok(Array.isArray(checked.pages));
+    const sized = await ok(`return slatebox.designs.resize({ shareId: ${JSON.stringify(started.shareId)}, sizes: ["story"] })`);
+    assert.deepEqual(sized.pages.map((page) => [page.size.w, page.size.h, page.size.unit]), [[1080, 1920, "px"]]);
+    assert.ok((await stored("canvas")).nodes.some((n) => n.options.id === sized.pages[0].id), "the other size is saved beside it");
     assert.equal((await ok(`return slatebox.designs.export({ shareId: ${JSON.stringify(started.shareId)} })`)).file, null);
   }
 
