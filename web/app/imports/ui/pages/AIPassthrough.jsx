@@ -1,6 +1,5 @@
 /* eslint-disable no-underscore-dangle */
 import React, { useEffect } from 'react'
-import { useSetAtom } from 'jotai'
 import { Meteor } from 'meteor/meteor'
 import Avatar from '@mui/material/Avatar'
 import { useNavigate, useParams } from '../router'
@@ -13,7 +12,6 @@ import Box from '@mui/material/Box'
 import CSSUnicorn from '../components/ai/Unicorn'
 import createAnonymousUser from '../../api/client/createAnonymousUser'
 import { aiSettingsIcon } from '../common/aiSettingsIcon'
-import { initialPrompt } from '../jotai/atoms'
 import CONSTANTS from '../../api/common/constants'
 
 export default function AIPassthrough({
@@ -25,7 +23,6 @@ export default function AIPassthrough({
 }) {
   const theme = useTheme()
   const { prompt } = useParams()
-  const setInitialPrompt = useSetAtom(initialPrompt)
 
   const history = useNavigate()
 
@@ -33,11 +30,11 @@ export default function AIPassthrough({
     const shareId = await Meteor.callAsync(
       CONSTANTS.methods.slates.generateShareId
     )
-    history(`/canvas/${shareId}`)
+    // their words go along and wait in Ask Slatebox's field (Canvas.jsx)
+    history(`/canvas/${shareId}${prompt ? `?prompt=${encodeURIComponent(prompt)}` : ''}`)
   }
 
   async function attempt() {
-    setInitialPrompt(prompt)
     if (!Meteor.userId()) {
       try {
         await createAnonymousUser({ referralCode })

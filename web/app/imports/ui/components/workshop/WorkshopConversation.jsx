@@ -174,7 +174,7 @@ function loadHistory(key, drawingKey, keep, { justMade = false } = {}) {
 // (nobody talks with it then).
 const NO_NODES = () => ''
 export default function WorkshopConversation({ board: shown, boards: all, onChangeBoard, onDeleteBoard = null, onKept, onKeeping = null, shareId, onClose, onPreview, onStay = null, readNodes, library = null, firstRun = null, isOwner = true, creationBrief = null, planned = null,
-  canvasBar = null, away = false, onOpen = null, onCanvasKey = null, selection: pressedOn = null, slateNow = null, readFrame = null }) {
+  canvasBar = null, away = false, onOpen = null, onCanvasKey = null, selection: pressedOn = null, slateNow = null, readFrame = null, arrived = null }) {
   const { useDesignTalk, besideBoard } = held.ask ?? NO_ASK
   // The talk this slate began with (its first words, what was asked, the plan): the beginning of this same conversation.
   const began = useBegan(shareId)
@@ -1419,7 +1419,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   ].filter(Boolean)
   // (an invited agent is asked in fewer words than Slatebox)
   const toAgent = agents.length > 0 && routeMessage(request, { agents, replyingTo }).kind === 'agent'
-  const composer = <ConversationComposer shareId={shareId} inputRef={input} value={request} onChange={value => { setRequest(value); if (error) setError('') }} onSubmit={typedSubmit} canSubmit
+  const composer = <ConversationComposer shareId={shareId} inputRef={input} value={request} onChange={value => { setRequest(value); if (error) setError('') }} onSubmit={typedSubmit} arrived={arrived} canSubmit
     onStop={doing ? cancel : null} chips={chips.length ? chips : null} files={files} mentions={mentionList.length ? { items: mentionList, invite: null } : null}
     voice={away ? null : { surface: 'voice.chat', shareId, run: voiceRun }} maxLength={toAgent ? AGENT_ASK_MAX : undefined} error={error}
     placeholder={replying ? `Reply to ${replying.name}, or @Slatebox` : design.placeholder ?? (waits ? (last?.either ? PANE_WORDS.answer : PANE_WORDS.change) : focus ? focusPlaceholder(model, actor) : last?.stopped ? PANE_WORDS.instead : last?.answers ? PANE_WORDS.answer

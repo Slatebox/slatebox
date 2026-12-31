@@ -171,7 +171,7 @@ const WARNINGS={
 // A preview that makes the slate one with a board: kept, the board's own panel takes this one's place.
 const goesToBoard = d => Boolean(d && (d.mode==='play' || d.canvas?.workshop))
 
-export default function NativeCanvasConversation({shareId,board,onClose,onKeep,onKeeping=null,onCanvasKey=null,onPreview,onStay=null,readNodes,readSelection=null,readFrame=null,about=null,selection:frame=null,slateNow=null,library=null,canvasBar=null,away=false,onOpen=null,canEdit=false,isOwner=false,mayEdit=false}) {
+export default function NativeCanvasConversation({shareId,board,onClose,onKeep,onKeeping=null,onCanvasKey=null,onPreview,onStay=null,readNodes,readSelection=null,readFrame=null,about=null,selection:frame=null,slateNow=null,library=null,canvasBar=null,away=false,onOpen=null,arrived=null,canEdit=false,isOwner=false,mayEdit=false}) {
   const {useDesignTalk,useMakeTurn,settledDesign,firstAsk,followRun,paneMessage,paneNext,DOOR}=held.ask ?? NO_ASK
   // The library view, when it is open in place of the conversation (Back returns to the chat).
   const [view,setView]=useState(null)
@@ -1270,7 +1270,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
   ].filter(Boolean)
   // (an invited agent is asked in fewer words than Slatebox)
   const toAgent=agents.length>0 && routeMessage(text,{agents,replyingTo}).kind==='agent'
-  const composer = <ConversationComposer shareId={shareId} inputRef={input} value={text} onChange={type} onSubmit={submit} canSubmit mentions={mentions}
+  const composer = <ConversationComposer shareId={shareId} inputRef={input} value={text} onChange={type} onSubmit={submit} canSubmit mentions={mentions} arrived={arrived}
     onKeyFirst={event=>{const kind=undoKeyOf(event);return Boolean(kind && onCanvasKey && keysGoToCanvas({kept:keptQuiet.current,text,busy,preview:draft}) && onCanvasKey(kind))}}
     onStop={working ? cancel : null} chips={chips.length ? chips : null} files={files} placeholder={placeholder} maxLength={toAgent ? AGENT_ASK_MAX : undefined} error={error}
     voice={away ? null : {surface:'voice.chat',shareId,run:voiceRun}}

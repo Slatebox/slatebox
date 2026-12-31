@@ -279,7 +279,7 @@ export default function ConversationPanel({ onClose, children, composer, anchor 
  * Escape closes the list (not the panel). With no agents at all it says how to invite one (`invite`).
  */
 export function ConversationComposer({ shareId, inputRef, value, onChange, onSubmit, hold = null, canSubmit, onStop = null, sendLabel = 'Send',
-  ready = false, placeholder, maxLength, error, onKeyFirst = null, notice = null, after = null, chips = null, files = null, tray = null, mentions = null, voice = null }) {
+  ready = false, placeholder, maxLength, error, onKeyFirst = null, notice = null, after = null, chips = null, files = null, tray = null, arrived = null, mentions = null, voice = null }) {
   const reasonId = useId(), longId = useId()
   const held = Boolean(hold)
   // More words than one message holds: all of them stay in the box, it says how many are too many, and nothing is sent.
@@ -348,6 +348,10 @@ export function ConversationComposer({ shareId, inputRef, value, onChange, onSub
   useEffect(() => {
     if (shareId && takeFocusAfterReload(shareId)) requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }))
   }, [shareId, inputRef])
+  // Words that came with the link stand in the box, to be read from their beginning and sent with one press (arrived: told of the press).
+  useEffect(() => {
+    if (arrived) requestAnimationFrame(() => { const box = inputRef.current; box?.focus({ preventScroll: true }); box?.setSelectionRange(0, 0); if (box) box.scrollTop = 0 })
+  }, [Boolean(arrived)])
   // Sent while the conversation is still getting ready (checking what this account can do, the board
   // still saving): it goes as soon as it is ready, never dropped with its words left in the box.
   // Typing again first takes it back; the next Enter sends what is there then (waiting, above).
@@ -368,6 +372,7 @@ export function ConversationComposer({ shareId, inputRef, value, onChange, onSub
     event.preventDefault()
     if (tooLong) return
     if (failed) { setStuck(true); return }
+    if (filled) arrived?.()
     if (!held && canSubmit) onSubmit()
     else if (filled) waiting.current = true
   }

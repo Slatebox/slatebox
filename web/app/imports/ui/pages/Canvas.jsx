@@ -255,7 +255,8 @@ import { loadOnce, whenIdle } from '../common/later-parts.mjs'
 const loadPresence = loadOnce(() => slicedImport(module, '../components/presence/CanvasPresence', () => import('../components/presence/CanvasPresence')))
 const loadComments = loadOnce(() => import('../components/CommentDrawer'))
 import CanvasCornerDock from '../components/CanvasCornerDock'
-import { hasAskDraft } from '../../api/client/ask-draft.mjs'
+import { hasAskDraft, keepAskDraft } from '../../api/client/ask-draft.mjs'
+import { wordsOfLink } from '../../api/common/arriving-words.mjs'
 import { nextWords } from './shellHandover.mjs'
 import { askWasClosed, noteAsk } from '../../api/client/ask-closed.mjs'
 // Only somebody not signed in, on an edit link, who opens Ask Slatebox sees it: it brings the whole conversation panel.
@@ -442,11 +443,12 @@ export default function Canvas() {
   const [copyMayEdit, setCopyMayEdit] = React.useState(false)
   // whether somebody signed out may answer this slate's quiz as a guest (slates.open)
   const [guestAnswers, setGuestAnswers] = React.useState(false)
-  const [possibleInitialPrompt, setPossibleInitialPrompt] = React.useState(() =>
-    searchparams.get('prompt')
-  )
-  const consumeInitialPrompt = React.useCallback(() => {
-    setPossibleInitialPrompt(null)
+  // Words in the address (?prompt=) stand in Ask Slatebox's field and wait for the press.
+  // { id } of the slate whose field has them. The press takes them out of the address, so a reload before it brings them back, and one after it does not.
+  const [linkFilled, setLinkFilled] = React.useState(null)
+  const linkRead = React.useRef(null) // (once for each slate opened: a slate loaded again on this page never fills it a second time)
+  const linkSent = React.useCallback(() => {
+    setLinkFilled(null)
     const nextSearchParams = new URLSearchParams(searchparams)
     nextSearchParams.delete('prompt')
     setSearchParams(nextSearchParams, { replace: true })
@@ -1576,6 +1578,9 @@ export default function Canvas() {
     setConversationArrival(openConversationNow ? { shownAt: null } : null)
     // back from signing in with words typed before it: they wait in the box (SignInToAsk.jsx)
     // (and the next message, begun on the start page while this slate was made: shellHandover.mjs)
+    const said = asEmbed || linkRead.current === id ? '' : wordsOfLink(searchParamsRef.current)
+    linkRead.current = id
+    if (said) { keepAskDraft(id, said); setLinkFilled({ id }) }
     if (hasAskDraft(id) || nextWords()) setNativeChatOpen(true)
     setCreativeKind(slate.current.creativeKind || null)
 
@@ -3288,7 +3293,7 @@ export default function Canvas() {
               }} onClose={()=>setNativeChatOpen(false)} onPreview={setDrawingPreview} onStay={stayAtKept}
               selection={selectionFrame} slateNow={() => slate.current} readFrame={() => slate.current?.v2?.canvas?.viewbox?.()}
               onCanvasKey={kind=>canvasStep(slate.current, kind, showTools)}
-              away={!nativeChatOpen && !askKept} canvasBar={!conversationVisible ? canvasBody.current : null} onOpen={() => setNativeChatOpen(true)}
+              away={!nativeChatOpen && !askKept} canvasBar={!conversationVisible ? canvasBody.current : null} onOpen={() => setNativeChatOpen(true)} arrived={linkFilled?.id === id ? linkSent : null}
               readNodes={()=>JSON.stringify(JSON.parse(slate.current.exportJSON()).nodes)} /></React.Suspense>
           : <React.Suspense fallback={<ConversationRoom />}><NativeCanvasConversation key={id} shareId={id} board={nativeBoard} library={libraryRequest}
               canEdit={!viewOnly && !commentOnly}
@@ -3296,7 +3301,7 @@ export default function Canvas() {
               mayEdit={Boolean(accessLevel.current.isEditable && phoneMode.offerEdit)} selection={selectionFrame} slateNow={() => slate.current}
               about={<AskAboutNote send={(ids, pkg) => updateNode([pkg], ids.map((nid) => slate.current?.v2?.getNode(nid)))} />}
               onClose={()=>setNativeChatOpen(false)}
-              away={!nativeChatOpen && !askKept} canvasBar={!conversationVisible ? canvasBody.current : null} onOpen={() => setNativeChatOpen(true)}
+              away={!nativeChatOpen && !askKept} canvasBar={!conversationVisible ? canvasBody.current : null} onOpen={() => setNativeChatOpen(true)} arrived={linkFilled?.id === id ? linkSent : null}
               onKeeping={(asked, there=asked)=>{
                 setKeepingOwn(n=>n+1)
                 const over=()=>setTimeout(()=>setKeepingOwn(n=>n-1),400)
@@ -3449,8 +3454,6 @@ export default function Canvas() {
             !commentOnly && (
               <SlateAIRunner
                 slate={slate.current}
-                possibleInitialPrompt={possibleInitialPrompt}
-                onInitialPromptConsumed={consumeInitialPrompt}
                 onAIContextReady={setLocalAIContext}
               />
             )}

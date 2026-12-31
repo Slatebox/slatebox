@@ -1,6 +1,11 @@
-// The words a person arrives at a slate with (/canvas/<slate>?prompt=<words>, a partner's /ai/<words>) make a new slate's
-// first notes. They run on a slate without notes only.
+// The words a person arrives at a slate with (/canvas/<slate>?prompt=<words>, a partner's /ai/<words>) stand in Ask Slatebox's
+// field and wait for the press (wordsOfLink; Canvas.jsx), as /new's do.
+// The rest is for a page from before that, whose words still make a new slate's first notes, on a slate without notes only.
 // Pure (scripts/arriving-words.test.mjs). SlateAIRunner.jsx reads it on the page, methods/openai.js on the server.
+import { linkedWords } from './first-slate-route.mjs'
+
+/** The words in a slate's address (its search params), cleaned as /new's are, or ''. */
+export const wordsOfLink = (params) => linkedWords(new URLSearchParams({ prompt: params?.get?.('prompt') ?? '' }).toString())
 
 export const hasNotes = (slate) => Boolean(slate?.nodes?.allNodes?.length)
 

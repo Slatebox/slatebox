@@ -42,6 +42,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 #### Changed
 
+- A link that carries a request puts it into Ask Slatebox's field, and you press to send it.
 - **Server admin shows what comes of the work.** Admin's overview counts videos made, stopped and failed, copies opened of shared
   presentations, what people kept and discarded in Ask Slatebox, why it made nothing, and pages that broke. They are totals by day, with no
   name, slate or word in them. On your own server they stay in its database and never reach us; `growth.enabled: false` in its settings turns them off.
