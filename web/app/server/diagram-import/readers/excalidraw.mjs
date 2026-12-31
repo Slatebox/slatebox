@@ -56,7 +56,9 @@ export function readExcalidraw(input) {
   const scene = typeof input === 'string' ? readJson(input, 'Excalidraw') : input
   const elements = Array.isArray(scene) ? scene : Array.isArray(scene?.elements) ? scene.elements : null
   if (!elements) refuse('This is not an Excalidraw drawing: it holds no elements. Export it from Excalidraw as a .excalidraw file.')
-  const live = elements.filter((el) => el && typeof el === 'object' && typeof el.type === 'string' && !el.isDeleted)
+  const live = elements.filter((el) => el && typeof el === 'object' && typeof el.type === 'string' && !el.isDeleted).map(thinned)
+  // A file's own list goes with the points nobody needs, before anything is made of the rest.
+  if (typeof input === 'string') elements.length = 0
   if (live.length > 20000) refuse('The drawing holds more than 20,000 elements; a slate holds up to 1,000 notes.', 'diagram_too_large')
   // Words bound to a shape or an arrow (containerId), by the element they sit in, and the first such words' own look.
   const bound = new Map()
@@ -324,6 +326,16 @@ function turnedAbout(point, middle, angle) {
   const [sin, cos] = [Math.sin(angle), Math.cos(angle)]
   const [dx, dy] = [point.x - middle.x, point.y - middle.y]
   return { x: middle.x + dx * cos - dy * sin, y: middle.y + dx * sin + dy * cos }
+}
+
+/**
+ * An element with at most as many points as a pen stroke holds, and the pressures that belong to them. A file may hold
+ * millions of points: they are picked by their place, evenly spread, before any is looked at.
+ */
+function thinned(el) {
+  if (!Array.isArray(el.points) || el.points.length <= STROKE_LIMITS.each) return el
+  const paired = Array.isArray(el.pressures) && el.pressures.length >= el.points.length
+  return { ...el, points: spread(el.points, STROKE_LIMITS.each), pressures: paired ? spread(el.pressures.slice(0, el.points.length), STROKE_LIMITS.each) : null }
 }
 
 /** A line's own points where they lie on the canvas before any turn. */

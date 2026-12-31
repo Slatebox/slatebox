@@ -49,6 +49,8 @@ export const FILES = {
   'cdata': ['freemind', fill('<map><node TEXT="a">', '<![CDATA[]]>', '</node></map>')],
   'elements of many names': ['opml', many('<opml><body>', (i) => `<a b${i.toString(36)}="" c${i.toString(36)}="" d="" e="" f=""/>`, '</body></opml>')],
   'points of a hand': ['excalidraw', fill(`${EX}{"type":"freedraw","points":[`, '[12.3456789012,45.678901234],', '[1,2]]}]}')],
+  'points of a line': ['excalidraw', fill(`${EX}{"type":"line","roundness":{"type":2},"angle":1,"points":[`, '[12.3456789012,45.678901234],[9,8],', '[1,2]]}]}')],
+  'points of a turned hand': ['excalidraw', fill(`${EX}{"type":"freedraw","angle":1,"points":[`, '[12.3456789012,45.678901234],', '[1,2]]}]}')],
   elements: ['opml', fill('<opml><body>', '<a/>', '</body></opml>')],
   'styles': ['drawio', fill(`${MX}<mxCell vertex="1" style="`, 'a;b=1;c', '"><mxGeometry width="9" height="9"/></mxCell></root></mxGraphModel></diagram></mxfile>')],
   'styles, all different': ['drawio', many(`${MX}<mxCell vertex="1" style="`, (i) => `${i.toString(36)};`, '"><mxGeometry width="9" height="9"/></mxCell></root></mxGraphModel></diagram></mxfile>')],

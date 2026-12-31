@@ -94,6 +94,26 @@ test('draw.io: compressed pages side by side, and the diagram inside a .drawio.s
   assert.throws(() => importFile({ fileName: 'logo.svg', bytes: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><rect/></svg>') }), DiagramImportError)
 })
 
+test('Excalidraw: of a very long stroke or line every so-many-th point is kept, its ends, its box and its own pressures among them', () => {
+  const many = 9001
+  const points = Array.from({ length: many }, (_, k) => [k / 10, (k % 2) * 40])
+  const pressures = points.map((_, k) => k / (many - 1))
+  const scene = { type: 'excalidraw', elements: [
+    { id: 'pen', type: 'freedraw', x: 0, y: 0, width: 900, height: 40, points, pressures },
+    { id: 'line', type: 'line', x: 0, y: 500, width: 900, height: 40, points },
+  ] }
+  for (const given of [scene, JSON.stringify(scene)]) {
+    const [pen, line] = readExcalidraw(given).strokes
+    assert.equal(pen.points.length, 2000)
+    assert.deepEqual([pen.points[0], pen.points.at(-1)], [[0, 0, 0], [900, 0, 1]])
+    for (const [x, , pressure] of pen.points) assert.ok(Math.abs(pressure - x / 900) < 0.011, `the pen's pressure at ${x}`)
+    assert.ok(line.points.length <= 2000)
+    assert.deepEqual([line.points[0].slice(0, 2), line.points.at(-1).slice(0, 2)], [[0, 500], [900, 500]])
+  }
+  assert.equal(scene.elements[0].points.length, many, 'a drawing handed over as an object is not changed')
+  assert.equal(scene.elements.length, 2)
+})
+
 test('Visio: shapes at their places with master sizes, a theme color as white, groups as frames, connectors from the glue', () => {
   const { format, byText, line, slate, drawn } = open('architecture.vsdx')
   assert.equal(format, 'visio')
