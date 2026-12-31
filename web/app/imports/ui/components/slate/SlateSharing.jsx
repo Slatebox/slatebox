@@ -39,6 +39,7 @@ import MenuItem from '@mui/material/MenuItem'
 import NavigateNext from '@mui/icons-material/NavigateNext'
 import Box from '@mui/material/Box'
 import CONSTANTS from '../../../api/common/constants'
+import { keepEqual } from '../../../api/common/keep-equal.mjs'
 import { Permissions, SlateAccess, Slates } from '../../../api/common/models'
 import { sharedLink, shownVisibility } from '../../../api/common/shared-link.mjs'
 import PublishStatus from '../library/PublishStatus'
@@ -192,7 +193,7 @@ export default function SlateSharing({ slate }) {
   const slateId = slate?.options?.id
   // the header's word follows what is stored, wherever the link was made: here, in the chat or on another device
   useEffect(() => {
-    if (visibility) setSlatePrivacy({ isPublic: visibility === 'public', isPrivate: visibility === 'private', isUnlisted: visibility === 'unlisted' })
+    if (visibility) setSlatePrivacy(keepEqual({ isPublic: visibility === 'public', isPrivate: visibility === 'private', isUnlisted: visibility === 'unlisted' }))
   }, [slateId, visibility])
   const [recipients, setRecipients] = useState(null)
   const [recipientError, setRecipientError] = useState(false)

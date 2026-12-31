@@ -230,6 +230,7 @@ import { loadPhotoLayer, wordsChanged } from '../components/photos/photoBus'
 import { loadNotesClipboard } from '../components/clipboard/clipboardBus'
 import AskAboutNote from '../components/stylebar/AskAboutNote'
 import { gathered } from '../../api/common/gathered.mjs'
+import { drawsTheirs, keepEqual, slateShown } from '../../api/common/keep-equal.mjs'
 import { canvasStep } from '../../api/common/undo-after-keep.mjs'
 import { outsideSearchTold } from '../components/stylebar/useOutsideSearch'
 import keepPictureCredits from '../../api/client/keepPictureCredits'
@@ -911,13 +912,20 @@ export default function Canvas() {
     ? showDraftBubble(slate.current?.v2?.canvas, { ...commentDraft, path: BUBBLE_PATH, color: BUBBLE_COLOR })
     : undefined), [commentDraft])
   // What others changed, shown once for all that comes together (gathered.mjs): the bar, and the slate panels where notes came or went.
+  // Not what a room says once more to a page that joins it: notes that are here already (keep-equal.mjs).
+  const onPage = React.useRef(null)
+  onPage.current ??= slateShown()
   const drawTheirs = React.useRef(null)
-  drawTheirs.current ??= gathered((panels) => {
-    setBarTick((t) => t + 1)
-    if (panels && slate.current) contextuallySetSlate(slate.current)
-  })
+  drawTheirs.current ??= gathered(drawsTheirs({
+    shown: onPage.current,
+    read: () => slate.current?.exportJSON() ?? null,
+    drawSlate: () => contextuallySetSlate(slate.current),
+    drawBar: () => setBarTick((t) => t + 1),
+  }))
   function contextuallySetSlate({ userId, orgId, shareId }) {
-    const exportSlate = JSON.parse(slate.current.exportJSON())
+    const text = slate.current.exportJSON()
+    onPage.current.text = text
+    const exportSlate = JSON.parse(text)
     exportSlate.userId = userId
     exportSlate.orgId = orgId
     exportSlate.shareId = shareId
@@ -1018,7 +1026,7 @@ export default function Canvas() {
       isPublic: sBase.options.isPublic,
       isUnlisted: sBase.options.isUnlisted,
     }
-    setSlatePrivacy(savedPrivacy || {})
+    setSlatePrivacy(keepEqual(savedPrivacy || {}))
     if (Meteor.user() && Meteor.user().orgId) {
       sBase.orgId = Meteor.user().orgId
     }
@@ -1622,11 +1630,11 @@ export default function Canvas() {
     setHuddleType(slate.current.options.huddleType)
     // }
     setSlateName(slate.current?.options?.name)
-    setSlatePrivacy(savedPrivacy || {
+    setSlatePrivacy(keepEqual(savedPrivacy || {
       isPublic: slate.current?.options?.isPublic,
       isUnlisted: slate.current?.options?.isUnlisted,
       isPrivate: slate.current?.options?.isPrivate,
-    })
+    }))
 
     if (slate.current?.options.ai) {
       setAIContext({

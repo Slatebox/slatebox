@@ -14,6 +14,7 @@ import React, { Suspense, useEffect } from 'react'
 import Box from '@mui/material/Box'
 import { useSetAtom } from 'jotai'
 import { maintainedNoteIds } from '/imports/ui/jotai/atoms'
+import { keepEqual } from '/imports/api/common/keep-equal.mjs'
 import { useMaintained } from './useMaintained'
 import useCanvasReserve from '/imports/ui/common/useCanvasReserve'
 import { CornerDockItem, DOCK_ORDER } from '/imports/ui/components/CanvasCornerDock'
@@ -37,9 +38,9 @@ export function useMaintainedIds(shareId) {
   const setIds = useSetAtom(maintainedNoteIds)
   const key = recipes.map((r) => (r.noteIds || []).join(',')).join(';')
   useEffect(() => {
-    setIds(new Set(recipes.flatMap((r) => r.noteIds || [])))
+    setIds(keepEqual(new Set(recipes.flatMap((r) => r.noteIds || []))))
   }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => () => setIds(new Set()), [setIds])
+  useEffect(() => () => setIds(keepEqual(new Set())), [setIds])
 }
 
 export default function CanvasRecipes(props) {

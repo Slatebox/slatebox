@@ -64,5 +64,5 @@ test('no polling: the panel reads the atom; Canvas sets it again for a collabora
   assert.match(readFileSync(new URL('../web/app/imports/ui/components/slate/SlateSettings.jsx', import.meta.url), 'utf8'), /<IconCredits slate=\{slate\} \/>/)
   const canvas = readFileSync(new URL('../web/app/imports/ui/pages/Canvas.jsx', import.meta.url), 'utf8')
   assert.match(canvas, /drawTheirs\.current\(\/\^onNodes\?\(Added\|Deleted\|ImageChanged\)\$\/\.test\(String\(pkg\?\.type \?\? ''\)\)\)/)
-  assert.match(canvas, /drawTheirs\.current \?\?= gathered\(\(panels\) => \{\n\s*setBarTick\(\(t\) => t \+ 1\)\n\s*if \(panels && slate\.current\) contextuallySetSlate\(slate\.current\)\n/)
+  assert.match(canvas, /drawTheirs\.current \?\?= gathered\(drawsTheirs\(\{[^}]*drawSlate: \(\) => contextuallySetSlate\(slate\.current\),\n\s*drawBar: \(\) => setBarTick\(\(t\) => t \+ 1\),\n/) // (what it does: keep-equal.test.mjs)
 })

@@ -38,7 +38,7 @@ test('notes a recipe keeps: locked to people (no move, delete or edit), and a cl
   assert.match(kept, /canDelete: false/)
   // the ids come from the recipes' one shared answer, and Stop updating drops them at once
   const recipes = read('enterprise/client/recipes/CanvasRecipes.jsx')
-  assert.match(recipes, /setIds\(new Set\(recipes\.flatMap\(\(r\) => r\.noteIds \|\| \[\]\)\)\)/)
+  assert.match(recipes, /setIds\(keepEqual\(new Set\(recipes\.flatMap\(\(r\) => r\.noteIds \|\| \[\]\)\)\)\)/)
   assert.match(recipes, /useMaintainedIds\(props\.slate\?\.shareId\)/)
   assert.match(app('imports/ui/jotai/atoms.js'), /export const maintainedNoteIds = atom\(new Set\(\)\)/)
 })
