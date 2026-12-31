@@ -241,17 +241,20 @@ test('a server without infographics shows no filter for them, and a link to it o
 })
 
 test('an empty library gives the row its room back where that is below the window, and nothing in sight moves', async () => {
-  const at = win.HTMLElement.prototype.getBoundingClientRect
+  const answer = (from) => Promise.resolve(from === 'courses' ? { courses: [] } : { items: [] }), at = win.HTMLElement.prototype.getBoundingClientRect
   try {
     for (const [top, kept] of [[2000, false], [300, true]]) {
       win.HTMLElement.prototype.getBoundingClientRect = () => ({ top, left: 0, width: 0, height: 0, bottom: top, right: 0 })
-      // (the lists are on their way until the test lets them come: answered at once, a fast page had them before it was asked)
+      // the lists are on their way until this says so, however busy the machine is
       let come
-      const sent = new Promise((r) => { come = r })
-      const page = await draw((from) => sent.then(() => (from === 'courses' ? { courses: [] } : { items: [] }))), room = () => page.host.querySelector('[data-ready-room]').dataset.readyRoom
-      assert.equal(room(), 'kept', 'its room is kept while the lists are on their way')
-      come()
+      const way = new Promise((then) => { come = then })
+      const page = await draw((from) => way.then(() => answer(from))), room = () => page.host.querySelector('[data-ready-room]').dataset.readyRoom
+      assert.equal(room(), 'kept', 'its room is kept as the page is drawn')
       await page.until(() => page.asked.length >= 3, 'the reads')
+      await page.rest()
+      assert.equal(room(), 'kept', 'its room is kept while the lists are on their way')
+      await act(async () => { come(); await way })
+      if (!kept) await page.until(() => room() === 'none', `at ${top}: given back`)
       await page.rest()
       assert.equal(room(), kept ? 'kept' : 'none', `at ${top}`)
       await page.done()
