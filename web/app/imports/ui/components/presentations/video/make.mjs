@@ -14,7 +14,7 @@ import { closeOver, facesReady, markOver, saidOn, writeSaid } from './closing.mj
 import { creditsToPost, writeCredit } from './credit.mjs'
 import { mp4Of } from './mp4.mjs'
 import { createPainter } from './paint.mjs'
-import { CLOSING, FPS, SHAPES, planOf, planOwn, sizeOf, steadied } from './plan.mjs'
+import { CLOSING, FPS, SHAPES, inPicture, planOf, planOwn, shorten, sizeOf, sooner, steadied } from './plan.mjs'
 import { laidFor } from './room.mjs'
 import { soundOf, soundTrack, turn } from './sound.mjs'
 import { videoAs, whatItMakes } from './support.mjs'
@@ -83,6 +83,16 @@ export async function openFilm({ deck: written, slateJSON, name = '', told: spok
     live()
     // (each picture in 3D is made ready first: one that comes late would be left flat)
     if (up) for (const k of lifted) { await mounted.timed.warm(k); live() }
+    // (a scene set by hand, from one in 3D: what it is about is soon in the picture, unless a person chose how the camera goes there)
+    if (up && narrow && !timetable) for (const move of plan.moves) {
+      const { step: k } = move, step = film.steps[k]
+      if (!lifts[k]?.set || lifts[k].glide || !lifts[k - 1]) continue
+      // (the camera is where the last picture drawn has it)
+      const there = (second) => { mounted.timed.show(second + 1e-6); view.frame(); return inPicture(mounted.timed.stands(k, null), page) }, all = there(step.to)
+      const way = all > 0 ? sooner(move, (second) => there(second) >= 0.9 * all) : null
+      if (way) shorten(plan, move, way)
+      live()
+    }
     if (!timetable) for (const [k, step] of film.steps.entries()) {
       if (step.drift) step.drift = steadied(step.drift, (film.steps[k + 1]?.from ?? plan.seconds) - step.to, (sway) => mounted.timed.stands(k, sway), page)
       if (k % 8 === 7) { await turn(); live() }

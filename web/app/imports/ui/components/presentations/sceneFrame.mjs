@@ -196,10 +196,11 @@ const meet = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom 
  * than the picture, as much of it as the picture shows before it is drawn in; and beside its words. about(shot): where all of it is on the screen in a shot; wide: the shot that is as the wide picture; words: rectangles there
  * head, foot: how much what is said takes of its top and of its foot
  * side: how much of its way from the middle to a side it keeps (a tall picture has its words over it, so it stands nearer to the middle)
+ * each(shot): where all of it is there at each end of a video camera's way round it, and in the middle, the middle first
  * → (s, shotAt) => { x, y, price }: how far the picture moves over, in shares of the screen, once it is drawn in s times, and what is
  *   still wrong then, as costOf counts. shotAt(x, y): the shot moved over so far. Null where the wide picture looks at something else.
  */
-export function seatOf({ screen, about: bodyAt, wide: first, words = [], head = 0, foot = 0, side = 1 }) {
+export function seatOf({ screen, about: bodyAt, each = null, wide: first, words = [], head = 0, foot = 0, side = 1 }) {
   const about = bodyAt(first), { w, h } = screen, band = h / stageIn(screen).high, wide = { left: 0, top: (h - band) / 2, right: w, bottom: (h + band) / 2 }, air = 0.03 * w, seen = shared(about, wide)
   if (area(seen) < LOOKED * Math.min(area(about), area(wide))) return null
   const fits = about.right - about.left <= w && about.bottom - about.top <= h, part = fits ? about : shared(about, { left: 0, top: 0, right: w, bottom: h })
@@ -210,13 +211,13 @@ export function seatOf({ screen, about: bodyAt, wide: first, words = [], head = 
   const beside = room ? [{ ...free, top: Math.max(free.top, room.bottom + gap) }, { ...free, bottom: Math.min(free.bottom, room.top - gap) }, { ...free, right: room.left - air }, { ...free, left: room.right + air }] : []
   // (of all of it, as shares: that part of it in any other shot)
   const [l, t, r, b] = [(part.left - about.left) / (about.right - about.left), (part.top - about.top) / (about.bottom - about.top), (part.right - about.left) / (about.right - about.left), (part.bottom - about.top) / (about.bottom - about.top)]
-  // (from further back all of it is meant)
-  const partIn = (shot, s) => { const all = bodyAt(shot); if (s < 1) return all; const wide = all.right - all.left, high = all.bottom - all.top; return { left: all.left + l * wide, top: all.top + t * high, right: all.left + r * wide, bottom: all.top + b * high } }
+  // (from further back all of it is meant; only that part again where all of it does not go in, and never as good as all of it: `cut`)
+  const partIn = (shot, s) => { const all = bodyAt(shot), wide = all.right - all.left, high = all.bottom - all.top; if (s < 1 && wide <= w - 2 * air + 0.5 && high <= h - 2 * air + 0.5) return all; return { cut: s < 1, left: all.left + l * wide, top: all.top + t * high, right: all.left + r * wide, bottom: all.top + b * high } }
   const wants = (from, s) => {
     const [a, b] = [from.right - from.left, from.bottom - from.top], to = { x: w / 2 + ((part.left + part.right) / 2 - w / 2) * side, y: (part.top + part.bottom) / 2 }
     const put = (r) => ({ x: near(to.x, r.left + a / 2, r.right - a / 2), y: near(to.y, r.top + b / 2, r.bottom - b / 2) }), rect = (c) => ({ left: c.x - a / 2, top: c.y - b / 2, right: c.x + a / 2, bottom: c.y + b / 2 })
     const goes = (r) => a <= r.right - r.left + 0.5 && b <= r.bottom - r.top + 0.5, covers = (c) => words.some((r) => meet(rect(c), r))
-    let at = put(goes(free) ? free : all), price = goes(free) ? 0 : goes(all) || s === 1 ? ON_WORDS : HELD
+    let at = put(goes(free) ? free : all), price = goes(free) ? (from.cut ? ON_WORDS : 0) : goes(all) || s <= 1 ? ON_WORDS : HELD
     if (covers(at)) {
       const next = beside.filter(goes).map(put).sort((p, q) => Math.hypot(p.x - at.x, p.y - at.y) - Math.hypot(q.x - at.x, q.y - at.y))[0]
       if (next) at = next
@@ -224,16 +225,55 @@ export function seatOf({ screen, about: bodyAt, wide: first, words = [], head = 
     }
     return { x: (at.x - (from.left + from.right) / 2) / w, y: (at.y - (from.top + from.bottom) / 2) / h, price }
   }
+  // (as long as the step stands: all of it where that goes into the picture, else as much of it as the wide one shows)
+  const share = (r, of) => area(shared(r, of)) / Math.max(1, area(r)), inWide = each ? share(each(first)[0], wide) : 0
+  const short = (shot) => {
+    if (!each) return 0
+    const all = each(shot), [now] = all, goes = now.right - now.left <= GOES * w && now.bottom - now.top <= GOES * h
+    const asked = SHOWN * (goes ? 1 : inWide), least = Math.min(...all.map((r) => share(r, { left: 0, top: 0, right: w, bottom: h })))
+    return least < asked ? HELD * (1 - least / asked) : 0
+  }
+  const far = ({ x, y }) => Math.abs(x) + Math.abs(y)
   // (what is nearer to the eye moves further than what is behind it: so it is looked at again where it came to)
   return (s, shotAt) => {
-    let x = 0, y = 0, price = 0
-    for (let round = 0; round < 4; round += 1) {
-      const by = wants(partIn(shotAt(x, y), s), s)
-      x += by.x; y += by.y; price = by.price
-      if (Math.abs(by.x) + Math.abs(by.y) < 0.002) break
-    }
-    return { x, y, price }
+    const at = placeAt(s, shotAt)
+    return { ...at, price: at.price + short(shotAt(at.x, at.y)) }
   }
+  function placeAt(s, shotAt) {
+    const left = (x, y) => wants(partIn(shotAt(x, y), s), s)
+    let x = 0, y = 0, by = null
+    for (let round = 0; round < 4; round += 1) {
+      by = left(x, y)
+      x += by.x; y += by.y
+      if (far(by) < 0.002) return { x, y, price: by.price }
+    }
+    const stood = left(x, y)
+    return far(stood) < SETTLED ? { x, y, price: stood.price } : sought(left, far)
+  }
+}
+/** So far from its place, in shares of the picture, it still counts as there. */
+const SETTLED = 0.01, LOOKS = 24
+/** What goes into a picture, in shares of it, and how much of what is to be seen has to be there all the time. */
+const GOES = 0.95, SHOWN = 0.92
+/**
+ * The same place, for what stands so near to the eye that it moves more than twice as far as the picture does: each correction by what is
+ * missing goes further past it than the last. So it is measured how far it goes, across and up and down, and moved by that; the best place on
+ * the way counts, and one that is not reached is said to be wrong. left(x, y): what is missing there
+ */
+function sought(left, far) {
+  let at = { x: 0, y: 0 }, by = left(0, 0), goes = { x: 2, y: 2 }, best = { ...at, by }
+  for (let look = 0; look < LOOKS && far(best.by) >= 0.002; look += 1) {
+    const to = { x: at.x + by.x / goes.x, y: at.y + by.y / goes.y }, then = left(to.x, to.y), next = { ...goes }
+    for (const axis of ['x', 'y']) {
+      const moved = to[axis] - at[axis], came = by[axis] - then[axis]
+      if (Math.abs(moved) > 1e-4) next[axis] = Math.min(12, Math.max(0.5, came / moved))
+    }
+    // (further off than before: half as far from where it was)
+    if (far(then) > 1.5 * far(by)) { goes = { x: goes.x * 2, y: goes.y * 2 }; continue }
+    at = to; by = then; goes = next
+    if (far(by) < far(best.by)) best = { ...at, by }
+  }
+  return { x: best.x, y: best.y, price: best.by.price + (far(best.by) < SETTLED ? 0 : HELD) }
 }
 /**
  * A scene set by hand. fits(angle, margins): the frame that holds what the step is about; lift: the scene; angle: its angle;
@@ -250,7 +290,9 @@ export function setFrame({ screen, lift, angle, edge, fits, cost, seat = null, e
     return { frame: over(x, y), lens, drawn: s, price }
   }
   // (where what it is about is larger than the picture, or words would lie on it, from a little further back if that is enough)
-  const back = seat && at(1).price ? BACK.map(at).find((one) => !one.price) : null, shot = back ?? filled(high, at, (one) => one.price + cost(one))
+  // (and where no place is good, the best of all that were looked at: from further back too)
+  const backs = seat && at(1).price ? BACK.map(at) : [], least = backs.reduce((a, b) => (!a || b.price < a.price ? b : a), null), back = backs.find((one) => !one.price)
+  const closer = back ?? filled(high, at, (one) => one.price + cost(one)), shot = least && least.price < closer.price - 0.01 ? least : closer
   return ease ? at(ease(shot.drawn)) : shot
 }
 /**

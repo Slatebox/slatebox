@@ -236,3 +236,49 @@ test('a round thing turned on a corner takes the room it has, not that of its bo
   const [flat, round] = [false, true].map((is) => bodyIn(shot, TALL, box, { low: 0, high: 0, round: is }))
   near(flat.right - flat.left, 200 * Math.SQRT2, 0.5, 'its box'); near(round.right - round.left, 200, 2, 'itself')
 })
+
+test('a thing close to the eye, which moves much further than the picture does, still gets its place; and one that gets none is never said to be good', () => {
+  const screen = TALL, wide = { left: 260, top: 330, right: 420, bottom: 440 }, moved = (goes) => ({ frame: { x, y } }) => ({ left: wide.left + goes * x, right: wide.right + goes * x, top: wide.top + goes * y, bottom: wide.bottom + goes * y })
+  const shotAt = (x, y) => ({ frame: { x: x * screen.w, y: y * screen.h } })
+  // (it goes 1, 2.4 and 6 times as far as the picture: by whole corrections the last two go further off each time)
+  for (const goes of [1, 2.4, 6]) {
+    const about = moved(goes), seat = seatOf({ screen, about, each: (shot) => [about(shot)], wide: shotAt(0, 0), words: [{ left: 200, right: 420, top: 300, bottom: 460 }] })
+    const { x, y, price } = seat(1, shotAt), at = about(shotAt(x, y))
+    assert.equal(price, 0, `${goes} times as far`)
+    assert.ok(at.left >= 0 && at.right <= screen.w && at.top >= 0 && at.bottom <= screen.h && (at.bottom <= 300 || at.top >= 460 || at.right <= 200), `${goes} times as far: ${JSON.stringify(at)}`)
+  }
+  // (one that stays where it is, whatever the picture does: under the words, so nothing is good)
+  const still = () => wide, seat = seatOf({ screen, about: still, each: () => [wide], wide: shotAt(0, 0), words: [{ left: 200, right: 420, top: 300, bottom: 460 }] })
+  assert.ok(seat(1, shotAt).price >= 100)
+})
+
+test('a place where a video would lose the thing on its way round it is no good place', () => {
+  const screen = SQUARE, body = { left: 40, top: 200, right: 240, bottom: 340 }, shotAt = () => ({}), gone = { ...body, left: -300, right: -100 }
+  const seat = (each) => seatOf({ screen, about: () => body, each, wide: {}, words: [] })(1, shotAt).price
+  assert.equal(seat(() => [body, body, body]), 0)
+  assert.ok(seat(() => [body, body, gone]) >= 100, 'nothing of it at one end')
+  assert.ok(seat(() => [body, { ...body, left: -80, right: 120 }, body]) > 10, 'and less than what is asked there')
+})
+
+test('from further back all of a thing that goes in is better than the part of it the wide picture shows', () => {
+  const screen = TALL, angle = { turn: 0, tilt: 0, lens: 0.6 }, middle = { x: screen.w / 2, y: screen.h / 2 }
+  // (a thing half as wide again as the picture: a part of it goes in at once from a little further back, all of it only from much further)
+  const seen = (wide) => {
+    const about = ({ frame, drawn }) => { const k = drawn, x = middle.x + frame.dx, y = middle.y + frame.dy; return { left: x - (wide * k) / 2, right: x + (wide * k) / 2, top: y - 60 * k, bottom: y + 60 * k } }
+    const shotAt = (s) => (x, y) => ({ drawn: s, frame: { dx: x * screen.w, dy: y * screen.h } }), seat = seatOf({ screen, about, each: (shot) => [about(shot)], wide: shotAt(1)(0, 0), words: [] })
+    return (s) => seat(s, shotAt(s)).price
+  }
+  const near = seen(1.5 * screen.w)
+  assert.ok(near(0.84) >= 20, 'a part of it is no good place while all of it may go in'); assert.equal(near(0.6), 0, 'all of it is')
+  assert.ok(near(0.84) <= near(1), 'and a part from there is no worse than from here')
+  const all = setFrame({ screen, lift: { set: true }, angle, edge: setEdge(), fits: (to, m) => fits(to, m, screen), cost: none, seat: (s) => ({ x: 0, y: 0, price: near(s) }) })
+  assert.equal(all.drawn, 0.6, 'so that far back it goes')
+})
+
+test('where no place is good, the best one that was looked at is taken, from further back too', () => {
+  const angle = { turn: 0, tilt: 0, lens: 0.6 }, seat = (price) => (s) => ({ x: 0, y: 0, price: price(s) })
+  const at = (price) => setFrame({ screen: TALL, lift: { set: true }, angle, edge: setEdge(), fits: (to, m) => fits(to, m, TALL), cost: none, seat: seat(price) }).drawn
+  assert.equal(at((s) => (s < 0.7 ? 0 : 50)), 0.68, 'the first good one')
+  assert.equal(at((s) => 50 + 100 * Math.abs(s - 0.76)), 0.76, 'the least bad one')
+  assert.equal(at(() => 50), 1, 'none is better: where it was')
+})

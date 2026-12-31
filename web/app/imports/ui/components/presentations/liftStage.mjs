@@ -203,20 +203,22 @@ export function mountLift(stage) {
       }
       const boxAt = (shot, screen, { box, ...from }) => bodyIn(shot, screen, box, from), bodyOf = (id) => ({ box: boxOf(id), ...fromTo(id), round: isRound(parts.nodes.get(id)) })
       const around = (all) => ({ left: Math.min(...all.map((r) => r.left)), top: Math.min(...all.map((r) => r.top)), right: Math.max(...all.map((r) => r.right)), bottom: Math.max(...all.map((r) => r.bottom)) })
-      const things = setBy || shapeOf()?.narrow ? thingsOf(held.map((id) => ({ id, ...notes.boxes.get(id) }))).map(({ id }) => bodyOf(id)) : []
+      const thingsNow = () => thingsOf(held.map((id) => ({ id, ...notes.boxes.get(id) }))).map(({ id }) => bodyOf(id)), things = setBy || shapeOf()?.narrow ? thingsNow() : []
       // (words that stand over it in a tall picture take no room beside it there: what the step is about comes nearer to the middle)
       const over = isTall(size()) && words.some((id) => step.phone?.place?.[id])
       /** Where what a scene set by hand is about stands in this shape (sceneFrame.mjs seatOf), by how it is seen in the wide picture; for as far as a video's camera goes on round it. */
-      const seatIn = (wide, screen) => {
+      const seatIn = (wide, screen, things) => {
         if (!things.length) return null
         const about = (shot) => around(things.flatMap((one) => SWINGS.map((by) => boxAt({ ...shot, turn: shot.turn + by }, screen, one))))
-        return seatOf({ screen, about, wide, side: over ? SIDE : 1, words: words.map((id) => readIn(id, rest, screen)).filter(Boolean), head: overOf(index), foot: isTall(screen) || !insetOf(index) ? 0 : insetOf(index) + BARS })
+        const each = (shot) => SWINGS.map((by) => around(things.map((one) => boxAt({ ...shot, turn: shot.turn + by }, screen, one))))
+        return seatOf({ screen, about, each, wide, side: over ? SIDE : 1, words: words.map((id) => readIn(id, rest, screen)).filter(Boolean), head: overOf(index), foot: isTall(screen) || !insetOf(index) ? 0 : insetOf(index) + BARS })
       }
       const setBeside = () => { const stage = setOn(), wide = restOf(index, stage); return { screen: size(), edge: roomBeside(wordsIn(words, wide, stage, true).filter((b) => b.right > 0 && b.left < stage.w && b.bottom > 0 && b.top < stage.h), stage, setEdge(), lit), fits: (to, room) => { const frame = view.frameFor({ ...to, rise: 1 }, held.length ? { ...cast, lit: held } : cast, room); return shapeOf()?.narrow && held.length ? fitted({ screen: size(), angle: to, frame, room, body: (shot) => around(held.map((id) => boxAt(shot, size(), bodyOf(id)))) }) : frame } } }
       const written = every.filter((id) => !words.includes(id) && !cast.hidden.includes(id) && notes.boxes.get(id) && withWords(parts.nodes.get(id)))
       const setIn = (to = lift, seen = angle, ease = null) => {
         const by = setBeside(), wide = { ...seen, ...setFrame({ ...by, lift: to, angle: seen, cost: () => 0 }) }, { h } = by.screen, { high } = stageIn(by.screen), [top, foot] = [(h - h / high) / 2, (h + h / high) / 2]
-        const seat = high > 1.001 ? seatIn(wide, by.screen) : null, first = seat ? { ...seen, ...setFrame({ ...by, lift: to, angle: seen, seat, cost: () => 0, ease: () => 1 }) } : wide
+        // (asked now: how far the layers go apart is known only once the engine has the slate, and the first step in 3D is planned before that)
+        const things = high > 1.001 ? thingsNow() : [], seat = high > 1.001 ? seatIn(wide, by.screen, things) : null, first = seat ? { ...seen, ...setFrame({ ...by, lift: to, angle: seen, seat, cost: () => 0, ease: () => 1 }) } : wide
         const whole = high > 1.001 ? written.filter((id) => { const r = textAt(wide, by.screen, id); return !lostAt(r, by.screen) && r.bottom > top && r.top < foot }) : []
         const kept = high > 1.001 ? things.filter((one) => wholeAt(boxAt(first, by.screen, one), by.screen)) : []
         const shot = setFrame({ ...by, lift: to, angle: seen, seat, cost: costIn(by.screen, wordsIn(words, rest, by.screen), whole, seen, BY_HAND, kept), ease })

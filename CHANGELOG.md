@@ -102,6 +102,9 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - "How our setup works: users, server, database" is drawn as a diagram with its parts joined, not as a board with the parts as tasks.
 - Browsers, servers, databases, queues and other technical parts get their own shapes and icons in every technical drawing, in English, German and Spanish.
 - An earlier version you restore stays as it was saved. A note an agent had changed before that could go back to the agent's words a moment later.
+- **An upright or square video of a 3D scene you set by hand shows what you set.** In some places close to the thing, or off to one side, the video
+  could lose it, or bring it in late. Now it is in the picture by the time the camera arrives and stays there, from the side you chose, a little
+  further back where it has to be.
 
 #### Security
 

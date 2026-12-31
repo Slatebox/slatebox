@@ -125,6 +125,33 @@ export function planOf({ steps, said = [], looks = [], score = 'first-light', pi
   return { timetable, seconds: timetable.seconds, moves, closes, again, short, asked: steps.reduce((sum, { duration }) => sum + (duration || 0) / 1000, 0), ...heard({ piece, score, moves, origin, closes, bar, again, lifts: ways.some((way) => way?.kind === 'lift') }) }
 }
 
+/** On its way to a scene set by hand, what that is about is in the picture after so many seconds at the latest; and so many it takes once a move that was slower is made shorter. */
+export const LATE = 1.25, IN_SIGHT = 1.15
+/** All of what these say a step is about, as one rectangle, and how much of that is in the picture. notes: film.stands' or steadied's, with the picture's size. */
+export function inPicture(notes, { w, h }) {
+  const things = new Set(thingsOf(notes.map(({ id, box }) => ({ id, ...box }))).map(({ id }) => id)), all = notes.filter(({ id }) => things.has(id))
+  if (!all.length) return 0
+  const left = Math.min(...all.map((r) => r.left)), top = Math.min(...all.map((r) => r.top)), right = Math.max(...all.map((r) => r.right)), bottom = Math.max(...all.map((r) => r.bottom))
+  return (Math.max(0, Math.min(right, w) - Math.max(left, 0)) * Math.max(0, Math.min(bottom, h) - Math.max(top, 0))) / Math.max(1e-6, (right - left) * (bottom - top))
+}
+/**
+ * A move after which what the step is about comes into the picture too late, made shorter by as much. It lands on the same moment of the music.
+ * move: { from, to, lands }; seen(second): whether it is in the picture then → { from, to, long }, or null: it is soon enough
+ */
+export function sooner({ from, to, lands }, seen) {
+  if (to - from <= LATE || seen(from + LATE)) return null
+  let early = from + LATE, late = to
+  for (let round = 0; round < 6; round += 1) { const mid = (early + late) / 2; if (seen(mid)) late = mid; else early = mid }
+  const by = IN_SIGHT / (late - from), way = { from: lands - (lands - from) * by, to: lands + (to - lands) * by }
+  return { ...way, long: way.to - way.from }
+}
+/** The same move from now on: way: sooner's. Its step is on its way then, and its air is heard then. */
+export function shorten({ timetable, hits, moves }, move, { from, to, long }) {
+  const was = airOf(move), air = hits.find(([kind, at]) => kind === 'air' && at === was)
+  if (air) air[1] = airOf({ from, long })
+  Object.assign(timetable.steps[move.step], { from, to }); Object.assign(move, { from, to, long })
+}
+
 /** Other ways to go on, tried one after the other: round as planned, the other way, half as far, or not at all; and nearer, or back. */
 const GOES = [[1, 1], [-1, 1], [1, -1], [-1, -1], [0.5, -1], [-0.5, -1], [0, 1], [0, -1]]
 /**
@@ -138,6 +165,8 @@ export function steadied(drift, seconds, stands, page) {
   return GOES.map(([round, near]) => [drift[0] * round, drift[1], drift[2] * near]).find(holds) ?? [0, 0, 0]
 }
 
+/** When the air of a move is heard: it is loudest in the middle of its 1.6 seconds, as the camera is quickest in the middle of its way. */
+const airOf = ({ from, long }) => Math.max(0, from + long * 0.42 - 0.8)
 /** What is heard: the music enters part by part as the film goes, and each move has its air and its landing. */
 function heard({ piece, score, moves, origin, closes, bar, again, lifts }) {
   const round = 4 * bar, phase = ((-origin % round) + round) % round, at = (k) => moves[Math.min(k, moves.length - 1)]?.lands ?? 0
@@ -154,8 +183,7 @@ function heard({ piece, score, moves, origin, closes, bar, again, lifts }) {
       hits.push(['bloom', lands, 0])
       continue
     }
-    // (the air is loudest in the middle of its 1.6 seconds, as the camera is quickest in the middle of its way)
-    if (long) hits.push(['air', Math.max(0, from + long * 0.42 - 0.8), kind === 'flight' ? -13 : -8])
+    if (long) hits.push(['air', airOf({ from, long }), kind === 'flight' ? -13 : -8])
     hits.push(kind === 'settle' ? ['low', lands, -9, piece.chords[0].bass] : ['bell', lands, lifts && kind !== 'flight' ? -9 : -12, bells[i % bells.length]])
   }
   if (!again) hits.push(['end', closes, 0])

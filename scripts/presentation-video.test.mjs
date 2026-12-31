@@ -9,7 +9,7 @@ import { creditIn, creditsToPost, shortCredits } from '../web/app/imports/ui/com
 import { creditText } from '../web/app/imports/api/common/picture-credit.mjs'
 import { gradientOf, layersOf, readLayer } from '../web/app/imports/ui/components/presentations/video/ground.mjs'
 import { mp4Of } from '../web/app/imports/ui/components/presentations/video/mp4.mjs'
-import { CLOSING, FPS, SHAPES, TOO_LONG, TOO_MANY, planOf, planOwn, sizeOf, standsFor, steadied } from '../web/app/imports/ui/components/presentations/video/plan.mjs'
+import { CLOSING, FPS, IN_SIGHT, SHAPES, TOO_LONG, TOO_MANY, planOf, planOwn, shorten, sizeOf, sooner, standsFor, steadied } from '../web/app/imports/ui/components/presentations/video/plan.mjs'
 import { piecesOf } from '../web/app/imports/ui/components/presentations/timed/sound.mjs'
 import { laidFor } from '../web/app/imports/ui/components/presentations/video/room.mjs'
 import { lagOf } from '../web/app/imports/ui/components/presentations/video/sound.mjs'
@@ -568,4 +568,19 @@ test('whose pictures a step shows is said over a narrow step and in three lines 
   // for the text of the post: each once, whole, with its addresses
   assert.equal(creditsToPost([{ credits: [one(12, 0), one(12, 1)] }, {}, { credits: [one(12, 1)] }]), ['Pictures:', one(12, 0), one(12, 1)].join('\n'))
   assert.equal(creditsToPost([{}, { credits: [] }]), '')
+})
+
+test('a move after which the thing comes into the picture too late is made shorter by as much, and lands on the same moment of the music', () => {
+  const move = { from: 10, to: 12, lands: 11.7 }
+  assert.equal(sooner(move, (second) => second >= 11), null, 'soon enough: as it was')
+  assert.equal(sooner({ from: 10, to: 11.1, lands: 11 }, () => false), null, 'as short as that already')
+  // (it is there after three quarters of its way: 1.5 s)
+  const { from, to } = sooner(move, (second) => second >= 11.5)
+  assert.ok(Math.abs(0.75 * (to - from) - IN_SIGHT) < 0.03, `${0.75 * (to - from)}`)
+  assert.ok(from > 10 && to < 12 && Math.abs((11.7 - from) / (to - from) - 0.85) < 1e-9, 'it lands where it landed')
+  // (its step and its air go with it, and nothing else does)
+  const plan = { timetable: { steps: [{ from: 0, to: 0 }, { from: 10, to: 12 }] }, hits: [['bell', 11.7, -9], ['air', 10 + 2 * 0.42 - 0.8, -8], ['air', 3, -8]], moves: [{ step: 1, ...move, long: 2 }] }
+  shorten(plan, plan.moves[0], { from, to, long: to - from })
+  assert.deepEqual(plan.timetable.steps, [{ from: 0, to: 0 }, { from, to }])
+  assert.deepEqual(plan.hits, [['bell', 11.7, -9], ['air', from + (to - from) * 0.42 - 0.8, -8], ['air', 3, -8]])
 })
