@@ -241,12 +241,16 @@ test('a server without infographics shows no filter for them, and a link to it o
 })
 
 test('an empty library gives the row its room back where that is below the window, and nothing in sight moves', async () => {
-  const answer = (from) => Promise.resolve(from === 'courses' ? { courses: [] } : { items: [] }), at = win.HTMLElement.prototype.getBoundingClientRect
+  const at = win.HTMLElement.prototype.getBoundingClientRect
   try {
     for (const [top, kept] of [[2000, false], [300, true]]) {
       win.HTMLElement.prototype.getBoundingClientRect = () => ({ top, left: 0, width: 0, height: 0, bottom: top, right: 0 })
-      const page = await draw(answer), room = () => page.host.querySelector('[data-ready-room]').dataset.readyRoom
+      // (the lists are on their way until the test lets them come: answered at once, a fast page had them before it was asked)
+      let come
+      const sent = new Promise((r) => { come = r })
+      const page = await draw((from) => sent.then(() => (from === 'courses' ? { courses: [] } : { items: [] }))), room = () => page.host.querySelector('[data-ready-room]').dataset.readyRoom
       assert.equal(room(), 'kept', 'its room is kept while the lists are on their way')
+      come()
       await page.until(() => page.asked.length >= 3, 'the reads')
       await page.rest()
       assert.equal(room(), kept ? 'kept' : 'none', `at ${top}`)
