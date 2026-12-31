@@ -186,6 +186,7 @@ jobs:
       # maintainers run the whole group (npm run test:self-host) with the app installed, and the
       # post-ship full suite runs it. Every other file in the group runs here; server-admin-early, which
       # needs four of the app's packages and nothing else, in a step of its own below.
+      # scripts/self-host-list.test.mjs (test:groups) reads this list and runs it in a copy without packages, before a push.
       - name: Self-host tests
         run: |
           mapfile -t files < <(node -p "require('./package.json').scripts['test:self-host'].split(' ').filter(f => f.endsWith('.test.mjs')).join('\\n')" \
