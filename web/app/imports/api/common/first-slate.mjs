@@ -291,11 +291,15 @@ const boardItems = text => (headingOf(text) || linesOf(text).length > 1 ? headed
 // a drawing or an explanation asked for beside the list ("and a drawing of how a card moves", "explain why cards wait")
 const DRAWN = /(?:^|[\s,;])(?:drawings?|diagrams?|sketch(?:es)?|pictures?|illustrations?|explanations?|zeichnung|skizze|schaubild|diagramm|erklärung|dibujo|diagrama|esquema|explicación|dessin|schéma|croquis|explication|disegno|spiegazione|desenho|explicação),?\s+(?:of|for|how|that|which|showing|von|vom|für|der|des|wie|de|del|sobre|cómo|du|sur|comment|di|che|do|da|como)(?=\s)|(?:^|[\s,;])(?:explain|show|tell|erkläre?|zeige?|explica|explique|spiega)\s+(?:me\s+|us\s+|mir\s+|uns\s+)?(?:how|why|what|who|wie|warum|was|wer|cómo|por qué|qué|comment|pourquoi|come|perché)(?=\s)/iu
 /** Whether they want more than a list, in words that are no list of bullets: it is the agent's, whole. */
-const OPENS = /^(?:(?:and|plus|also|und|dazu|y|e|et)\s+)?(?:(?:an?|the|eine?n?|die|das|una?|el|la|une?|le|um|uma|uno)\s+)?(?:\p{L}+\s+)?$/iu
+const OPENS = /^(?:(?:an?|the|eine?n?|die|das|una?|el|la|une?|le|um|uma|uno)\s+)?(?:\p{L}+\s+)?$/iu
+const ALSO = /^(?:and|plus|also|und|dazu|y|e|et)\s+(?:(?:then|also|dann|auch|luego|también|puis|aussi|poi|anche|depois|também)\s+)*/iu
 const wantsMore = text => !linesOf(text).some(line => BULLET.test(line)) && [...tidy(text).matchAll(new RegExp(DRAWN, 'giu'))].some(found => {
   // the part it stands in, up to it: "review the drawing of the hall" is a task
   const said = tidy(text).slice(0, found.index + 1), part = said.slice(Math.max(...[...'\n,;:.?!'].map(end => said.lastIndexOf(end))) + 1).trim()
-  return !part || part === found[0].trim()[0] || (OPENS.test(part + ' ') && !DOING.test(part + ' x') && !JOB.test(part + ' '))
+  if (!part || part === found[0].trim()[0]) return true
+  // after "and" it may have a few words of its own before it: "and we need a diagram of the flow"
+  const own = `${part} `.replace(ALSO, ''), added = own !== `${part} `
+  return !DOING.test(`${own}x`) && !JOB.test(own) && !JOB_ES.test(own) && (OPENS.test(own) || (added && words(own) <= 4))
 })
 // the names a board's columns carry: "To do, Doing, Done" are columns, never three cards
 const COLUMN_NAME = /^(?:to[\s-]?do|backlog|ready|next(?: up)?|doing|in[\s-]progress|wip|(?:in |to )?review|in testing|blocked|waiting|on hold|done|completed?|finished|zu tun|offen|geplant|in (?:arbeit|bearbeitung|prüfung)|geprüft|wartet|blockiert|fertig|erledigt|pendientes?|por hacer|en (?:curso|progreso|proceso|revisión)|haciendo|revisión|bloqueado|hecho|terminado|listo|à faire|en cours|en revue|à valider|terminé|fait|bloqué|da fare|in corso|fatto|a fazer|em (?:andamento|progresso)|fazendo|feito|concluído)$/i
@@ -401,7 +405,7 @@ const asksFor = text => {
   return measures(rest)
 }
 // bullets that are jobs ("Wedding", then "- Book the hall", "- Order the cake") are their tasks, whatever the line above them names
-const JOB_ES = /^\p{L}+[aei]r(?:\s|$)/iu
+const JOB_ES = /^(?!(?:wir|mir|dir|ihr|hier|vier|par|her|their)\s)\p{L}+[aei]r(?:\s|$)/iu
 const asksOf = input => {
   const said = tidy(input), text = withHeading(input)
   const parts = text === said ? [] : linesOf(text).slice(1).map(line => line.replace(BULLET, ''))

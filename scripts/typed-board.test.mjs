@@ -132,3 +132,13 @@ test('175 typed starts get what they got', () => {
   assert.equal(Object.keys(STARTS).length, 175)
   assert.deepEqual(Object.fromEntries(Object.keys(STARTS).map((words) => [words, got(words)])), STARTS)
 })
+
+test('a few words before the drawing do not hide it ("and we need a diagram of the flow"), and a job with a drawing in it stays a job', () => {
+  for (const words of ['Sprint board: fix login, ship export, and we need a diagram of the flow', 'Kanban: fix login, ship export, and then also a drawing of how a card moves', 'Tasks: call Ana, order paint, and then a drawing of the hall',
+    'Kanban: reparar la puerta, llamar a Ana, y también un dibujo de cómo se mueve', 'Aufgaben: Ana anrufen, Farbe bestellen, und wir brauchen eine Zeichnung von dem Saal', 'Kanban: réparer la porte, appeler Ana, et aussi un schéma du parcours']) assert.equal(got(words), 'the agent', words)
+  for (const [words, last] of [['Tasks: call Ana, order paint, and send the drawing of the hall', 'send the drawing of the hall'], ['Tasks: call Ana, order paint, and then check the picture of the hall', 'check the picture of the hall'], ['Tareas: llamar a Ana, comprar pintura, y enviar el dibujo de la sala', 'enviar el dibujo de la sala']]) {
+    const board = got(words)
+    assert.equal(board.cards?.length, 3, words)
+    assert.ok(board.cards[2].endsWith(last), board.cards[2])
+  }
+})
