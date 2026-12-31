@@ -7,8 +7,10 @@ import { test } from 'node:test'
 import http from 'node:http'
 import { brotliDecompressSync, gunzipSync } from 'node:zlib'
 import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { createDynamicImportCache, cacheKey, acceptsBrotli, acceptsGzip, DYNAMIC_IMPORT_PATH } from '../web/app/server/launch/dynamic-import-cache.mjs'
 import { publicFileCacheControl, staticCacheHandler, FONT_CACHE, ASSET_CACHE } from '../web/app/server/launch/static-cache.mjs'
+import { mountCourseRoutes } from '../web/app/server/learn/course-og.mjs'
 import { busyHandler, busyPage, createBusyGate, isPageLoad } from '../web/app/server/launch/busy.mjs'
 import { ensureLaunchIndexes, LAUNCH_INDEXES } from '../web/app/server/migrations/launch-indexes-001.mjs'
 
@@ -214,6 +216,20 @@ test('the header is set only on a file answer, never on the page a missing file 
   assert.equal(run('/fonts/missing.css', 200, 'text/html; charset=utf-8'), 'public, max-age=0')
   assert.equal(run('/fonts/fonts.css', 404, 'text/plain'), 'public, max-age=0')
   assert.equal(run('/fonts/inter/inter.woff2', 304, null), FONT_CACHE)
+})
+
+test('an item\'s share picture in the library is no public file: it keeps the time its own route gives it', async () => {
+  const app = createRequire(new URL('../web/app/package.json', import.meta.url))('express')()
+  app.use(staticCacheHandler)
+  mountCourseRoutes(app, { og: { picture: async (slug) => (slug === 'a-board' ? { png: Buffer.from('png'), etag: '"1"' } : null) } })
+  const server = app.listen(0, '127.0.0.1')
+  await new Promise((ready) => server.once('listening', ready))
+  const ask = (path, headers = {}) => fetch(`http://127.0.0.1:${server.address().port}${path}`, { headers }).then(({ status, headers: h }) => [status, h.get('cache-control')])
+  try {
+    assert.deepEqual(await ask('/library/a-board/og.png?v=2'), [200, 'public, max-age=300'])
+    assert.deepEqual(await ask('/library/a-board/og.png', { 'if-none-match': '"1"' }), [304, 'public, max-age=300'])
+  } finally { server.close() }
+  assert.equal(publicFileCacheControl('/library/budget-still.svg'), ASSET_CACHE)
 })
 
 test('the busy page: only page loads, after two slow windows, until the loop is calm', () => {
