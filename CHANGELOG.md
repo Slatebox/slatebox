@@ -45,6 +45,9 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ### Fixed
 
+- What you type to start a slate is no longer cut into cards when it is a sentence. "Our sprint board with To do, Doing and Done, and a
+  drawing of how a card moves" goes to Ask Slatebox, which reads it whole before anything is made. A list of tasks is still a board at
+  once, and column names you give ("Kanban: To do, Doing, Done") become its columns.
 - What Ask Slatebox answers about a board stays the answer in every language. A German request to move a card could end in a drawing that
   failed, in place of the reply.
 - **Pictures that a slate still uses are checked twice** before anything is cleared away.

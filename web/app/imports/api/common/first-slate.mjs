@@ -243,8 +243,10 @@ const SITE = /\bhttps?:\/\/|\bwww\.|\b[a-z0-9][\w-]*\.(?:com|io|org|net|dev|ai|e
 const FIRST_PERSON = /\bI(?=\s+[a-z])|\b(?:I'm|I’m|I've|I’ve|I'd|I’d)\b|\b(?:me|my|mine|we|our|ours|myself|ourselves)\b|\bus\b/
 const FIRST_PERSON_CAP = /\b(?:Me|My|We|Our)\b/
 // a linking word between words ("onboarding for new hires"); one that opens an item is a column name ("To do", "In review")
-const LINKING = /\s(?:for|to|in|on|at|with|about|from|by|of|into|than|how|what|why|when|where|who|which|if|so|but|or|is|are|was|were|be)\b/i
+const LINKING = /\s(?:for|to|in|on|at|with|about|from|by|of|into|than|how|what|why|when|where|who|which|if|so|but|or|is|are|was|were|be)\b|\s(?:mit|für|von|vom|zum|zur|wie|con|para|del|cómo|avec|pour|sur|comment|per|com)(?=\s)/i
 const IMPERATIVE = /^(?:explain|help|compare|plan|make|write|read|build|show|teach|map|design|create|draw|tell|describe|summari[sz]e|find|list|give|research|analy[sz]e|outline|review)\s+\S/i
+// "Planning board, velocity 24, bugs first" says what board they want, it is no list
+const A_BOARD = /\b(?:board|tablero|tableau)$/i
 const firstPerson = text => FIRST_PERSON.test(text) || FIRST_PERSON_CAP.test(text)
 const nounPhrase = part => words(part) <= 4 && !LINKING.test(part.replace(/^and\s+/i, '').trim())
 const itemsOf = (text, { headed = false } = {}) => {
@@ -256,11 +258,47 @@ const itemsOf = (text, { headed = false } = {}) => {
   const parts = line.split(/\s*[,;]\s*/).filter(Boolean)
   const list = headed
     ? parts.length > 2 || (parts.length === 2 && parts.every(part => words(part) <= 4))
-    : parts.length > 2 && !firstPerson(line) && !IMPERATIVE.test(line) && parts.every(nounPhrase)
+    : parts.length > 2 && !firstPerson(line) && !IMPERATIVE.test(line) && !A_BOARD.test(parts[0]) && parts.every(nounPhrase)
   return list ? parts.map(part => part.replace(/^and\s+/i, '').slice(0, 80)) : []
 }
 // the items after a heading (or after a kind they name): read as a headed list
 const headedItems = text => (SITE.test(text) ? [] : itemsOf(afterHeading(text), { headed: true }))
+
+// ---- a list, a sentence, or the names of columns ----------------------------------------------------------------------
+// Typed words are understood first (owner, 2026-12-02): "Our sprint board with To do, Doing and Done, and a drawing of how a card
+// moves" was a board whose cards were pieces of that sentence (TEST, 2026-12-31). A board they name takes cards only from lines
+// they wrote or from what stands after a colon; without either the words are a sentence, and the agent's.
+const linesOf = text => tidy(text).split('\n').map(line => line.trim()).filter(Boolean)
+const BULLET = /^(?:[-*•]|\d+[.)])\s+/
+/** The line over their bullets is the list's name ("Office move", then "- Book the movers"), as if they had written a colon. */
+const withHeading = text => {
+  const [first, ...rest] = linesOf(text)
+  return rest.length > 1 && first.length <= 80 && !BULLET.test(first) && !/[:.?!]$/.test(first) && !first.includes(':') && rest.every(line => BULLET.test(line)) ? [first + ':', ...rest].join('\n') : tidy(text)
+}
+const boardItems = text => (headingOf(text) || linesOf(text).length > 1 ? headedItems(text) : [])
+// a drawing or an explanation asked for beside the list ("and a drawing of how a card moves", "explain why cards wait")
+const DRAWN = /(?:^|[\s,;])(?:drawings?|diagrams?|sketch(?:es)?|pictures?|illustrations?|explanations?|zeichnung|skizze|schaubild|diagramm|erklärung|dibujo|diagrama|esquema|explicación|dessin|schéma|croquis|explication|disegno|spiegazione|desenho|explicação),?\s+(?:of|for|how|that|which|showing|von|vom|für|der|des|wie|de|del|sobre|cómo|du|sur|comment|di|che|do|da|como)(?=\s)|(?:^|[\s,;])(?:explain|show|tell|erkläre?|zeige?|explica|explique|spiega)\s+(?:me\s+|us\s+|mir\s+|uns\s+)?(?:how|why|what|who|wie|warum|was|wer|cómo|por qué|qué|comment|pourquoi|come|perché)(?=\s)/iu
+/** Whether they want more than a list, in words that are no list of bullets: it is the agent's, whole. */
+const OPENS = /^(?:(?:and|plus|also|und|dazu|y|e|et)\s+)?(?:(?:an?|the|eine?n?|die|das|una?|el|la|une?|le|um|uma|uno)\s+)?(?:\p{L}+\s+)?$/iu
+const wantsMore = text => !linesOf(text).some(line => BULLET.test(line)) && [...tidy(text).matchAll(new RegExp(DRAWN, 'giu'))].some(found => {
+  // the part it stands in, up to it: "review the drawing of the hall" is a task
+  const said = tidy(text).slice(0, found.index + 1), part = said.slice(Math.max(...[...'\n,;:.?!'].map(end => said.lastIndexOf(end))) + 1).trim()
+  return !part || part === found[0].trim()[0] || (OPENS.test(part + ' ') && !DOING.test(part + ' x') && !JOB.test(part + ' '))
+})
+// the names a board's columns carry: "To do, Doing, Done" are columns, never three cards
+const COLUMN_NAME = /^(?:to[\s-]?do|backlog|ready|next(?: up)?|doing|in[\s-]progress|wip|(?:in |to )?review|in testing|blocked|waiting|on hold|done|completed?|finished|zu tun|offen|geplant|in (?:arbeit|bearbeitung|prüfung)|geprüft|wartet|blockiert|fertig|erledigt|pendientes?|por hacer|en (?:curso|progreso|proceso|revisión)|haciendo|revisión|bloqueado|hecho|terminado|listo|à faire|en cours|en revue|à valider|terminé|fait|bloqué|da fare|in corso|fatto|a fazer|em (?:andamento|progresso)|fazendo|feito|concluído)$/i
+// and what a card goes through on a board of its own ("Hiring board: Applied, Interview, Offer, Hired"): columns only where the heading says board
+const STAGE_NAME = /^(?:new|open|assigned|closed|applied|screen(?:ing|ed)|interview(?:ing|s)?|offer(?:ed)?|hired|rejected|leads?|qualified|proposal|negotiation|won|lost|draft|approved|published|shipped|delivered|paid)$/i
+const BOARD_NAMED = /(?:^|[\s-])(?:boards?|kanban|pipeline|tablero|tableau|funnel)(?:\s|$)/i
+/** Their columns, when that is what they wrote: { columns } to make at once, { doubt: true } for the agent, or null (no columns). */
+const columnsIn = (items, heading) => {
+  const names = items.flatMap(item => item.split(/\s+(?:and|und|y|et|e)\s+/i)).map(name => name.trim()).filter(Boolean)
+  const board = BOARD_NAMED.test(heading), known = names.filter(name => COLUMN_NAME.test(name) || (board && STAGE_NAME.test(name))).length
+  if (known < 2) return null
+  const others = names.filter(name => !COLUMN_NAME.test(name) && !(board && STAGE_NAME.test(name)))
+  const clean = (others.length < 2 || COLUMN_NAME.test(names.at(-1))) && !others.some(name => JOB.test(name) || DOING.test(name) || DOING_DE.test(name)) && names.length <= 5 && new Set(names.map(name => name.toLowerCase())).size === names.length && names.every(name => words(name) <= 3)
+  return clean && (heading ? known * 2 >= names.length : known === names.length) ? { columns: names } : known * 2 >= names.length ? { doubt: true } : null
+}
 
 // A roadmap they name ("A roadmap for Q1: …", "Product roadmap"), read by the roadmap plan
 const ROADMAP = /\broad[\s-]?maps?\b/i
@@ -296,14 +334,14 @@ const headNoun = heading => heading.trim().split(HEAD_ENDS)[0]
 // things of a kind, in its last word ("Party supplies", "Einkaufsliste", "Tareas")
 const THINGS = /(?:^|[\s-])(?:lists?|checklists?|tasks?|to-?dos?|to do|backlog|errands|chores|groceries|shopping|packing|items|topics|ideas|bugs|issues|questions|guests|names|supplies|materials|ingredients|things|cards|lanes|columns|\p{L}*liste|\p{L}*aufgaben|einkauf|einkäufe|besorgungen|\p{L}*themen|ideen|fehler|fragen|gäste|zutaten|sachen|dinge|lista|tareas|compras?|pendientes|recados|temas|errores|preguntas|invitados|ingredientes|materiales|cosas)$/iu
 // something to be made or held, wherever it stands in it ("Lesson plan", "Hochzeit im Mai", "Clase sobre Roma")
-const MADE_THING = /(?:^|[\s-])(?:lessons?|course|class|curriculum|syllabus|workshop|talk|presentation|speech|webinar|seminar|training|tutorial|guide|handbook|essay|report|article|newsletter|proposal|pitch|agenda|itinerary|trip|vacation|holiday|weekend|party|wedding|event|conference|meeting|offsite|retreat|interview|exam|quiz|comparison|analysis|strategy|program(?:me)?|schedule|steps|stages|\p{L}+plan|unterricht|\p{L}*stunde|\p{L}*kurs|vortrag|präsentation|tagesordnung|ablauf|\p{L}*reise|ausflug|\p{L}*feier|hochzeit|\p{L}*fest|vergleich|bericht|aufsatz|schulung|konferenz|besprechung|programm|strategie|konzept|leitfaden|wochenende|clase|lección|curso|taller|charla|presentación|discurso|formación|guía|ensayo|informe|artículo|propuesta|orden del día|viaje|vacaciones|fiesta|boda|evento|conferencia|reunión|comparación|comparativa|análisis|estrategia|programa|horario)$|(?:^|[\s-])(?:lesson|course|class|workshop|training|onboarding|meeting|trip|event|wedding|party|reise|ausflug|kurs|vortrag|clase|curso|taller|charla|viaje|fiesta|boda|evento)\s|^plan\s+(?:for|of|to|de|del|para|für)\s/iu
+const MADE_THING = /(?:^|[\s-])(?:lessons?|course|class|curriculum|syllabus|workshop|talk|presentation|speech|webinar|seminar|training|tutorial|guide|handbook|essay|report|article|newsletter|proposal|pitch|agenda|itinerary|trip|vacation|holiday|weekend|party|wedding|event|conference|meeting|offsite|retreat|interview|exam|quiz|comparison|analysis|strategy|program(?:me)?|schedule|steps|stages|swot|supply chain|lieferkette|cadena de suministro|\p{L}*analyse|análisis|analisi|análise|\p{L}+plan|unterricht|\p{L}*stunde|\p{L}*kurs|vortrag|präsentation|tagesordnung|ablauf|\p{L}*reise|ausflug|\p{L}*feier|hochzeit|\p{L}*fest|vergleich|bericht|aufsatz|schulung|konferenz|besprechung|programm|strategie|konzept|leitfaden|wochenende|clase|lección|curso|taller|charla|presentación|discurso|formación|guía|ensayo|informe|artículo|propuesta|orden del día|viaje|vacaciones|fiesta|boda|evento|conferencia|reunión|comparación|comparativa|análisis|estrategia|programa|horario)$|(?:^|[\s-])(?:lesson|course|class|workshop|training|onboarding|meeting|trip|event|wedding|party|reise|ausflug|kurs|vortrag|clase|curso|taller|charla|viaje|fiesta|boda|evento)\s|^plan\s+(?:for|of|to|de|del|para|für)\s/iu
 // the same words anywhere, for a request that makes a list ("Erstelle eine Packliste für Rom", "Haz una lista de compras")
 const THINGS_NAMED = /(?:^|\s)(?:\p{L}*liste|\p{L}*aufgaben|lista|tareas|pendientes)(?:\s|$)/iu
 // how something works, or what it is built of: its parts are drawn, joined to each other, never tasks to do ("How our AWS setup works: users, CloudFront, S3").
 // "Office setup: desks, chairs" names things to get: a setup counts only where it is one of computers
 const WORKINGS = /^(?:how\s.+\s(?:works?|connects?|talks?|flows?|fits? together|hangs? together|(?:is|are) (?:built|connected|wired|hosted|deployed|set up))|wie\s.+\s(?:funktioniert|funktionieren|zusammenh\p{L}+|aufgebaut (?:ist|sind))|cómo\s+(?:funciona\p{L}*|se conecta\p{L}*|están?\s(?:conectad|construid|hech|montad|organizad)[oa]s?)\s.+)$/iu
 const BUILT_OF = /(?:^|[\s-])(?:architectures?|infrastructure|tech stack|topology|\p{L}*architektur|\p{L}*infrastruktur|arquitectura|infraestructura|(?:aws|azure|gcp|google cloud|cloud|server|network|system|hosting|deployment|software|app|web ?shop|website|home ?lab|wifi|wi-fi|smart home) set-?up)(?:\s|$)/iu
-const COMPARES = /(?:^|\s)(?:compar(?:e|es|ing|ison|ar|a|ación|ativa)|versus|vs\.?|vergleich\p{L}*|pros and cons|pros y contras|vor- und nachteile)(?:\s|$)/iu
+const COMPARES = /(?:^|\s)(?:compar(?:e|es|ing|ison|ar|a|ación|ativa)|versus|vs\.?|vergleich\p{L}*|comparer|comparez|comparaison|confront\p{L}*|pros and cons|pros y contras|vor- und nachteile)(?:\s|$)/iu
 const ASKING_DE_ES = /^(?:(?:bitte|kannst du|können wir|könntest du|ich (?:möchte|will|brauche)|wir (?:möchten|wollen|brauchen)|hilf (?:mir|uns)(?: bei)?|por favor|puedes|podemos|quiero|queremos|necesito|necesitamos|ayúda(?:me|nos)(?: a)?)\s+)*(?:plane|organisiere|erstelle|mache?|entwirf|schreibe?|zeige?|erkläre?|bereite|gestalte|skizziere|zeichne|baue?|planea|planifica|organiza|crea|haz(?:me|nos)?|prepara|diseña|escribe|explica|muestra|dibuja|arma|planear|planificar|organizar|crear|hacer|preparar|diseñar)\s+\S/iu
 // parts that say what about it, not which ones: criteria, chapters, stages
 const FACET = /^(?:the\s+)?(?:prices?|costs?|pricing|support|security|privacy|quality|speed|features|pros|cons|goals?|risks?|timeline|budget|agenda|intro(?:duction)?|background|problem|solution|methods?|results?|summary|conclusion|next steps|warm-?up|wrap-?up|labs?|quiz|exercises?|discussion|homework|q&a|practice|theory|preise?|kosten|sicherheit|qualität|ziele?|risiken|zeitplan|einleitung|einstieg|hauptteil|schluss|übung(?:en)?|zusammenfassung|fazit|hausaufgaben?|precios?|costos?|costes?|soporte|seguridad|calidad|objetivos?|metas?|riesgos?|presupuesto|introducción|desarrollo|cierre|ejercicios?|práctica|teoría|resumen|conclusión|tarea)$/iu
@@ -350,8 +388,24 @@ const asksFor = text => {
   if (rest.length && (COMPARES.test(first) || ((ASKING.test(first) || ASKING_DE_ES.test(first)) && !rest.every(part => IMPERATIVE.test(part) || JOB.test(part + ' ') || ASKING.test(part) || ASKING_DE_ES.test(part))))) return true
   return measures(rest)
 }
+// bullets that are jobs ("Wedding", then "- Book the hall", "- Order the cake") are their tasks, whatever the line above them names
+const JOB_ES = /^\p{L}+[aei]r(?:\s|$)/iu
+const asksOf = input => {
+  const said = tidy(input), text = withHeading(input)
+  const parts = text === said ? [] : linesOf(text).slice(1).map(line => line.replace(BULLET, ''))
+  return asksFor(parts.length && (jobs(parts) || parts.filter(part => JOB_ES.test(part)).length * 2 > parts.length) ? said : text)
+}
 // how a line of a list of jobs opens
 const JOB = /^(?:[-*•]|\d+[.)]|call|book|fix|hire|send|buy|order|update|ship|test|check|ask|meet|pay|clean|email|finish|get|pick|move|add|invite|print|publish|launch|sign|set)\s/i
+
+// the cards of a kanban they name: none where the parts say who, how or how many ("Kanban: login, export, who does what")
+const kanbanItems = text => {
+  const items = wantsMore(text) ? [] : boardItems(text)
+  return linesOf(text).length < 2 && (items.some(part => WANTED.test(part)) || measures(items)) ? [] : items
+}
+/** The columns they name in place of tasks (columnsIn), on a kanban, under any heading or alone. */
+const columnsOf = (text, kind, asked) => (asked || (kind && kind.id !== 'kanban') || roadmapNamed(text) || (!kind && THINGS_NAMED_IN.test(headingOf(text))) ? null
+  : columnsIn(headingOf(text) || kind ? boardItems(text) : itemsOf(text), headingOf(text)))
 
 /**
  * Their own words, read with no agent call (first match wins): a launch, pipeline or budget brief; lanes
@@ -361,23 +415,26 @@ const JOB = /^(?:[-*•]|\d+[.)]|call|book|fix|hire|send|buy|order|update|ship|t
  * `route` names which.
  */
 export function resolveFirstText(input) {
-  const text = tidy(input)
+  const text = withHeading(input)
   if (!text || !fitsWords(text)) throw new Error(`Say it in up to ${WORDS_SAID} characters.`)
-  const brief = text.replace(/(?<!\s)\s*\n\s*/g, ' ')
+  const brief = text.replace(/(?<!\s)\s*\n\s*/g, ' '), more = wantsMore(text)
   if (BRIEF_OPENER.test(brief) && (briefFits(brief) || BARE_BRIEF.test(brief))) return { route: 'brief', key: 'text.brief', title: null, board: { kind: 'brief', brief, dated: /^(?:plan\s+a\s+launch|make\s+a\s+launch\s+plan)/i.test(brief) } }
-  if (LANES_OPENER.test(brief)) return { route: 'lanes', key: 'text.lanes', title: null, board: { kind: 'lanes', brief } }
-  const columns = COLUMNS.exec(brief)
+  if (!more && LANES_OPENER.test(brief)) return { route: 'lanes', key: 'text.lanes', title: null, board: { kind: 'lanes', brief } }
+  const columns = more ? null : COLUMNS.exec(brief)
   if (columns && /,|\band\b/i.test(columns[1])) return { route: 'lanes', key: 'text.lanes', title: null, board: { kind: 'lanes', brief: 'Make a workshop with ' + columns[1].replace(/\.$/, '') } }
-  if (/→|->/.test(text)) return { route: 'steps', key: 'text.steps', title: null, board: { kind: 'steps', brief: text } }
+  if (!more && /→|->/.test(text)) return { route: 'steps', key: 'text.steps', title: null, board: { kind: 'steps', brief: text } }
   // A kind they name wins over the topic's words (start-kind.mjs): "A mind map for our team offsite: goals, agenda,
   // budget" is a mind map of those, never a board of them. A drawing they name (a mind map, flowchart, org chart,
   // timeline, Gantt chart, presentation) opens the slate with their words and Ask Slatebox, which draws it; a retro
   // is the retro board; a kanban is the team board, with their list as its cards.
   // Two kinds named at once ("a kanban and a mind map for the launch") is a mix the agent plans, never only the first.
   const kind = mixedKinds(text) ? { id: 'mixed', board: 'slate' } : namedKind(text)
-  const asked = !kind && asksFor(text)
+  const asked = more || (!kind && asksOf(input))
   // eslint-disable-next-line no-nested-ternary
-  const items = kind ? headedItems(text) : asked ? [] : itemsOf(text)
+  const items = kind?.id === 'kanban' ? kanbanItems(text) : kind ? headedItems(text) : asked ? [] : itemsOf(text)
+  const named = columnsOf(text, kind, asked)
+  if (named?.columns) return { route: 'lanes', key: 'text.lanes', title: headingOf(text) || null, board: { kind: 'lanes', brief: 'Make a workshop with ' + named.columns.join(', ') } }
+  if (named?.doubt) return { route: 'phrase', key: 'text.phrase', title: titled(text), board: null }
   // a list longer than a board opens with is the agent's to lay out, whole: no item is left out in silence
   if (!['slate', 'infographic'].includes(kind?.board) && Math.max(items.length, headedItems(text).length) > LIST_MOST) return { route: 'phrase', key: 'text.phrase', title: titled(text), board: null }
   if (kind?.id === 'kanban' && items.length > 1) return { route: 'list', key: 'text.list', title: headingOf(text) || 'Our board', kind: kind.id, board: { kind: 'preset', preset: 'team-board', lanes: FOUR_LANES, cards: cards('todo', ...items) } }
@@ -438,21 +495,24 @@ export function fallbackPlanOf(picked) {
  * so "track our hiring pipeline" is talked through rather than given a stock board). Pure; no agent call.
  */
 export function textRoute(input) {
-  const text = tidy(input)
+  const text = withHeading(input)
   if (!text) return 'talk'
   const brief = text.replace(/(?<!\s)\s*\n\s*/g, ' ')
-  if (briefFits(brief) || LANES_OPENER.test(brief)) return 'structured'
+  if (briefFits(brief)) return 'structured'
+  if (wantsMore(text)) return 'talk'
+  if (LANES_OPENER.test(brief)) return 'structured'
   const columns = COLUMNS.exec(brief)
   if (columns && /,|\band\b/i.test(columns[1])) return 'structured'
   if (/→|->/.test(text)) return 'structured'
   // a kind they name wins over a list's shape: only a kanban of their list is built at once
   if (mixedKinds(text)) return 'talk'
-  const kind = namedKind(text)
-  if (kind) return kind.id === 'kanban' && headedItems(text).length > 1 ? 'structured' : 'talk'
+  const kind = namedKind(text), named = columnsOf(text, kind, !kind && asksOf(input))
+  if (named) return named.columns ? 'structured' : 'talk'
+  if (kind) return kind.id === 'kanban' && kanbanItems(text).length > 1 ? 'structured' : 'talk'
   // a roadmap of their items ("A roadmap for Q1: research, design, build, launch") is built at once; a roadmap with no
   // heading for its list is talked through, never a board of its commas
   if (roadmapNamed(text)) return headingOf(text) && headedItems(text).length > 1 ? 'structured' : 'talk'
-  if (asksFor(text)) return 'talk'
+  if (asksOf(input)) return 'talk'
   return itemsOf(text).length > 1 || (headingOf(text) && headedItems(text).length > 1) ? 'structured' : 'talk'
 }
 
