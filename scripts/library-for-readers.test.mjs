@@ -177,7 +177,7 @@ test('whatever reads a library version for the public asks for it so', () => {
   const files = execFileSync('git', ['ls-files', 'server', 'enterprise'], { cwd: app, encoding: 'utf8' }).split('\n').filter((name) => /\.m?js$/.test(name))
   const reads = files.filter((name) => /LibraryVersions\b|libraryVersions\b|\bversions\.find(?:One)?\(\{ (?:itemId|\$or: (?:courses|shown))/.test(readFileSync(`${app}/${name}`, 'utf8')))
   const asks = reads.filter((name) => /contentForReader\(/.test(readFileSync(`${app}/${name}`, 'utf8')))
-  assert.deepEqual(asks.sort(), ['server/library/core.mjs', 'server/library/infographic-og.mjs', 'server/library/presentation-og.mjs', 'server/library/slate-og.mjs', 'server/seo/meteor.js', 'server/startup.js'])
+  assert.deepEqual(asks.sort(), ['server/learn/public-publish.mjs', 'server/library/core.mjs', 'server/library/infographic-og.mjs', 'server/library/presentation-og.mjs', 'server/library/slate-og.mjs', 'server/seo/meteor.js', 'server/startup.js'])
   console.log('others:', reads.filter((name) => !asks.includes(name)).join(' '))
   assert.match(readFileSync(`${app}/server/seo/meteor.js`, 'utf8'), /itemOutline\(item, contentForReader\(row\?\.content\)\)/)
   assert.match(readFileSync(`${app}/server/startup.js`, 'utf8'), /publicSources\(contentForReader\(row\?\.content\)\?\.slate\?\.options\?\.infographic\)/)
