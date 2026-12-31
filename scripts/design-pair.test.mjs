@@ -4,7 +4,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { applyPlanToJSON } from 'slateboxjs/operations'
-import { createDesigns, designContext as contextOf, designLines, designPages, designProblem, designSheets, fitDesignPlan } from '../web/app/server/exec/design-draft.mjs'
+import { createDesigns, designContext as contextOf, designLines, designPages, designProblem, designSafety, designSheets, designWarning, fitDesignPlan } from '../web/app/server/exec/design-draft.mjs'
 import { ideaRequest } from '../web/app/server/design/idea.mjs'
 import { chatSystemPrompt } from '../web/app/server/methods/ai/exec-chat.mjs'
 import { designOf } from '../web/app/imports/api/common/design/request.mjs'
@@ -97,6 +97,11 @@ test('a flyer asked for alone keeps every word on its page, wherever they were d
   assert.ok([0, 1, 2, 3].every((i) => on(putRight([...small, ...dishes.map((dish, n) => add(`c${n}`, dish, 20 + (n % 2) * 320, 620 + Math.floor(n / 2) * 90, 300, 60))]).at, `c${i}`)))
   // what is headed as work and drawn under the page is the other thing
   assert.ok(!on(putRight([...FLYER, add('c', 'Checklist for the team', 60, 1150, 500, 70), ...dishes.map((dish, i) => add(`c${i}`, dish, 60, 1250 + i * 100, 500, 70))]).at, 'c0'))
+  // and so is a board of cards with columns of their own names, under a title that says nothing of work
+  const own = [add('t', 'Until Saturday', 60, 1150, 640, 60), ...['Buy', 'Bake', 'Clean'].flatMap((lane, i) => [add(`own-${i}`, lane, 60 + i * 220, 1230, 200, 50, { backgroundColor: '#f3b400' }), add(`do-${i}`, `Job ${i}`, 60 + i * 220, 1300, 200, 70, { backgroundColor: '#ffffff' })])]
+  const under = putRight([...FLYER, ...own]).at
+  assert.deepEqual(['t', 'own-0', 'own-2', 'do-1'].map((id) => on(under, id)), [false, false, false, false])
+  assert.equal(under['own-1'].xPos - under['own-0'].xPos, 220)
   // nobody named a board in words that are read, and one plainly stands there
   assert.ok(!on(putRight([...FLYER, ...BOARD(896)], alone).at, 'lane-0'))
 })
@@ -157,4 +162,16 @@ test('a design and something to work with are read as a pair; a design alone, wh
   // a choice pressed with the words counts as named; and what opens as work goes to the start conversation anyway
   assert.equal(asksPair('our open day on May 8, and a board with the jobs until then', { tag: 'flyer' }), true)
   assert.equal(textRoute(SAID), 'talk')
+})
+
+test('what they gave that stands only on the board beside a flyer is not on the flyer, and the reply says so', () => {
+  const said = 'Make a flyer for our bake sale on Saturday, May 8, cakes $4 each, call 612-555-0142. Everything contains nuts. And a task board for the team with To do, Doing and Done.'
+  const design = contextOf(designOf('flyer'), said, null, NOW), words = [['Cakes $4 each'], ['Call 612-555-0142'], ['Everything contains nuts']]
+  const on = (list, x, y) => list.map(([text], i) => add(`${x}-${i}`, text, x + 60, y + i * 160, 400, 120))
+  const board = BOARD(896), whole = drawn([...FLYER, ...on(words, 0, 560), ...board]), split = drawn([...FLYER, ...board, ...on(words, 896, 420)])
+  assert.deepEqual([designWarning(whole, design), designSafety(whole, design)], [null, null])
+  assert.match(designWarning(split, design), /\$4, 612-555-0142 stand only on what is beside it/)
+  assert.match(designSafety(split, design), /contains nuts.* not on it/i)
+  // and one nobody gave is named wherever it stands
+  assert.match(designWarning(drawn([...FLYER, ...on(words, 0, 560), ...board, add('x', 'Tables $75', 956, 900, 200, 60)]), design), /it shows \$75/)
 })

@@ -204,6 +204,11 @@ export const designLines = (design) => ({
 // ---- a drawing against their words -----------------------------------------------------------------------------------
 
 const drawnWords = (nodes) => (nodes ?? []).map(wordsOf).filter(Boolean).join('\n')
+/** The notes of the design itself: what they gave that stands only on a board beside it is not on it. */
+function notesOnIt(nodes, design) {
+  const apart = apartFrom(nodes, design)
+  return apart.size ? nodes.filter((node) => !apart.has(node?.options?.id)) : nodes ?? []
+}
 
 // the columns a board of work has: two of them on a flyer are that board, drawn on it
 const COLUMN = /^(?:to[ -]?do|doing|in progress|done|backlog|blocked|zu tun|offen|in arbeit|erledigt|fertig|por hacer|pendientes?|en (?:curso|proceso)|haciendo|hecho|à faire|en cours|terminé|fait)$/iu
@@ -227,8 +232,9 @@ export function designProblem(nodes, design) {
 
 /** What to look at before they use it, in one plain line for the person, or null. */
 export function designWarning(nodes, design) {
-  const { missing, added, worked, replaced } = exactCheck(design, drawnWords(nodes))
-  const told = [...(missing.length ? [`${missing.join(', ')} ${missing.length > 1 ? 'are' : 'is'} not on it`] : []), ...(added.length ? [`it shows ${added.join(', ')}, ${design.seen?.length ? `read from ${design.seen.join(' and ')}` : 'which you did not give'}`] : [])]
+  // (what stands only on the board beside it is said to stand there: an amount may be the board's alone, a phone number hardly)
+  const { missing, added, worked, replaced } = exactCheck(design, drawnWords(nodes)), beside = exactCheck(design, drawnWords(notesOnIt(nodes, design))).missing.filter((said) => !missing.includes(said))
+  const told = [...(missing.length ? [`${missing.join(', ')} ${missing.length > 1 ? 'are' : 'is'} not on it`] : []), ...(beside.length ? [`${beside.join(', ')} ${beside.length > 1 ? 'stand' : 'stands'} only on what is beside it`] : []), ...(added.length ? [`it shows ${added.join(', ')}, ${design.seen?.length ? `read from ${design.seen.join(' and ')}` : 'which you did not give'}`] : [])]
   const small = keptSmall((nodes ?? []).filter((node) => (node?.options ?? node)?.textTransform !== 'uppercase').map(wordsOf).filter(Boolean), design)
   return [...(told.length ? [`Check it before you use it: ${told.join('; ')}.`] : []), ...(worked.length ? [`Worked out: ${worked.join(', ')}${replaced.length ? ` (${replaced.join(', ')} not shown)` : ''}.`] : []), ...(small.length ? [smallTold(small)] : [])].join(' ') || null
 }
@@ -243,7 +249,7 @@ const SAFETY = {
  */
 export function designSafety(nodes, design, lang = 'en') {
   const texts = (nodes ?? []).map(wordsOf).filter(Boolean), theirs = [...design.turns, design.before, design.known].filter(Boolean).join('\n'), show = (all) => all.map((text) => `“${text.replace(/\s+/g, ' ').slice(0, 90)}”`).join(', ')
-  const missing = withSafety([], texts, design.turns.at(-1), { gone: true }), added = [...new Set(texts.filter((text) => safetyMadeUp(text, theirs)))], [head, lacks, claims] = SAFETY[lang] ?? SAFETY.en
+  const missing = withSafety([], notesOnIt(nodes, design).map(wordsOf).filter(Boolean), design.turns.at(-1), { gone: true }), added = [...new Set(texts.filter((text) => safetyMadeUp(text, theirs)))], [head, lacks, claims] = SAFETY[lang] ?? SAFETY.en
   const told = [...(missing.length ? [lacks(show(missing))] : []), ...(added.length ? [claims(show(added))] : [])]
   // (and what may be true of their own plate alone, in a sentence of its own)
   return [told.length ? `${head}: ${told.join('; ')}.` : '', safetyDoubt(texts, theirs, lang)].filter(Boolean).join(' ') || null
@@ -282,7 +288,8 @@ const ITS_PAGE = /^design-page(?:-of\d+)?(?:-(?:\d{1,3}|[a-z]))?$/i
  * used to take it in as if its words had run over: the flyer shrank to half its width with a tiny board on it (TEST, 2026-12-31).
  * Only where something else was asked for, or a board's own columns stand there: words of the design itself are never left off its page,
  * wherever they were drawn. It stands clear of every page and of all that touches one, three notes with words at least. What hangs
- * together under a page is that page's words run over, also with a board beside it, unless it is headed as work or has a board's columns.
+ * together under a page is that page's words run over, also with a board beside it, unless it is headed as work, has a board's columns or
+ * is made of cards: three with a ground of their own side by side.
  */
 function apartFrom(nodes, design) {
   const pages = pagesOf(nodes ?? [], design), taken = new Set(pages.map(({ node }) => node))
@@ -302,7 +309,9 @@ function apartFrom(nodes, design) {
   for (const n of left) { const its = groups.filter((group) => group.some(({ box }) => meets(n.box, box))); for (const group of its) groups.splice(groups.indexOf(group), 1); groups.push([n, ...its.flat()]) }
   const under = (group) => pages.some(({ box: page }) => { const x = Math.min(...group.map(({ box }) => box.x)), end = Math.max(...group.map(({ box }) => box.x + box.width)); return group.every(({ box }) => box.y >= page.y + page.height) && (x + end) / 2 > page.x && (x + end) / 2 < page.x + page.width })
   const headed = (group) => namesWork(said([...group].sort((a, b) => a.box.y - b.box.y || a.box.x - b.box.x))[0])
-  left = groups.filter((group) => !under(group) || columns(group) || headed(group)).flat()
+  const filled = ({ node: { options: o } }) => rgb(o.backgroundColor) && Number(o.opacity ?? 1) > 0, level = (a, b) => a.y < b.y + b.height / 2 && b.y < a.y + a.height / 2 && (a.x + a.width <= b.x || b.x + b.width <= a.x)
+  const cards = (group) => { const its = worded(group).filter(filled); return its.some((a) => its.filter((b) => level(a.box, b.box)).length > 1) }
+  left = groups.filter((group) => !under(group) || columns(group) || headed(group) || cards(group)).flat()
   if (worded(left).length < 3) return new Set()
   return new Set(left.map(({ node }) => node.options.id))
 }
