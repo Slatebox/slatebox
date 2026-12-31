@@ -90,7 +90,16 @@ export function drawBriefOf(plan) {
 export function createTalkBuild(deps) {
   const now = deps.now || Date.now
 
-  async function build(principal, { shareId, auto = false } = {}) {
+  // per-pod: the builds at work. The same call again (a page that lost its connection sends it anew) gets the one at work; on
+  // another server the lock below refuses it.
+  const atWork = new Map()
+  function build(principal, input = {}) {
+    const key = JSON.stringify([principal?.userId ?? null, input?.shareId ?? null])
+    if (!atWork.has(key)) atWork.set(key, made(principal, input).finally(() => atWork.delete(key)))
+    return atWork.get(key)
+  }
+
+  async function made(principal, { shareId, auto = false } = {}) {
     if (typeof shareId !== 'string' || !/^[A-Za-z0-9]{1,40}$/.test(shareId)) throw fail(404, 'not_found', 'This slate is unavailable.')
     const user = principal?.userId ? await deps.loadUser(principal.userId) : null
     if (!user) throw fail(403, 'sign_in', 'Open Slatebox again to build it.')

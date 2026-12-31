@@ -399,6 +399,20 @@ test('a team board stands in only when nothing of their plan could be made, neve
   assert.equal((await nothing.build({ shareId: 'talk1' })).fallback, 'job'); assert.equal(nothing.calls.released, 1)
 })
 
+test('the same call again while the first one builds gets that build, not another one', async () => {
+  // a page that lost its connection sends its call again
+  const w = buildWorld(K12), asked = { shareId: 'talk1' }
+  const [one, two] = await Promise.all([w.build(asked), w.build(asked)])
+  assert.ok(one.drawBrief); assert.deepEqual(two, one, 'both are told the drawing: the page that asked again has only the second answer')
+  assert.equal(w.calls.runs, 1); assert.equal(w.calls.drafted.length, 1); assert.equal(w.calls.added.length, 1)
+  assert.deepEqual(await w.build(asked), { boards: 0, drawBrief: null, built: true }, 'and nothing is kept once it is done')
+  // one that failed is not kept either: the next press builds
+  const refused = buildWorld(K12, 'talk', { refuse: 'ai-today', guest: false })
+  const both = await Promise.allSettled([refused.build(asked), refused.build(asked)])
+  assert.deepEqual(both.map(({ reason }) => reason.code), ['ai-today', 'ai-today'])
+  await assert.rejects(refused.build(asked), { code: 'ai-today' }); assert.equal(refused.calls.allowed, 2)
+})
+
 test('Build it: a drawing only meters no build; a mix drafts the component on this slate and returns the drawing', async () => {
   const drawing = buildWorld({ ...K12, boards: [K12.boards[0]] })
   const out = await drawing.build({ shareId: 'talk1' })
