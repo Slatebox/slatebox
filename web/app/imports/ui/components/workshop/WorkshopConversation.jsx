@@ -133,6 +133,8 @@ const keepAsk = (example, fallback = false) => (example ? exampleKeepAsk(fallbac
 // reads and removes the mark. Any other #brief load still waits.
 const onNewSlate = say => { markOwnBrief(String(say).trim()); window.location.assign('/new#' + new URLSearchParams({ brief: say }).toString()) }
 
+// A turn of the plain slate's chat, as this panel keeps it.
+const turnsOf = turn => [...(turn.message ? [{ role: 'user', content: turn.message, ...(turn.quiet && { quiet: true }), ...(turn.files && { files: turn.files, ...(turn.shownFiles && { shownFiles: true }) }) }] : []), { role: 'assistant', ...(turn.id && { id: turn.id }), content: turn.reply }]
 // A slate that was a drawing before it gained its workshop has one conversation: the turns kept
 // while it was only a drawing come first.
 // justMade: its board landed a moment ago (useLanded.jsx): what was said for it, on the panel before this one, comes after what is kept.
@@ -142,11 +144,14 @@ function loadHistory(key, drawingKey, keep, { justMade = false } = {}) {
     if (Array.isArray(saved) && !justMade) return keep(saved.filter(turn => turn && ['user', 'assistant'].includes(turn.role) && typeof turn.content === 'string'))
     const drawn = JSON.parse(localStorage.getItem(drawingKey))
     const rows = (Array.isArray(saved) ? saved : []).filter(turn => turn && ['user', 'assistant'].includes(turn.role) && typeof turn.content === 'string')
-    if (Array.isArray(drawn)) return keep([...rows, ...drawn.filter(turn => typeof turn?.message === 'string' && typeof turn?.reply === 'string' && !(turn.id && rows.some(row => row.id === turn.id)))
-      .flatMap(turn => [...(turn.message ? [{ role: 'user', content: turn.message, ...(turn.quiet && { quiet: true }), ...(turn.files && { files: turn.files, ...(turn.shownFiles && { shownFiles: true }) }) }] : []), { role: 'assistant', ...(turn.id && { id: turn.id }), content: turn.reply }])])
+    if (Array.isArray(drawn)) return keep([...rows, ...drawn.filter(turn => typeof turn?.message === 'string' && typeof turn?.reply === 'string' && !(turn.id && rows.some(row => row.id === turn.id))).flatMap(turnsOf)])
     if (rows.length) return keep(rows)
   } catch { /* Local storage is optional. */ }
   return []
+}
+/** What the plain slate's chat keeps of one of its turns, for this panel. */
+function drawnTurn(drawingKey, id) {
+  try { return JSON.parse(localStorage.getItem(drawingKey)).filter(turn => turn?.id === id && typeof turn.message === 'string' && typeof turn.reply === 'string').flatMap(turnsOf) } catch { return [] }
 }
 
 /**
@@ -218,7 +223,8 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   // An agent's answer is heard as who was asked (agentHeard), never as Slatebox's own words.
   const spoken = turns => turns.map(turn => ({ role: turn.role, content: agentHeard(turn) })).filter(turn => turn.content?.trim()).slice(map ? -8 : -10)
   // A preview does not outlive the page: a turn still waiting for Keep when it was left was never kept.
-  const [history, setHistory] = useState(() => loadHistory(storageKey, 'slatebox:native-chat:' + Meteor.userId() + ':' + shareId, turns => keep(settlePreviewTurns(turns, 'discarded')), { justMade: landedOn(shareId)?.kind === 'board' && landedOn(shareId).phase === 'coming' }))
+  const drawingKey = 'slatebox:native-chat:' + Meteor.userId() + ':' + shareId
+  const [history, setHistory] = useState(() => loadHistory(storageKey, drawingKey, turns => keep(settlePreviewTurns(turns, 'discarded')), { justMade: landedOn(shareId)?.kind === 'board' && landedOn(shareId).phase === 'coming' }))
   const [request, setRequest] = useState(() => takeAskDraft(shareId))
   // Feedback said here ("feedback: …", "I wish Slatebox could …") is answered with a card to send, never an agent call.
   const openFeedback = useSetAtom(feedbackOpenAtom)
@@ -347,6 +353,15 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   const landed = useLanded({ shareId, readNodes: readNodes ?? NO_NODES, board: boards[0] ?? null, step: onCanvasKey, busy: Boolean(busy || drawing || preview),
     say: ({ turn }, content) => setHistory(prev => keep(prev.map(row => (row.role === 'assistant' && row.id === turn ? { ...row, content, retry: false } : row)))),
     ask: ({ turn }) => { const at = history.findIndex(row => row.role === 'assistant' && row.id === turn), words = at > 0 ? history[at - 1] : null; return words?.role === 'user' ? submit(words.content, null, { anew: true, fresh: true, ...(words.quiet && { quiet: true }), ...(words.files?.some(file => file.id) && { files: words.files, ...(words.shownFiles && { shownFiles: true }) }) }) : undefined } })
+  // The board of this chat may be on the page before the plain slate's chat, which asked for it and has given way, heard that it landed:
+  // what that chat says of it then, and the words it was asked with, stand here too, with Undo under them.
+  const landedSeen = useRef(landedOn(shareId))
+  useEffect(() => {
+    const one = landed.on
+    if (one === landedSeen.current) return
+    landedSeen.current = one
+    if (one?.kind === 'board') setHistory(prev => (prev.some(turn => turn.id === one.turn) ? prev.map(turn => (turn.id === one.turn ? { ...turn, content: one.reply } : turn)) : keep([...prev, ...drawnTurn(drawingKey, one.turn)])))
+  }, [landed.on, landed.on?.phase])
   // A drawing proposal is drawn on the canvas while it waits for Keep or Discard.
   useEffect(() => { onPreview?.(landing ? { canvas: landing, landing: true } : drawing?.canvas && drawingStale !== 'stale' ? { canvas: drawing.canvas } : design.canvas ? { canvas: design.canvas } : null) }, [landing, drawing, drawingStale, design.canvas])
   useEffect(() => () => onPreview?.(null), [])

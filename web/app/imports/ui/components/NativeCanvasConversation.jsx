@@ -926,6 +926,8 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
     setBusy('keeping');keepAsked.current=true
     if(!goesToBoard(d)) setLanding(d.canvas ?? null)
     try {
+      // (a board brings its own chat, often before the server's answer is here: what that board is said to be is this chat's to finish)
+      if(goesToBoard(d)) {hand.done(going);going=null}
       const {landed:on,waits,there}=await landNow({shareId,draft:d,onKeeping,slate:slateNow?.()})
       if(await hand.overtaken(going)) return {over:true}
       hand.done(going)

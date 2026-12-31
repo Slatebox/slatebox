@@ -81,6 +81,7 @@ const { AGENT_KEPT_EVENT, agentKeptKey } = await import('../web/app/imports/api/
 const { TEAMMATE_KEPT_EVENT, teammateKeptKey } = await import('../web/app/imports/api/common/teammate-nudge.mjs')
 const { previewArtwork } = await import('../web/app/imports/api/common/conversation-preview.mjs')
 const { createLaneWorkshop } = await import('slateboxjs/workshops/model')
+await import('slateboxjs/workshops/behaviour')
 
 const settle = async (until) => {
   for (let i = 0; i < 300; i++) {
@@ -464,6 +465,55 @@ test('a board that landed: Undo, Redo, and Make it again that comes to nothing, 
   assert.deepEqual(steps, ['undo', 'undo', 'redo'])
   assert.equal(await stands(), true)
   assert.match(words(), /The one before is back/)
+})
+
+test('the page has the board before the chat that asked for it hears that it landed: the board\'s chat has their words and what was made, with Undo, also when it is made again', async (t) => {
+  const real = await realServer()
+  t.after(() => real.end())
+  await real.fresh()
+  const own = { ...answers }
+  t.after(() => { for (const name of Object.keys(answers)) delete answers[name]; Object.assign(answers, own) })
+  for (const name of ['nativeCanvas.preview', 'nativeCanvas.takeBack', 'canvasConversation.leave']) answers[name] = (...params) => real.call('one', name, ...params)
+  let step = null, on = null, hears = null
+  // (the slate's record tells the page of the board at once; the answer to saving it is still on its way)
+  answers['nativeCanvas.land'] = async (...params) => {
+    const out = await real.call('one', 'nativeCanvas.land', ...params)
+    if (params.length < 3) { await on(); await new Promise((resolve) => { hears = resolve }) }
+    return out
+  }
+  const recorded = []
+  function Page() {
+    const [board, setBoard] = React.useState(null)
+    on = async () => { const { creative } = await real.slate(); setBoard({ ...lane, boardId: 'main', model: creative.model.workshop, revision: creative.revision ?? 0 }) }
+    const key = (kind) => { steps.push(kind); if (!step) return false; step[kind]().then((out) => { if (!out.ok) steps.push(out.message) }); return true }
+    const lands = (one) => { kept.push(one); if (!one?.board || !one.landed) return; recorded.push(one.id); step = boardStep(one, { call: (method, ...args) => globalThis.__paySheetTest.call(method, 'share1', ...args), off: () => setBoard(null), on: () => on() }) }
+    const given = { ...props, onCanvasKey: key, readNodes: () => '[]', onKeep: lands, onKept: lands }
+    return board ? React.createElement(BoardPanel, { ...given, board, boards: [board] }) : React.createElement(Panel, { ...given, board: { _id: 's1', shareId: 'share1', nodes: [], options: {} } })
+  }
+  const stands = async () => (await real.slate()).creative?.model?.kind === 'workshop'
+  const comesFirst = async () => {
+    await settle(() => hears)
+    await later(400)
+    const heard = hears; hears = null
+    await act(async () => heard())
+    await settle(() => document.querySelector('[data-landed="here"]') && button(LANDED_WORDS.undo) && !button(LANDED_WORDS.undo).disabled && button(LANDED_WORDS.again))
+    assert.match(words(), /Added/)
+    assert.doesNotMatch(words(), /beside your board/, 'there is only this one')
+    assert.equal(words().split('Add a launch plan').length, 2, 'their words stand there, once')
+    assert.equal(words().split('Slatebox: ').length, 2, 'and one answer to them')
+    assert.equal(await stands(), true)
+  }
+  await open(t, Page, {}, 'Add a launch plan')
+  await comesFirst()
+  assert.deepEqual([named('nativeCanvas.preview').length, named('nativeCanvas.land').length, recorded.length], [1, 1, 1], 'made once, put there once, one step to undo')
+  await press(LANDED_WORDS.undo)
+  await settle(() => /I took it off/.test(words()))
+  assert.equal(await stands(), false)
+  assert.match(words(), /Add a launch plan/)
+  await settle(() => button(LANDED_WORDS.again) && !button(LANDED_WORDS.again).disabled)
+  await press(LANDED_WORDS.again)
+  await comesFirst()
+  assert.deepEqual([named('nativeCanvas.preview').length, named('nativeCanvas.land').length, recorded.length], [2, 2, 2])
 })
 
 test('what is landing is drawn as it will be: no dashes, no frame round a design, its lines in their own color', () => {
