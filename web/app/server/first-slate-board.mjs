@@ -42,15 +42,23 @@ const slug = (label, used) => {
   return id
 }
 
-/** A library preset with its lanes renamed or dropped, a lane's limit changed, and the plan's cards. freeMoves: made from their words, and none of them asks for one column at a time, so a card goes to any column. */
-function presetBoard({ preset, lanes, capacity = {}, cards = [], freeMoves = false }) {
+/**
+ * A library preset with its lanes renamed or dropped, a lane's limit changed, and the plan's cards. A card goes to any column, as in life, unless
+ * their words ask for one column at a time (oneAtATime); a lane somebody else must pass (gate) is not gone around: no lane before it leads past it,
+ * and the board says which way each goes.
+ */
+function presetBoard({ preset, lanes, capacity = {}, cards = [], oneAtATime = false, gate = null }) {
   const board = catalogPreset(preset)
   if (lanes) board.lanes = lanes.map(([id, label]) => ({ id, label }))
-  const kept = new Set(board.lanes.map(lane => lane.id))
+  const kept = new Set(board.lanes.map(lane => lane.id)), order = [...kept]
   board.behaviour.rules = board.behaviour.rules
-    .filter(rule => !(freeMoves && rule.kind === 'path' && rule.from === 'any'))
+    .filter(rule => oneAtATime || rule.kind !== 'path' || rule.from !== 'any')
     .filter(rule => (rule.where === undefined || kept.has(rule.where)) && (rule.lane === undefined || kept.has(rule.lane)))
     .map(rule => rule.kind === 'capacity' && capacity[rule.where] ? { ...rule, max: capacity[rule.where] } : rule)
+  if (gate && !oneAtATime) {
+    const upTo = order.slice(0, order.indexOf(gate) + 1), [{ set }] = catalogPreset(preset).behaviour.rules
+    board.behaviour.rules.push(...upTo.slice(0, -1).map(from => ({ id: 'gate-' + from, on: true, severity: 'refuse', set, kind: 'path', from, to: upTo.filter(id => id !== from) })))
+  }
   const used = new Set(board.lanes.map(lane => lane.id))
   board.cards = cards.map(({ lane, label }) => {
     if (!kept.has(lane)) throw new Error('No lane ' + lane + ' on ' + preset)

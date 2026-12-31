@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert'
 import test from 'node:test'
-import 'slateboxjs/workshops/behaviour'
-import { validateWorkshop, encodeWorkshopFragment } from 'slateboxjs/workshops/model'
+import { ruleSentence } from 'slateboxjs/workshops/behaviour'
+import { validateWorkshop, encodeWorkshopFragment, workshopCandidate } from 'slateboxjs/workshops/model'
 import { catalogAddRequest, catalogEntry } from 'slateboxjs/catalog'
 import { catalogSamples } from 'slateboxjs/workshops/samples'
 import { scheduleLaunch, weekdayAt } from 'slateboxjs/workshops/rules'
@@ -317,13 +317,35 @@ test('“What can this do?” says what each board does by itself, about the boa
   assert.deepEqual(boardSays(plan).slice(0, 2), ['Drag Spec later and Build and Ship move with it.', 'The red line is launch day.'])
   assert.doesNotMatch(boardSays(businessBoardFromBrief('Split a 1.2M budget across Product, Sales and Marketing')).join(' '), /400k/)
   assert.match(boardSays(businessBoardFromBrief('Split a 1.2M budget across Product, Sales; Product at least 400k')).join(' '), /The total stays fixed.*Product can’t drop below 400k/)
-  // the weekly board: every line the note beside it had (its limit, its order, its bin, how to move and rename a card)
+  // the weekly board: every line the note beside it had (its limit, its bin, how to move and rename a card)
   const week = whatItDoes(firstWorkshop(firstSlatePlan({ job: 'week', with: 'team' }), { today }))
-  for (const said of [/Doing holds 3\./, /Cards move one column at a time\./, /Won['’]t do archives cards/, /Drag a card across/, /Type on a card or a name to change it\./]) assert.match(week, said)
+  for (const said of [/Doing holds 3\./, /Won['’]t do archives cards/, /Drag a card across/, /Type on a card or a name to change it\./]) assert.match(week, said)
+  // the client's: which way is closed, by the names of its own columns
+  assert.match(whatItDoes(firstWorkshop(firstSlatePlan({ job: 'week', with: 'client' }), { today })), /From In progress, cards go only to Requested or With client\./)
   // and every one-click board says how it works, then how to rename
   for (const answer of answers) {
     const says = boardSays(firstWorkshop(firstSlatePlan(answer), { today }))
     assert.ok(says.length >= 2 && new Set(says).size === says.length, JSON.stringify([answer, says]))
+  }
+})
+
+// Whether a card may go straight to the end (ruling, 2026-12-31): everywhere, as in life, but past a lane that somebody else must pass.
+// Every one-click board stands here: free, or the lane that is its gate, or what it is instead of columns a card walks through.
+const STRAIGHT = { 'week.team': 'free', 'week.me': 'free', 'week.client': 'With client', skip: 'free', 'plan.team': 'free', 'plan.school': 'free', 'plan.life': 'free', 'lookback.team': 'free',
+  'ship.team': 'launch-plan', 'ship.me': 'launch-plan', 'ship.client': 'launch-plan', golive: 'launch-plan', deals: 'pipeline', feedback: 'nest', 'lookback.broke': 'nest', 'lookback.me': 'nest',
+  'money.team': 'budget', 'money.personal': 'budget', 'money.hires': 'hiring-plan' }
+test('a card goes straight to the end on every one-click board but one with a gate, which says so by its own columns', () => {
+  assert.deepEqual(Object.keys(STRAIGHT).sort(), [...PLAN_KEYS].sort(), 'a new one-click board says here which it is')
+  for (const key of PLAN_KEYS) {
+    const [job, withId] = key.split('.'), board = firstWorkshop(key === 'skip' ? firstSlatePlan({}) : firstSlatePlan({ job, with: withId }), { today }), means = STRAIGHT[key], paths = (board.behaviour?.rules ?? []).filter(rule => rule.kind === 'path')
+    if (board.kind) { assert.deepEqual([board.kind, paths.length], [means, 0], key); continue }
+    const labels = board.lanes.map(lane => lane.label), end = board.lanes.findLast(lane => !(board.behaviour?.rules ?? []).some(rule => rule.kind === 'bin' && rule.lane === lane.id)), at = labels.indexOf(means)
+    const goes = (from, to) => Boolean(workshopCandidate(validateWorkshop({ ...board, behaviour: { ...board.behaviour, rules: board.behaviour.rules.filter(rule => rule.kind !== 'capacity') }, cards: [{ id: 'a', label: 'A', laneId: from.id }] }), 'a', to.id))
+    if (means === 'free') { assert.equal(paths.length, 0, key); assert.equal(goes(board.lanes[0], end), true, key); continue }
+    assert.ok(at > 0 && at < labels.length - 1, key)
+    // past the gate only from the gate; every other way is open, back and forth
+    for (const [i, from] of board.lanes.entries()) for (const [j, to] of board.lanes.entries()) if (i !== j) assert.equal(goes(from, to), !(i < at && j > at), `${key}: ${from.label} to ${to.label}`)
+    assert.equal(paths.filter(rule => ruleSentence(rule, board).includes(means)).length, at, 'each names the gate')
   }
 })
 

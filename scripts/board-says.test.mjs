@@ -6,7 +6,7 @@ import { test } from 'node:test'
 import 'slateboxjs/workshops/behaviour'
 import { catalogPreset } from 'slateboxjs/catalog'
 import { validateWorkshop } from 'slateboxjs/workshops/model'
-import { firstTextPlan } from '../web/app/imports/api/common/first-slate.mjs'
+import { fallbackPlanOf, firstTextPlan, keywordPlan } from '../web/app/imports/api/common/first-slate.mjs'
 import { firstWorkshop } from '../web/app/server/first-slate-board.mjs'
 import * as laneChat from '../web/app/server/methods/lane-chat.mjs'
 import { moveAnywaySentence } from '../web/app/imports/api/common/move-anyway.mjs'
@@ -17,7 +17,7 @@ const ruled = () => { const board = catalogPreset('team-board'); board.cards = [
 const said = (board, message, to = 'Done') => prepareLaneReply({ reply: 'Moved it.', commands: [`Move ${board.cards[0].label} to ${to}`] }, board, null, message)
 
 test('a board made from a plain list lets a card go straight to any column', () => {
-  for (const words of ['Garden board: cut the hedge, plant tulips, mend the fence', 'Aufgaben: Hecke schneiden, Tulpen setzen, Zaun reparieren', 'cut the hedge\nplant tulips\nmend the fence', 'Kanban for our team']) {
+  for (const words of ['Garden board: cut the hedge, plant tulips, mend the fence', 'Aufgaben: Hecke schneiden, Tulpen setzen, Zaun reparieren', 'cut the hedge\nplant tulips\nmend the fence', 'Kanban for our team', 'Onboarding for new hires']) {
     const board = made(words)
     assert.equal(steps(board), false, words)
     assert.equal(board.lanes.length > 2, true)
@@ -32,6 +32,11 @@ test('a board made from a plain list lets a card go straight to any column', () 
 test('where their words ask for one column at a time, the rule stands; a task that says skip asks for nothing', () => {
   for (const words of ['one column at a time', 'no skipping', 'don’t skip columns', 'ohne Spalten zu überspringen', 'keine Spalte überspringen', 'sin saltar columnas', 'une colonne à la fois', 'uma coluna de cada vez']) {
     assert.equal(steps(made('Kanban board, ' + words + ': cut the hedge, plant tulips, mend the fence')), true, words)
+  }
+  // (a talk that falls back to a board: the same)
+  for (const [words, on] of [['Our week, no skipping', true], ['Our week', false]]) {
+    const plan = keywordPlan(words, { orTeam: true })
+    for (const one of [plan, fallbackPlanOf(plan)]) assert.equal(steps(firstWorkshop(one, { today: '2026-12-31' })), on, words)
   }
   for (const words of ['Don’t skip lunch, buy milk, call Ana', 'Garden board: write a step by step guide, plant tulips, skip the fair']) assert.equal(steps(made(words)), false, words)
 })
@@ -61,6 +66,7 @@ test('a move the rules refuse is asked about in the language of the request', ()
   assert.match(said(named, 'Mueve Review the plan for the team a Done').reply, /¿Moverla de todos modos\?$/, 'the names in the request do not decide its language')
   assert.match(said(board, 'Sposta la prima scheda nell’ultima colonna').reply, /Move it anyway\?$/, 'a language that is not one of ours: English, never a neighbor’s')
   assert.match(moveAnywaySentence('A', 'Doing', 'Doing holds 3. It has 3.', 'de'), /„Doing“ fasst 3 Karten, darin sind 3\./)
+  assert.match(moveAnywaySentence('A', 'Done', 'From In progress, cards go only to Requested or With client.', 'de'), /Aus „In progress“ gehen Karten nur nach „Requested“ oder „With client“\./)
   assert.equal(moveAnywaySentence('A', 'Done', 'Done needs an owner. A has none.', 'es'), '«A» no puede ir a «Done» según las reglas de este tablero. ¿Moverla de todos modos?', 'no English sentence in a Spanish line')
 })
 

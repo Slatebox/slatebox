@@ -101,7 +101,7 @@ const PLANS = {
     cards: cards('todo', 'Inbox to zero', 'Finish the proposal', 'Book 1:1s', 'Plan next week') },
     starters: [edit('Add Call the dentist to To do', 'Call the dentist'), edit('Move Plan next week to Doing'), ADD_NNL], share: null },
   'week.client': { title: 'Client work', board: { kind: 'preset', preset: 'team-board',
-    lanes: [['todo', 'Requested'], ['doing', 'In progress'], ['review', 'With client'], ['done', 'Done']],
+    lanes: [['todo', 'Requested'], ['doing', 'In progress'], ['review', 'With client'], ['done', 'Done']], gate: 'review', // (nothing is done before the client has had it)
     cards: cards('todo', 'Homepage copy', 'Logo files', 'Launch checklist') },
     starters: [edit('Add Pricing page copy to Requested', 'Pricing page copy'), edit('Move Launch checklist to In progress'), ADD_GOLIVE], share: 'client' },
 
@@ -492,7 +492,7 @@ export function keywordPlan(input, { orTeam = false, title = '' } = {}) {
   if (!key) return null
   const [job, withId] = KEYWORD_JOB[key] ?? key.split('.')
   const plan = clone(PLANS[key])
-  return { ...plan, key: 'fallback.' + key, route: 'keyword', job, with: withId ?? null, title: named ? titled(named) : plan.title, ...(text && { creationBrief: text }) }
+  return withSteps({ ...plan, key: 'fallback.' + key, route: 'keyword', job, with: withId ?? null, title: named ? titled(named) : plan.title, ...(text && { creationBrief: text }) }, text)
 }
 
 /** The whole plan a fallback names ({ key: 'fallback.<plan>', title }), for the server to build; null for any other key. */
@@ -502,7 +502,7 @@ export function fallbackPlanOf(picked) {
   const [job, withId] = KEYWORD_JOB[name] ?? name.split('.')
   const plan = clone(PLANS[name])
   const title = typeof picked.title === 'string' && picked.title.trim() ? titled(picked.title) : plan.title
-  return { ...plan, key: picked.key, route: 'keyword', job, with: withId ?? null, title }
+  return withSteps({ ...plan, key: picked.key, route: 'keyword', job, with: withId ?? null, title }, title)
 }
 
 /**
@@ -540,13 +540,12 @@ const firstLaneOf = brief => (/\b(?:with|using)\s+(?:lanes?[: ]+)?(.+)$/i.exec(b
  * `creationBrief` is what Ask Slatebox says they asked for.
  */
 export function firstTextPlan(input) {
-  const plan = textPlan(input)
-  return plan.board?.preset === 'team-board' && !oneAtATime(tidy(input)) ? { ...plan, board: { ...plan.board, freeMoves: true } } : plan
+  return withSteps(textPlan(input), input)
 }
-// "one column at a time", "no skipping": only then may a card of a board made from their words not go straight to another column.
+// "one column at a time", "no skipping": then a card of their board can't go straight to another column.
 // The words must be about columns: "Don't skip lunch" is a task.
 const ONE_AT_A_TIME = /(?<!\p{L})(?:(?:one|a) (?:column|lane|step|stage|phase) at a time|(?:no|without) skipping(?= (?:any |the )?(?:column|lane|step|stage|phase|ahead)|\s*(?:[.,;:!)\n]|$))|(?:never|not|can[’']?t|cannot|don[’']?t|mustn[’']?t) skip (?:any |a |the )?(?:column|lane|step|stage|phase|ahead)|(?:keine?|ohne|nicht) (?:eine )?(?:spalten?|schritte?|phasen?) (?:zu )?überspringen|(?:immer )?(?:nur )?eine spalte (?:nach der anderen|auf einmal|weiter)|(?:sin|no) saltar(?:se)? (?:ninguna? |las? |los? )?(?:columnas?|pasos?|etapas?|fases?)|(?:una columna|una fase|un paso) (?:a la|cada) vez|(?:une colonne|une étape) à la fois|sans sauter (?:de |d[’']|une )?(?:colonnes?|étapes?)|(?:sem|não) pular (?:colunas?|etapas?|fases?)|uma (?:coluna|etapa|fase) (?:por|de cada) vez)/iu
-const oneAtATime = text => ONE_AT_A_TIME.test(text)
+const withSteps = (plan, words) => (plan?.board?.preset === 'team-board' && ONE_AT_A_TIME.test(tidy(words)) ? { ...plan, board: { ...plan.board, oneAtATime: true } } : plan)
 
 function textPlan(input) {
   const read = resolveFirstText(input)
