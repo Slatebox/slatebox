@@ -8,6 +8,7 @@ import { applyWorkshopEdits } from 'slateboxjs/workshops/model'
 import { catalogSamples } from 'slateboxjs/workshops/samples'
 import * as testGraph from '../fixtures/recipes/test-graph.mjs'
 import { createRecipeWorld } from './recipe-world.mjs'
+import { recipeTokenId } from '../../enterprise/server/recipes/principal.mjs'
 import { boardOffSet, boardPaths, slateBoards } from '../../web/app/imports/api/common/slate-boards.mjs'
 import { componentAddition } from '../../web/app/imports/api/common/component-add.mjs'
 import { diffSlate } from '../../web/app/server/slate-save-core.mjs'
@@ -121,5 +122,7 @@ export async function recipeBoards({ boards, recipes = 1 }) {
     cards: (slateId, boardId = 'main') => (boardOf(slateId, boardId)?.model.workshop.cards ?? []).map((c) => c.label),
     person: (slateId, edits, boardId = 'main') => edit(slateId, boardId, edits, { kind: 'person', userId: 'bo' }),
     add: (principal, slateId, input) => adapter.addBoard(principal, slateId, input),
+    /** Edits the recipe's own token made, past its runs (a board as an older version left it). */
+    edit: (slateId, edits, boardId = 'main', id = ids[0]) => edit(slateId, boardId, edits, { kind: 'agent', userId: 'ana', tokenId: recipeTokenId(id) }),
   }
 }

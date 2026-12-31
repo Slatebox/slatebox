@@ -41,8 +41,10 @@ const withSaved = (error, changes) => {
   if (error && typeof error === 'object' && changes.length) error.savedChanges = [...changes]
   return error
 }
-import { reconcileBoard, reconcileSlate, matchNewItems, contentHash, slateCounts, boardThatHolds, fitLanes, BOARD_CARD_LIMIT } from './reconcile.mjs'
-import { takesOwnership, touchedSince } from './ownership.mjs'
+import { cardHash, changedByPeople, reconcileBoard, reconcileSlate, matchNewItems, contentHash, slateCounts, boardThatHolds, fitLanes, BOARD_CARD_LIMIT } from './reconcile.mjs'
+import { boardItemRowId, cardsByLog, takesOwnership, touchedSince } from './ownership.mjs'
+import { boardText } from '../../common/recipes/board-text.mjs'
+import { MAIN_BOARD } from '/imports/api/common/slate-boards.mjs'
 import { targetLine } from './permissions.mjs'
 import { statusDesired, STATUS_LIMITS, STATUS_ROLE } from './status-slate.mjs'
 import { linkSharingPlan } from './public-view.mjs'
@@ -89,6 +91,10 @@ const validDesired = (desired) => desired && Array.isArray(desired.slates)
 
 // A write that was not made and stops nothing: its person may not write there now, or somebody else saved in between.
 const GOES_ON = Object.freeze([...WRITE_STOPS, 'saved_meanwhile'])
+// How often a run reads a board somebody else saves meanwhile, before it leaves it to the next run.
+const BOARD_READS = 3
+// The slate's log, read to its end for a board whose cards have no rows: this many readings at most.
+const LOG_READS = 20
 
 /**
  * deps: { store, queue, clock, recipeFor(instance) → { manifest, run } (recipe-for.mjs), projects (A.6), switches, vendors (Map),
@@ -103,7 +109,7 @@ const GOES_ON = Object.freeze([...WRITE_STOPS, 'saved_meanwhile'])
 // Log lines whose words the run's person should see where the run is shown (the wizard, the recipe's card and
 // status), with the action that helps: out of agent credits (Add your own key / Top up) and a repository the
 // GitHub App cannot read (give it access). DOGFOOD-ARCH-2/3, 2026-12-05.
-export const NOTE_CODES = Object.freeze({ out_of_credits: 'credits', ai_allowance: 'credits', agent_refused: 'credits', repo_unreadable: 'github-access', person_cannot_write: 'github-write', connect_to_write: 'github-write', saved_meanwhile: 'again', board_refused: 'board', preview_time: 'preview', preview_first_pass: 'preview' })
+export const NOTE_CODES = Object.freeze({ out_of_credits: 'credits', ai_allowance: 'credits', agent_refused: 'credits', repo_unreadable: 'github-access', person_cannot_write: 'github-write', connect_to_write: 'github-write', saved_meanwhile: 'again', board_refused: 'board', board_full: 'board', board_changing: 'again', preview_time: 'preview', preview_first_pass: 'preview' })
 
 /** The note a run ends with: its first log line NOTE_CODES names, in words, or null. */
 export function runNote(log) {
@@ -585,6 +591,8 @@ export function createRunner(deps) {
           continue
         }
         for (const key of Object.keys(boardStats)) boardStats[key] += done?.[key] || 0
+        // (a board that does not show what the run wanted is never told as done)
+        if (done?.behind) refused = refused || done.behind
       }
       if (boardStats.added + boardStats.updated + boardStats.removed > 0) changes.push({ slateId: target.slateId, outcome: 'board' })
       revisionBySlate[target.slateId] = revision
@@ -612,11 +620,11 @@ export function createRunner(deps) {
       const current = await slates.board(slateId, boardKey, instance._id)
       if (!current) continue
       const row = { key: boardKey }
-      const mineOn = (kind, id) => rows.find((r) => r.kind === kind && r.noteId === id && r.boardKey === row.key)
+      const owned = boardRows(rows, boardKey)
+      const mineOn = (kind, id) => (owned.get(id)?.kind === kind ? owned.get(id) : null)
       const laneKeyOf = (id) => mineOn('lane', id)?.key?.replace(/^lane:/, '') ?? null
       // what people did since the last run counts now (reconcile records it after the run)
-      const since = instance.lastRun?.revisionBySlate?.[slateId] ?? -1
-      const touched = touchedSince(await slates.events(slateId, since), slateId, since, recipeTokenId(instance._id))
+      const touched = await boardTouched(instance, slateId, current, owned)
       const cards = []
       for (const card of current.cards || []) {
         const mine = mineOn('card', card.id)
@@ -647,7 +655,56 @@ export function createRunner(deps) {
     return null
   }
 
-  async function applyBoard({ instance, principal, slateId, board: asked, log }) {
+  /** The rows of one board, by card or lane id. Two of one id (a run that stopped between two saves): the newer. */
+  const boardRows = (rows, boardKey) => new Map(rows.filter((r) => r.boardKey === boardKey).sort((a, b) => new Date(a.updated ?? 0) - new Date(b.updated ?? 0)).map((r) => [r.noteId, r]))
+
+  /** What others did to a board's cards since the last run: what the cards say now, and for the slate's first board its log. → as touchedSince */
+  async function boardTouched(instance, slateId, current, owned, desired) {
+    const touched = changedByPeople(current, owned, desired)
+    if (current.boardId !== MAIN_BOARD) return touched // (the log names no card of a further board, and its ids are other cards' there)
+    const since = instance.lastRun?.revisionBySlate?.[slateId] ?? -1
+    for (const [id, props] of touchedSince(await slates.events(slateId, since), slateId, since, recipeTokenId(instance._id))) touched.set(id, new Set([...(touched.get(id) || []), ...props]))
+    return touched
+  }
+
+  /**
+   * Who the board's cards without a row are: until 2.101.1 a new card that took the number of one taken away lost its row, so a full
+   * board ended with none and stood still. The slate's log says it (cardsByLog); what it cannot tell is 'before' on a board no run
+   * has gone over since, else a person's. A log that cannot be read to its end proves nothing. → Map<cardId, 'recipe' | 'person' | 'before'>
+   */
+  async function strayCards(instance, slateId, current, owned, board, goneOver) {
+    const cards = (current.cards || []).filter((c) => !owned.has(c.id))
+    const words = new Set((board.cards || []).map((c) => boardText(c.label)))
+    if (!cards.length || (goneOver && !cards.some((c) => words.has(c.label)))) return new Map()
+    const log = []
+    let whole = current.boardId !== MAIN_BOARD
+    for (let n = 0; n < LOG_READS && !whole; n += 1) {
+      const part = await slates.events(slateId, log.at(-1)?.revision ?? -1)
+      log.push(...part)
+      whole = !part.length
+    }
+    const known = whole ? cardsByLog(log, recipeTokenId(instance._id)) : new Map()
+    return new Map(cards.map((c) => [c.id, known.get(c.id) ?? (whole && !goneOver ? 'before' : 'person')]))
+  }
+
+  /**
+   * One board brought up to date. A card is changed, moved or taken away only when the recipe has its row on this very board, the
+   * card still says and stands as the recipe left it, and the board is as it was read; somebody saved in between: read again.
+   */
+  async function applyBoard(input) {
+    for (let attempt = 0; attempt < BOARD_READS; attempt += 1) {
+      try {
+        return await applyBoardAsRead(input)
+      } catch (error) {
+        if (error?.code !== 'slate_changed') throw error
+      }
+    }
+    const said = `The ${input.board.title || 'board'} board kept changing while the recipe worked: it is left as it is, and the next run tries again.`
+    input.log('warn', 'board_changing', said)
+    return { behind: said }
+  }
+
+  async function applyBoardAsRead({ instance, principal, slateId, board: asked, log }) {
     const { board, together } = fitLanes(asked)
     if (together.length) log('info', 'board_columns', `The ${board.title || 'board'} board holds ${board.lanes.length} columns: ${together.join(', ')} are together in Other.`)
     const boardKey = `board:${board.key}`
@@ -662,33 +719,63 @@ export function createRunner(deps) {
       }
     }
     const rows = await store.notes.find({ instanceId: instance._id, slateId, kind: { $in: ['card', 'lane'] }, boardKey }).toArray()
-    const owned = new Map(rows.map((r) => [r.noteId, r]))
-    const since = instance.lastRun?.revisionBySlate?.[slateId] ?? -1
-    const touched = touchedSince(await slates.events(slateId, since), slateId, since, principal.tokenId)
-    const result = reconcileBoard({ desired: board, current, owned, touched, instanceId: instance._id, slateId, now: new Date(clock()) })
-    if (result.capped) log('warn', 'board_full', `The ${board.title || 'board'} board is full: ${result.capped} new ${result.capped === 1 ? 'card waits' : 'cards wait'} (the oldest left out; a board holds ${BOARD_CARD_LIMIT}).`)
-    const updates = result.ownedUpdates.map((r) => ({ ...r, boardKey }))
-    const madeRows = async (sent) => {
-      const after = await slates.board(slateId, boardKey, instance._id)
-      return matchNewItems(sent, current, after || current).map((made) => ({ _id: `${instance._id}:${slateId}:${made.id}`, instanceId: instance._id, slateId, noteId: made.id, key: made.key, kind: made.kind, owner: 'recipe', personProps: [], hash: contentHash(made.key), gone: false, pending: false, updated: new Date(clock()), boardKey }))
+    const owned = boardRows(rows, boardKey)
+    const boardRow = await store.notes.findOne({ instanceId: instance._id, slateId, kind: 'board', key: boardKey })
+    const standing = new Map((current.cards || []).map((c) => [c.id, c]))
+    const touched = await boardTouched(instance, slateId, current, owned, board)
+    // a card a person moved, and then wrote on or put an own one in the place of, is not the recipe's to follow again (reclaim)
+    for (const [id, row] of owned) if (row.kind === 'card' && row.owner === 'person' && ['label', '*'].some((p) => touched.get(id)?.has(p))) owned.set(id, { ...row, personProps: [...new Set([...(row.personProps || []), 'label'])] })
+    const strays = await strayCards(instance, slateId, current, owned, board, Boolean(boardRow?.cardsKept))
+    const result = reconcileBoard({ desired: board, current, owned, touched, strays, instanceId: instance._id, slateId, now: new Date(clock()) })
+    if (result.capped) {
+      const others = [...standing.keys()].filter((id) => (owned.get(id) || result.ownedUpdates.find((row) => row.noteId === id))?.owner !== 'recipe' && strays.get(id) !== 'recipe').length
+      log('warn', 'board_full', `The ${board.title || 'board'} board is full: ${result.capped} new ${result.capped === 1 ? 'card waits' : 'cards wait'} (the oldest left out; a board holds ${BOARD_CARD_LIMIT}).${others ? ` ${others === 1 ? '1 card there is' : `${others} cards there are`} not this recipe's to take away.` : ''}`)
     }
-    if (result.edits.length) {
-      let sent = 0
-      try {
-        for (let start = 0; start < result.edits.length; start += 50) {
-          const part = result.edits.slice(start, start + 50)
-          await slates.boardEdits(principal, slateId, current.boardId, part.map(({ key: _key, ...edit }) => edit))
-          sent = start + part.length
-        }
-      } catch (error) {
-        // the parts already saved keep their new cards (so a later run does not add them twice)
-        if (sent) await saveOwned(await madeRows(result.edits.slice(0, sent)), [], instance._id, slateId)
-        throw error
+    const updates = new Map(result.ownedUpdates.map((row) => [row.noteId, row]))
+    for (const [id, row] of new Map([...owned, ...updates])) {
+      if (row.kind !== 'card' || row.gone) continue
+      const card = standing.get(id)
+      // a card a person took away is remembered by its key: the board gives its number to the next card
+      if (row.owner === 'person' && !card && !id.startsWith('gone:')) updates.set(id, { ...row, _id: boardItemRowId(instance._id, slateId, boardKey, `gone:${row.key}`), noteId: `gone:${row.key}`, personProps: [...new Set([...(row.personProps || []), 'deleted'])] })
+      // an older row learns once what its card says
+      else if (row.owner === 'recipe' && card && !row.wrote) updates.set(id, { ...row, wrote: { label: card.label, lane: card.laneId } })
+    }
+    const wanted = new Map((board.cards || []).map((c) => [`card:${c.key}`, { label: boardText(c.label), hash: cardHash(boardText(c.label), c.lane) }]))
+    /** The rows of the edits made (rest: those that were not): each written over an older one with its number, never deleted after it. */
+    const saveRows = async (made, rest = []) => {
+      const after = made.length ? (await slates.board(slateId, boardKey, instance._id)) || current : current
+      const laneIdOf = (lane) => (after.lanes.find((l) => l.id === lane) || after.lanes.find((l) => l.label === lane))?.id ?? null
+      const open = new Set(rest.map((e) => (e.kind.endsWith('_lane') ? e.lane : e.card)).filter(Boolean))
+      const done = [...updates].filter(([id]) => !open.has(id))
+      const laneOf = new Map(made.filter((e) => e.kind === 'add_card').map((e) => [e.key, e.lane]))
+      const added = matchNewItems(made, current, after).map((item) => ({
+        _id: boardItemRowId(instance._id, slateId, boardKey, item.id), instanceId: instance._id, slateId, noteId: item.id, key: item.key, kind: item.kind, owner: 'recipe', personProps: [],
+        ...(item.kind === 'card' ? { hash: wanted.get(item.key)?.hash, wrote: { label: wanted.get(item.key)?.label, lane: laneOf.get(item.key) } } : { hash: contentHash(item.key) }),
+        gone: false, pending: false, updated: new Date(clock()),
+      }))
+      const out = [...done.map(([, row]) => row), ...added]
+      await saveOwned(out.map((row) => ({ ...row, boardKey, ...(row.wrote && { wrote: { ...row.wrote, lane: laneIdOf(row.wrote.lane) } }) })), [], instance._id, slateId)
+      const over = new Set([...done.map(([id]) => id), ...added.map((row) => row.noteId), ...result.ownedRemovals.filter((id) => !open.has(id))])
+      const kept = new Set(out.map((row) => row._id))
+      for (const row of rows) if (over.has(row.noteId) && !kept.has(row._id)) await store.notes.deleteOne({ _id: row._id })
+    }
+    let revision = current.revision
+    let sent = 0
+    try {
+      for (let start = 0; start < result.edits.length; start += 50) {
+        const part = result.edits.slice(start, start + 50)
+        revision = await slates.boardEdits(principal, slateId, current.boardId, part.map(({ key: _key, ...edit }) => edit), revision)
+        sent = start + part.length
       }
-      updates.push(...(await madeRows(result.edits)))
+    } catch (error) {
+      // the parts already saved keep their cards (so a later run does not add them twice)
+      if (sent) await saveRows(result.edits.slice(0, sent), result.edits.slice(sent))
+      throw error
     }
-    await saveOwned(updates, result.ownedRemovals, instance._id, slateId)
-    return result.stats
+    await saveRows(result.edits)
+    if (boardRow && !boardRow.cardsKept) await store.notes.updateOne({ _id: boardRow._id }, { $set: { cardsKept: true } })
+    // (more cards wanted than a board holds is the recipe's own choice of the newest; a place somebody else's card has is not)
+    return { ...result.stats, ...(result.capped > Math.max(0, wanted.size - BOARD_CARD_LIMIT) && { behind: 'board_full' }) }
   }
 
   /**

@@ -226,11 +226,13 @@ function slatesAdapter() {
       const { shareId } = await slateRow(slateId)
       await registry.run({ ...principal, direct: true }, 'slates.applyOperations', { shareId, plan: { message: 'Put a board with the recipe\'s own columns in its place', operations: [{ kind: 'delete_board', boardId }] }, mode: 'save' }, { idempotencyKey: `${principal.runId}:${slateId}:${boardId}:away` })
     },
-    async boardEdits(principal, slateId, boardId, edits) {
+    // expectedRevision: the board's, as the run read it. Somebody saved in between: refused (slate_changed), as another card may
+    // have a card's number by now. → the board's revision after it
+    async boardEdits(principal, slateId, boardId, edits, expectedRevision) {
       const slate = await slateRow(slateId)
-      const board = slateBoards(slate).find((b) => b.id === boardId)
       try {
-        await registry.run(principal, 'slates.applyOperations', { shareId: slate.shareId, plan: { message: 'Keep the board up to date', operations: [{ kind: 'workshop_edits', boardId, edits, expectedRevision: board?.revision ?? 0 }] }, mode: 'save' }, { idempotencyKey: `${principal.runId}:${slateId}:${boardId}:${contentHash(edits).slice(0, 12)}` })
+        const { body } = await registry.run(principal, 'slates.applyOperations', { shareId: slate.shareId, plan: { message: 'Keep the board up to date', operations: [{ kind: 'workshop_edits', boardId, edits, expectedRevision }] }, mode: 'save' }, { idempotencyKey: `${principal.runId}:${slateId}:${boardId}:${expectedRevision}:${contentHash(edits).slice(0, 12)}` })
+        return body?.workshop?.revision ?? expectedRevision + 1
       } catch (error) {
         // which edit the board's rules refused, by kind (never its words)
         const at = error?.details?.editIndex

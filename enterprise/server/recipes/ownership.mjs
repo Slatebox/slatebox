@@ -20,6 +20,8 @@ export const OWNERSHIP_PROPS = Object.freeze(['text', 'shape', 'shapeRef', 'vect
 export const GEOMETRY_PROPS = Object.freeze(['x', 'y', 'width', 'height', 'rotationAngle', 'zIndex'])
 
 export const recipeNoteId = (instanceId, slateId, noteId) => `${instanceId}:${slateId}:${noteId}`
+/** A board's card or lane: the board is in its row's id, as every board counts its own cards (card-1, card-2 ...). */
+export const boardItemRowId = (instanceId, slateId, boardKey, itemId) => `${instanceId}:${slateId}:${boardKey}:${itemId}`
 
 /**
  * Notes others changed since `revision`, by property: Map<noteId, Set<prop>>. Rows saved by this
@@ -42,6 +44,26 @@ export function touchedSince(events, slateId, revision, tokenId) {
       if (!id) continue
       if (!out.has(id)) out.set(id, new Set())
       out.get(id).add('lane')
+    }
+  }
+  return out
+}
+
+/**
+ * Who a board's cards are by the slate's log: the recipe's own (its token put the card there, and nobody else was on it since)
+ * or a person's. A number is given again once its card is gone, so the last coming counts. A card the log does not name is in
+ * neither. Of the slate's first board only (the log names no card of a further one). → Map<cardId, 'recipe' | 'person'>
+ */
+export function cardsByLog(events, tokenId) {
+  const out = new Map()
+  for (const row of [...(events || [])].sort((a, b) => a.revision - b.revision)) {
+    const ours = Boolean(tokenId) && row.actor?.tokenId === tokenId
+    const cards = new Map((row.moves || []).map((move) => [move.card || move.cardId || move.id, move]))
+    for (const [id] of row.properties || []) if (!cards.has(id)) cards.set(id, null)
+    for (const [id, move] of cards) {
+      if (!ours) out.set(id, 'person')
+      else if (move && move.from === null) out.set(id, 'recipe')
+      else if (move && move.to === null) out.delete(id)
     }
   }
   return out

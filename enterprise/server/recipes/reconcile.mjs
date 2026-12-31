@@ -36,7 +36,7 @@
 // added to a note a person has made theirs; a person who deletes an icon keeps it deleted.
 // Pure: no Meteor, no engine. Plans keep to the public limit of 50 operations each.
 import { createHash } from 'node:crypto'
-import { flipTouched } from './ownership.mjs'
+import { boardItemRowId, flipTouched } from './ownership.mjs'
 import { boardText } from '../../common/recipes/board-text.mjs'
 import { iconBox } from '/imports/api/common/architecture/roles.mjs'
 import { BADGE, DEFAULT_FONT, fixedWidth, iconSpot, noteRoom, TEXT, wordsOffset, wrapLines } from '/imports/api/common/architecture/geometry.mjs'
@@ -1200,6 +1200,9 @@ const planMessage = (stats, name) => {
   return `Kept ${String(name || 'this slate').slice(0, 60)} up to date${parts.length ? ': ' + parts.join(', ') : ''}`
 }
 
+/** What a run left on a card, in short: the next run changes nothing while the source says the same. */
+export const cardHash = (label, lane) => contentHash([label, lane])
+
 /** The most columns a board holds (the engine refuses a sixth). */
 export const BOARD_LANE_LIMIT = 5
 
@@ -1229,6 +1232,8 @@ export function fitLanes(board) {
  *   current   { lanes: [{ id, label }], cards: [{ id, label, laneId }], rules?: [{ id, kind }] } as the board stands, or null
  *   owned     Map<cardId, RecipeNote> (kind card/lane), keyed by the board item id
  *   touched   Map<itemId, Set<prop>> (a person moved, renamed or removed a card)
+ *   strays    Map<cardId, 'recipe' | 'person' | 'before'>: who the cards without a row are (runner.mjs strayCards); 'before': not
+ *             known, on a board from before every card had its row. null (Slatebox Live): cards without a row are left alone
  * Cards are found by their recipe key through owned (row.key); new cards are matched back to keys
  * after they are made (the runner reads the board again: matchNewCards).
  * A board the recipe just added drops its component's own working rules (a team board's three-card
@@ -1244,7 +1249,7 @@ export function fitLanes(board) {
  * counts them.
  * → { edits, lanesToAdd, stats, ownedUpdates, ownedRemovals, capped }
  */
-export function reconcileBoard({ desired, current, owned = new Map(), touched = new Map(), instanceId, slateId, now = new Date() }) {
+export function reconcileBoard({ desired, current, owned = new Map(), touched = new Map(), strays = null, instanceId, slateId, now = new Date() }) {
   const cur = current || { lanes: [], cards: [] }
   const present = new Set([...cur.cards.map((c) => c.id), ...cur.lanes.map((l) => l.id)])
   const { changed: flipped, dropped } = flipTouched(owned, touched, present, now)
@@ -1272,12 +1277,12 @@ export function reconcileBoard({ desired, current, owned = new Map(), touched = 
     const found = there || (!fresh && byLabel)
     if (found) {
       laneId.set(lane.key, found.id)
-      if (!rowFor) ownedUpdates.push({ _id: `${instanceId}:${slateId}:${found.id}`, instanceId, slateId, noteId: found.id, key: `lane:${lane.key}`, kind: 'lane', owner: byLabel && !there ? 'person' : 'recipe', personProps: [], hash: contentHash(lane.label), gone: false, updated: now })
+      if (!rowFor) ownedUpdates.push({ _id: boardItemRowId(instanceId, slateId, `board:${desired.key}`, found.id), instanceId, slateId, noteId: found.id, key: `lane:${lane.key}`, kind: 'lane', owner: byLabel && !there ? 'person' : 'recipe', personProps: [], hash: contentHash(lane.label), gone: false, updated: now })
     } else if (spare.length) {
       const reuse = spare.shift()
       if (reuse.label !== lane.label) laneEdits.push({ kind: 'rename_lane', lane: reuse.id, label: lane.label, key: `lane:${lane.key}` })
       laneId.set(lane.key, reuse.id)
-      ownedUpdates.push({ _id: `${instanceId}:${slateId}:${reuse.id}`, instanceId, slateId, noteId: reuse.id, key: `lane:${lane.key}`, kind: 'lane', owner: 'recipe', personProps: [], hash: contentHash(lane.label), gone: false, updated: now })
+      ownedUpdates.push({ _id: boardItemRowId(instanceId, slateId, `board:${desired.key}`, reuse.id), instanceId, slateId, noteId: reuse.id, key: `lane:${lane.key}`, kind: 'lane', owner: 'recipe', personProps: [], hash: contentHash(lane.label), gone: false, updated: now })
     } else {
       laneEdits.push({ kind: 'add_lane', label: lane.label, key: `lane:${lane.key}` })
       laneId.set(lane.key, lane.label)
@@ -1290,6 +1295,16 @@ export function reconcileBoard({ desired, current, owned = new Map(), touched = 
   const changes = []
   const adds = []
   const wanted = new Set()
+  // Cards without a row, as the runner read them (strays): one that says what a wanted card says is never drawn beside it. It is the
+  // recipe's again when that is known, else a person's; what is known to be the recipe's and wanted no more goes.
+  const free = strays ? cur.cards.filter((c) => !owned.has(c.id)) : []
+  const strayFor = (label, lane) => {
+    const same = free.filter((c) => c.label === label)
+    const found = same.find((c) => strays.get(c.id) === 'recipe') || same.find((c) => strays.get(c.id) === 'before' && c.laneId === lane) || same[0]
+    if (!found) return null
+    free.splice(free.indexOf(found), 1)
+    return { id: found.id, ours: strays.get(found.id) === 'recipe' || (strays.get(found.id) === 'before' && found.laneId === lane) }
+  }
   for (const asked of desired.cards || []) {
     // the words the board takes: a label past 80 characters (a long pull request title) or with < >
     // is refused, and the run fails; so is one a recipe kept from an earlier run (stored history)
@@ -1298,6 +1313,14 @@ export function reconcileBoard({ desired, current, owned = new Map(), touched = 
     wanted.add(key)
     let mine = byKey.get(key)
     const lane = laneId.get(card.lane) || card.lane
+    // (a person who takes away one of two keeps the other)
+    const takenAway = mine?.owner === 'person' && !cur.cards.some((c) => c.id === mine.noteId)
+    const stray = !mine || (takenAway && free.some((c) => c.label === card.label && strays.get(c.id) === 'recipe')) ? strayFor(card.label, lane) : null
+    if (stray) {
+      if (mine) ownedRemovals.push(mine.noteId)
+      mine = { _id: boardItemRowId(instanceId, slateId, `board:${desired.key}`, stray.id), instanceId, slateId, noteId: stray.id, key, kind: 'card', owner: stray.ours ? 'recipe' : 'person', personProps: stray.ours ? [] : ['label'], hash: null, gone: false, pending: false, updated: now }
+      ownedUpdates.push(mine)
+    }
     if (mine?.owner === 'person') {
       const onlyMoved = (mine.personProps || []).length > 0 && mine.personProps.every((p) => p === 'lane' || p === 'laneId')
       if (!card.reclaim || !onlyMoved) {
@@ -1315,7 +1338,7 @@ export function reconcileBoard({ desired, current, owned = new Map(), touched = 
       adds.push({ kind: 'add_card', lane, label: card.label, key })
       continue
     }
-    const hash = contentHash([card.label, card.lane])
+    const hash = cardHash(card.label, card.lane)
     if (mine.hash === hash) {
       stats.unchanged += 1
       continue
@@ -1326,7 +1349,13 @@ export function reconcileBoard({ desired, current, owned = new Map(), touched = 
     // a card already as wanted (its row's hash was from before) is unchanged: only its hash is recorded
     if (changes.length > editsBefore) stats.updated += 1
     else stats.unchanged += 1
-    ownedUpdates.push({ ...mine, hash, updated: now })
+    // wrote: what this run leaves on the card (its lane's words where the lane is new: the runner puts the id)
+    ownedUpdates.push({ ...mine, hash, wrote: { label: card.label, lane: laneId.get(card.lane) || there.laneId }, updated: now })
+  }
+  for (const left of free) {
+    if (strays.get(left.id) !== 'recipe') continue
+    removes.push({ kind: 'remove_card', card: left.id })
+    stats.removed += 1
   }
   for (const mine of owned.values()) {
     if (mine.kind !== 'card' || wanted.has(mine.key) || mine.gone) continue
@@ -1346,9 +1375,37 @@ export function reconcileBoard({ desired, current, owned = new Map(), touched = 
   return { edits, stats, ownedUpdates, ownedRemovals, capped }
 }
 
-/** After add_card and add_lane edits: the new items' ids matched back to their keys, by label and lane. */
+/**
+ * The recipe's cards that do not say what it last wrote on them, or stand in another lane: a person's (or a person's own card
+ * on the number of one taken away). Read off the board, as the slate's log names the cards of its first board only.
+ * A row from before 2.101.1 has no `wrote`: its words are told by its hash, and one with neither is taken as it is this once.
+ *   → Map<cardId, Set<'label' | 'lane'>>, as touchedSince
+ */
+export function changedByPeople(current, owned, desired = {}) {
+  const rows = [...owned.values()]
+  const lanes = new Set([...rows.filter((r) => r.kind === 'lane').map((r) => r.key.replace(/^lane:/, '')), ...(desired.lanes || []).map((l) => l.key), ...(desired.cards || []).map((c) => c.lane)])
+  const out = new Map()
+  for (const card of current?.cards || []) {
+    const row = owned.get(card.id)
+    if (row?.kind !== 'card') continue
+    const props = new Set()
+    if (row.wrote) {
+      if (row.wrote.label !== card.label) props.add('label')
+      if (row.wrote.lane && row.wrote.lane !== card.laneId) props.add('lane')
+    } else if (row.hash && row.hash !== contentHash(row.key) && ![...lanes].some((lane) => row.hash === cardHash(card.label, lane))) props.add('label')
+    if (props.size) out.set(card.id, props)
+  }
+  return out
+}
+
+/**
+ * After add_card and add_lane edits: the new items' ids matched back to their keys, by label and lane. A board gives the lowest
+ * free number, so an item added where these edits took one away has that one's id.
+ */
 export function matchNewItems(edits, before, after) {
   const known = new Set([...(before?.cards || []).map((c) => c.id), ...(before?.lanes || []).map((l) => l.id)])
+  for (const edit of edits) if (edit.kind === 'remove_card') known.delete(edit.card)
+  for (const edit of edits) if (edit.kind === 'remove_lane') known.delete(edit.lane)
   const out = []
   for (const edit of edits) {
     if (edit.kind === 'add_lane') {
