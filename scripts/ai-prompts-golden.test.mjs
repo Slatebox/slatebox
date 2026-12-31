@@ -293,6 +293,8 @@
 // two board drafts say so, the start page's and For you's drafts no longer say the opposite, and own.facts.missing holds the same
 // rule: draft:lanes, draft:component, personal:draft:*, tile:draft:* and ownFacts:tool were recorded again (and draft:lanes and
 // draft:component in call-sites.golden.json); every other site kept its bytes.
+// Arrowheads (2026-12-31): exec.chat.system says that a line has its head at the end it leads to, and at both ends only where things
+// go both ways (a process that runs one way came with two heads on every line). exec:first, exec:fix and exec:noChange alone.
 import test from 'node:test'
 // Figures nobody gave (TEST walk 2026-12-21): the canvas conversation, the lane chat and the lane and component drafts say
 // never to make up a figure, and the start talk's two plan tools say to promise only what a board holds. The sites that send
