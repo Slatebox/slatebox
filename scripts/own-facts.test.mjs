@@ -7,7 +7,7 @@ import { createCanvasConversation, sessionPrincipal } from '../web/app/server/ex
 import { EXEC_LIMITS } from '../web/app/server/exec/limits.mjs'
 import { chatPrompts, chatSystemValues, askTool } from '../web/app/server/methods/ai/exec-chat.mjs'
 import { promptText } from '../web/app/server/ai-control/prompts/index.mjs'
-import { OWN_FACTS_WORDS, deciding, decided, draftBy, heldBack, ownFactsOn, readOwnFacts, strangeNumbers, toolSaid, turnBy, turnOf, wayTo, withOwnFacts } from '../web/app/server/own-facts.mjs'
+import { OWN_FACTS_WORDS, deciding, decided, draftBy, heldBack, ownFactsOn, ownOfDraft, readOwnFacts, strangeNumbers, toolSaid, turnBy, turnOf, wayTo, withOwnFacts } from '../web/app/server/own-facts.mjs'
 import { filesForAgent } from '../web/app/server/chat-files/prompt.mjs'
 import { listedIn } from '../web/app/server/exec/named-list.mjs'
 import { boardFor, describedBoard } from '../web/app/server/tool-boards/draft.mjs'
@@ -176,10 +176,10 @@ test('the decision is the first field of the call, in the same call, and off it 
 const lanes = (...cards) => ({ version: 1, title: 'Work', lanes: [{ id: 'a', label: 'To do' }, { id: 'b', label: 'Done' }], cards: cards.map((label, i) => ({ id: `c${i}`, laneId: 'a', label })) })
 const drafts = (own, board) => async () => { decided({ say: null, word: null, from: null, ...own }); return draftBy({ word: 'Example', ...own }, board) }
 
-test('a drafted board: lanes alone where only they know, their tool’s board where one holds them, examples named, any other as drafted', async () => {
+test('a drafted board: one example where only they know, their tool’s board where one holds them, examples named, any other as drafted', async () => {
   const made = (own, board = lanes('Fix login', 'Totals'), tools = []) => boardFor({ tools, words: ['Work'], title: 'Work', draft: drafts(own, board) })
   const bare = await made({ kind: 'missing', say: 'Paste them.' })
-  assert.deepEqual([bare.board.cards, bare.board.lanes.length, bare.say], [[], 2, 'Paste them.'])
+  assert.deepEqual([bare.board.cards.map((card) => card.label), bare.board.lanes.length, bare.say], [['Example: Fix login'], 2, 'Paste them.'])
   const theirs = await made({ kind: 'missing', from: 'Jira' }, undefined, JIRA)
   assert.deepEqual([theirs.source.ref, theirs.board.cards], ['atlassian', []])
   assert.deepEqual((await made({ kind: 'examples' })).board.cards.map((card) => card.label), ['Example: Fix login', 'Example: Totals'])
@@ -188,6 +188,28 @@ test('a drafted board: lanes alone where only they know, their tool’s board wh
   assert.ok(buildProblems(lanes(), 'component', 'x').length, 'and only then')
   assert.equal(describedBoard({ tools: JIRA, message: 'Set up a board for Jira tickets with four lanes', own: { kind: 'not_needed' }, workshop: lanes('x') }), null)
   assert.equal(describedBoard({ tools: JIRA, message: 'what we are on in Jira', own: { kind: 'missing', from: 'Jira', say: 's' }, workshop: lanes('x') }).source.ref, 'atlassian')
+})
+
+test('a board of real people or things: theirs and no others, or one card in the first lane that says it is an example', () => {
+  const board = (...labels) => ({ version: 1, title: 'Hiring', lanes: [{ id: 'a', label: 'Applied' }, { id: 'b', label: 'Interview', capacity: 2 }, { id: 'c', label: 'Offer' }], cards: labels.map((label, i) => ({ id: `c${i}`, laneId: i % 2 ? 'a' : 'b', label })) })
+  const kept = (given, labels, said) => { const made = board(...labels); return draftBy(ownOfDraft(readOwnFacts(given).own, made), made, listedIn([said]), said).cards.map((card) => [card.label, card.laneId]) }
+  const none = 'A board for our hiring with the columns Applied, Interview and Offer', made = ['Maya Lopez, support lead', 'Omar Reed, designer', 'Candidate name and role']
+  assert.deepEqual(kept({ ownFacts: 'missing', exampleWord: 'Example' }, made, none), [['Example: Maya Lopez, support lead', 'a']])
+  assert.deepEqual(kept({ ownFacts: 'missing', exampleWord: 'Beispiel' }, ['Beispiel: Maya Lopez, Support'], 'Ein Board für unsere Bewerber'), [['Beispiel: Maya Lopez, Support', 'a']])
+  assert.deepEqual(kept({ ownFacts: 'missing' }, ['Ejemplo: Maya Lopez, soporte', 'Omar Reed'], 'Un tablero para nuestros candidatos'), [['Ejemplo: Maya Lopez, soporte', 'a']], 'the mark on the card is enough')
+  assert.deepEqual(kept({ ownFacts: 'missing' }, made, none), [], 'nothing invented without that word')
+  assert.deepEqual(kept({ ownFacts: 'missing', exampleWord: 'Example' }, ['Interview', 'Applied'], none), [['Example: Interview', 'a']], 'the name of a lane is no entry of theirs')
+  // theirs, listed or named in a sentence: no example beside them, and each where the agent put it
+  assert.deepEqual(kept({ ownFacts: 'missing', exampleWord: 'Example' }, ['Ana Ruiz', 'Ben Cole', 'Example: Maya Lopez'], 'Our candidates: Ana Ruiz, Ben Cole, Eva Lind').map(([label]) => label), ['Ana Ruiz', 'Ben Cole'])
+  assert.deepEqual(kept({ ownFacts: 'missing', exampleWord: 'Example' }, ['Ana Ruiz, applied for support', 'Omar Reed'], 'Put Ana Ruiz on a hiring board').map(([label]) => label), ['Ana Ruiz, applied for support'])
+  // one marked card alone is that example, whatever the decision said; any other board is as drafted
+  assert.deepEqual(kept({ ownFacts: 'not_needed' }, ['Example: Maya Lopez, support lead'], none), [['Example: Maya Lopez, support lead', 'a']])
+  assert.equal(kept({ ownFacts: 'not_needed' }, ['Feed the cat', 'Water the plants', 'Fold laundry'], 'chores').length, 3)
+  const shown = describedBoard({ tools: [], message: none, own: { kind: 'missing', say: 'Paste them.', word: 'Example' }, workshop: { ...board('Example: Maya Lopez') } })
+  assert.deepEqual([shown.workshop.cards.length, shown.source, shown.said], [1, { from: 'examples', cards: { c0: 'Example: Maya Lopez' } }, 'Paste them.'])
+  // one rule in every text that has a say in it
+  for (const id of ['workshop.draft.component', 'workshop.draft.system', 'own.facts.missing']) assert.match(promptText(id), /Example: Maya Lopez, support lead/, id)
+  for (const id of ['workshop.draft.component', 'workshop.draft.system']) assert.doesNotMatch(promptText(id), /sample person/, id)
 })
 
 test('a board’s own conversation: no made-up card, examples named, the person’s cards untouched', () => {

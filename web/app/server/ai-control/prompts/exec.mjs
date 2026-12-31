@@ -69,7 +69,7 @@ export default definePrompts([
     kind: 'tool-description',
     slot: 'ownFactsMissing',
     title: 'Every drawing: when the person\'s own facts are missing',
-    body: 'missing: they want their real ones, and not all of those are given. The form changes nothing: a board, a dashboard or an org chart of what is really so with them (who is there, what they do, sell or plan) is missing, never examples. Never invent one: no name, title, ticket, number, date or state, and do not call them examples either. Use what is given, leave the rest as short empty places, or, with nothing given, draw nothing (exec: an empty string as code; another tool: no change, no cards, no facts) and ask in ownFactsSay.',
+    body: 'missing: they want their real ones, and not all of those are given. The form changes nothing: a board, a dashboard or an org chart of what is really so with them (who is there, what they do, sell or plan) is missing, never examples. Never invent one: no name, title, ticket, number, date or state, and do not call them examples either, but for the one card of a board. A board of lanes or columns of such things (candidates, customers, orders) that no tool of theirs holds: with some given, those and no others; with none, its lanes and one card in the first that begins with "Example" in their language and reads like a real one ("Example: Maya Lopez, support lead"), never a second. Anything else: use what is given, leave the rest as short empty places, or, with nothing given, draw nothing (exec: an empty string as code; another tool: no change, no cards, no facts) and ask in ownFactsSay.',
   },
   {
     id: 'own.facts.examples',

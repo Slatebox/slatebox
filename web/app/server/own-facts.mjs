@@ -3,7 +3,8 @@
 // it in the call that draws, before it draws, in a field every drawing tool carries. No second call.
 //
 //   ownFacts       not_needed   everything else: drawn as ever, and nothing here changes a word of it
-//                  missing      they want their real ones and those are nowhere: an empty structure or one short question
+//                  missing      they want their real ones and those are nowhere: an empty structure or one short question;
+//                               a board of lanes has theirs alone, or one card that says it is an example
 //                  examples     made-up ones are wanted, or a bare board: drawn, and said to be examples
 //   ownFactsSay    the sentence the person reads with the last two, in their language
 //   exampleWord    "Example" in their language, as it stands in the drawing
@@ -13,8 +14,10 @@
 // and boardBy do the little that code can be sure of. On by default; settings.ownFacts.on: false or SLATEBOX_OWN_FACTS=0 turns it
 // off, and every tool is then sent as it was before. No Meteor, pure: scripts/own-facts.test.mjs.
 import { AsyncLocalStorage } from 'node:async_hooks'
+import { validateWorkshop } from 'slateboxjs/workshops/model'
 import { promptText } from './ai-control/prompts/index.mjs'
 import { WORK_TOOLS, isConnected, toolOfBoard, workSubject } from '../imports/api/common/tool-boards.mjs'
+import { takeOff, withoutCards } from './tool-boards/board.mjs'
 
 export const OWN_FACTS = Object.freeze(['not_needed', 'missing', 'examples'])
 const FIELDS = ['ownFacts', 'ownFactsSay', 'exampleWord', 'ownFactsFrom']
@@ -44,7 +47,7 @@ export function withOwnFacts(tool, { on = ownFactsOn(), words = promptText, shor
     properties: {
       ownFacts: { type: 'string', enum: [...OWN_FACTS], description: OWN_FACTS_WORDS.map((id) => words(id)).join('\n') },
       ownFactsSay: { type: 'string', maxLength: 400, description: words('own.facts.say') },
-      exampleWord: { type: 'string', maxLength: 24, description: 'With examples: the word for "Example" in their language, exactly as the drawing has it.' },
+      exampleWord: { type: 'string', maxLength: 24, description: 'With examples, or the one example card of a board: the word for "Example" in their language, exactly as the drawing has it.' },
       ownFactsFrom: { type: 'string', maxLength: 60, description: 'With missing: the tool that holds what they want, when they named one now or in an earlier turn ("Jira", "Zendesk", "GitHub issues", "GitHub pull requests").' },
       ...properties,
     } } }
@@ -64,7 +67,7 @@ export const nothingGiven = () => asking.getStore()?.own?.kind === 'missing'
 
 const line = (value, most) => String(typeof value === 'string' ? value : '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, most)
 // said where the agent left its own sentence out
-const SAY = { missing: 'Slatebox does not have the real ones, so it made none up. Paste them here, and it draws those.', examples: 'These are examples: put your own in their place.' }
+const SAY = { one: 'The one card is an example. Paste your real ones here, and they go on the board.', missing: 'Slatebox does not have the real ones, so it made none up. Paste them here, and it draws those.', examples: 'These are examples: put your own in their place.' }
 
 // some models send their arguments as text
 const opened = (given) => { try { return typeof given === 'string' ? JSON.parse(given) : given } catch { return null } }
@@ -73,7 +76,7 @@ export function readOwnFacts(sent) {
   const given = opened(sent), args = { ...(given && typeof given === 'object' ? given : {}) }
   const kind = OWN_FACTS.includes(args.ownFacts) ? args.ownFacts : 'not_needed'
   const word = line(args.exampleWord, 24)
-  const own = { kind, say: kind === 'not_needed' ? null : line(args.ownFactsSay, 400) || SAY[kind], word: kind === 'examples' ? (/^[\p{L}\p{M} ]+$/u.test(word) ? word : 'Example') : null, from: kind === 'missing' ? line(args.ownFactsFrom, 60) || null : null }
+  const own = { kind, say: kind === 'not_needed' ? null : line(args.ownFactsSay, 400) || SAY[kind], word: kind === 'not_needed' ? null : /^[\p{L}\p{M} ]+$/u.test(word) ? word : kind === 'examples' ? 'Example' : null, from: kind === 'missing' ? line(args.ownFactsFrom, 60) || null : null }
   for (const field of FIELDS) delete args[field]
   return { own, args }
 }
@@ -147,8 +150,41 @@ const markCards = (own, workshop, there, isListed) => {
   return { ...workshop, cards: workshop.cards.map((card) => (!card.label || there.has(card.id) ? card : { ...card, label: mark(card.label) })) }
 }
 
-/** A drafted board by what was decided: examples named as such. (With nothing given, its door takes the cards off: tool-boards/draft.mjs.) */
-export const draftBy = (own, workshop, isListed) => (own?.kind === 'examples' && workshop?.cards?.length && !workshop.kind ? markCards(own, workshop, new Set(), isListed) : workshop)
+// "Example: …" as the agent wrote it, where it left the word itself out
+const EXAMPLE = /^\s*(example|sample|beispiel|ejemplo|exemple|exemplo|esempio|voorbeeld)\s*[:：]\s*\S/iu
+const flat = (text) => ` ${(String(text ?? '').normalize('NFKC').toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? []).join(' ')} `
+/**
+ * A board of what only the person has (candidates, customers, orders), none read from a tool: the cards they gave and no others;
+ * with none given, one card in the first lane that says it is an example, in their language; without that word, its lanes alone.
+ *   said   what the person wrote: a card is theirs when they listed it, or when its words, or those before a comma or a dash, stand there
+ */
+function ownBoard(own, workshop, isListed, said) {
+  const words = flat(said), places = new Set([workshop.title, ...workshop.lanes.map((lane) => lane.label)].map(flat))
+  const stands = (text) => flat(text).trim() && !places.has(flat(text)) && words.includes(flat(text))
+  const given = ({ label }) => !EXAMPLE.test(label) && (isListed(label) || stands(label) || stands(label.split(/[,:(–—]|\s-\s/u)[0]))
+  const cards = workshop.cards.filter((card) => card.label), others = (kept) => workshop.cards.filter((card) => !kept.includes(card)).map((card) => card.id)
+  const mine = cards.filter(given)
+  if (mine.length) return takeOff(workshop, others(mine))
+  const one = cards.find((card) => EXAMPLE.test(card.label)) ?? cards[0], word = own.word ?? EXAMPLE.exec(one?.label ?? '')?.[1]
+  if (!one || !word) return withoutCards(workshop)
+  const bare = takeOff(workshop, others([one])), [first] = bare.lanes
+  if (bare.cards.length !== 1) return withoutCards(workshop)
+  const { allowedLaneIds: may, ...card } = bare.cards[0]
+  const label = holds(card.label, word) ? card.label : `${word}: ${card.label}`.slice(0, CARD)
+  try { return validateWorkshop({ ...bare, cards: [{ ...card, label, laneId: first.id, ...(may?.includes(first.id) && { allowedLaneIds: may }) }] }) } catch { return withoutCards(workshop) }
+}
+/** Whether a board's cards are that one example. */
+export const isOneExample = (own, workshop) => own?.kind === 'missing' && workshop?.cards?.length === 1 && (EXAMPLE.test(workshop.cards[0].label) || Boolean(own.word) && holds(workshop.cards[0].label, own.word))
+/** What was decided of a drafted board: one whose only card says it is an example lacks theirs, whatever else it said. */
+export const ownOfDraft = (own, workshop) => (own.kind !== 'missing' && workshop?.cards?.length === 1 && EXAMPLE.test(workshop.cards[0].label)
+  ? { ...own, kind: 'missing', say: own.say ?? SAY.one, word: EXAMPLE.exec(workshop.cards[0].label)[1] } : own)
+
+/** A drafted board by what was decided: examples named as such, one that lacks theirs as ownBoard says; a page of tiles and a map as they are. */
+export function draftBy(own, workshop, isListed = NOBODYS, said = '') {
+  if (!workshop?.cards?.length || workshop.kind) return workshop
+  if (own?.kind === 'missing') return ownBoard(own, workshop, isListed, said)
+  return own?.kind === 'examples' ? markCards(own, workshop, new Set(), isListed) : workshop
+}
 
 /**
  * One turn of a board's own conversation by what was decided: { reply, workshop | null, … }. With nothing given, a change that

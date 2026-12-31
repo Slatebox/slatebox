@@ -289,6 +289,10 @@
 // The same day: how a system works, or what it is built of, is planned as a drawing of its parts, never as lanes; the same three again.
 // 2026-12-30: design:fill and design:fillEarlier were captured again: the drawings are offered by what they show ("birthday cake", "pottery
 // wheel"). Every other site kept its bytes.
+// A board of real people or things (2026-12-31): the cards they gave and no others, or one card that says it is an example. The
+// two board drafts say so, the start page's and For you's drafts no longer say the opposite, and own.facts.missing holds the same
+// rule: draft:lanes, draft:component, personal:draft:*, tile:draft:* and ownFacts:tool were recorded again (and draft:lanes and
+// draft:component in call-sites.golden.json); every other site kept its bytes.
 import test from 'node:test'
 // Figures nobody gave (TEST walk 2026-12-21): the canvas conversation, the lane chat and the lane and component drafts say
 // never to make up a figure, and the start talk's two plan tools say to promise only what a board holds. The sites that send

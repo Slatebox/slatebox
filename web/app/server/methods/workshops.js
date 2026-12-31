@@ -27,7 +27,7 @@ import { wrapData } from '../ai-control/render.mjs'
 import { authorTool, laneDraftCheck, parseLaneDraft } from './workshop-lane-draft.mjs'
 import { componentDraftCheck, componentTool, parseComponentDraft } from './workshop-component-draft.mjs'
 import { gridDraftCheck, gridTool, parseGridDraft } from './workshop-grid-draft.mjs'
-import { decided, draftBy, readOwnFacts, turnOf, withOwnFacts } from '../own-facts.mjs'
+import { decided, draftBy, ownOfDraft, readOwnFacts, turnOf, withOwnFacts } from '../own-facts.mjs'
 import { listedIn } from '../exec/named-list.mjs'
 import { slateSaveCore, SlateEvents } from '../slate-save'
 import { nameOnBoard } from '../roster/board-names-meteor'
@@ -264,8 +264,10 @@ async function draftWorkshop(brief, format = 'lanes', currentDraft, forYou = nul
   // a board of lanes that lacks them is right with no cards on it, and steps that nobody gave are asked for, whatever stands beside
   const asksOnly = !['lanes', 'component', 'grid'].includes(format)
   const enough = toolCall => {
-    if (base || format === 'grid' || toolCall?.name !== tool.name || readOwnFacts(toolCall.arguments).own.kind !== 'missing') return false
-    try { return asksOnly || parse(toolCall.arguments).lanes.length > 0 } catch { return false }
+    if (base || format === 'grid' || toolCall?.name !== tool.name) return false
+    const { own } = readOwnFacts(toolCall.arguments)
+    if (asksOnly) return own.kind === 'missing'
+    try { const made = parse(toolCall.arguments); return ownOfDraft(own, made).kind === 'missing' && made.lanes.length > 0 } catch { return false }
   }
   // (pictures and PDFs are parts of their own, which only the SDK's way carries)
   const send = files?.parts.length ? (request) => withHeldFiles({ ...request, sdkChat: true }, req) : req
@@ -310,11 +312,16 @@ async function draftWorkshop(brief, format = 'lanes', currentDraft, forYou = nul
   if (plan.abort) throw new Meteor.Error('draft-unavailable', abortWords(plan) || outWords(plan, { words: !forYou || Boolean(forYou.agent) }) || (choseTheirModel(plan)
     ? `${plan.chosenLabel} could not return a usable draft. Check the model service and its tool-calling support, or choose another model in your AI settings.`
     : NO_DRAFT))
-  const { own } = readOwnFacts(plan.toolCall.arguments)
+  const lanesOnly = !base && !asksOnly && format !== 'grid'
+  const made = lanesOnly ? parse(plan.toolCall.arguments) : null
+  const own = ownOfDraft(readOwnFacts(plan.toolCall.arguments).own, made)
   decided(own)
   // steps nobody gave are asked for, never drawn (native-conversation.js): nothing was made
   if (!base && own.kind === 'missing' && asksOnly) { markNothingMade(); return null }
-  return draftBy(own, parse(plan.toolCall.arguments), listedIn([brief], files?.own))
+  if (!made) return parse(plan.toolCall.arguments)
+  // (a start page board and an idea bring what the person said beside the brief)
+  const { tile, personal } = forYou ?? {}
+  return draftBy(own, made, listedIn([brief], files?.own), [brief, files?.own, tile?.summary, tile?.facts, personal?.facts].filter((one) => typeof one === 'string').join('\n'))
 }
 
 // A For you draft's instructions: the component's or page's own, then what is known about the person and why the

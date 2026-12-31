@@ -7,7 +7,7 @@ import { validateWorkshop } from 'slateboxjs/workshops/model'
 import { WORK_TOOLS, exampleSource, itemLabel, lanesBoard, readsLine, sourceWords, toolOfBoard, toolSource } from '../web/app/imports/api/common/tool-boards.mjs'
 import { withoutCards, withoutExamples } from '../web/app/server/tool-boards/board.mjs'
 import { boardFor, describedBoard } from '../web/app/server/tool-boards/draft.mjs'
-import { decided } from '../web/app/server/own-facts.mjs'
+import { draftBy, decided } from '../web/app/server/own-facts.mjs'
 import { createTalkBuild, draftBoards } from '../web/app/server/start/talk-build.mjs'
 import { createComponentDrafts } from '../web/app/server/library/component-draft.mjs'
 import { matchToolBoard } from '../web/app/imports/api/common/chat-intents/tool-board.mjs'
@@ -155,7 +155,8 @@ test('the board builder: a board of what a tool holds has its lanes, no cards, a
   const pages = describedBoard({ tools, message: 'Lanes for the Notion pages we tidy', own: said('missing', 'Notion'), workshop })
   assert.deepEqual([pages.workshop.cards.length, pages.workshop.lanes.length, pages.source.state], [0, 2, 'unsupported'])
   assert.match(pages.said, /Nothing was made up\.$/)
-  const none = describedBoard({ tools, message: 'Our customers by region', own: said('missing'), workshop })
+  // (as the draft hands it on: what they did not give, and does not say it is an example, is off before)
+  const none = describedBoard({ tools, message: 'Our customers by region', own: said('missing'), workshop: draftBy(said('missing'), workshop) })
   assert.deepEqual([none.workshop.cards.length, none.source, none.said], [0, null, 'Paste them here.'])
   assert.equal(describedBoard({ tools, message: 'Lanes for my GitHub bugs: login loops, late mail and a wrong total', own: said('not_needed'), workshop }), null, 'the bugs they wrote out are the board’s')
   assert.equal(describedBoard({ tools, message: 'a board of my open PRs' }).source.subject, 'prs', 'the one sentence needs no draft')

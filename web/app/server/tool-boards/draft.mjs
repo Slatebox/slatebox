@@ -3,9 +3,9 @@
 // about a connected tool never gets made-up cards. An idea of ours says which tools it reads, and one sentence of a person
 // can only mean it: known before; else the draft itself says whether only the person has what goes on it (own-facts.mjs). No Meteor.
 import { validateWorkshop } from 'slateboxjs/workshops/model'
-import { lanesBoard, sourceWords, toolOfBoard, toolSource, workSubject } from '../../imports/api/common/tool-boards.mjs'
+import { exampleSource, lanesBoard, sourceWords, toolOfBoard, toolSource, workSubject } from '../../imports/api/common/tool-boards.mjs'
 import { matchToolBoard } from '../../imports/api/common/chat-intents/tool-board.mjs'
-import { deciding, ownFactsOn, toolSaid } from '../own-facts.mjs'
+import { deciding, isOneExample, ownFactsOn, toolSaid } from '../own-facts.mjs'
 import { withoutCards } from './board.mjs'
 
 /**
@@ -23,9 +23,8 @@ export async function boardFor({ tools, uses = [], words, asked = false, title, 
   const tool = known ?? toolSaid(own, tools)
   if (tool?.subject) return ofTool(tool)
   if (tool) return { board: withoutCards(drafted), source: toolSource(tool) }
-  // a printable page has places to fill in by hand; a board of lanes opens with none of what only the person knows
-  const bare = own?.kind === 'missing' && drafted?.kind !== 'grid'
-  return { board: bare ? withoutCards(drafted) : drafted, source: { from: 'examples' }, ...(own?.say && { say: own.say }) }
+  // (of what only the person knows it holds theirs, or one example: draftBy)
+  return { board: drafted, source: { from: 'examples' }, ...(own?.say && { say: own.say }) }
 }
 
 /**
@@ -37,7 +36,7 @@ export async function boardFor({ tools, uses = [], words, asked = false, title, 
  */
 export function describedBoard({ tools, message, own = null, workshop: drafted = null }) {
   const tool = ownFactsOn() && !matchToolBoard(message) ? toolSaid(own, tools) : toolOfBoard({ tools, words: [message], asked: true })
-  if (!tool) return own?.kind === 'missing' && drafted ? { workshop: withoutCards(drafted), source: null, said: own.say } : null
+  if (!tool) return own?.kind === 'missing' && drafted ? { workshop: drafted, source: isOneExample(own, drafted) ? exampleSource(drafted) : null, said: own.say } : null
   const many = workSubject(tool.ref, tool.subject)?.what[1]
   if (!many && !drafted) return null
   const workshop = many ? validateWorkshop(lanesBoard(tool, `My ${tool.name} ${many}`)) : withoutCards(drafted)
