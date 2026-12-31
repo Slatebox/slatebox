@@ -3,8 +3,9 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { applyPlanToJSON } from 'slateboxjs/operations'
+import { applyPlanToJSON, validatePlan } from 'slateboxjs/operations'
 import { loadContent } from 'slateboxjs/design'
+import { lineWidth } from '../web/app/imports/api/common/library-designs/kit.mjs'
 import { MAKE } from '../web/app/imports/api/common/make/list.mjs'
 import { saidOf } from '../web/app/imports/api/common/make/said.mjs'
 import { LOOK_NAMES } from '../web/app/imports/api/common/make/your-words.mjs'
@@ -61,6 +62,37 @@ test('a page made of their own words holds all of them', async () => {
   for (const [kind, text] of [['flyer', 'a flyer for our open day at Alder & Finch, October 8, four to eight, 22 Mill Lane, free coffee, bring your dog'], ['flyer', 'Lost dog, brown, answers to Biscuit, call 555 0142'], ['invitation', 'Wedding of Ana and Luis, June 5 at 4 pm, St Mary’s Church, then dinner at the Rex. RSVP by May 1 to ana@example.com'], ['invitation', 'A celebration of life for Joe Park, March 4 at 2 pm, Grace Chapel, no flowers please'],
     ['business-card', 'Ana Ruiz, photographer, 555 0142, ana@example.com, River North'], ['menu', 'Casa Lupe: birria tacos 14, elote 6, ceviche 16'], ['post', 'We are open late on Fridays from May 2. Come by!'], ['card', 'Congratulations Leo on graduating. We are so proud of you. Love from Aunt May'], ['invitation', 'Quarterly planning day for the design team, January 14, Room 4']]) {
     for (const look of ['big-words', 'quiet-frame']) { const { made, told, on } = await tell(kind, text, look); assert.deepEqual(made.left, [], `${look}: ${on}`); assert.doesNotMatch(told, /left off/) }
+  }
+})
+test('a finished post or story says what they typed, and only one whose picture is about it', async () => {
+  const shown = (text, kind = 'post') => startersFit(kind, text).names
+  for (const [text, name] of [['Six cinnamon buns for $18. Order by Friday noon. Crumb Lane Bakery', 'bunday'], ['Our ramen shop opens June 4 at 22 Tannery Row', 'first-bowls'], ['Maya graduated! Four years, two jobs, one degree.', 'did-the-thing'], ['Pistachio ice cream is back from June 26', 'pistachio-bar'], ['Happy birthday Leo', 'long-lunch'], ['Do small things with great love', 'a-lot'], ['We are hiring', 'a-lot']]) for (const kind of ['post', 'story']) {
+    assert.ok(shown(text, kind).includes(name), `${kind}: ${text}`)
+    const { said } = startersFit(kind, text), design = await loadStarter(name), one = wordStarter(design, kind, said), words = (starter) => starter.pages.map(({ notes }) => notes.map((note) => note.text).filter(Boolean))
+    assert.deepEqual([one.filled, one.left, one.added], [true, [], []], text)
+    // every word of theirs is on every page, and none of the example's
+    for (const page of words(one.starter)) {
+      const now = ` ${page.join(' ').toLowerCase().replace(/[^\p{L}\p{N}$]+/gu, ' ')} `
+      for (const word of text.toLowerCase().match(/[\p{L}\p{N}$]+/gu)) assert.ok(now.includes(` ${word} `), `${name}: ${word} in ${now}`)
+      for (const old of words(design).flat()) assert.ok(!page.includes(old), `${name}: ${old}`)
+    }
+    assert.ok(pagedPlans(one.starter, { first: one.page }).plans.every((plan) => validatePlan(structuredClone(plan)).valid))
+  }
+  for (const text of ['We are open late on Fridays from May 2. Come by!', 'Mango gelato is here', 'Our choir is looking for tenors']) for (const name of ['bunday', 'first-bowls', 'did-the-thing', 'pistachio-bar', 'long-lunch']) assert.ok(!shown(text).includes(name), `${name}: ${text}`)
+  for (const text of ['In loving memory of Ruth', 'We are open late on Fridays', 'Sale 20% off everything', 'Keep going. Email hello@rosies.com']) assert.ok(!shown(text).includes('a-lot'), text)
+  // a headline is set by code in a size its box holds, not left for the canvas to shrink
+  for (const [name, text] of [['first-bowls', 'Our ramen shop opens at last in the old post office'], ['did-the-thing', 'Congratulations class of 2027'], ['long-lunch', 'Grandma turns 80, lunch Sunday at our place']]) for (const { shape, notes } of wordStarter(await loadStarter(name), 'post', startersFit('post', text).said).starter.pages) {
+    const { width, height, style } = notes.find((note) => note.text), lines = Math.ceil((lineWidth(style.fontFamily, text) * style.fontSize) / (width - 16))
+    assert.ok(lines * style.fontSize * style.lineHeight <= height, `${name} ${shape.id}: ${lines} lines of ${style.fontSize}`)
+  }
+  // a saying grows line by line, whatever its words
+  for (const text of ['Do small things with great love', 'Keep going', 'We are hiring', 'We are open late on Fridays from May 2', 'Sale 20% off everything this weekend', 'Be kind, rewind, and tell your neighbors about it']) for (const { shape, notes } of wordStarter(await loadStarter('a-lot'), 'post', startersFit('post', text).said).starter.pages) {
+    const lines = notes.filter((note) => note.text).sort((a, b) => a.y - b.y), sizes = lines.map((note) => note.style.fontSize)
+    assert.ok(sizes.every((size, k) => !k || size > sizes[k - 1]) && sizes[0] >= 30, `${shape.id}: ${text} ${sizes}`)
+    assert.ok(lines.every((note) => note.x >= 0 && note.x + note.width <= shape.width && note.y >= 0 && note.y + note.height <= shape.height + 60), `${shape.id}: ${text}`)
+    // the "g" of the last line is on the page
+    const last = lines.at(-1), foot = last.y + 0.978 * last.style.fontSize
+    assert.ok(foot + (/[gjpqy,]/.test(last.text) ? 0.25 : 0) * last.style.fontSize <= shape.height - 25, `${shape.id}: ${text}`)
   }
 })
 test('a card is signed the way they signed it', async () => {

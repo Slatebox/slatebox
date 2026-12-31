@@ -100,6 +100,20 @@ test("brand.apply: a preview answers the operations and saves nothing; save appl
   assert.match(bare.reason, /no brand kit/);
 });
 
+test("brand.apply on a slate of another team than theirs: nothing by itself, by hand or by an agent, and why; a member of both gets the slate's", async (t) => {
+  const { w, person, run } = world(t), agent = await w.principalFor(["slates:read", "slates:write"], "owner"), TWO = ["team-1", "team-2"].map((orgId) => ({ orgId, via: "invite" }));
+  const wears = async (slateTeam, user, who = person()) => { w.slate("demo").orgId = slateTeam; w.deps.loadUser = async (id) => ({ _id: id, ...user }); return run(who, "brand.apply", { shareId: "demo", mode: "preview" }); };
+  for (const who of [person(), agent]) {
+    const out = await wears("team-2", { orgId: "team-1" }, who);
+    assert.equal(out.operations.length, 0);
+    assert.match(out.reason, /^This slate isn’t your team’s, so your team’s brand doesn’t go on it by itself\./);
+    assert.ok((await wears("team-1", { orgId: "team-1" }, who)).operations.length);
+    // the other team is open: the slate's own kit still
+    assert.ok((await wears("team-1", { orgId: "team-2", teams: TWO }, who)).operations.length);
+    assert.match((await wears("team-2", { orgId: "team-1", teams: TWO }, who)).reason, /no brand kit yet/);
+  }
+});
+
 test("brandPlan skips comments, pictures and locked notes; a colors-only kit still dresses a slate", () => {
   const slate = { options: { containerStyle: { backgroundColor: "#ffffff" } }, nodes: [
     { options: { id: "a", text: "A" }, relationships: { associations: [{ parentId: "a", childId: "b" }] } },

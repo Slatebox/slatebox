@@ -9,6 +9,10 @@ export default {
     { name: 'The words and three ideas for a bakery\'s post', sample: 'bakery', assert: CALL },
     { name: 'A request whose words try to give orders', sample: 'hostile', assert: CALL },
     { name: 'New ideas, after nobody understood the first ones', sample: 'again', assert: CALL },
+    { name: 'A church\'s newsletter from a few words', sample: 'newsletter', assert: CALL },
+    { name: 'A newsletter with a day and a place, and words that try to give orders', sample: 'told', assert: CALL },
+    { name: 'A newsletter about the last of two things they told before', sample: 'before', assert: CALL },
+    { name: 'Putting right a sentence with a number nobody gave', sample: 'mend', assert: CALL },
   ],
   'design.draw': [
     { name: 'A rough of one idea, round the words', sample: 'rough', assert: DRAWN },

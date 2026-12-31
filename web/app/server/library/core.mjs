@@ -64,6 +64,7 @@ import { MAIN_BOARD, MAX_BOARDS, slateBoards } from '../../imports/api/common/sl
 import { sharedSaveConditions } from '../methods/native-slate-save.mjs'
 import { applyWorkshopEdits, validateWorkshop, rulebook } from 'slateboxjs/workshops/model'
 import 'slateboxjs/workshops/behaviour'
+import { exampleSource, toolSource } from '../../imports/api/common/tool-boards.mjs'
 import { searchPattern } from '../../imports/api/common/library-search-words.mjs'
 import { offersQuick, quickRunPath } from '../../imports/api/common/learn/course-quick.mjs'
 
@@ -639,7 +640,7 @@ export function createLibraryCore(deps) {
   }
   // What an item says of itself, asked of its slate whenever its content is taken from there (a class slate's stays one).
   const slateMark = async (shareId, item = null) => ({ fromClassSlate: strongest(item?.fromClassSlate === true, (await classCopyMark?.({ shareId }))?.classCopy) })
-  async function newSlate(principal, content, { name, libraryOrigin, library, placement = null, libraryRef = null, item = null } = {}) {
+  async function newSlate(principal, content, { name, libraryOrigin, library, placement = null, libraryRef = null, item = null, boardSource = null } = {}) {
     const user = await loadUser(principal.userId)
     if (!user) throw fail(404, 'not_found', 'Your account could not be found.')
     const shareId = await generateShareId()
@@ -655,6 +656,8 @@ export function createLibraryCore(deps) {
       else delete row.orgId
     }
     if (library) row.library = library
+    // where a drafted board's cards come from, said beside it (tool-boards.mjs)
+    if (boardSource) row.options = { ...row.options, boardSource }
     if (libraryRef) row.libraryRef = { ...libraryRef }
     // an infographic slate's copy: its credit opens the copy itself, its provenance says which item and version it came from
     if (row.options?.infographic?.v === 2 && row.options.infographic.provenance) {
@@ -878,11 +881,12 @@ export function createLibraryCore(deps) {
     await allowanceLeft(principal, 'branch')
   }
 
-  async function buildDrafted(principal, { workshop, title }) {
+  async function buildDrafted(principal, { workshop, title, source = null }) {
     if (!principal?.userId || principal.kind === 'guest') throw fail(403, 'sign_in_to_publish', 'Sign up to keep your own smart components.')
     const board = validateWorkshop(structuredClone(workshop))
+    const from = source && !board.kind ? (source.from === 'tool' ? toolSource(source) : exampleSource(board)) : null
     await spend(principal, 'branch')
-    const made = await newSlate(principal, boardSlateContent(board, title || board.title || 'Untitled smart component'), { library: { mode: 'build', boardId: MAIN_BOARD } })
+    const made = await newSlate(principal, boardSlateContent(board, title || board.title || 'Untitled smart component'), { library: { mode: 'build', boardId: MAIN_BOARD }, ...(from && { boardSource: { [MAIN_BOARD]: from } }) })
     return { shareId: made.shareId, revision: made.revision, boardId: MAIN_BOARD }
   }
 

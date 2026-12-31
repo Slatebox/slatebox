@@ -1,5 +1,6 @@
 // Ask Slatebox as one conversation, the parts with no page in them: when the Tools tray under the message box is open, what a
 // typed yes or no presses while a preview waits, and what is another thing to make. How much of a talk is kept and sent: talk-sent.mjs.
+import { clausesIn, fineSo, onlyAnswers, oneOfSome, plainlyIn, pressedIn, putsBack } from './design/held-question.mjs'
 import { TALK_KEPT } from './talk-sent.mjs'
 import { MESSAGE_MAX, fitsWords } from './words-limit.mjs'
 
@@ -48,20 +49,31 @@ const OF_KEEPING = /\b(?:keep|like (?:it|this|that)|looks? (?:good|right|ok|okay
 export function askedLast(said) {
   const text = String(said ?? '').replace(/\s+/g, ' ').trim()
   if (!/[?？]["”’)]*$/.test(text)) return ''
-  const asked = (text.match(/[^.!?。！？]+[.!?。！？]+["”’)]*(?=\s|$)|[^.!?。！？]+$/g) ?? [text]).slice(-2).join('').trim().slice(-400)
+  // (the dot of "ann@oak.example" or "12 Oak St." in what it quotes ends no sentence)
+  const MARKS = '.!?', kept = text.replace(/“[^“”]*”/g, (quote) => quote.replace(/[.!?]/g, (mark) => String.fromCharCode(0xe000 + MARKS.indexOf(mark)))), back = (words) => words.replace(/[\ue000-\ue002]/g, (mark) => MARKS[mark.charCodeAt(0) - 0xe000])
+  const asked = back((kept.match(/[^.!?。！？]+[.!?。！？]+["”’)]*(?=\s|$)|[^.!?。！？]+$/g) ?? [kept]).slice(-2).join('').trim().slice(-400))
   return OF_KEEPING.test(asked.match(/[^.!。！]*$/)?.[0] ?? asked) ? '' : asked
 }
+// ("Take it off or leave it on?" is about one value on the page: "no", "get rid of it" and "yes" answer that, and throw nothing away)
+const WHOLE = /\b(?:discard|preview|changes?)\b/
 const PLAIN_NO = /^(?:no|nope|nah|not that|not like that|not quite|i don't like (?:it|this|that)|no not (?:that|like that))$/
 /**
  * What a whole message presses while a preview waits: 'keep' | 'discard' | 'undo' | 'no' (they say it is not right and not what
  * would be: they are asked, and it stays) | 'first' (back, where there is no step back) | null (it is a change to the preview, or a question about it).
  * changed: the preview was changed, so there is a step to undo; removes: the question is whether to remove something; plays: it can be
  * played ('play', presentations/previewPlay.mjs canPlay); asked: what Slatebox asked last (askedLast): a bare yes or no answers that
- * ('offer': do it, 'declined': don't), and presses nothing.
+ * ('offer': do it, 'declined': don't), and presses nothing. open: what of a page is asked about, or was just taken off (design/held-question.mjs openIn): 'back': put it back. After that a plain "good so" is 'keep'.
  */
-export function typedAnswer(text, { waits = false, changed = false, removes = false, plays = false, asked = '' } = {}) {
+export function typedAnswer(text, { waits = false, changed = false, removes = false, plays = false, asked = '', open = null } = {}) {
   if (!waits) return null
   const said = whole(text)
+  if (open?.took && !/^(?:(?:no|oh|please|ok) )*undo\b/.test(said) && (pressedIn(text)?.may === 'back' || open.values.every((value) => putsBack(text, value) && !oneOfSome(text, value, open.values)))) return 'back'
+  // ("leave it off", and a yes to "Put it back or leave it off?": nothing changes)
+  if (open?.took && (pressedIn(text)?.may === 'yes' || (open.offered && YES.test(said)) || (onlyAnswers(text, open.values) && clausesIn(text).some((part) => open.values.every((value) => plainlyIn(part, value) === 'yes'))))) return 'declined'
+  if (open?.took && fineSo(text, open.values)) return open.offered && !KEEP.test(said) ? 'declined' : 'keep'
+  // ("no thanks", after "Say put it back if you want it": it stays as it is)
+  if (open?.took && NOT_THAT.test(said)) return 'declined'
+  if (open?.fresh && !open.took && !WHOLE.test(said) && [YES, NOT_THAT, DISCARD, PLAIN_NO].some((form) => form.test(said))) return null
   if (asked && !removes && YES.test(said)) return 'offer'
   if (asked && !removes && NOT_THAT.test(said)) return 'declined'
   if (KEEP.test(said) || (removes && /^(?:remove|yes remove)(?: them| it)?$/.test(said))) return 'keep'
@@ -145,6 +157,7 @@ export const PANE_WORDS = Object.freeze({
   changesLeft: (count) => `All you asked for together is long, so ${count === 1 ? 'your oldest change was' : `your ${count} oldest changes were`} not sent along this time. Check that ${count === 1 ? 'it is' : 'they are'} still there.`,
   tooMuch: 'What you first asked for and this change are more than one message holds. Say the change in fewer words, or ask again with the change in it.',
   undone: 'This is the one from before',
+  undo: 'Undo',
   hereIs: (names) => `Here is ${names}.`,
   adding: 'Add something, or wait for my answer',
   waitsFor: (names) => `Waiting for ${names}…`,
@@ -174,7 +187,7 @@ export const PANE_WORDS = Object.freeze({
   any: 'Ask for anything',
 })
 
-const CHANGE = '\nChange it: '
+export const CHANGE = '\nChange it: '
 /** What a preview was made of: its first words and every change said since, for when it has to be made again from the start. */
 export const wholeOf = (preview, words) => (preview ? `${preview.whole || preview.message}${CHANGE}${words}` : words)
 /**

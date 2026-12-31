@@ -1,0 +1,25 @@
+// A blackboard in its wooden frame, and things drawn on it with chalk: lines with a little grain in them.
+import { sketch } from './bits.mjs'
+import { brushes, circle, group, path, r1, rect, seeded } from '../../../../imports/api/common/design/lines.mjs'
+
+/** One line of chalk: the line, and the board showing through it here and there. */
+export const chalk = (p, d, w = 4, tone = 'chalk', on = null) => path(d, on ? `${p.fill(on)} ${p.line(tone, w).replace('fill="none" ', '')}` : p.line(tone, w)) + path(d, `${p.line('board', w * 0.4, 0.75)} stroke-dasharray="1 9 3 14 1 6"`)
+export function board(p, W, H, f) {
+  const rand = seeded(9), u = W / 816, wipe = Array.from({ length: 9 }, () => { const x = rand() * W, y = rand() * H, l = 180 + rand() * 260; return path(`M${r1(x - l * u)} ${r1(y)}Q${r1(x)} ${r1(y - 60 * u)} ${r1(x + l * u)} ${r1(y + 14 * u)}`, p.line('chalk', (26 + rand() * 40) * u, 0.018)) }).join('')
+  const grain = (x, y, w, h, long) => Array.from({ length: 3 }, (_, i) => (long ? path(`M${r1(x + w * (0.06 + rand() * 0.4))} ${r1(y + (h * (i + 1)) / 4)}h${r1(w * (0.2 + rand() * 0.3))}`, p.line('bark', 1.6 * u, 0.35)) : path(`M${r1(x + (w * (i + 1)) / 4)} ${r1(y + h * (0.06 + rand() * 0.4))}v${r1(h * (0.2 + rand() * 0.3))}`, p.line('bark', 1.6 * u, 0.35)))).join('')
+  return rect(0, 0, W, H, p.fill('wood')) + grain(0, 0, W, f, true) + grain(0, H - f, W, f, true) + grain(0, 0, f, H, false) + grain(W - f, 0, f, H, false) + [[0, 0, f, f], [W, 0, W - f, f], [0, H, f, H - f], [W, H, W - f, H - f]].map(([a, b, x, y]) => path(`M${r1(a)} ${r1(b)}L${r1(x)} ${r1(y)}`, p.line('bark', 2 * u, 0.6))).join('') +
+    rect(f - 5 * u, f - 5 * u, W - 2 * f + 10 * u, H - 2 * f + 10 * u, p.fill('bark')) + rect(f, f, W - 2 * f, H - 2 * f, p.fill('board')) + `<clipPath id="b"><rect x="${r1(f)}" y="${r1(f)}" width="${r1(W - 2 * f)}" height="${r1(H - 2 * f)}"/></clipPath><g clip-path="url(#b)">${wipe}</g>` + path(`M${r1(f)} ${r1(f + 4 * u)}H${r1(W - f)}M${r1(f + 4 * u)} ${r1(f)}V${r1(H - f)}`, p.line('bark', 8 * u, 0.35))
+}
+/** The cart, about 640 x 300, its wheels on y 0: an awning, a counter with jars, their thing on its side, flags to both sides. */
+export function cart(p, name, wide = 900) {
+  const n = 9, w = 372, x0 = -w / 2, s = w / n
+  const awning = Array.from({ length: n }, (_, i) => chalk(p, `M${r1(x0 + 22 + i * (s - 5))} -292H${r1(x0 + 22 + (i + 1) * (s - 5))}L${r1(x0 + (i + 1) * s)} -238V-226A${r1(s / 2)} 17 0 0 1 ${r1(x0 + i * s)} -226V-238Z`, 3, i % 2 ? 'chalk' : 'warm', i % 2 ? 'board' : 'ember')).join('')
+  const jar = (x, h, top) => chalk(p, `M${x - 13} -128V${-128 - h}H${x + 13}V-128`, 2.8, 'chalk', 'board') + chalk(p, `M${x - 15} ${-128 - h}H${x + 15}`, 5, top) + [[-5, 8], [5, 13], [-3, 20], [5, 26]].filter(([, y]) => y < h - 4).map(([dx, y]) => circle(x + dx, -128 - y, 4, p.line(top, 2.2))).join('')
+  const cup = (x) => chalk(p, `M${x - 13} -156H${x + 13}L${x + 9} -128H${x - 9}Z`, 2.8, 'chalk', 'board') + chalk(p, `M${x + 12} -151C${x + 24} -151 ${x + 23} -137 ${x + 10} -138`, 2.6) + chalk(p, `M${x - 5} -166C${x - 10} -173 ${x} -177 ${x - 5} -185M${x + 5} -166C${x} -173 ${x + 10} -177 ${x + 5} -185`, 2.2)
+  const wheel = (x) => circle(x, -30, 30, `${p.fill('board')} ${p.line('chalk', 4).replace('fill="none" ', '')}`) + circle(x, -30, 23, p.line('chalk', 2)) + Array.from({ length: 8 }, (_, i) => `<g transform="rotate(${i * 45} ${x} -30)">${path(`M${x} -34V-52`, p.line('chalk', 2.4))}</g>`).join('') + circle(x, -30, 6, p.fill('warm'))
+  const line = (from, to, a) => { const m = 8; return chalk(p, `M${from} -286Q${(from + to) / 2} -214 ${to} ${a}`, 2.2) + Array.from({ length: m }, (_, i) => { const f = (i + 0.5) / m, x = (1 - f) ** 2 * from + 2 * f * (1 - f) * ((from + to) / 2) + f * f * to, y = (1 - f) ** 2 * -286 + 2 * f * (1 - f) * -214 + f * f * a; return path(`M${r1(x - 9)} ${r1(y)}H${r1(x + 9)}L${r1(x)} ${r1(y + 19)}Z`, `${p.fill(i % 2 ? 'ember' : 'board')} ${p.line(i % 2 ? 'warm' : 'chalk', 2.2).replace('fill="none" ', '')}`) }).join('') }
+  return line(-wide / 2, -176, -286).replace('', '') + line(wide / 2, 176, -286) + chalk(p, 'M-152 -226V-122M152 -226V-122', 4.4) + jar(-116, 40, 'warm') + jar(-80, 30, 'fresh') + jar(-44, 48, 'warm') + cup(60) + cup(106) + awning +
+    chalk(p, 'M-176 -128H176V-112H-176Z', 3.4, 'chalk', 'board') + chalk(p, 'M-162 -112H162V-34H-162Z', 3.6, 'chalk', 'board') + chalk(p, 'M-150 -101H-62V-46H-150ZM62 -101H150V-46H62Z', 2, 'dim') + [[-106, 0], [106, 1]].map(([x]) => chalk(p, `M${x - 26} -78H${x + 26}M${x - 16} -88H${x + 16}`, 2.4, 'warm')).join('') + chalk(p, 'M162 -92C196 -98 214 -104 226 -118', 4.4) + chalk(p, 'M222 -124L238 -112', 5) + wheel(-104) + wheel(104) + sketch(name, [-50, -108, 100, 98], p, { width: 2.8 }) + chalk(p, 'M-300 2C-200 -3 -60 4 60 0C160 -3 240 3 300 0', 2.6, 'dim')
+}
+export const underline = (p, w) => chalk(p, `M0 5C${r1(w * 0.12)} -1 ${r1(w * 0.2)} 9 ${r1(w * 0.34)} 4C${r1(w * 0.5)} -1 ${r1(w * 0.6)} 8 ${r1(w * 0.76)} 3C${r1(w * 0.86)} 0 ${r1(w * 0.94)} 6 ${r1(w)} 3`, 2.6, 'warm')
+export { brushes, group, r1 }

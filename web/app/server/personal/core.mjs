@@ -29,8 +29,9 @@ import {
 import { componentQuality, repairComponent } from '../../imports/api/common/builder-freeform.mjs'
 import { gridQuality } from '../../imports/api/common/builder-grid.mjs'
 import { promptText } from '../ai-control/prompts/index.mjs'
-import { toolOfBoard } from '../../imports/api/common/tool-boards.mjs'
+import { ideaWords, toolOfBoard } from '../../imports/api/common/tool-boards.mjs'
 import { boardFor } from '../tool-boards/draft.mjs'
+import { nothingGiven } from '../own-facts.mjs'
 
 export const SUGGEST_TOOL_NAME = 'suggest_ideas'
 
@@ -106,17 +107,18 @@ export const factsKeyOf = (facts, tools) => sha(JSON.stringify([String(facts || 
 export const ideaIdOf = (userId, idea) => 'i' + sha(`${userId}\u0000${ideaKey(idea)}`).slice(0, 15)
 const hourOf = (ms) => Math.floor(ms / 3_600_000)
 
-const ideaWords = (idea) => [idea.title, idea.brief, idea.why]
 const ideaTool = (idea, tools) => toolOfBoard({ tools, uses: idea.tools || [], words: ideaWords(idea) })
 /**
  * An idea as it stands with the tools connected now. One about a tool is a board of its items, whatever kind was
- * suggested; one built before its items were read (no built.source) can be built again.
+ * suggested, and names that tool, so its card can say what Build it reads; one built before its items were read (no built.source) can be built again.
  */
 function ideaNow(idea, tools) {
-  if (!ideaTool(idea, tools)) return idea
+  const tool = ideaTool(idea, tools)
+  if (!tool) return idea
   const { built, saved, ...rest } = idea
   const real = saved?.source === 'tool'
-  return { ...rest, kind: 'component', ...(real && { saved, ...(built && { built }) }) }
+  const named = idea.tools?.length ? idea.tools : [tool.name]
+  return { ...rest, tools: named, kind: 'component', ...(real && { saved, ...(built && { built }) }) }
 }
 
 /** An idea as people and agents read it. */
@@ -131,6 +133,8 @@ export const publicIdea = (idea) => ({
  * → [problem]
  */
 export function buildProblems(workshop, kind, brief) {
+  // a board of what only the person knows is right with its lanes alone (own-facts.mjs)
+  if (kind !== 'grid' && nothingGiven()) return []
   if (kind === 'grid') return workshop?.kind === 'grid' ? gridQuality(workshop, { message: brief }) : ['It is not a printable page.']
   if (workshop?.kind || workshop?.experience) return ['It is not a board of plain lanes.']
   return componentQuality(repairComponent(workshop, { message: brief }).workshop, { message: brief })

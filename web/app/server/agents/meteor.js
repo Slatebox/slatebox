@@ -19,8 +19,9 @@ import { resolvePresentationSlate } from '../methods/creative-slates'
 import { publishShownComments } from '../common/outside-names.mjs'
 import { followReader, tasksReader } from '../common/outside-names-meteor'
 import { modelFor } from '../methods/canvas-conversation'
+import { toolsOf } from '../tool-boards/meteor'
 import { canStartAI } from '../metering/meteor'
-import { delivered, giveBackRequest, nowMaking, runAIAction } from '../metering/context.mjs'
+import { delivered, giveBackRequest, markNothingMade, nowMaking, paidWhenWhole, runAIAction, secondTry } from '../metering/context.mjs'
 import { checkThereWith } from '../metering/open-charges.mjs'
 import { workOn } from '../teams/working-on.mjs'
 import { createRunThere, runKeys } from './run-there.mjs'
@@ -71,6 +72,8 @@ const conversation = createCanvasConversation({
   tool: (({ name, description, inputSchema }) => ({ name, description, parameters: inputSchema }))(renderExecTool(inApp.manifest).exec),
   presence: deps.presence,
   giveBack,
+  secondTry,
+  toolsOf,
 })
 // infographics planned for a task and not made after all: what they hold goes back now (metering/when-made.mjs)
 async function giveBack(userId, planIds, options) {
@@ -80,7 +83,8 @@ async function giveBack(userId, planIds, options) {
 export const teammate = createTeammate({
   tasks: agentTasks,
   registry,
-  conversation,
+  // (a design with a page missing costs the person who asked nothing)
+  conversation: { ...conversation, preview: (asked) => paidWhenWhole(() => conversation.preview(asked)) },
   giveBack,
   presence: deps.presence,
   async admit(task) {
@@ -106,6 +110,8 @@ export const teammate = createTeammate({
     if (!prose) return fn({ useAI: false, model: null })
     return runAIAction({ feature: 'workshop', userId, allOrNothing: true }, async (action) => {
       const preview = await fn({ useAI: true, model: modelFor(null, 'agent') })
+      // (a question for what only they know, or a drawing that was refused: it costs nothing, as in the chat)
+      if (preview.nothing || preview.nothingMade) markNothingMade({ asks: preview.nothingMade === true })
       paid.request = action
       // (saved, or held for a yes, only after this: open until then, server/agents/run-there.mjs)
       if (run) nowMaking({ kind: 'agentRun', ...run, keys: preview.execId ? runKeys(run.tokenId, preview.execId) : null })

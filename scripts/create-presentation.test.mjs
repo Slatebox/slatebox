@@ -560,7 +560,7 @@ test('the points answer becomes an outline: headings and their points as written
   // the tool and the words (the topic and brief as JSON strings: data, never instructions)
   const [tool] = pointsFunctions()
   assert.equal(tool.name, 'planPoints')
-  assert.deepEqual(tool.parameters.required, ['sections'])
+  assert.deepEqual(tool.parameters.required, ['ownFacts', 'sections'])
   const words = pointsPrompts({ topic: 'Spring "launch"', brief: 'short' })
   assert.match(words.user, /"Spring \\"launch\\""/)
   assert.match(words.user, /focus on: "short"/)

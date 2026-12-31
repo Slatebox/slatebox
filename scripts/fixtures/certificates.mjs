@@ -1,0 +1,22 @@
+// Requests for a certificate, and what of each belongs where (web/app/server/design/ready/award.mjs). Made-up people.
+export const CERTIFICATES = [
+  ['award certificate for Emma, reader of the month, Lincoln Elementary', { who: 'Emma', title: 'Reader of the Month', host: 'Lincoln Elementary' }],
+  ['certificate for Bo Lind for finishing the first aid course on March 3, 2027', { who: 'Bo Lind', why: /finishing the first aid course/, day: /March 3/ }],
+  ['Make a certificate of appreciation for Tomas Reyes, who ran the food drive for ten years. Riverside Food Bank', { who: 'Tomas Reyes', title: 'Certificate of Appreciation', why: /ran the food drive for ten years/i, host: 'Riverside Food Bank' }],
+  ['perfect attendance certificate for Noor Haddad, grade 2, Maple Hill School, teacher Ms. Alvarez', { who: 'Noor Haddad', title: 'Perfect Attendance', host: 'Maple Hill School', signs: [{ name: 'Ms. Alvarez', role: 'Teacher' }] }],
+  ['kindness award for Oliver Chen from Room 12', { who: 'Oliver Chen', title: 'Kindness Award', host: 'Room 12' }],
+  ['employee of the month: Dana Whitfield, Harbor Street Clinic, signed by the manager Lee Park', { who: 'Dana Whitfield', title: 'Employee of the Month', host: 'Harbor Street Clinic', signs: [{ name: 'Lee Park', role: 'Manager' }] }],
+  ['swim certificate for kids who made it 25 meters. Otter Swim Club. leave the name empty', { who: undefined, title: 'Swim Certificate', host: 'Otter Swim Club', why: /25 meters/ }],
+  ['a diploma for my dog Biscuit, puppy school', { who: 'Biscuit', why: /puppy school/i }],
+  ['Certificado para Lucía Fernández por terminar el curso de cocina, Escuela Olmo', { who: 'Lucía Fernández', why: /terminar el curso de cocina/, host: 'Escuela Olmo' }],
+  ['Urkunde für Jonas Weber, für 25 Jahre im Chor, Gesangverein Eintracht', { who: 'Jonas Weber', why: /25 Jahre im Chor/, host: 'Gesangverein Eintracht' }],
+  ['certificate of completion for Maya Okonkwo, beginner welding, 40 hours, June 12 2027, instructor Luis Ferrer', { who: 'Maya Okonkwo', title: 'Certificate of Completion', why: /beginner welding, 40 hours/i, day: /June 12/, signs: [{ name: 'Luis Ferrer', role: 'Instructor' }] }],
+  ['certificate for years of service, Anneke de Vries, 30 years at Tidewater Rail, signed by Omar Haddad, head of operations', { who: 'Anneke de Vries', more: '30 years', signs: [{ name: 'Omar Haddad', role: 'Head of operations' }] }],
+  ['I need a certificate', {}], ['certificate for a school science fair winner', { why: /science fair winner/ }],
+  ['best tomato at the fair, Ana Ruiz, certificate', { who: 'Ana Ruiz', why: /best tomato at the fair/i }],
+  ['employee of the month certificate for Priyanka Venkataraghavan-Sundaresan from Harbor Street Clinic, for staying late every night of the flood, signed by the director Ana Ruiz and Head of nursing Tom Bell, June 12 2027', { who: 'Priyanka Venkataraghavan-Sundaresan', host: 'Harbor Street Clinic', signs: [{ name: 'Ana Ruiz', role: 'Director' }, { name: 'Tom Bell', role: 'Head of nursing' }], why: /staying late/ }],
+  ['Reader of the month award for Emma Lindqvist, grade 4, for reading 41 books this fall. Maple Hill School. Signed by Principal Dale Ortiz', { who: 'Emma Lindqvist', signs: [{ name: 'Dale Ortiz', role: 'Principal' }], why: /reading 41 books/, host: 'Maple Hill School', more: 'Grade 4' }],
+  ['Thank you certificate for our volunteers, leave the name empty. Riverside Food Bank', { who: undefined, why: /our volunteers/, host: 'Riverside Food Bank' }],
+  ['spelling bee certificate for Ava Stone, first place, Pine Grove Elementary, May 14', { who: 'Ava Stone', title: 'Spelling Bee Certificate', host: 'Pine Grove Elementary', why: /first place/i, day: /May 14/ }],
+  ['certificate for Dr. Lena Moss, thank you for speaking at our career day. Oak Hall High School', { who: 'Dr. Lena Moss', why: /speaking at our career day/, host: 'Oak Hall High School' }],
+]

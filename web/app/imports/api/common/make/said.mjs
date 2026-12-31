@@ -9,6 +9,8 @@
 // is left out, never guessed: Slatebox says what is missing (starters.mjs toldOf). scripts/make-corpus.test.mjs holds it to that.
 import { FACT, cleaned, factsIn, piecesOf, signs } from './facts.mjs'
 import { kindFirst, tongueOf } from './read.mjs'
+import { cardOfResume } from './resume-card.mjs'
+import { heldBack, unheld } from '../design/held-back.mjs'
 
 const [D, T, P, WEB, STREET, PRICE] = [signs('day'), signs('time'), signs('phone'), signs('email', 'site'), signs('street'), signs('price')]
 const CONTACT = signs('phone', 'email', 'site')
@@ -308,7 +310,12 @@ const OF_ITS_OWN = /^(?:who|last seen|parking|rain (?:date|location)|pick ?-?up|
  *   own: the parts that already stand in a line of the page; loose: whether a line is left that may hold what was not found;
  *   looks: what they said of how it should look; cut: whether the text was longer than is read; content: the words to account for.
  */
-export function saidOf(text, now = new Date(), kind = null) {
+export function saidOf(typed, now = new Date(), kind = null) {
+  // ("do not print my number": the starters are filled by rule)
+  const text = unheld(typed, heldBack({ messages: [typed] }))
+  // (a whole resume where a business card is asked for: who, what and how to reach them, and no school or year of it)
+  const resume = kind === 'business-card' ? cardOfResume(text) : null
+  if (resume) { const said = saidOf(resume.text, now, kind); return { ...said, resume: resume.resume } }
   const { whole: all, cut } = cleaned(text), { words: given, logos } = untold(all.replace(/^\s*make an? (?:[\p{L}-]+ ){0,3}[\p{L}-]+: (?=\S)/iu, '')), whole = ['post', 'story', 'card', 'menu', 'business-card'].includes(kind) ? given : unlabeled(given), read = factsIn(whole, now, { listed: kind === 'menu' || /(?<!\p{L})(?:menu|wine list|price list)(?!\p{L})/iu.test(whole) }), { full, of } = read
   const tongue = tongueOf(whole)
   const speaks = kind === 'post' || kind === 'story', isCard = kind === 'card' || (!kind && /(?<!\p{L}|business |visiting )cards?(?!\p{L})/iu.test(whole)), trade = kind === 'business-card' || (!kind && /(?:business|visiting|calling) cards?/iu.test(whole)), eats = kind === 'menu' || (!kind && /(?<!\p{L})menu(?!\p{L})/iu.test(whole))

@@ -8,6 +8,7 @@ import { makeOf } from './list.mjs'
 import { dayDoubt, eventful } from './read.mjs'
 import { FACT, TYPE } from './facts.mjs'
 import { saidOf } from './said.mjs'
+import { NO_ONE, nameSaid } from './resume-card.mjs'
 import { LOOK_NAMES, looksFor, looksOf, yourWords } from './your-words.mjs'
 import { WORDS_SAID } from '../words-limit.mjs'
 
@@ -18,6 +19,12 @@ const KIDS = new Set(['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'ei
 const isKid = ({ parts: { age } }) => !age || KIDS.has(String(age).toLowerCase()) || Number(age) <= 12
 // ("Ada and Max" cannot stand over "is five.")
 const isOne = ({ many, parts }) => !many || !parts.age
+// (a post says one thing: its title. A finished one is shown for what its picture shows, and for words it has room for)
+const word = (words) => new RegExp(`(?<!\\p{L})(?:${words})(?!\\p{L})`, 'iu')
+const shows = (words, most, more, but = null) => { const its = word(words), other = but && word(but); return ({ text, parts: { title = '', about = '' } }) => its.test(text) && !other?.test(text) && title.length <= most && about.length <= more }
+// (a few words that can grow line by line, and nothing sad: a saying, no news with a day or a number in it)
+const NEWS = /\d|[:"“”]|(?<!\p{L})(?:(?:mon|tues|wednes|thurs|fri|satur|sun)days?|january|february|march|april|june|july|august|september|october|november|december|tonight|today|tomorrow)(?!\p{L})/iu
+const saying = ({ occasion, parts: { title = '', about = '' } }) => { const words = title.trim().split(/\s+/); return occasion !== 'memorial' && words.length > 1 && words.length <= 8 && title.length <= 40 && words.at(-1).length <= 9 && !about && !NEWS.test(title) }
 const FILES = Object.freeze({
   'reef-knot': file(() => import('../library-designs/reef-knot.mjs'), 'wedding', 'names'),
   'full-bloom': file(() => import('../library-designs/full-bloom.mjs'), 'wedding', 'names'),
@@ -33,14 +40,14 @@ const FILES = Object.freeze({
   'wont-forget': file(() => import('../library-designs/wont-forget.mjs'), null, 'to', ({ parts }) => Boolean(parts.why || /thank/i.test(parts.title ?? ''))),
   'long-leash': file(() => import('../library-designs/long-leash.mjs'), null, 'name', ({ text }) => /(?<!\p{L})(?:dogs?|pupp(?:y|ies)|pets?|walks?)(?!\p{L})/iu.test(text)),
   'house-number': file(() => import('../library-designs/house-number.mjs'), null, 'number'),
-  'first-bowls': file(() => import('../library-designs/first-bowls.mjs')),
-  'did-the-thing': file(() => import('../library-designs/did-the-thing.mjs')),
-  'pistachio-bar': file(() => import('../library-designs/pistachio-bar.mjs')),
-  'long-lunch': file(() => import('../library-designs/long-lunch.mjs')),
-  'a-lot': file(() => import('../library-designs/a-lot.mjs')),
-  bunday: file(() => import('../library-designs/bunday.mjs')),
+  'first-bowls': file(() => import('../library-designs/first-bowls.mjs'), null, 'title', shows('noodles?|ramen|udon|soba|pho|laksa', 60, 70)),
+  'did-the-thing': file(() => import('../library-designs/did-the-thing.mjs'), null, 'title', shows('graduat\\p{L}*|grads?|class of (?:20)?\\d\\d|diploma|degree|commencement', 56, 130)),
+  'pistachio-bar': file(() => import('../library-designs/pistachio-bar.mjs'), null, 'title', shows('ice[ -]creams?|gelato|sorbet|popsicles?|ice pops?|pistachio', 56, 90, 'strawberr\\p{L}*|vanilla|chocolate|mango|lemon|cones?|sundaes?|cherry|raspberr\\p{L}*|coffee|coconut')),
+  'long-lunch': file(() => import('../library-designs/long-lunch.mjs'), null, 'title', shows('birthday|lunch|dinner|brunch|supper|potluck|anniversary|feast|turns [4-9]\\d', 56, 70, '\\p{L}*school|kids?|child\\p{L}*|class|office|menu')),
+  'a-lot': file(() => import('../library-designs/a-lot.mjs'), null, 'title', saying),
+  bunday: file(() => import('../library-designs/bunday.mjs'), null, 'title', shows('buns?|baker(?:y|ies|s)?|bak(?:e|ed|ing)|pastr(?:y|ies)|sweet rolls?|cinnamon rolls?', 56, 130)),
 })
-const SOCIAL = ['first-bowls', 'did-the-thing', 'pistachio-bar', 'long-lunch', 'a-lot', 'bunday']
+const SOCIAL = ['first-bowls', 'did-the-thing', 'pistachio-bar', 'long-lunch', 'bunday', 'a-lot']
 // each kind's designs, and the page of each that is the thing asked for
 const HAS = Object.freeze({
   invitation: ['invitation', ['reef-knot', 'full-bloom', 'two-brushes', 'toasted', 'hat-dinosaur', 'one-more-peg', 'ruin-the-cloth']],
@@ -81,7 +88,7 @@ export function startersFit(kind, text, now = new Date()) {
   // (another language: only a design none of whose words are ours in English once ours are left off)
   // (nor one that has no room for much of what they said, or for a line as long as theirs)
   const { place = '', reply = '', day = '', time = '', about = '' } = said.parts, long = place.length > 90 || place.split('\n').some((line) => line.length > 48) || reply.length > 84 || day.length > 36 || time.length > 40 || about.length > 150 || said.lines > 3
-  const fits = long ? [] : drawn.filter((name) => { const { occasion, who, when } = FILES[name]; return !SOCIAL.includes(name) && (!occasion || occasion === said.occasion) && (!who || said.parts[who]) && (!when || when(said)) && (!said.tongue || occasion === 'wedding') })
+  const fits = long ? [] : drawn.filter((name) => { const { occasion, who, when } = FILES[name]; return (!occasion || occasion === said.occasion) && (!who || said.parts[who]) && (!when || when(said)) && (!said.tongue || occasion === 'wedding' || SOCIAL.includes(name)) })
   // when each of the three drawn ones would lose something they said, the third is one that has room for all of it
   const { names = [], title = '' } = said.parts, others = names.reduce((left, name) => left.replace(name, ''), title)
   return fill(fits.length >= THREE && (said.lines > 0 || (names.length > 0 && /\p{Lu}\p{L}+/u.test(others.slice(1)) && title.length > 0)) ? fits.slice(0, THREE - 1) : fits)
@@ -91,6 +98,7 @@ const says = ({ parts }, kind) => Object.keys(parts).some((id) => !['what', 'tea
 
 /** What a slate made from these words is named, "Wren and Otis, invitation": who it is for and what it is. Null when they do not say. */
 export function calledFrom(kind, said) {
+  if (said.parts.name === NO_ONE) return null
   const { names, name, title } = said.parts, speaks = kind === 'post' || kind === 'story'
   const who = (speaks ? null : names ? names.slice(0, 2).join(` ${said.tongue?.and ?? 'and'} `) : name) ?? title?.replace(/[.!?]+$/, '')
   return who ? `${who.length > 60 ? `${who.slice(0, 60).replace(/\s+\S*$/, '')}…` : who}, ${makeOf(kind).label.toLowerCase()}`.slice(0, 80) : null
@@ -147,6 +155,16 @@ export function leftOff(said, shown, { occasion = null } = {}) {
     if (last && !/[,;:.!?\n()]/.test(between) && wordsOf(between).every(([word]) => SMALL.has(plainWord(word)))) last.end = end
     else runs.push({ start: match.index, end })
   }
+  // "gluten free base +3" and "oat milk +0.75" are named whole, though "free delivery" and "oat latte" stand on the page: a word they wrote
+  // more often than it is there is not there for both
+  const times = (text, word) => wordsOf(text).filter(([one]) => plainWord(one) === word).length, sheet = shown.join(' ')
+  const near = (text) => { const own = wordsOf(text).map(([word]) => plainWord(word)).filter((word) => !SMALL.has(word)); return own.length > 0 && own.length <= 2 && !/[,;:.!?\n()]/.test(text) && !new RegExp(FACT, 'u').test(text) && own.every((word) => times(words, word) > times(sheet, word)) }
+  for (let i = runs.length - 1; i > 0; i -= 1) if (near(words.slice(runs[i - 1].end, runs[i].start))) { runs[i - 1].end = runs[i].end; runs.splice(i, 1) }
+  for (const run of runs) {
+    const before = words.slice(0, run.start).split(/[,;:.!?\n()]/).at(-1), after = words.slice(run.end).split(/[,;:.!?\n()]/)[0], apart = (from, to) => !has(full(words.slice(from, to)).trim())
+    if (near(before) && apart(run.start - before.trimStart().length, run.end)) run.start -= before.trimStart().length
+    if (near(after) && apart(run.start, run.end + after.trimEnd().length)) run.end += after.trimEnd().length
+  }
   // "dress code garden party" is one thing they said, though a party is what the picture shows
   for (const run of runs) for (const [from, to] of pictured) if (from > run.end - 1 && /^ *$/.test(words.slice(run.end, from))) run.end = to
   const left = [...new Set(runs.map(({ start, end }) => { const lead = LEADS.exec(words.slice(Math.max(0, start - 30), start).split(/[,;:.!?\n()]/).at(-1)); return full(words.slice(start - (lead?.[0].length ?? 0), end)).trim() }))]
@@ -178,7 +196,7 @@ export function wordStarter(starter, kind, said) {
   // (a card says it over four sides, a business card over two)
   const shownOn = ({ pages }) => pages.filter(({ shape }) => kind === 'card' || shape.id === page || (kind === 'business-card' && shape.id === 'us_back')).flatMap(({ notes }) => notes.map(({ text }) => text).filter(Boolean))
   const told = (left, missing) => ({
-    left: [...left], missing: missing.map(({ is }) => is), unsure: missing.filter(({ id }) => left.length > 0 || maySay(said, id)).map(({ is }) => is), nearly: left.small, looks: said.looks ?? [], cut: Boolean(said.cut),
+    left: [...left], missing: missing.map(({ is }) => is), unsure: missing.filter(({ id }) => left.length > 0 || said.resume || maySay(said, id)).map(({ is }) => is), nearly: left.small, looks: said.looks ?? [], cut: Boolean(said.cut), resume: said.resume ?? null, keep: said.resume ? { text: said.text, ...(said.resume.asks && { unnamed: true }) } : null,
   })
   if (starter.plain) {
     // (a day that stands in a line of theirs is not said a second time)
@@ -237,6 +255,13 @@ export async function moreSaid(made, more, pages, now = new Date()) {
   return !starter ? null : typeof more === 'string' ? toldText(starter, made, more, pages, now) : toldParts(starter, made, more, pages, now)
 }
 function toldText(starter, made, more, pages, now) {
+  // (a card made of a resume nobody's name was sure in: the name they say now takes the place held for it)
+  const named = made.unnamed ? nameSaid(more) : null
+  if (named) {
+    const { unnamed: _, ...rest } = made, text = made.text.replace(`\n${NO_ONE}`, `\n${named}`), [was, next] = [made.text, text].map((words) => wordStarter(starter, made.make, withMore(startersFit(made.make, words, now).said, made.more)))
+    const out = relaid(was, next, pages)
+    return out && { ...out, words: [named], made: { ...rest, text } }
+  }
   const said = more.trim().replace(/^(?:(?:and|also|please|oh)[, ]+)*(?:(?:can|could) you )?(?:(?:add|put(?: on)?|write|say) (?:that )?(?!["“]))?(?:(?:it['’]?s|it is) (?=(?:on|at|in|from) ))?(?:(?:the |our )?(?:date|day|time|place|address|location|venue|reply(?: line)?|rsvp|phone(?: number)?|number|email) is )?/iu, '')
   // ("he's turning 8 not 7" changes what is there: it is never one more line)
   if (!said || said.length > 300 || /\?\s*$/.test(said) || /(?<!\p{L})(?:not|instead)(?!\p{L})/iu.test(said) || /^(?:make|change|turn|set|move|delete|remove|draw|try|give|show|find|create|build|start|open|send|share|undo|use|replace|swap|what|who|how|why|can|could|do|does|is|are|i|let['’]?s|plan|schedule|vote|invite|remind)(?![\p{L}])/iu.test(said)) return null
@@ -320,7 +345,7 @@ export function pagedPlans(starter, { at = { x: 0, y: 0 }, prefix = '', first = 
     const place = places[i], pageId = `${prefix}${shape.id}_page`
     pages.push(pageId)
     const size = shape.print ? { unit: shape.print.unit, w: shape.print.w, h: shape.print.h, bleed: shape.print.bleed, margin: shape.print.margin } : { unit: 'px', w: shape.width, h: shape.height, ...(shape.id === 'story' && { safe: 'story' }) }
-    for (const { one: _one, beside: _beside, ...note } of notes) {
+    for (const { one: _one, beside: _beside, bare: _bare, ...note } of notes) {
       const { locked: _locked, groupId: _group, ...style } = note.style
       const [id] = note.ids
       const isPage = id === 'page', words = Boolean(String(note.text || '').trim())
@@ -357,10 +382,11 @@ export const ALL_THERE = 'Every word you gave me is on it.'
  * What Slatebox says beside a design it filled: a day that does not add up, which of their words are not on it, what they did not
  * say, and which words are its own. Plain sentences, and never that all of it is there when it is not.
  */
-export function toldOf({ filled, missing, added, left = [], doubt = null, unsure = left.length ? missing : [], looks = [], cut = false, nearly = false, crowded = [] }) {
+export function toldOf({ filled, missing, added, left = [], doubt = null, unsure = left.length ? missing : [], looks = [], cut = false, nearly = false, crowded = [], resume = null }) {
   if (!filled) return 'These are example words. Double-click any of them, or tell me what it should say.'
   const quoted = (words) => { const line = words.replace(/\s+/g, ' '); return `“${line.length > 90 ? `${line.slice(0, 80).replace(/\s+\S*$/, '')}…` : line}”` }
   const out = doubt ? [doubt] : [], sure = missing.filter((is) => !unsure.includes(is))
+  if (resume) out.push(resume.says)
   // each thing that is not on it is named, so nobody finds out at the printer's
   if (left.length) out.push(`I left off ${list(left.slice(0, 12).map(quoted))}${left.length > 12 ? ', and more after that' : ''}: say add ${quoted(left[0])} and I will.`)
   if (looks.length) out.push(`${list(looks.map(quoted))} ${looks.length > 1 ? 'are' : 'is'} about how it looks, so say it again once it is open.`)
@@ -368,8 +394,10 @@ export function toldOf({ filled, missing, added, left = [], doubt = null, unsure
   if (crowded.length) out.push(`On the page${crowded.length > 1 ? 's' : ''} ${list(crowded)} there is no room for all of it.`)
   if (sure.length) out.push(`You did not say ${list(sure)}, so ${sure.length > 1 ? 'they are' : 'it is'} not on there. Tell me and I will add ${sure.length > 1 ? 'them' : 'it'}.`)
   if (unsure.length) out.push(`I did not find ${list(unsure)} in your words.${left.length || sure.length ? '' : ` Tell me and I will add ${unsure.length > 1 ? 'them' : 'it'}.`}`)
-  if (!left.length && !missing.length && !cut && !looks.length) out.push(nearly ? 'All the details you gave me are on it.' : doubt ? 'Every other word you gave me is on it.' : ALL_THERE)
+  if (!resume && !left.length && !missing.length && !cut && !looks.length) out.push(nearly ? 'All the details you gave me are on it.' : doubt ? 'Every other word you gave me is on it.' : ALL_THERE)
   const ours = added.filter((words) => /\p{L}{3}/u.test(words)).slice(0, 2)
   if (ours.length) out.push(`I kept ${list(ours.map(quoted))}. The rest is yours.`)
+  // (the one question comes last)
+  if (resume?.asks) out.push(resume.asks)
   return out.join(' ')
 }

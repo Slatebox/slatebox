@@ -1,0 +1,35 @@
+// What stands on a page about allergies and safety, and what they wrote (server/design/safety.mjs, design-safety-words.test.mjs): [on the page, their words].
+// What they wrote is never refused, whatever it was about. When it may be of themselves alone, the reply asks them to look.
+
+/** True of what the page is about: it stands, and nothing is said of it. */
+export const TRUE_OF_IT = [
+  ['Gluten free', 'a flyer for our vegan bakery, gluten free'], ['Nut free', 'I am a vegan baker, nut free'], ['Halal', 'Food truck on Saturday, halal, 10 am'],
+  ['Veganes Café Sol', 'Mach für mich einen Flyer für mein veganes Café Sol'], ['Café vegano Sol', 'Faz um cartaz para mim do meu café vegano Sol'], ['Fête végane', 'Fais une affiche pour moi pour notre fête végane'], ['Vegan cakes', 'I am a vegan baker, flyer for my cakes'], ['Tartas veganas', 'soy pastelera vegana, haz un cartel'],
+  ['Vegan yoga', 'I am a vegan yoga teacher and need a flyer'], ['Vegane Kuchen', 'Ich bin vegane Bäckerin und brauche ein Plakat'], ['Halal food', 'Can you do a poster for our halal food truck for me'], ['Vegan cafe', 'design a flyer for my vegan cafe for me'], ['Kosher deli', 'please make for me a sign for a kosher deli'],
+  ['Gluten-free bakery', 'make a poster for me for my gluten free bakery'], ['Vegan meals', 'my meal prep business is vegan'], ['Gluten-free', 'my boxes are gluten free'], ['Vegan', "I don't eat meat so my cafe is vegan"], ['Glutenfrei', 'Kannst du für mich was für unsere glutenfreie Bäckerei machen'], ['Sem glúten', 'cria pra mim um post da minha padaria sem glúten'], ['Sans gluten', 'Crée pour moi un menu pour ma boulangerie sans gluten'], ['Sin gluten', 'un cartel para mi panadería sin gluten'], ['Sin gluten', 'hazme un cartel para mí para mi tienda sin gluten'],
+  ['Vegan catering', 'I am a vegan caterer'], ['Vegan', 'I need for me a menu, all vegan'], ['Nut-free', 'I am allergic to nuts so my bakery is nut free'], ['Vegan', 'my order form for the vegan box'],
+  ['Vegan cakes', "I'm selling vegan cakes at the market"], ['Halal grill', "I'm opening a halal restaurant"], ['Vegan', 'I am the owner of a vegan cafe'], ['Vegan and gluten-free', 'for me: a flyer for our vegan and gluten free brunch'], ['Kosher', 'my kosher catering, please make me a sign'], ['Contains nuts', 'label for my cookies, contains nuts'], ['Contains nuts', 'label for me for my cookies that contain nuts'], ['Dairy-free', 'my ice cream is dairy free'], ['Nut-free', 'our classroom is nut free, make me a sign'], ['Nut-free', 'my classroom has no nuts'],
+  ['Sin gluten', 'soy celíaca y mi pastelería es sin gluten'], ['Sin gluten', 'mis galletas son sin gluten'], ['Vegano', 'sou vegana e o meu restaurante é vegano'], ['Sans gluten', 'mes gâteaux sont sans gluten'], ['Végane', 'je suis végane et mon café est végane'], ['Laktosefrei', 'mein Eis ist laktosefrei'], ['Vegan', 'Ich brauche für mich eine Karte für unser veganes Buffet'], ['Halal', 'Plakat für mich, alles halal'], ['Vegan box', 'my order box business sells a vegan box'], ['Nut-free', 'my box lunches are nut free'],
+]
+/** Perhaps of their own plate alone, or only of an allergy: it stands, and the reply names it. */
+export const PERHAPS_THEIR_OWN = [
+  ['Vegan', 'I am vegan but these cakes are not vegan'],
+  ['Vegan', 'my slice has to be vegan'], ['Nut-free', 'my piece without nuts please'], ['Nut-free', 'flyer for my bake sale, my slice without nuts'], ['Vegan', 'soy vegana estricta'], ['Végane', 'je suis végane, une affiche pour la fête'], ['Glutenfrei', 'ich vertrage kein Gluten, Plakat für den Kuchenbasar'], ['Sem lactose', 'uma fatia para mim sem lactose'], ['Nut-free', 'keep some for me with no nuts'],
+  ['Nussfrei', 'mach eins für mich ohne Nüsse'], ['Nussfrei', 'für mich ohne Nüsse'], ['Vegan', 'I am a vegan'], ['Vegan', 'I am a vegan and love cake'], ['Sem glúten', 'faz um para mim sem glúten'], ['Sans noix', 'fais-en un pour moi sans noix'], ['Vegan', 'ich bin vegan'], ['Sin nueces', 'uno para mí sin nueces'],
+  ['Nut-free', 'one for me without nuts'], ['Nut-free', 'make one cupcake for me without nuts'], ['Nut-free', 'flyer for the bake sale, no nuts for me'], ['Nut-free', 'flyer for the bake sale and one slice for me with no nuts'], ['Nut-free', 'no nuts please in my own copy'], ['Nut-free', "I'm allergic to nuts"], ['Nut-free', 'I am allergic to nuts, make a flyer for my bakery'], ['Vegan', "I'm vegan make me a flyer for the bake sale"], ['Vegan treats', 'I am vegan, flyer for a bake sale'],
+  ['Sin nueces', 'soy alérgica a las nueces'], ['Sans noix', 'pas de noix dans ma part'], ['Sem glúten', 'sem glúten na minha porção'], ['Glutenfrei', 'mein Teller bitte glutenfrei'], ['Vegan', 'my meal should be vegan'], ['Vegan', 'I am a strict vegan'], ['Vegan', 'ich bin Veganerin und mag Kuchen'], ['Halal', 'for me halal please'], ['Dairy-free', 'something for me that is dairy free'],
+  ['Gluten free', 'a flyer for the cake sale. I am celiac, gluten free'], ['Dairy-free', 'I am vegan, dairy free, please'], ['Sin gluten', 'soy celíaca, sin gluten por favor'],
+  ['Nut free', 'a flyer for me for our cake sale, no nuts in my copy'], ['Nut free', 'I am a cook allergic to nuts, a poster for my supper club'], ['No peanuts', 'peanut allergy in class, a sign please'],
+]
+/** Nobody wrote it, or they wrote it in another sense: refused. */
+export const NEVER_WRITTEN = [
+  // (they wrote the opposite of the goods, whatever they say of an allergy or of their own plate)
+  ['Nut-free', 'Warning for nut allergies: made with nuts'], ['Nut-free', 'Contains nuts. If you have a nut allergy, talk to us'], ['Nut-free', 'may contain nuts, not for people with a nut allergy'], ['Nut-free', 'no nuts in my own copy, the others contain nuts'],
+  ['Glutenfrei', 'glutenhaltig, bei Glutenallergie bitte melden'], ['Sin nueces', 'contiene nueces, avisa si tienes alergia a las nueces'], ['Sans noix', 'contient des noix, allergie aux noix: demandez'],
+  ['Nut-free', 'contains nuts'], ['Contains nuts', 'no nuts'], ['Contains nuts', 'nut free'], ['Gluten-free', 'contains gluten'], ['Contains gluten', 'gluten free'], ['Vegan', 'not vegan'], ['Contains nuts', 'may contain nuts'], ['May contain nuts', 'contains nuts'],
+  ['Dairy-free', 'vegan cakes'], ['Kosher', 'a bake sale'], ['Vegan', 'a bake sale'], ['Halal', 'kosher deli'], ['Nut-free', 'no peanuts'], ['Gluten free bread', 'I am a celiac baker, a sign for my bread'], ['Contains nuts', 'I am allergic to nuts'], ['Glutenfrei', 'glutenhaltig'], ['Sin gluten', 'contiene gluten'], ['Sans noix', 'peut contenir des noix'], ['Vegano', 'não é vegano'], ['Enthält Milch', 'enthält keine Milch'],
+]
+/** Words inside a claim that are no part of it, and nobody's: [on the page, their words, what is left to hold against them]. */
+export const INSIDE_A_CLAIM = [
+  ['Contains 40 percent real milk', 'contains milk', '40 percent real'], ['No dogs or nuts', 'no nuts', 'dogs'], ['May contain 3 kinds of nuts', 'may contain nuts', '3 kinds'], ['Nut-free', 'no nuts', ''],
+]

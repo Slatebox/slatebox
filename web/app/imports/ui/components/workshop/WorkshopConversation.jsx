@@ -43,6 +43,7 @@ import useAskTray from '../useAskTray'
 import useNextWords from '../useNextWords'
 import BeganTurns, { useBegan } from '../start/BeganTurns'
 import { TALK_KEPT, talkSent } from '../../../api/common/talk-sent.mjs'
+import { againSaid, answersIt, choicesIn, heldLine, openIn, stepTook, tookIn } from '../../../api/common/design/held-question.mjs'
 import { PANE_WORDS, askedLast, askedWhatYouDo, eitherAnswer, filesAlong, filesSent, fitWhole, keepRows, bringsBack, otherThing, saidLeft, stopsIt, typedAnswer, wholeOf, withLeftOut } from '../../../api/common/ask-pane.mjs'
 import { fileQuestion, placesApart } from '../../../api/common/chat-files.mjs'
 import { askedFirst } from '../../../api/common/pasted.mjs'
@@ -419,15 +420,20 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   // Where designs are on, a design may be what it makes: made in steps, chosen and landed as on a slate of plain notes.
   // page: the words are about a design (the page in view goes along); does: what a sentence already chose to change on it;
   // id: the turn the reply will be. files: the ids of what was sent with the words. revise: the preview that waits, to be changed by them.
+  // The talk as pairs of what was said and answered; a preview that waits is what its card says.
+  function heldTurns() {
+    const turns = [], replyOf = turn => (turn.preview && !turn.content && drawing?.turn === turn.id ? previewSaid(drawing, drawingHeading(drawing)) : agentHeard(turn))
+    for (let i = 0; i + 1 < history.length; i++) {
+      if (history[i].role === 'user' && history[i + 1].role === 'assistant' && history[i].content && !history[i + 1].answers && replyOf(history[i + 1])) turns.push({ ...(history[i].files?.length && { files: true }), message: history[i].content, reply: replyOf(history[i + 1]) })
+    }
+    return turns
+  }
   async function drawOnSlate(message, { page = false, does = null, id = 'turn-' + Date.now(), files = null, revise = null } = {}) {
     const turn = asked.current, talk = page || revise ? null : saying.current, under = talk?.under
-    const turns = []
-    for (let i = 0; i + 1 < history.length; i++) {
-      if (history[i].role === 'user' && history[i + 1].role === 'assistant' && history[i].content && !history[i + 1].answers && history[i + 1].content) turns.push({ ...(history[i].files?.length && { files: true }), message: history[i].content, reply: agentHeard(history[i + 1]) })
-    }
+    const turns = heldTurns()
     // Notes and steps for the slate are drawn through exec (canvasConversation.*); an interactive
     // route keeps its own methods (nativeCanvas.*).
-    const via = under ? under.via : revise ? revise.via : page || files?.length || ofPlan(message) || nativeRequestKind(message) === 'draw' ? 'canvasConversation' : 'nativeCanvas'
+    const via = under ? under.via : revise ? revise.via : page || files?.length || ofPlan(message) || answersIt(openIn(turns), message) || nativeRequestKind(message) === 'draw' ? 'canvasConversation' : 'nativeCanvas'
     const about = { ...(!revise && !does && noNotes(readNodes?.()) && { lands: Random.id() }), ...(design.on && via === 'canvasConversation' && await seenHere({ page, does })), ...(files?.length && { files }), ...(revise && { revise: revise.id }) }
     const seen = Object.keys(about).length ? about : null
     let before
@@ -734,7 +740,8 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     const chosen = chosenId ? boards.find(item => item.boardId === chosenId) : null
     // Notes, a drawing or a question for the slate itself goes to the slate: only a board change asks "Which board?".
     // (what was asked for beside a preview that waited is a thing of its own: never a change to one of the boards)
-    const picking = add || slateOnly ? { board, message: said } : more.apart ? { slate: true, message: said } : pickBoard(boards, said, chosen, nativeRequestKind(said))
+    // (and so does an answer to "Take it off or leave it on?")
+    const picking = add || slateOnly ? { board, message: said } : more.apart || answersIt(openIn(heldTurns()), said) ? { slate: true, message: said } : pickBoard(boards, said, chosen, nativeRequestKind(said))
     if (picking.ask) {
       append(userTurn(said), { role: 'assistant', content: whichBoard(picking.ask), boards: picking.ask.map(item => ({ id: item.boardId, title: item.model.title })), again: said })
       return replyAnswer(whichBoard(picking.ask))
@@ -982,6 +989,14 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     return replyAnswer(PANE_WORDS.undone)
   }
 
+  // (what the change took off the page is there again: the talk says so, or the next change would take it off once more)
+  const tookOnly = values => stepTook(drawing?.tell, history[history.findIndex(turn => turn.role === 'assistant' && turn.id === drawing?.turn) - 1]?.content ?? '', values)
+  async function stepBack() {
+    const was = tookIn(drawing?.tell), out = await undoChange()
+    if (was && out && out.ok !== false) append({ role: 'user', content: PANE_WORDS.undo }, { role: 'assistant', content: againSaid(was.values, was.lang) })
+    return out
+  }
+
   async function keepChanges() {
     if (running.current || !preview || locked || stale) return undefined
     running.current = true
@@ -1042,12 +1057,14 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
       }
       const seen = asItStands(made, there)
       const said = seen.counts ? keptReply(seen) : besideReply(seen, { board: boards[0]?.model?.title })
-      append(words, { role: 'assistant', id, content: said })
-      landed.put({ turn: id, id: made.id, via: made.via, kind: 'drawing', reply: said })
+      // (what stands above Keep is said here: there is none)
+      const check = previewCheck(made), told = check ? `${said.replace(/\.$/, '')}. ${check}` : said
+      append(words, { role: 'assistant', id, content: told })
+      landed.put({ turn: id, id: made.id, via: made.via, kind: 'drawing', reply: told })
       onKept?.({ landed: true, id: made.id, ...(Array.isArray(on.revisions) && { revisions: on.revisions }), nativeConversationRevision: on.nativeConversationRevision })
       savedSince(there)
       onStay?.()
-      return { said: replyAnswer(said.replace(/ · /g, ': ')) }
+      return { said: replyAnswer(told.replace(/ · /g, ': ')) }
     } finally { setLanding(null) }
   }
   async function keepDrawing() {
@@ -1079,7 +1096,9 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
         return replyAnswer(said.replace(/ · /g, ': '))
       }
       const said = drawing.relaid ? keptReply(drawing) : besideReply(drawing)
-      settleDrawing(said)
+      // (a question about a number on the page is not over with Keep)
+      const held = heldLine(drawing.tell)
+      settleDrawing(held ? `${said.replace(/\.$/, '')}. ${held}` : said)
       examplePreview(shareId, drawing.example, 'kept')
       if (Array.isArray(kept?.revisions)) {
         onKept?.({ revisions: kept.revisions, nativeConversationRevision: kept.nativeConversationRevision })
@@ -1224,7 +1243,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     actions: <>
       {drawingStale ? <Keep disabled={busy} data-make-again="" onClick={remake}>Make it again</Keep> : <Keep disabled={(busy && !asking) || drawingNext} onClick={() => { if (asking) cancel(); keepShown() }}>Keep changes</Keep>}
       <Drop disabled={busy && !asking} onClick={() => { if (asking) cancel({ gone: true }); dropShown() }}>Discard preview</Drop>
-      {undoStep && <UndoChange disabled={busy} onClick={undoChange} />}
+      {undoStep && <UndoChange disabled={busy} onClick={stepBack} />}
       {hasBefore(drawing) && !drawingStale && <BeforeAfter disabled={busy && !asking} />}
       {playable && <Play disabled={busy && !asking} onClick={() => setPlaying(drawing.id)} />}
     </>,
@@ -1236,7 +1255,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     </> : <>
       {stale && trail ? <Keep disabled={busy} data-make-again="" onClick={remake}>Make it again</Keep> : <Keep disabled={locked || (busy && !asking) || stale} onClick={() => { if (asking) cancel(); keepShown() }}>Keep changes</Keep>}
       <Drop disabled={busy && !asking} onClick={() => { if (asking) cancel({ gone: true }); dropShown() }}>Discard preview</Drop>
-      {undoStep && <UndoChange disabled={busy} onClick={undoChange} />}
+      {undoStep && <UndoChange disabled={busy} onClick={stepBack} />}
     </>,
   } : null
   // The slate has moved on since the preview was made: the same words again, for the slate as it is now.
@@ -1259,7 +1278,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     if (!waits || !newest || newest.role !== 'assistant' || newest.retry || newest.agent || newest.either || newest.pendingPreview) return ''
     return askedLast(newest.preview ? drawing?.tell : newest.content)
   }
-  const pressOf = words => (eitherAsked() ? eitherAnswer(words) : null) ?? typedAnswer(words, { asked: askedNow(), waits: Boolean(waits), changed: Boolean(undoStep), plays: playable })
+  const pressOf = words => (eitherAsked() ? eitherAnswer(words) : null) ?? typedAnswer(words, { asked: askedNow(), waits: Boolean(waits), changed: Boolean(undoStep), plays: playable, open: drawing ? openIn(heldTurns()) : null })
   // Another thing was asked for while a preview waits ("Keep this first?"): a yes, a no, or Keep and Discard themselves answer that,
   // and what was asked for is made next.
   const eitherAsked = () => (waits && history.at(-1)?.either) || null
@@ -1280,13 +1299,23 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     if (next) goOn(next)
     return said
   }
+  // "Put it back", of what the preview that waits took off the page: one step back, or that preview goes, when it did nothing else. The talk says so too.
+  async function putBack(said) {
+    const { values, lang } = openIn(heldTurns()), reply = againSaid(values, lang)
+    // (what did more than take it off is changed, never undone: "take it off and make it blue" stays blue)
+    if (!tookOnly(values)) return submit(said)
+    if (drawing.last) { const out = await undoChange(); if (out?.ok === false) return out }
+    else { settleDrawing(previewSaid(drawing, drawingHeading(drawing))); neverLands(shareId); setDrawing(null); setError('') }
+    return notThat(said, reply)
+  }
   function answered(said) {
     if (backAgain(said)) return Promise.resolve(bringBack(said))
     const press = pressOf(said)
     if (press === 'keep' && !(drawing ? drawingStale : stale)) return keepShown()
     if (press === 'offer') return submit(PANE_WORDS.yesTo(askedNow()), null, { shown: said })
     if (press === 'declined') return Promise.resolve(notThat(said, PANE_WORDS.stays))
-    if (press === 'undo') return undoChange()
+    if (press === 'back') return putBack(said)
+    if (press === 'undo') return stepBack()
     if (press === 'stay') return Promise.resolve(stayWith())
     if (press === 'no') return Promise.resolve(notThat(said))
     if (press === 'play') { setPlaying(drawing.id); return Promise.resolve(replyAnswer(PANE_WORDS.playing)) }
@@ -1385,6 +1414,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   const broughtHere = Boolean(dropped) && !waits && !busy
   const last = history.at(-1), talk = began.length > 0 || history.length > 0
   const tray = useAskTray({ empty: false, talk, last: history.findLast(turn => turn.role === 'user')?.content ?? '', busy: blocked, waits: Boolean(waits || design.choice || last?.answers || last?.either || last?.boards || last?.choices) })
+  const heldOpen = blocked || last?.answers || last?.either ? null : openIn(heldTurns()), heldKeys = choicesIn(heldOpen)
   const askable = agents.filter(agent => agent.canAsk), change = design.changes
   // Each starter puts its words in the box, as it did beside it.
   const starterPicks = starters.map(item => ({ label: item.text, onClick: () => (focus && asksWhatElse(item.text) ? whatCanItDo(item.text) : suggest(item)) }))
@@ -1551,6 +1581,8 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
       {/* Their words, sent while something is being made: they go next. */}
       {nextWords.turn}
       {moves && <Box component="li" sx={{ listStyle: 'none' }}><Suspense fallback={null}><BoardMoves moves={moves} onSay={text => suggest({ text })} /></Suspense></Box>}
+      {/* "Take it off or leave it on?" (design/held-question.mjs): what each says is what it does. */}
+      {heldKeys.length > 0 && <Box component="li" data-held-question="" sx={{ listStyle: 'none' }}>{heldOpen.asks && <Typography variant="body2">{heldOpen.asks}</Typography>}<Answers label={heldOpen.took ? 'Put it back' : 'Take it off or leave it on'} inSight items={heldKeys.map(({ label, message }) => ({ label, disabled: blocked, onClick: () => send(message) }))} /></Box>}
       {/* (the answers to "Keep this first?" are its keys while that is asked) */}
       {waits && (stale || drawingStale || !last?.either) && <KeepRow check={waits.check} charged={waits.charged} note={drawingNext ? REDRAWING_WORDS : ''} label={preview?.override && !drawing ? 'Move anyway or cancel' : undefined}>{waits.actions}</KeepRow>}
     </Box>

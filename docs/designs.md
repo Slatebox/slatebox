@@ -25,6 +25,25 @@ You need no account for this. What you did not say is left off the page, and you
 **Have the agent draw it.** Press **One of your own**, or ask in Ask Slatebox. Three come, side by side. Press the one you
 want, then **Use this one**; the others can be brought back. **Three more** draws three others.
 
+Newsletters, flyers, posters, invitations, posts, menus, price lists, title pages, greeting cards, business cards and resumes begin as finished pages of
+our own: the agent picks three that fit and writes your words into them. It never makes up a date, a price, a name or a phone number. Where
+the page needs one you have not said, a sample stands there ("Day and date"), and the reply names them all. Type over a sample, or
+say the real words in Ask Slatebox. **Download** names the samples that are still there.
+
+**Look through them first.** Press **Look through finished pages** on the start page, or open **Designs** in the
+[library](library.md). Choose newsletters, flyers, invitations, posts, menus, covers, cards, business cards or resumes, and press a page to open it on a new
+slate. In Ask Slatebox, say "Show me your newsletters": a press puts the page on the slate you have open. Every word on it is a
+sample that says what goes there ("Your big story goes here"). Type over them, or tell Ask Slatebox what the page is for. No
+agent runs for this, and it costs nothing.
+
+**A business card** has a front and a back, at 3.5 x 2 inches or 85 x 55 mm. Say whose it is, what they do and how to reach them: "A business
+card for Nadia Bell, dog walker, 555-0142". A shop's card needs no person on it, and what you do not have, an email say, leaves no gap.
+
+**A resume** is one page, or two when there is more to say. Tell your jobs, schools and skills in your own words, in one message or
+several. The agent sets them and writes nothing about you that you did not say. "A resume for a nurse" alone gives you a page that
+says what goes where. Every line is text you can type over. Send it as a printed page or a PDF; a site that reads
+resumes by machine may want the words typed into its own form, since the PDF is a picture of the page.
+
 ![Three invitations drawn from the same words, beside the slate, with "Use this one" under them](images/designs/three.png)
 
 ## Change it by hand
@@ -49,6 +68,7 @@ Press the page or a part of it, then say what you want in **Ask Slatebox**:
 | Say | What happens |
 | --- | --- |
 | "change it to Ana & Bo", "bigger", "put it on dark green" | It is done at once, with **Undo** under the reply |
+| "make the second story about the choir", "add a soup supper on February 3" | On a page that began as one of our finished ones, it is laid out again with the new words. What you changed by hand stays |
 | "make it warmer", "another look" | A few to choose from, beside the page. Yours stays as it is until you take one |
 | "a post and a story of this", "add a back" | "Also as" sizes wait for **Keep**; a new empty page is added at once |
 | "draw it again", "swap it for a double scoop cone", with a drawing pressed | **Swap** opens on it and draws three |

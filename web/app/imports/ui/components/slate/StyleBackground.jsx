@@ -143,7 +143,7 @@ export function PicturePicker({ current = null, color, tints, busy = false, onAp
   }, [])
   const [query, setQuery] = useState('')
   const [found, setFound] = useState({ items: [], more: false, page: 0, query: '' })
-  const fromMuseums = found.items.some((item) => item.credit)
+  const fromMuseums = found.items.length > 0 && found.items.every((item) => item.credit)
   const [searching, setSearching] = useState(false)
   const [refused, setRefused] = useState(null)
 

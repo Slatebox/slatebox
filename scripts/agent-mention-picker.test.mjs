@@ -208,7 +208,9 @@ test('a board slate\'s Ask Slatebox labels an invited agent\'s answer with the a
   assert.match(renderToStaticMarkup(React.createElement(ChatWait, { words: 'Walk Ideas is working…', agent })), /data-chat-agent="Walk Ideas"/)
   // the board's AI and drawing calls hear an agent's answer as who was asked
   assert.match(workshop, /const spoken = turns => turns\.map\(turn => \(\{ role: turn\.role, content: agentHeard\(turn\) \}\)\)/)
-  assert.match(workshop, /message: history\[i\]\.content, reply: agentHeard\(history\[i \+ 1\]\) \}\)/)
+  assert.match(workshop, /message: history\[i\]\.content, reply: replyOf\(history\[i \+ 1\]\) \}\)/)
+  // (a drawing that waits has no words of its own yet and is told by its heading; every other answer is heard with its agent)
+  assert.match(workshop, /replyOf = turn => \(turn\.preview && !turn\.content && drawing\?\.turn === turn\.id \? previewSaid\(drawing, drawingHeading\(drawing\)\) : agentHeard\(turn\)\)/)
   // Restated (every message heard, 2026-12-28): talkSent keeps Slatebox's own answer within what the server takes, and leaves who was asked as it is.
   assert.match(workshop, /Meteor\.callAsync\(via \+ '\.preview', shareId, message, talkSent\(turns, /)
   const { talkSent } = await import('../web/app/imports/api/common/talk-sent.mjs')

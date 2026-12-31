@@ -3,7 +3,7 @@
 // a slate has a page or a design is asked for (useDesignTalk.mjs). Pure: the slate, the server and the clock come in as `host`,
 // so scripts/design-pane.test.mjs runs all of it without a browser.
 //
-// host: { shareId, nodes() as stored, selected() → ids or null, pageInView() → id or null, can, kit() → the brand kit, logo() → the logo in it as a photo of theirs { name, url, width, height, inks }, { otherTeam: true } on a slate of another team, or null (with { plate: true } on a plate),
+// host: { shareId, nodes() as stored, selected() → ids or null, pageInView() → id or null, can, kit() → the brand kit, team() → the team this page shows, logo() → the logo in it as a photo of theirs { name, url, width, height, inks }, { notOurs: true } on a slate that is not their team's, or null (with { plate: true } on a plate),
 //   apply(plans, label) one own step, undo(), canUndo(), mark() the slate as it is, to know whether it has changed since, settled(),
 //   named(name) the slate's name, or gives it another, called(name) names one nobody named,
 //   keep(id, n, label) saves a design of a run, look(box) brings a box into view, choose(id) selects a page, call(method, ...args), say(turnId, reply),
@@ -17,18 +17,23 @@
 //   chosen, marked (the key of the one under the ring), asked: [{ words, on: keys, all }] what was said of them meanwhile, message, yours } · last: { turn, slider, undo, others }
 import { afterOps, canvasOf, keepShown, pageCopy, rowBeside, smallPage, takesBeside } from '../../../api/common/design/shown.mjs'
 import { plainError } from '../../../api/common/plain-error.mjs'
+import { asPage, inBox } from '../../../api/common/design/act.mjs'
 import { byHand, matchDesignAction, runDesignAction, sentencesFor } from '../../../api/common/design/actions.mjs'
 import { boxOf, optionsOf, pageSized, readPages, readSelected, setOf, sizeWords, spoken, wordAt, wordsOf } from '../../../api/common/design/pages.mjs'
 import { asksChange, doorAsk, paletteWords, startAsk } from '../../../api/common/design/say.mjs'
 import { dayClash } from '../../../api/common/design/day-clash.mjs'
+import { lookFor, wordedLine } from '../../../api/common/make/ready-look.mjs'
 import { colorsAsked, plainDesign } from '../../../api/common/design/request.mjs'
 import { designEndWords } from '../../../api/common/chat-words.mjs'
 import { designDrawingOf, pageInView } from '../../../api/common/design-art/brief.mjs'
 import { SWAP_OPEN, swapSaid, thingName, titleOf } from '../../../api/common/design/swap.mjs'
 import { NO_AGENT, readyFor, readyWhy } from '../../../api/common/design/ready-for.mjs'
 import { daysOn, placeOn, timesOn } from '../../../api/common/design/facts.mjs'
+import { langOf } from '../../../api/common/design/lang.mjs'
+import { awayWords, langOfItems, moreLike, overItems, shortWords } from './choose-words.mjs'
 import { differNote } from '../../../api/common/design/differ.mjs'
 import { logoAlso, overlaps, roomSaid } from '../../../api/common/design/room.mjs'
+import { notOurs } from '../../../api/common/brand-apply.mjs'
 import { oneSize } from '../../../api/common/design/sizes-said.mjs'
 import { anotherDesign, answersIt, forOthers, isKeepIt, noneOfThem, somethingElse, takesMarked, wantsMore, whichOne } from './waiting.mjs'
 import { slidesOf } from '../presentations/presentationPages.mjs'
@@ -73,9 +78,15 @@ const LOGO = 'A simple mark. Have a lawyer check a name or mark before you regis
 const NTH = ['first', 'second', 'third']
 const CHANGED = 'Your slate has changed since. Use Undo on the canvas to step back.'
 const CARD = { check: 'design-check', download: 'design-file', photos: 'photos', pictures: 'pictures' }
-const OTHER_TEAM = 'This slate belongs to another team, so your team’s logo doesn’t go on it by itself.'
-const CARD_SAYS = { photos: 'Choose the photo.', pictures: 'These are free to use.' }
+// "draw two chairs under the tree": a drawing is the agent's, whoever asks ("draw attention to the date" is about the page)
+const DRAWS = /^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:draw|sketch|paint|illustrate)\s+(?!(?:(?:more|some)\s+)?attention(?!\p{L}))\S/iu
+// (whose a picture is, is said by the card, once it knows the pictures: PicturesCard.jsx)
+const CARD_SAYS = { photos: 'Choose the photo.', pictures: 'Choose a picture.' }
+// (said wherever a print is asked about, so nobody takes “nothing wrong” for “ready for the print shop”)
+const NO_BLEED = 'Bleed and cut lines are not here yet, so tell your printer it has none.'
 const eitherOf = (count) => { const said = NTH.slice(0, count).map((n) => `“the ${n} one”`); return `${said.slice(0, -1).join(', ')} or ${said.at(-1)}` }
+/** What a run said of their words, without what is said once: that a name was kept as they typed it. */
+const saidOnce = (say) => say.replace(/, and kept “[^.]*” as you typed (?:it|them)(?=\.)/, '').replace(/(?:^| )I kept “[^.]*” as you typed (?:it|them)\./, '').trim()
 const several = (list) => (list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0])
 const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms) })
 
@@ -89,6 +100,7 @@ export function createDesignTalk(host) {
   const memory = host.memory ?? {}
   let choice = null, last = memory.last ?? null, watch = null, gone = false, goesOn = null
   const madeHere = memory.made ??= new Map() // page id → { make, starter, text, more? }: the design it came from
+  const toldOf = memory.toldOf ??= new Set() // what was said of their words as they chose
   const tell = () => { memory.last = last; if (gone) memory.wake?.(); else host.change({ choice, last }) }
   const setChoice = (next) => { choice = next; tell() }
   const leave = (later) => { watch?.leave(later); watch = null }
@@ -319,16 +331,14 @@ export function createDesignTalk(host) {
     for (;;) {
       const out = await work(logo, at)
       if (out?.need !== 'logo') return why && out?.card ? { ...out, why } : out
-      if (logo === undefined) {
-        logo = await host.logo?.() ?? null
-        // (a slate of another team than theirs: they choose the file, and are told why it did not come by itself)
-        if (logo?.otherTeam) { logo = null; why = OTHER_TEAM }
-      }
+      if (logo === undefined) logo = await host.logo?.() ?? null
       else {
         // (a page has its colors: it comes on a plate, or as it is where none could be made)
         const plated = await host.logo({ plate: true })
-        logo = plated?.url ? { ...logo, plated } : { ...logo, inks: undefined, faint: true }
+        logo = plated?.notOurs ? plated : plated ? { ...logo, plated } : { ...logo, inks: undefined, faint: true }
       }
+      // (a slate that is not their team's: they choose the file, and are told why it did not come by itself)
+      if (logo?.notOurs) { logo = null; why = notOurs('logo') }
       at = here()
     }
   }
@@ -343,6 +353,8 @@ export function createDesignTalk(host) {
 
   /** One action, read or pressed, on the slate as it is. */
   async function doIt(found, at, { turn, message }) {
+    const relaid = message && !found.named ? await anew(found, at) : null
+    if (relaid) return follow(relaid, { turn, message })
     let out = await withLogo((logo, now) => { at = now ?? at; return roomMade(run(found.id, found.input, at, { ...found, logo }), { ...found, logo }, at) })
     if (out?.need === 'brand') {
       const kit = await host.kit()
@@ -380,6 +392,15 @@ export function createDesignTalk(host) {
     }
     if (out.ops?.length) return land(out.plans ?? [out.ops], out, { turn, found })
     return told(out, found.target)
+  }
+  /** One other size of a page the server made from a template: laid out anew by it, or null (then the page's own parts are moved, as on any page). */
+  async function anew({ id, input, target }, at) {
+    const page = pageOf(at, target), asked = id === 'size' ? input : id === 'sizes' && input.sizes.length === 1 ? input.sizes[0] : null
+    if (!page || !asked || !/^design-page(?:-of\d+)?$/.test(page.id) || !host.call) return null
+    const { size: now } = page, box = asked.turn ? ((asked.turn === 'wide') === now.w > now.h ? null : inBox({ ...now, w: now.h, h: now.w })) : inBox(asked.page ?? asPage(asked))
+    const near = (one, two) => Math.abs(one.width - two.width) < 1 && Math.abs(one.height - two.height) < 1
+    if (!box || near(box, page.box) || setOf(at.pages, page).some((one) => near(one.box, box))) return null
+    return host.call('canvasConversation.designSize', host.shareId, page.id, { width: box.width, height: box.height, said: sizeWords(box.page), ...(asked.name && { name: asked.name }) }).catch(() => null)
   }
   /** What the calendar says, when a change by rule would print a weekday beside a date that is another. */
   const clashes = (nodes, plans) => {
@@ -425,22 +446,24 @@ export function createDesignTalk(host) {
 
   // ---- the three to choose from ----------------------------------------------------------------------------------------
 
-  const runItem = (one, i) => ({ key: `n${one.n}`, n: one.n, name: one.name || `The ${NTH[i] ?? 'last'} one`, also: one.also ?? [], ours: one.ours ?? null, left: one.left ?? [], say: one.say ?? '', nodes: one.canvas.nodes, page: one.canvas.design, small: smallRun(one.canvas) })
+  const runItem = (one, i) => ({ key: `n${one.n}`, n: one.n, name: one.name || `The ${NTH[i] ?? 'last'} one`, also: one.also ?? [], ours: one.ours ?? null, left: one.left ?? [], lang: one.lang ?? 'en', say: one.say ?? '', ...(one.on && { on: one.on }), nodes: one.canvas.nodes, page: one.canvas.design, small: smallRun(one.canvas) })
   function smallRun({ nodes, design }) {
     const [page, ...parts] = optionsOf(nodes)
     return smallPage(nodes, { id: page.id, options: page, box: design, parts })
   }
   function chooseWords(items) {
-    const ours = [...new Set(items.map((one) => one.ours).filter(Boolean))], left = [...new Set(items.flatMap((one) => one.left))]
-    return [items.length > 2 ? 'Three ways to do it. Which one?' : items.length === 2 ? 'Two ways to do it. Which one?' : 'Here it is. Use this one?',
-      ours.length === 1 ? `I added “${ours[0]}”. The rest is yours.` : ours.length ? 'Each has one line of mine. The rest is yours.' : '', left.length ? `Not on it: ${left.join('; ')}.` : '', ...new Set(items.map((one) => one.say))].filter(Boolean).join(' ')
+    for (const { say } of items) if (say) toldOf.add(say)
+    return overItems(items)
   }
+  /** What still says what goes there on a page that was just made, to go to with one press: [{ id, label }], four at most. */
+  const toFill = (page) => { const said = new Set(); return (page?.parts ?? []).filter((o) => { const text = wordsOf(o); return o.slot === 'words' && /\p{L}/u.test(text) && !said.has(text) && said.add(text) }).slice(0, 4).map((o) => ({ id: o.id, label: wordsOf(o).length > 26 ? `${wordsOf(o).slice(0, 25).trimEnd()}…` : wordsOf(o) })) }
 
   /** A run followed until there is one to look at: what it says then. It goes on after that, by itself. */
-  async function follow(answered, { turn, message, extra = '', asked = [], more: same = false }) {
+  // (extra(lang): what goes before it, once the language of the pages is known)
+  async function follow(answered, { turn, message, extra = () => '', asked = [], more: same = false }) {
     leave()
     const waited = !same && ['run', 'ops', 'ready'].includes(choice?.source) ? choice.items.length : 0
-    if (waited) { extra = `${waited > 1 ? `The ${COUNTED[waited]} before are` : 'The one before is'} put away. Nothing of ${waited > 1 ? 'them' : 'it'} was on your slate.`; host.say(turn, `${extra} The new ones are on their way.`) }
+    if (waited) { extra = (lang) => awayWords(waited, lang); host.say(turn, `${extra()} The new ones are on their way.`) }
     last = null
     const logo = /\blogo\b/i.test(answered.title ?? '')
     // on an empty slate the one there is to have is on it at once: with nothing to choose from, there is nothing to ask
@@ -464,7 +487,7 @@ export function createDesignTalk(host) {
       if (lands && !now.running && items.length === 1 && phase === 'choose') {
         landing = keepRun(items[0], choice, { byItself: true })
         landing.then(({ reply }) => host.say(turn, reply), (error) => host.say(turn, plainError(error)))
-      } else if (items.length && phase === 'choose') host.say(turn, [extra, chooseWords(items), logo ? LOGO : ''].filter(Boolean).join(' '))
+      } else if (items.length && phase === 'choose') host.say(turn, [extra(langOfItems(items)), chooseWords(items), logo ? LOGO : ''].filter(Boolean).join(' '))
       if (!now.running) watch = null
     } })
     watch = mine
@@ -476,6 +499,8 @@ export function createDesignTalk(host) {
       if (now.gone) return { left: true, reply: designEndWords({ reason: 'stopped' }), failed: true }
       if (watch === mine) watch = null
       if (choice?.turn === turn) setChoice(null)
+      // (it did not hold all they said: asked once more, the usual way, by whoever sent it, NativeCanvasConversation)
+      if (now.reason === 'unfit') return { unfit: answered.id }
       const over = now.state === 'question' || now.reason === 'stopped'
       // it did not finish one: the ready-made ones in their words, and nothing of theirs is used up for it
       const made = over ? null : await ready(message, { turn, why: readyWhy({ error: 'draft-unavailable' }), loose: true, agent: true }).catch(() => null)
@@ -483,7 +508,7 @@ export function createDesignTalk(host) {
       return { reply: designEndWords({ ...now, label: answered.title }), failed: !over }
     }
     if (landing) return landing
-    return { reply: choice?.phase === 'choose' ? [extra, chooseWords(choice.items), logo ? LOGO : ''].filter(Boolean).join(' ') : [extra, 'Here is the first. More are on their way.'].filter(Boolean).join(' '), attach: { type: 'design' } }
+    return { reply: choice?.phase === 'choose' ? [extra(langOfItems(choice.items)), chooseWords(choice.items), logo ? LOGO : ''].filter(Boolean).join(' ') : [extra(), 'Here is the first. More are on their way.'].filter(Boolean).join(' '), attach: { type: 'design' } }
   }
   // ---- one drawing for the page ------------------------------------------------------------------------------------------
 
@@ -574,7 +599,8 @@ export function createDesignTalk(host) {
         return { reply: chooseWords([item]), attach: { type: 'design' } }
       }
       for (let i = 0; i < 120 && !page; i += 1) {
-        page = readPages(host.nodes()).find((one) => !before.has(one.id)) ?? null
+        // (a page that was changed where it is, is there already)
+        page = readPages(host.nodes()).find((one) => (item.on ? one.id === item.on : !before.has(one.id))) ?? null
         if (!page) await wait(host.beatMs ? host.beatMs : 50)
       }
       if (page) { await host.settled(); host.choose(page.id) }
@@ -583,8 +609,9 @@ export function createDesignTalk(host) {
       if (page) host.look(page.box)
     }
     await host.settled()
-    const say = `Done, and on your slate.${item.ours ? ` “${item.ours}” is mine. The rest is yours.` : ''}${item.say ? ` ${item.say}` : ''} Say what to change, or press any part of it.`
-    last = { turn, say, slider: null, ids: page ? [page.id] : [], undo: Boolean(page), at: host.mark(), others: others.length ? { turn, source: 'run', id, label, message, asked: said_, phase: 'choose', items: others } : null }
+    const own = item.say && toldOf.has(item.say) ? saidOnce(item.say) : item.say
+    const say = `Done, and on your slate.${item.ours ? ` “${item.ours}” is mine. The rest is yours.` : ''}${own ? ` ${own}` : ''} Say what to change, or press any part of it.`
+    last = { turn, say, slider: null, ids: page ? [page.id] : [], undo: Boolean(page), at: host.mark(), fill: toFill(page), others: others.length ? { turn, source: 'run', id, label, message, asked: said_, phase: 'choose', items: others } : null }
     if (page) { memory.given = page.id; nameIt(message, label) }
     tell()
     const done = { reply: say, attach: { type: 'design' } }
@@ -716,8 +743,8 @@ export function createDesignTalk(host) {
     if (!was) return null
     if (was.source === 'run') {
       const like = n ? was.items[n - 1] ?? null : null
-      const next = await host.call('canvasConversation.designMore', host.shareId, was.id, like?.n ?? null)
-      return follow({ ...next, title: next.title ?? was.label }, { turn, message: was.message, more: true, asked: (was.asked ?? []).filter(({ all, agent }) => all || agent).map((one) => ({ ...one, on: [] })), extra: like ? `More like ${like.name}.` : '' })
+      const next = await host.call('canvasConversation.designMore', host.shareId, was.id, like?.n ?? null, { teamId: host.team?.() })
+      return follow({ ...next, title: next.title ?? was.label }, { turn, message: was.message, more: true, asked: (was.asked ?? []).filter(({ all, agent }) => all || agent).map((one) => ({ ...one, on: [] })), extra: (lang) => (like ? moreLike(like.name, lang) : '') })
     }
     if (was.source === 'drawing') return redrawn(null, { turn })
     if (was.source === 'ops') {
@@ -806,18 +833,23 @@ export function createDesignTalk(host) {
 
   // ---- no agent here -----------------------------------------------------------------------------------------------------
 
+  /** A kind that has finished pages and no drawn starter (a resume, a newsletter): the pages to choose from, and a press puts their words on one. */
+  function finished(kind, message, why) {
+    const family = kind && lookFor(kind)
+    return family ? { reply: `${why} ${wordedLine(family)}`, attach: { type: 'intent', intent: { intent: 'designs.look', actionId: 'designs.start', card: 'ready', args: { family, words: message.trim() } } } } : null
+  }
   /** Finished designs in their words, when there is nobody to make one: null when there are none of this kind. */
   async function ready(message, { turn, why = readyWhy({ error: 'ai-unavailable' }), loose = false, agent = false }) {
     // loose: with no page to be about, what only tells of an occasion ("Wren and Otis are getting married") is what it is for
     const kind = (plainDesign(message) ?? startAsk(message) ?? (loose ? doorAsk(message) : null))?.id ?? null
     const lib = kind && await host.starters()
     const { said, names } = lib ? lib.startersFit(kind, message) : { names: [] }
-    if (!names?.length) return null
+    if (!names?.length) return finished(kind, message, why)
     const nodes = host.nodes(), found = []
     for (const name of names.slice(0, 3)) {
       const starter = await lib.loadStarter(name)
       if (!starter) continue
-      const worded = { ...lib.wordStarter(starter, kind, said), made: { make: kind, starter: name, text: message } }
+      const one = lib.wordStarter(starter, kind, said), worded = { ...one, made: { make: kind, starter: name, text: message, ...one.keep }, lang: langOf(message) ?? 'en' } // (never a whole resume on a card they share)
       const only = worded.starter.pages.find(({ shape }) => shape.id === worded.page) ?? worded.starter.pages[0]
       found.push({ key: name, name: starter.title ?? name, also: [], worded, only, small: only, page: { x: 0, y: 0, width: only.shape.width, height: only.shape.height }, nodes: [] })
     }
@@ -868,7 +900,7 @@ export function createDesignTalk(host) {
   const plain = (text) => ` ${String(text).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `
   /** Their words that are not on it, whichever side: what they added since is. */
   const leftOf = ({ worded }, nodes) => { const all = plain(optionsOf(nodes).map((o) => o.text ?? '').join(' ')); return [...(worded.left ?? []), ...(worded.looks ?? [])].filter((words) => !all.includes(plain(words))) }
-  const shortOf = (item, nodes) => { const left = leftOf(item, nodes).map((words) => { const line = words.replace(/\s+/g, ' '); return `“${line.length > 60 ? `${line.slice(0, 52).replace(/\s+\S*$/, '')}…` : line}”` }); return left.length ? `Not on this one: ${several(left.length > 3 ? [...left.slice(0, 3), 'more'] : left)}.` : null }
+  const shortOf = (item, nodes) => { const left = leftOf(item, nodes).map((words) => { const line = words.replace(/\s+/g, ' '); return `“${line.length > 60 ? `${line.slice(0, 52).replace(/\s+\S*$/, '')}…` : line}”` }); return shortWords(left, { rest: Boolean(item.worded.resume), lang: item.worded.lang }) }
 
   /** What is said while the finished designs wait to be chosen, done on each of them: "3 pm", "make it warmer", "move it to the barn". */
   async function onEach(words, found, { turn }) {
@@ -902,7 +934,7 @@ export function createDesignTalk(host) {
     const all = around(nodes), [placed] = rowBeside(all, [item]), asked = item.asked ?? [], out = await dressed(lib, item, asked, all.length ? placed.page : item.page)
     const ids = readPages(out.nodes).map(({ id }) => id), left = leftOf(item, out.nodes), { worded } = item
     // (what was said since is on it: only what still is not there is named)
-    const told = asked.length ? (left.length || worded.cut ? lib.toldOf({ filled: true, missing: [], added: [], left: (worded.left ?? []).filter((words) => left.includes(words)), looks: (worded.looks ?? []).filter((words) => left.includes(words)), cut: worded.cut }) : 'Say what else to change.')
+    const told = asked.length ? (left.length || worded.cut || worded.resume ? lib.toldOf({ filled: true, missing: [], added: [], left: (worded.left ?? []).filter((words) => left.includes(words)), looks: (worded.looks ?? []).filter((words) => left.includes(words)), cut: worded.cut, resume: worded.resume && { ...worded.resume, ...(!plain(optionsOf(out.nodes).map((o) => o.text ?? '').join(' ')).includes(' your name ') && { asks: null }) } }) : 'Say what else to change.')
       // (one page of it is on the slate: what another size has no room for is nobody's business here)
       : lib.toldOf({ ...worded, ...(!SIDES.includes(worded.made.make) && { crowded: [] }) })
     const done = await land(out.steps, { say: `Done, and on your slate. ${told}`, pages: ids.slice(0, 1) }, { turn, others: others.length ? { turn, source: 'ready', message: '', items: others } : null }), [id] = ids
@@ -927,7 +959,7 @@ export function createDesignTalk(host) {
     const missed = error.error === 'draft-unavailable'
     if (missed && !NO_CHANGE.test(error.reason ?? '')) return null
     // something else to be made (a retro, a plan) is not the page's business: the usual words say it
-    if (A_NEW_ONE.test(message) || startAsk(message) || plainDesign(message)) return null
+    if (A_NEW_ONE.test(message) || DRAWS.test(message) || startAsk(message) || plainDesign(message)) return null
     if (none && selected && (selected.kind !== 'page' || asksChange(message))) return { reply: `That needs the agent, and it is not on for you here. ${byHand(selected, host)}`, keep: true }
     return { reply: `${missed ? 'Nothing changed.' : 'I did not understand that, so nothing changed.'} You can say ${sayable(message, page, here())}.`, keep: true }
   }
@@ -957,11 +989,11 @@ export function createDesignTalk(host) {
     const page = pages.find(({ id }) => id === args.page), its = pageSized(page), screen = page.size.unit === 'px', other = chose ? setOf(pages, page).find((one) => one.id !== page.id && (one.size.unit === 'px') === screen) ?? setOf(pages, page).find((one) => one.id !== page.id) : null
     const verb = name === 'check' ? 'check' : args.print ? 'print' : 'download', why = { paper: 'the page made for paper', last: 'the page we were on' }[chose] ?? 'the page in view'
     const took = chose ? `I took ${its}, ${why}.` : null, more = other ? ` For another one, say “${verb} ${pageSized(other).replace(/,? \d.*$/, '').replace(/ page$/, '')}”.` : ''
-    if (name === 'check') return `${took ?? `I looked at ${its}.`}${more}`
+    if (name === 'check') return `${took ?? `I looked at ${its}.`}${args.print && !screen ? ` ${NO_BLEED}` : ''}${more}`
     if (!args.print) return `${took ? `${took} Here is the file.` : pages.length > 1 ? `Here is the file of ${its}.` : 'Here is the file.'}${more}`
     const sheet = args.perSheet ? ' It is one to a sheet: a print shop can set several on one.' : ''
     if (screen) return `${took ?? `This is ${its}.`} It is a size for a screen, so a print of it may look soft. For paper, say “a flyer of this” first.${sheet}${more}`
-    return `${took ?? `This is ${its}.`} A PDF at its real size, sharp enough to print. Bleed and cut lines are not here yet, so tell your printer it has none.${sheet}${more}`
+    return `${took ?? `This is ${its}.`} A PDF at its real size, sharp enough to print. ${NO_BLEED}${sheet}${more}`
   }
 
   function card(out, { pages, page, selected }, { turn }) {

@@ -1,9 +1,9 @@
-import React, { useRef, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { Link as RouterLink } from '../../router'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
-import { BOARD_KIND_LABELS, PLAN_NOW, START_LIMITS, START_TALK_WORDS, START_WORDS, briefForBox, planTurnLines, wentWith } from '../../../api/common/start-interview.mjs'
+import { BOARD_KIND_LABELS, PLAN_NOW, START_LIMITS, START_TALK_LONG_MS, START_TALK_WORDS, START_WORDS, briefForBox, planTurnLines, wentWith } from '../../../api/common/start-interview.mjs'
 import ConversationPanel, { ConversationComposer } from '../ConversationPanel'
 import ChatTurn, { ChatWait, Told } from '../ChatTurn'
 import { Answers } from '../PreviewCard'
@@ -86,7 +86,14 @@ export default function StartTalkPanel({ shareId, startTalk, onClose, onBuilt })
     else said(words, batch, typed)
   }
   const outOfTurns = Boolean(refusal) && !plan
-  const doing = !waiting ? null : waitsFor ? PANE_WORDS.waitsFor(waitsFor) : waiting === 'build' ? START_TALK_WORDS.building : waiting === 'plan' ? START_WORDS.planning : START_TALK_WORDS.thinking
+  const [long, setLong] = useState(false)
+  useEffect(() => {
+    setLong(false)
+    if (!waiting) return undefined
+    const timer = setTimeout(() => setLong(true), START_TALK_LONG_MS)
+    return () => clearTimeout(timer)
+  }, [waiting])
+  const doing = !waiting ? null : waitsFor ? PANE_WORDS.waitsFor(waitsFor) : long ? (waiting === 'build' ? START_TALK_WORDS.buildingLong : START_TALK_WORDS.thinkingLong) : waiting === 'build' ? START_TALK_WORDS.building : waiting === 'plan' ? START_WORDS.planning : START_TALK_WORDS.thinking
   const composer = (
     <ConversationComposer shareId={shareId} inputRef={input} value={text} onChange={type} onSubmit={() => submit()}
       canSubmit={!full} files={files} onStop={waiting && waiting !== 'build' ? stop : null} maxLength={START_LIMITS.message}

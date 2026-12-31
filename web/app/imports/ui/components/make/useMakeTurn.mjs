@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react'
 import { useAtom } from 'jotai'
 import { handsOver, makeAtom, typesNext } from '../../jotai/make.mjs'
 import { makeOf } from '../../../api/common/make/list.mjs'
+import { designHere } from '../../../api/common/design/flag.mjs'
 import { makeMessage } from '../../../api/common/make/message.mjs'
+import { lookAsk } from '../../../api/common/make/ready-look.mjs'
 import { BOARD_ENTRY, firstAsk, paneGoal } from '../../../api/common/make/pane.mjs'
 
 /**
@@ -25,10 +27,11 @@ export default function useMakeTurn({ ready, askGoal, addEntry, openPicture, sen
     // files, or words nobody read as a kind: sent as they are, as from the message box
     else if (make.files && !(row && words)) ask(words, make.files)
     else if (row?.opens === 'picture') openPicture()
+    else if (lookAsk(words)) send(words) // "Show me your newsletters": to look, not to make one
     else if (words) {
       // the page has asked already; the card has not, nor could the page before the app was here (asks: "A party for Mia" sent with
       // Invitation pressed names no invitation by itself)
-      const missing = !make.files && make.via === 'card' ? firstAsk(words, { on: true, tag: make.asks ? row?.id : null }) : null
+      const asks = make.files ? null : firstAsk(words, { on: true, tag: make.asks ? row?.id : null }), missing = make.via === 'card' || (asks?.need === 'story' && designHere()) ? asks : null
       if (missing) askGoal(missing)
       else send(makeMessage(row, words), words, make.files ?? null)
     } else if (row && BOARD_ENTRY[row.id]) addEntry(BOARD_ENTRY[row.id])

@@ -22,8 +22,9 @@ const FEATURE = {
 }
 
 test('the four call sites send the same request as before, with their own request feature', () => {
+  // (without the decision about own facts, own-facts.mjs: what it adds to each is in ai-prompts-golden.test.mjs)
   // its own process: the module hooks that stub Meteor are registered once per process
-  const now = JSON.parse(execFileSync(process.execPath, ['--no-deprecation', here('./ai-request-golden.mjs').pathname], { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 }))
+  const now = JSON.parse(execFileSync(process.execPath, ['--no-deprecation', here('./ai-request-golden.mjs').pathname], { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024, env: { ...process.env, SLATEBOX_OWN_FACTS: '0' } }))
   assert.deepEqual(Object.keys(now), Object.keys(FEATURE))
   for (const [site, feature] of Object.entries(FEATURE)) {
     assert.equal(golden[site].request.feature, 'workshop', `${site} sent workshop before`)

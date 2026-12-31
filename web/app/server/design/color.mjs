@@ -51,9 +51,22 @@ export function standsOut(a, b) {
 /** A color this much lighter (or darker), its hue kept: a whole drawing moved together keeps its light and dark sides. */
 export const lifted = (hex, by) => { const { h, s, l } = hslOf(hex); return fromHsl({ h, s, l: Math.min(0.97, Math.max(0.03, l + by)) }) }
 
+/**
+ * Two colors that can't be words and what is behind them, whatever the numbers say: lilac on teal and red on green shimmer (two strong
+ * hues, about as light as each other), brown on brown sinks (one hue twice). A color that is nearly white, gray or black quarrels with none.
+ */
+export function quarrels(a, b) {
+  const [x, y] = [hslOf(a), hslOf(b)], turn = Math.abs(x.h - y.h), apart = Math.min(turn, 360 - turn), light = contrast(a, b)
+  const pale = ({ c, l }) => c < 0.16 || l > 0.9 || l < 0.1
+  if (pale(x) || pale(y)) return false
+  return apart < 40 ? light < 6 : light < 5.5
+}
+
 /** The same hue, lighter or darker, a named step: what "main-dark" and "main-light" are. */
 export function shade(hex, how) {
   const { h, s, l } = hslOf(hex)
+  // (the shadow on a white or a cream thing is a little grayer, never the orange its hue is when it is deep)
+  if (how === 'dark' && l > 0.82) return fromHsl({ h, s: s * 0.45, l: l * 0.86 })
   if (how === 'dark') return fromHsl({ h, s: Math.min(1, s * 1.05), l: Math.max(0.05, l > 0.3 ? l * 0.68 : l * 0.55) })
   return fromHsl({ h, s, l: Math.min(0.96, l + (1 - l) * 0.38) })
 }

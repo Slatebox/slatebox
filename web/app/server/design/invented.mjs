@@ -97,6 +97,8 @@ function lineInvented(line, theirs) {
   return words.length > 0 && (own === 0 || (words.length >= 2 && words.length >= own))
 }
 
+/** The words of a line that are neither theirs, nor small, nor a plain heading. */
+export const newWords = (text, design) => weigh(text, theirsOf(design)).words
 export function inventedLines(text, design) {
   const theirs = theirsOf(design)
   return theirs.written ? [] : linesOf(text).filter((line) => lineInvented(line, theirs))

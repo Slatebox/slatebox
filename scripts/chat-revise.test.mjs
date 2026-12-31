@@ -1,5 +1,6 @@
 // Words said while a preview waits change that preview (canvasConversation.preview and nativeCanvas.preview with view.revise): the real
 // method files, conversation, registry and board rules, with Meteor, the model and the meter as stand-ins, as drawing-methods.test.mjs.
+import { tookSaid, unsureSaid } from '../web/app/server/design/held.mjs'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { register } from 'node:module'
@@ -35,10 +36,10 @@ const stubs = {
   'meteor/random': { Random: { id: () => `p${String(++id).padStart(16, '0')}` } },
   'meteor/mongo': { Mongo: { Collection: class { rawCollection() { return memory() } } } },
   'meteor/check': { check: () => {}, Match: nothing },
-  'server/methods/ai/req': { default: async (options) => { said.reqs.push(options); const next = said.agent.shift(); await said.hold; if (next === undefined) return { abort: true }
+  'server/methods/ai/req': { default: async (options) => { if (options.function_call?.name === 'design_may') { said.may += 1; return { abort: true } } said.reqs.push(options); const next = said.agent.shift(); await said.hold; if (next === undefined) return { abort: true }
     if (next.abort) return next
-    return next.text ? { message: { content: next.text } } : { toolCall: { name: 'exec', arguments: { intent: 'Draw it', code: next } } } } },
-  'server/metering/context.mjs': { runAIAction: async (_options, fn) => { said.metered++; return fn() }, markNothingMade: () => { said.nothingMade++ }, requestSpent: () => 0, requestSpentUp: () => false, stoppedAtCeiling: () => false },
+    return next.text ? { message: { content: next.text } } : { toolCall: { name: 'exec', arguments: { intent: 'Draw it', code: next.code ?? next, ...(next.design && { design: next.design }) } } } } },
+  'server/metering/context.mjs': { runAIAction: async (_options, fn) => { said.metered++; return fn() }, paidWhenWhole: (fn) => fn(), secondTry() {}, markNothingMade: () => { said.nothingMade++ }, requestSpent: () => 0, requestSpentUp: () => false, stoppedAtCeiling: () => false },
   'server/metering/meteor': { aiRefusal: async () => null, canStartAI: async () => true },
   'server/metering/refusal-pay.mjs': { refusalErrorArgs: (refusal) => [refusal.error, refusal.reason] },
   'server/methods/ai/ai-settings': { surfaceOffFor: async () => null, resolveRequestConnection: async () => ({ connection: {} }) },
@@ -50,7 +51,7 @@ const stubs = {
   'server/exec/meteor': { createMeteorExec: () => ({ gate: world.exec.gate, service: { ...world.exec.service, run: (asked) => { said.asked = asked.principal.asked; said.principal = asked.principal; return world.exec.service.run(asked) } }, manifest: world.exec.manifest, store: { writeRun: async () => {} } }) },
   'server/exec/conversation.mjs': conversation,
   'server/exec/held-meteor': held,
-  'server/design/meteor': { startDesign: async () => null, designRuns: { kept: async () => null, saved: async () => {} } },
+  'server/design/meteor': { startDesign: async () => null, servedHere: () => null, writesPages: async () => false, designPages: { layout: async () => null, save: async () => {} }, designRuns: { kept: async () => null, saved: async () => {} } },
   'server/methods/ai/exec-chat.mjs': { ChatUnavailable },
   'imports/api/common/models': { Slates: { rawCollection: () => ({ updateOne: async () => ({ matchedCount: 1 }), findOne: async () => ({}) }) }, SlateAccess: nothing, AIAudit: nothing, LibraryItems: nothing, SlatePresentations: { findOneAsync: async () => said.presents?.() ?? null } },
 }
@@ -66,7 +67,7 @@ function sitting(agent = []) {
   const demo = world.slates.find((slate) => slate.shareId === 'demo')
   for (const key of Object.keys(demo)) delete demo[key]
   Object.assign(demo, structuredClone(fresh))
-  Object.assign(said, { canGenerate: true, user: { _id: 'owner', orgId: null }, reqs: [], agent: [...agent], metered: 0, nothingMade: 0, hold: null, boardTurns: [], boardAnswer: null, slates: new Map([['demo', { canEdit: true, slateBase: demo }]]) })
+  Object.assign(said, { canGenerate: true, user: { _id: 'owner', orgId: null }, reqs: [], agent: [...agent], metered: 0, nothingMade: 0, may: 0, hold: null, boardTurns: [], boardAnswer: null, slates: new Map([['demo', { canEdit: true, slateBase: demo }]]) })
   let n = 0
   deps.shapes = createShapeService({ shapes: memory(), generations: memory(), newId: () => `d${++id}-${++n}`, model: 'm', run: (fn) => fn(), request: async (options) => { said.reqs.push(options); return { message: { content: FOX }, model: 'm' } } })
   const self = { userId: 'owner', connection: { id: 'c1' }, unblock() {} }
@@ -462,4 +463,102 @@ test('the agent gave no answer: said as that, never as words to say another way;
   }
   const off = sitting([{ abort: true, disabled: true, abortMessage: 'Back on Monday.' }])
   await assert.rejects(off.call('canvasConversation.preview', 'demo', 'Draw the steps for our summer picnic'), { reason: 'Back on Monday.' })
+})
+
+// ---- "Take it off or leave it on?", pressed or typed
+const FLYER = 'make a flyer for our yard sale, Friday March 5, 2 pm, 12 Oak St, call 555-0133. The number is just so you can reach me'
+const flyer = (...lines) => ({ design: 'flyer', code: `const slate = await slatebox.slates.get({ shareId: 'demo' })
+return await slatebox.slates.applyOperations({ shareId: 'demo', expectedRevision: slate.revision, plan: { message: 'A flyer', operations: ${JSON.stringify([['design-page', '', 0, 0, 816, 1056, '#fff3d6'], ...lines.map((text, i) => [`w${i}`, text, 60, 60 + i * 200, 690, 160, 'transparent'])].map(([id, text, x, y, width, height, backgroundColor]) => ({ kind: 'add_nodes', count: 1, shape: 'rectangle', ids: [id], ...(text && { text }), x, y, width, height, style: { backgroundColor, borderWidth: 0, foregroundColor: '#1b1b1b', fontSize: 40 } })))} } })` })
+const LINES = ['Yard sale', 'Friday March 5, 2 pm', '12 Oak St', 'Call 555-0133']
+const drawn = async (...agent) => { const at = sitting([flyer(...LINES), flyer(...LINES), ...agent]); at.shown = await at.call('canvasConversation.preview', 'demo', FLYER); said.agent = [...agent]; at.asks = said.reqs.length; at.history = [{ message: FLYER, reply: `Flyer. ${at.shown.tell}` }]; return at }
+const words = (shown) => texts(shown).filter(Boolean)
+const lineWith = (nodes, value) => nodes.map(({ options }) => String(options.text ?? '')).filter((text) => text.includes(value))
+
+const TOOK = /I took “555-0133” off the page\. Say “put it back” if you want it there\./, ASKS = /“555-0133” is on the page\. Take it off or leave it on\?$/
+
+test('on a whole drawn page the question comes last, and a press or a short answer takes exactly that value off, with no agent asked', async () => {
+  for (const [answer, lang] of [['Take it off: “555-0133”'], ['yes'], ['no'], ['No thanks'], ['please do'], ['take it off'], ['ja', 'de'], ['nein', 'de'], ['sí', 'es'], ['non', 'fr'], ['não', 'pt']]) {
+    const at = await drawn()
+    assert.deepEqual(words(at.shown), LINES); assert.ok(said.may > 0)
+    assert.match(at.shown.tell, ASKS)
+    if (lang) at.history[0].reply = `Flyer. ${unsureSaid(['555-0133'], lang)}`
+    const next = await at.call('canvasConversation.preview', 'demo', answer, at.history, null, { revise: at.shown.id })
+    assert.equal(lineWith(next.canvas.nodes, '555').length, 0, answer)
+    for (const line of LINES.slice(0, 3)) assert.ok(words(next).includes(line), `${answer}: ${line}`)
+    assert.equal(next.tell, tookSaid(['555-0133'], lang ?? 'en')); assert.equal(next.before, true)
+    assert.equal(said.reqs.length, at.asks, 'no agent is asked')
+    assert.ok(next.canvas.design, 'still a page of a design')
+    await at.call('canvasConversation.keep', 'demo', next.id)
+    assert.equal(lineWith(at.demo.nodes, '555').length, 0); assert.equal(lineWith(at.demo.nodes, '12 Oak St').length, 1)
+  }
+})
+test('the other press, or words that clearly say so, leave the value, and it is not asked about again', async () => {
+  for (const answer of ['Leave it on: “555-0133”', 'leave it on', 'no, leave it', 'keep it on there']) {
+    const at = await drawn(flyer('The big yard sale', ...LINES.slice(1)), flyer('The big yard sale', ...LINES.slice(1)))
+    const left = await at.call('canvasConversation.preview', 'demo', answer, at.history, null, { revise: at.shown.id })
+    assert.equal(left.reply, 'OK, still on the page: “555-0133”.', answer); assert.equal(said.reqs.length, at.asks)
+    const asked = said.may, next = await at.call('canvasConversation.preview', 'demo', 'call it The big yard sale', [...at.history, { message: answer, reply: left.reply }], null, { revise: at.shown.id })
+    assert.equal(lineWith(next.canvas.nodes, '555-0133').length, 1, answer)
+    assert.equal(said.may, asked, `${answer}: asked no more`); assert.doesNotMatch(next.tell ?? '', /Take it off/)
+  }
+})
+test('an answer with a reason, whatever the agent makes of it: the value is off and the reply says so, and other words leave the question open', async () => {
+  const again = flyer('The big yard sale', ...LINES.slice(1))
+  for (const answer of ['no, private', 'no, strangers will ring me', 'yes, and call it The big yard sale']) for (const agent of [again, { text: 'Sure.' }]) {
+    const at = await drawn(agent, agent), next = await at.call('canvasConversation.preview', 'demo', answer, at.history, null, { revise: at.shown.id })
+    assert.equal(lineWith(next.canvas.nodes, '555').length, 0, answer); assert.match(next.tell, TOOK, answer); assert.ok(words(next).includes('12 Oak St'))
+  }
+  const at = await drawn(again, again), next = await at.call('canvasConversation.preview', 'demo', 'call it The big yard sale', at.history, null, { revise: at.shown.id })
+  assert.equal(lineWith(next.canvas.nodes, '555-0133').length, 1); assert.match(next.tell, ASKS)
+})
+test('a yes given once holds when the page is drawn again, and a yes with a request goes to the agent without the number', async () => {
+  const again = flyer('The big yard sale', ...LINES.slice(1)), at = await drawn(again, again)
+  const off = await at.call('canvasConversation.preview', 'demo', 'yes', at.history, null, { revise: at.shown.id })
+  const later = await at.call('canvasConversation.preview', 'demo', 'call it The big yard sale', [...at.history, { message: 'yes', reply: off.tell }], null, { revise: off.id })
+  assert.ok(words(later).includes('The big yard sale')); assert.equal(lineWith(later.canvas.nodes, '555').length, 0)
+  const both = await drawn(again, again), next = await both.call('canvasConversation.preview', 'demo', 'yes, and call it The big yard sale', both.history, null, { revise: both.shown.id })
+  assert.ok(words(next).includes('The big yard sale')); assert.equal(lineWith(next.canvas.nodes, '555').length, 0)
+})
+test('on a page that was kept already, an answer with a reason takes it off too', async () => {
+  for (const agent of [{ text: 'Sure.' }]) {
+    const at = await drawn(agent, agent)
+    await at.call('canvasConversation.keep', 'demo', at.shown.id)
+    const next = await at.call('canvasConversation.preview', 'demo', 'no, strangers will ring me', at.history)
+    assert.match(next.tell ?? next.reply, TOOK); await at.call('canvasConversation.keep', 'demo', next.id)
+    assert.equal(lineWith(at.demo.nodes, '555').length, 0); assert.equal(lineWith(at.demo.nodes, '12 Oak St').length, 1)
+  }
+})
+test('the page that was kept already loses exactly that value, and a yes with nothing asked is what it was', async () => {
+  const at = await drawn()
+  await at.call('canvasConversation.keep', 'demo', at.shown.id)
+  const next = await at.call('canvasConversation.preview', 'demo', 'ja', at.history)
+  assert.equal(said.reqs.length, at.asks); await at.call('canvasConversation.keep', 'demo', next.id)
+  assert.equal(lineWith(at.demo.nodes, '555').length, 0); for (const line of LINES.slice(0, 3)) assert.equal(lineWith(at.demo.nodes, line).length, 1, line)
+  const plain = await drawn(), other = await plain.call('canvasConversation.preview', 'demo', 'yes', [{ message: FLYER, reply: 'Flyer.' }], null, { revise: plain.shown.id }).catch((error) => error)
+  assert.ok(said.reqs.length > plain.asks || other instanceof Error, 'the agent reads it')
+})
+test('what was taken off and may be wanted again is asked about with "Put it back or leave it off?", on a page that waits or was kept, whatever the agent does', async () => {
+  const OFFER = /“555-0133” is off the page\. Put it back or leave it off\?$/, blank = flyer(...LINES.slice(0, 3)), full = flyer(...LINES)
+  for (const kept of [false, true]) for (const [later, answer] of [[true, 'put it back'], [false, 'put my number back'], [false, 'put it back']]) for (const agent of kept ? [{ text: 'Sure.' }] : [blank, { text: 'Sure.' }]) {
+    const at = await drawn(agent, agent, agent), off = await at.call('canvasConversation.preview', 'demo', 'take it off', at.history, null, { revise: at.shown.id })
+    if (kept) await at.call('canvasConversation.keep', 'demo', off.id)
+    const history = [...at.history, { message: 'take it off', reply: off.tell }, ...(later ? [{ message: 'thanks', reply: 'You are welcome.' }] : [])], next = await at.call('canvasConversation.preview', 'demo', answer, history, null, kept ? undefined : { revise: off.id }), told = next.tell ?? next.reply
+    assert.match(told, OFFER, `${answer} ${kept}`); assert.doesNotMatch(told, /as you asked|Back on the page/)
+    const asks = said.reqs.length, out = kept ? await at.call('canvasConversation.preview', 'demo', 'Leave it off: “555-0133”', [...history, { message: answer, reply: told }]) : null
+    if (kept) { assert.match(out.reply, /Not on the page: “555-0133”/); assert.equal(said.reqs.length, asks, 'no agent reads the button') }
+  }
+  const at = await drawn(full, full), off = await at.call('canvasConversation.preview', 'demo', 'take it off', at.history, null, { revise: at.shown.id })
+  const next = await at.call('canvasConversation.preview', 'demo', 'bring back my phone number', [...at.history, { message: 'take it off', reply: off.tell }], null, { revise: off.id })
+  assert.equal(lineWith(next.canvas.nodes, '555-0133').length, 1); assert.match(next.tell, /Back on the page: “555-0133”/); assert.doesNotMatch(next.tell, /Put it back|as you asked/)
+})
+test('two things were taken off and one is put back: the page has that one, and the other stays off', async () => {
+  const TWO = `${FLYER}, or write to rosa@example.com`, all = flyer(...LINES, 'Write to rosa@example.com'), at = sitting([all, all, all, all])
+  const shown = await at.call('canvasConversation.preview', 'demo', TWO), history = [{ message: TWO, reply: unsureSaid(['555-0133', 'rosa@example.com'], 'en') }]
+  const off = await at.call('canvasConversation.preview', 'demo', 'Take them off: “555-0133”, “rosa@example.com”', history, null, { revise: shown.id })
+  assert.equal(lineWith(off.canvas.nodes, '555').length + lineWith(off.canvas.nodes, 'rosa@').length, 0)
+  const then = [...history, { message: 'Take them off: “555-0133”, “rosa@example.com”', reply: off.tell }], asks = said.reqs.length
+  const asked = await at.call('canvasConversation.preview', 'demo', 'put the number back', then, null, { revise: off.id })
+  assert.equal(asked.reply, '“555-0133” is off the page. Put it back or leave it off?'); assert.equal(said.reqs.length, asks, 'no agent is asked')
+  const back = await at.call('canvasConversation.preview', 'demo', 'Put it back: “555-0133”', [...then, { message: 'put the number back', reply: asked.reply }], null, { revise: off.id })
+  assert.equal(lineWith(back.canvas.nodes, '555-0133').length, 1); assert.equal(lineWith(back.canvas.nodes, 'rosa@').length, 0); assert.match(back.tell, /Back on the page: “555-0133”\./)
 })

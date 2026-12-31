@@ -27,11 +27,16 @@ import usePhoneView from '../common/usePhoneView'
 import EnterpriseSlot from '../common/EnterpriseSlot'
 import { INFOGRAPHICS_HIDDEN, infographicsHere, infographicsHiddenHere } from '../../api/common/infographics/flag.mjs'
 import { BOARDS_ONLY } from '../../api/common/library-model.mjs'
-import { FORMAT_CHIP, categoryChipsFor, chipAriaLabel, countLine, emptyCategory, emptyTabText, facetScope, galleryQuery, kindTabsFor, libraryLead, listInput, readGalleryQuery, LIBRARY_DOC_TITLE, SORTS, tabsShown } from '../components/library/gallery/galleryCopy.mjs'
+import { DESIGNS_TAB, FORMAT_CHIP, categoryChipsFor, chipAriaLabel, countLine, emptyCategory, emptyTabText, facetScope, galleryQuery, kindTabsFor, libraryLead, listInput, readGalleryQuery, LIBRARY_DOC_TITLE, SORTS, tabsShown } from '../components/library/gallery/galleryCopy.mjs'
 import ContinueCourses from '../components/learn/ContinueCourses'
 import { QuickRunCards, useFeaturedQuickRuns } from '../components/learn/QuickRuns'
 import { markPageDrawn } from '../../api/client/page-drawn.mjs'
 import useInTurns from '../common/useInTurns'
+import { lazy } from '../common/guarded'
+
+// the finished pages of the design studio: fetched when their tab is opened
+const ReadyPages = lazy(() => import('../components/library/gallery/ReadyPages'))
+ReadyPages.what = 'The finished pages'
 
 /**
  * The shared library (library spec §7.1), open to everyone, signed in or not: the smart components, slates and
@@ -86,8 +91,11 @@ export default function Library() {
   const key = galleryQuery(filters)
   // the first screen's cards at once, the rest a few a task (api/client/in-turns.mjs)
   const cardsShown = useInTurns(list.items.length, key)
+  // Designs holds finished pages, no items: its tab asks the library for nothing
+  const designs = filters.kind === DESIGNS_TAB
   useEffect(() => {
     const ask = ++asked.current
+    if (designs) { setError(null); setLoading(false); return }
     setLoading(true)
     setError(null)
     libraryApi.list(listInput(filters)).then((answer) => {
@@ -108,7 +116,7 @@ export default function Library() {
   }, [query])
 
   // A category this tab holds nothing in (after a tab change, or from an old link) is dropped: the whole tab shows.
-  const dropCategory = emptyCategory(filters, facets)
+  const dropCategory = !designs && emptyCategory(filters, facets)
   useEffect(() => { if (dropCategory) setFilters({ category: null }) }, [dropCategory])
 
   const more = async () => {
@@ -150,7 +158,7 @@ export default function Library() {
         {/* Under md the kinds do not fit in one row: its scroll buttons are there from the first paint (scrollButtons
             true), never added once MUI has measured the row (scrollButtons 'auto' put them in after the page was drawn
             and moved the tabs 40 px right: Lighthouse mobile CLS 0.0024 on /library, 2026-12-15). */}
-        <Tabs value={filters.kind ?? 'all'} onChange={(_e, value) => setFilters({ kind: value === 'all' ? null : value, ...(filters.format === BOARDS_ONLY && { format: null }) })} variant="scrollable" scrollButtons={tabsScroll ? true : 'auto'} allowScrollButtonsMobile aria-label="Kind" data-library-kinds="">
+        <Tabs value={filters.kind ?? 'all'} onChange={(_e, value) => setFilters({ kind: value === 'all' ? null : value, ...(filters.format === BOARDS_ONLY && { format: null }), ...(value === DESIGNS_TAB && { category: null, format: null }) })} variant="scrollable" scrollButtons={tabsScroll ? true : 'auto'} allowScrollButtonsMobile aria-label="Kind" data-library-kinds="">
           {kindTabsFor(tabsShown(stats)).map(tab => <Tab key={tab.label} value={tab.id ?? 'all'} label={tab.label} />)}
         </Tabs>
       </Box>
@@ -160,6 +168,7 @@ export default function Library() {
         <EnterpriseSlot name="place.library.recipe" />
       )}
 
+      {designs ? <React.Suspense fallback={<Box sx={{ minHeight: 320 }} />}><ReadyPages /></React.Suspense> : <>
       {/* The search box never moves when the category chips arrive or wrap (CLS 0.103 on /library): on a phone it sits
           above them (the chips grow downward), on a wide screen it is held to the row's top, not its middle, and its
           height is fixed before MUI's styles land. */}
@@ -233,6 +242,7 @@ export default function Library() {
           <Button variant="outlined" onClick={more} disabled={loading}>Show more</Button>
         </Box>
       )}
+      </>}
       {addToProject && (
         <AddToProjectDialog open={Boolean(adding)} item={adding} drives={drives} onClose={() => setAdding(null)}
           onAdded={(made) => { setAdding(null); setAdded(made) }} />

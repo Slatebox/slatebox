@@ -40,7 +40,7 @@ const webKey = (said) => said.toLowerCase().replace(/^https?:\/\//, '').replace(
 // each kind, what a text must have to hold one (quick to see), its pattern, and its key
 const EXACT = [['email', /@/, EMAIL, (said) => said.toLowerCase()], ['web', /\.\p{L}|:\/\//u, WEB, webKey], ['price', /\d/, PRICE, amount], ['time', /\d/, CLOCK], ['phone', /\d/, PHONE, number, isPhone]]
 /** What a text holds of the four, [{ kind, said, key }], and what is left of it without them. */
-function exactIn(text, kinds = EXACT) {
+export function exactIn(text, kinds = EXACT) {
   const found = []
   const take = (left, [kind, sign, pattern, key, is = () => true]) => (!sign.test(left) ? left : left.replace(pattern, (said) => {
     if (!is(said)) return said

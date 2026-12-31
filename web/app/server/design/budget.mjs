@@ -6,6 +6,8 @@
 // model that counts pictures much dearer can pass the ceiling only by the looks sent before its first answer. Pure.
 
 export const CHARS_PER_TOKEN = 3
+/** The most designs made for one request, the best three of which are offered. */
+export const CANDIDATES = 6
 /** What a picture is taken to count as before the model has said. */
 export const IMAGE_TOKENS = 1800
 
@@ -88,10 +90,12 @@ export function runMost(config, prices) {
   const look = { step: 'look', input: 4600, output: config.lookTokens, usual: 180 }
   // whether what a stranger saw is what was meant: two short lines, no picture
   const same = { step: 'look', input: 500, output: config.lookTokens, usual: 60 }
+  // whether it can be used as it is, asked of each one that may be offered
+  const judge = { step: 'look', input: 4600, output: config.lookTokens, usual: 220 }
   const repair = { step: 'look', input: 5200, output: config.repairTokens, usual: 400 }
   const roughs = Math.max(0, config.ideas - 1)
   const pairs = (config.ideas * (config.ideas - 1)) / 2
-  const looks = config.looks ? [...Array(config.ideas + pairs * 2).fill(look), ...Array(roughs).fill(same)] : []
+  const looks = config.looks ? [...Array(config.ideas + pairs * 2).fill(look), ...Array(roughs).fill(same), ...Array(config.ideas > 1 ? CANDIDATES : 0).fill(judge)] : []
   const finish = roughs ? [main, rest, ...(config.looks ? [look, look, look, same] : [])] : []
   const round = config.looks ? [repair, look, look] : []
   const cost = (call, output) => micros(prices[call.step], call.input, output)

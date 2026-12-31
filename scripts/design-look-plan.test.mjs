@@ -322,3 +322,13 @@ test('what the plan paints itself, what someone colored by hand and what is lock
   const plain = { message: 'x', operations: [{ kind: 'update_nodes', target: { ids: ['head'] }, changes: { text: 'x' } }] }
   assert.equal(withWholeLook(nodes, plain), plain)
 })
+
+test('an agent that writes 0.00 over a price gives one: nothing on the page waits for it any more', async (t) => {
+  const { w, edit, agent } = world(t, true, { direct: true })
+  const demo = w.slates.find((slate) => slate.shareId === 'demo')
+  demo.nodes = applyPlanToJSON({ options: { id: 's' }, nodes: demo.nodes }, { message: 'x', operations: [add('price', 100, 700, 100, 30, { design: { page: 'front', slot: 'words' } }, 'Price')] }).slate.nodes
+  const price = () => demo.nodes.find(({ options }) => options.id === 'price').options
+  assert.equal(price().slot, 'words')
+  await edit(await agent(), [{ kind: 'update_nodes', target: { ids: ['price'] }, changes: { text: '0.00' } }])
+  assert.deepEqual([price().text, price().slot], ['0.00', undefined])
+})

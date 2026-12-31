@@ -118,7 +118,7 @@ test('the slate\'s Ask Slatebox reads the same four matchers in the router\'s or
   const src = read('imports/ui/components/NativeCanvasConversation.jsx')
   const body = src.slice(src.indexOf('async function ask('))
   // restated 2026-12-06 (fix/launch-paste-and-mcp-answer): agentConnect is the first step, before import
-  const calls = { agentConnect: 'matchAgentConnect(message', import: 'routeImport(message', sharePresent: 'matchSharePresent(message', facilitation: 'matchFacilitationIntent(message', intent: 'matchChatIntent(message' }
+  const calls = { agentConnect: 'matchAgentConnect(message', toolBoard: 'matchToolBoard(message', import: 'routeImport(message', sharePresent: 'matchSharePresent(message', facilitation: 'matchFacilitationIntent(message', intent: 'matchChatIntent(message' }
   const order = ROUTE_ORDER.map((kind) => body.indexOf(calls[kind]))
   assert.ok(order.every((i) => i >= 0), JSON.stringify(order))
   assert.deepEqual([...order].sort((a, b) => a - b), order)

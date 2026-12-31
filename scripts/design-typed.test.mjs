@@ -90,3 +90,22 @@ test('other colors that wait stay to choose from when the page itself is changed
   await w.ask('undo', ['design-page'])
   assert.deepEqual(w.nodes(), was)
 })
+test('"sharp" adds its own word and nothing else: am or pm only where the same time without it has one', async () => {
+  const flat = (text) => String(text ?? '').replace(/\s+/g, ' ')
+  const hours = async (was, said) => {
+    const nodes = structuredClone(made('pottery')), line = optionsOf(nodes).find(({ text }) => flat(text).includes('1 to 3 pm'))
+    line.text = flat(line.text).replace('1 to 3 pm', was)
+    const w = world({ nodes }), before = flat(line.text), id = line.id
+    await w.ask(said, ['design-page'])
+    const now = flat(optionsOf(w.nodes()).find((o) => o.id === id).text)
+    return now === before ? null : now
+  }
+  for (const was of ['1 to 3 pm', '9 to 11 am', '10 am to 12 pm', '6 to 8 pm']) for (const said of ['it is 2 to 4', 'it is 10 to 12', 'it is 11 to 1', 'it is 9 to 2', 'it is 8 to 11', 'its 7 to 9', 'from 2 to 4', 'it starts at 5']) {
+    const plain = await hours(was, said), sharp = await hours(was, `${said} sharp`)
+    assert.equal(sharp?.replace(' sharp', '') ?? null, plain, `${was}: ${said}`)
+    if (plain) assert.match(sharp, / sharp/, `${was}: ${said}`)
+  }
+  assert.match(await hours('9 to 11 am', 'it is 2 to 4 sharp'), /2 to 4 sharp$/)
+  // said of the start alone, it stands behind the start
+  assert.match(await hours('10 am to 12 pm', 'it starts at 10 sharp'), /10 am sharp to 12 pm$/)
+})

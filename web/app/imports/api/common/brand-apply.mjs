@@ -78,12 +78,15 @@ const want = (node, style, font) => {
   return changes
 }
 
+/** Why a team's logo or brand does not come by itself on a slate that is not that team's (server/teams/kit-team.mjs). */
+export const notOurs = (what) => `This slate isn’t your team’s, so your team’s ${what} doesn’t go on it by itself.`
+
 /**
  * The operations that put a kit on a slate, and what they change, in counts. No kit, or a slate that
  * already wears it: no operations, and why.
  */
 export function brandPlan(slate, kit) {
-  if (!kit?.hasKit || !kit.style) return { operations: [], summary: { background: null, headings: 0, notes: 0 }, reason: 'Your team has no brand kit yet. A team admin sets one up in Team settings, Branding.' }
+  if (!kit?.hasKit || !kit.style) return { operations: [], summary: { background: null, headings: 0, notes: 0 }, reason: kit?.notOurs ? `${notOurs('brand')} Choose its colors and fonts by hand.` : 'Your team has no brand kit yet. A team admin sets one up in Team settings, Branding.' }
   const { style } = kit
   const nodes = (slate?.nodes || []).filter(isPlainNote)
   const ids = new Set(nodes.map((n) => n.options.id))

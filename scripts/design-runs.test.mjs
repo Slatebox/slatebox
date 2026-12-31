@@ -19,7 +19,7 @@ import { createDesignRuns, placeOn, writesFor } from '../web/app/server/design/r
 import nameFirstPage from '../web/app/server/design/page-name.mjs'
 import { pictureOf, pixelsOf } from '../web/app/server/design/picture.mjs'
 import { watchDesign } from '../web/app/imports/api/common/design/watch.mjs'
-import { designEndWords, designStepWords, designWordNotes, keptReply } from '../web/app/imports/api/common/chat-words.mjs'
+import { designEndWords, designStepWords, designWordNotes, keptReply, notOnIt } from '../web/app/imports/api/common/chat-words.mjs'
 import { previewArtwork, previewCaption, previewHeading } from '../web/app/imports/api/common/conversation-preview.mjs'
 import { REQUESTS, answers, standIn } from './design-steps-model.mjs'
 
@@ -45,7 +45,7 @@ async function world({ which = 'bakery', overrides, meter = {}, config = {}, now
   const w = meter ? await meterWorld(meter) : null
   const store = createRunStore(rows, { ...(now && { now }) })
   const model = standIn(which, overrides)
-  const runs = createDesignRuns({ store, metered: (opts, fn) => runAIAction({ feature: 'design', kind: 'ai', ...opts }, fn), holdCharges, settleCharges, ask: charging(model), picture: pictureOf, pixels: pixelsOf, examples: async () => [], beatMs, warn() {} })
+  const runs = createDesignRuns({ store, metered: (opts, fn) => runAIAction({ feature: 'design', kind: 'ai', designs: true, ...opts }, fn), holdCharges, settleCharges, ask: charging(model), picture: pictureOf, pixels: pixelsOf, examples: async () => [], beatMs, warn() {} })
   // page: their page asks after the run until it ends, as watch.mjs does; false: it was closed
   const start = async ({ page = true, ...more } = {}) => {
     made += 1
@@ -126,16 +126,98 @@ test('a run that never had a design costs the person nothing: not a cent, not a 
   }
 })
 
-test('failing on purpose is not free for ever: past the person\'s own misses of the day a run is charged as any request; nobody else\'s failures decide it', async () => {
-  const overrides = { idea: () => ({ message: { content: 'no' }, usage: { inputTokens: 3000, outputTokens: 500 } }) }
-  const { w, start } = await world({ meter: { person: { included: true } }, overrides, config: { freeMisses: 2 } })
-  for (let i = 0; i < 3; i += 1) await (await start()).done
-  assert.equal(kinds(w).absorbed, 4)
-  assert.equal(kinds(w).free, 2)
-  const full = await world({ meter: { person: { included: true } }, overrides })
+const BALANCE = { balanceMicros: 50_000_000, refundableMicros: 50_000_000, firstTopUpAt: NOW - 90 * 86_400_000 }
+const failing = { idea: () => ({ message: { content: 'no' }, usage: { inputTokens: 3000, outputTokens: 500 } }) }
+const lostToday = (w, micros) => w.stores.counters.set(`user:u1:unmade:${dayKey(NOW)}`, { designsMicros: micros })
+const paused = (error) => { assert.deepEqual([error.error, error.reason], ['nothing-made-limit', "Designs didn't work out several times today, so new ones go on tomorrow. You weren't charged for them."]); return true }
+
+test('a design that came to nothing is never charged: not the sixth of a day, and not the sixtieth', async () => {
+  for (const [who, meter] of Object.entries({ free, 'on Pro': { person: { included: true, pro: true } }, 'on a balance': { person: { included: false }, wallet: BALANCE } })) {
+    const { w, start } = await world({ meter, overrides: failing })
+    for (let i = 1; i <= 60; i += 1) {
+      await (await start()).done
+      if (i === 6 || i === 60) assert.deepEqual([Object.keys(kinds(w)), agentDay(w).allowance_agent || 0, w.wallet()?.balanceMicros], [['absorbed'], 0, meter.wallet?.balanceMicros], `${who}: ${i}`)
+    }
+  }
+  // nor when everybody's failures of the day are many
+  const full = await world({ meter: { person: { included: true } }, overrides: failing })
   full.w.stores.counters.set(`global:${dayKey(NOW)}`, { absorbedMicros: 50_000_000, givenBackMicros: 50_000_000 })
   await (await full.start()).done
   assert.deepEqual(Object.keys(kinds(full.w)), ['absorbed'])
+})
+
+test('past one dollar of designs that came to nothing in a day, who pays nothing hears that new ones go on tomorrow, before anything is asked', async () => {
+  for (const meter of [free, { person: { included: false, anonymous: true, emailVerified: false }, address: '203.0.113.9' }, { person: { included: true } }]) {
+    const { w, rows, model, start } = await world({ meter, overrides: failing })
+    await (await start()).done
+    const cost = w.stores.counters.get(`user:u1:unmade:${dayKey(NOW)}`).designsMicros
+    assert.equal(cost, [...w.events.values()].reduce((sum, event) => sum + event.costMicros, 0), 'what it cost is what counts')
+    lostToday(w, 999_999)
+    await (await start()).done
+    const sent = model.sent.length, kept = await rows.countDocuments({})
+    assert.equal(w.stores.counters.get(`user:u1:unmade:${dayKey(NOW)}`).designsMicros, 999_999 + cost)
+    await assert.rejects(start(), paused)
+    assert.deepEqual([model.sent.length, await rows.countDocuments({}), Object.keys(kinds(w))], [sent, kept, ['absorbed']])
+  }
+})
+
+test('nobody who pays is held by it: a plan goes on, and a balance pays for the design it gets', async () => {
+  const plan = await world({ meter: { person: { included: true, pro: true } } })
+  lostToday(plan.w, 90_000_000)
+  await (await plan.start()).done
+  assert.deepEqual(Object.keys(kinds(plan.w)), ['free'])
+  for (const person of [{ included: false }, { included: true }]) {
+    const { w, start } = await world({ meter: { person, address: '203.0.113.9', wallet: BALANCE } })
+    lostToday(w, 90_000_000)
+    await (await start()).done
+    assert.equal(kinds(w).absorbed, undefined, 'it has its design')
+    if (!person.included) assert.deepEqual([Object.keys(kinds(w)), w.wallet().balanceMicros < BALANCE.balanceMicros], [['balance'], true])
+  }
+})
+
+test('guests of one network address share five dollars of them a day; nobody with an account or on another network is held by it', async () => {
+  const guest = { included: false, anonymous: true, emailVerified: false }, address = '203.0.113.9', key = `address:unmade:${address}:${dayKey(NOW)}`
+  const near = async (person, micros, more = {}) => { const one = await world({ meter: { person, address, ...more }, overrides: failing }); one.w.stores.counters.set(key, { designsMicros: micros }); return one }
+  const one = await near(guest, 4_999_999)
+  await (await one.start()).done
+  const cost = one.w.stores.counters.get(`user:u1:unmade:${dayKey(NOW)}`).designsMicros
+  assert.ok(cost > 0)
+  assert.equal(one.w.stores.counters.get(key).designsMicros, 4_999_999 + cost, 'theirs counts for the place too')
+  const sent = one.model.sent.length
+  await assert.rejects(one.start(), (error) => { assert.deepEqual([error.error, error.reason], ['nothing-made-limit', "Designs for guests on your network didn't work out several times today, so new ones for guests go on tomorrow. Nobody was charged for them. Sign in and you can go on now."]); return true })
+  assert.equal(one.model.sent.length, sent)
+  // their own dollar is said as their own
+  lostToday(one.w, 1_000_000)
+  await assert.rejects(one.start(), paused)
+  // signed in, confirmed or not, on the same network: they go on, and add nothing to it
+  for (const person of [{ included: false, emailVerified: true }, { included: false, emailVerified: false }, { included: true }, { included: true, pro: true }]) {
+    const { w, model, start } = await near(person, 90_000_000)
+    await (await start()).done
+    assert.ok(model.sent.length > 0, JSON.stringify(person))
+    assert.equal(w.stores.counters.get(key).designsMicros, 90_000_000)
+  }
+  const far = await near(guest, 90_000_000, { address: '198.51.100.7' })
+  await (await far.start()).done
+  assert.ok(far.model.sent.length > 0, 'another network')
+  // (a guest has no balance to go on with: policy.mjs route; one who has an account does)
+  const rich = await near({ included: false, emailVerified: true }, 90_000_000, { wallet: BALANCE })
+  lostToday(rich.w, 90_000_000)
+  await (await rich.start()).done
+  assert.ok(rich.model.sent.length > 0, 'a balance goes on')
+})
+
+test('only what a model was asked for counts, only designs that came to nothing, and a count nobody can read stops nobody', async () => {
+  const { w, start } = await world({ meter: free })
+  await (await start()).done
+  assert.equal(w.stores.counters.get(`user:u1:unmade:${dayKey(NOW)}`)?.designsMicros, undefined, 'a design they got')
+  const none = await world({ meter: free, overrides: { idea: () => null } })
+  await (await none.start()).done
+  assert.equal(none.w.stores.counters.get(`user:u1:unmade:${dayKey(NOW)}`)?.designsMicros ?? 0, [...none.w.events.values()].reduce((sum, event) => sum + event.costMicros, 0))
+  const away = await world({ meter: free, overrides: failing }), read = away.w.io.get.bind(away.w.io)
+  lostToday(away.w, 90_000_000)
+  away.w.io.get = async (store, key) => { if (String(key).includes(':unmade:')) throw new Error('the books are away'); return read(store, key) }
+  await (await away.start()).done
+  assert.deepEqual(Object.keys(kinds(away.w)), ['absorbed'])
 })
 
 test('the meter says no before anything is sent, and nothing is left behind', async () => {
@@ -186,7 +268,7 @@ test('a design their page never had costs them nothing: the page was closed, or 
   await done
   stop()
   nothingPaid(closed.w)
-  assert.equal(await closed.store.unmade('u1'), 1, 'it counts toward the day\'s free ones')
+  assert.ok(closed.w.stores.counters.get(`user:u1:unmade:${dayKey(NOW)}`).designsMicros > 0, 'it counts toward what such designs may cost in a day')
   assert.equal((await closed.store.read(id, 'u1')).sent, undefined)
 
   // Stop with nothing on the screen, and a design ready before the run's server next looks
@@ -436,7 +518,11 @@ test('what was put right in their words is told with the version it is on, and n
 test('what the conversation says is plain, and a design is previewed as it will be', () => {
   assert.equal(designStepWords('idea'), 'Finding an idea…')
   assert.deepEqual(designWordNotes({ ours: 'See you there.', left: ['Dana Reyes', 'No dogs allowed'] }), ['I wrote one line for you: “See you there.”', 'Not on it, from what you gave: Dana Reyes; No dogs allowed. Add it after you keep this, or ask again.'])
+  // in the language they asked in
+  assert.deepEqual(designWordNotes({ left: ['16h a 20h'], lang: 'es' }), ['No está en la página, de lo que me diste: 16h a 20h. Añádelo después de conservarla o pídelo otra vez.'])
+  assert.deepEqual(['en', 'pt', 'fr', 'de', 'xx'].map((lang) => notOnIt(['a', 'b'], lang)), ['Not on it: a; b.', 'Não está na página: a; b.', 'Ne figure pas sur la page : a; b.', 'Nicht auf der Seite: a; b.', 'Not on it: a; b.'])
   assert.deepEqual([designWordNotes({}), designWordNotes({ ours: null, left: [] })], [[], []])
+  assert.deepEqual(designWordNotes({ left: ['16h a 20h'], lang: 'es' }, { landed: true }), ['No está en la página: 16h a 20h.'], 'no Keep is ahead of it')
   assert.deepEqual(designWordNotes({ say: "I wrote mom's and January." }), ["I wrote mom's and January."])
   assert.match(designStepWords('look', { shown: true }), /You can keep this one now/)
   assert.equal(designEndWords({ state: 'question', question: 'What day?' }), 'What day?')

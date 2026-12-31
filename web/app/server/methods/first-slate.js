@@ -8,6 +8,7 @@ import { check, Match } from 'meteor/check'
 import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
 import CONSTANTS from '../../imports/api/common/constants'
 import { FIRST_SLATE_VERSION, JOBS, jobOpening, firstSlatePlan, firstTextPlan, keywordPlan, slateNameOf, validWith, viaOfAnswer } from '../../imports/api/common/first-slate.mjs'
+import { paperHere } from '../../imports/api/common/design/paper.mjs'
 import { growthStep } from '../growth/meteor.js'
 import { WELCOME_KEYS } from '../../imports/api/common/first-slate-route.mjs'
 import { textTalk } from '../start/text-talk-meteor'
@@ -19,6 +20,10 @@ import { makeOf } from '../../imports/api/common/make/list.mjs'
 import { madeNow } from '../made.mjs'
 import { fitsWords } from '../../imports/api/common/words-limit.mjs'
 import { filesOfMessage } from '../chat-files/meteor'
+import { designPages } from '../design/meteor'
+import { isStudentAnywhere } from '../../imports/api/common/classroom.mjs'
+import { matchToolBoard } from '../../imports/api/common/chat-intents/tool-board.mjs'
+import { toolBoardOn } from '../tool-boards/meteor'
 
 // fallback: the start page's talk could not get an answer from the agent, so its words open the job board they name
 // (keywordPlan, the team board when none), as their own words would, with no agent call
@@ -39,6 +44,18 @@ export function planOfAnswer({ job, with: withId, text, via }) {
   return firstSlatePlan({ job, with: withId })
 }
 
+/**
+ * "A board of my open PRs" typed where a new slate starts: their own items from the tool, on a new slate, with no agent and
+ * nothing to talk through (chat-intents/tool-board.mjs, server/tool-boards). → shareId, or null for any other words.
+ */
+async function toolBoardSlate(user, answer) {
+  const asked = !answer.job && !answer.starter && !isStudentAnywhere(user) ? matchToolBoard(answer.text) : null
+  if (!asked) return null
+  const shareId = await createWorkshopSlate(user, { options: { name: 'Untitled Slate' }, nodes: [], nativeCanvasDrawing: true }, 'first-' + user._id + '-' + answer.requestId, 'first-run')
+  await toolBoardOn(user, shareId, asked.message)
+  return shareId
+}
+
 Meteor.methods({
   async [CONSTANTS.methods.firstSlate.create](answer) {
     check(answer, {
@@ -50,18 +67,26 @@ Meteor.methods({
       // a launch-day welcome (?ref=hn, ?ref=producthunt): its first line says hello (first-slate-starters.mjs)
       welcome: Match.Optional(Match.OneOf(null, ...WELCOME_KEYS)),
       // what they picked or named on "What should we make?" (make/list.mjs), and the finished design they picked:
-      // its pages open with the words they typed on them (first-slate-design.mjs)
+      // its pages open with the words they typed on them (first-slate-design.mjs), or a finished page of the gallery, by its id (news/hillside)
       make: Match.Optional(Match.OneOf(null, Match.Where(value => typeof value === 'string' && Boolean(makeOf(value))))),
       starter: Match.Optional(Match.OneOf(null, Match.Where(value => typeof value === 'string' && value.length <= 40))),
     })
     const user = await Meteor.userAsync()
     if (!user) throw new Meteor.Error('sign-in', 'Open Slatebox again to start a board.')
+    const ofTool = answer.welcome ? null : await toolBoardSlate(user, answer)
+    if (ofTool) {
+      await Meteor.users.updateAsync({ _id: user._id }, { $set: { 'profile.start': { job: null, with: null, via: 'text', resolved: 'tool', at: new Date(), v: FIRST_SLATE_VERSION } } })
+      return ofTool
+    }
     const made = answer.make && designHere() ? { 'profile.made': madeNow(user, answer.make) } : {}
     if (answer.starter) {
       if (!designHere()) throw new Meteor.Error('turned-off', 'Designs are off right now. Reload the page and try again.')
-      let design
-      try { design = await (await import('../first-slate-design.mjs')).designSlateContent({ make: answer.make, starter: answer.starter, text: answer.text ?? '' }) } catch (error) { throw new Meteor.Error('invalid-answer', error.message) }
-      const opened = await createWorkshopSlate(user, design, 'first-' + user._id + '-' + answer.requestId, 'first-run')
+      let design, madeOf = null
+      try { design = await (await import('../first-slate-design.mjs')).designSlateContent({ make: answer.make, starter: answer.starter, text: answer.text ?? '', paper: paperHere(this.connection), onRecord: (one) => { madeOf = one } }) } catch (error) { throw new Meteor.Error('invalid-answer', error.message) }
+      const id = 'first-' + user._id + '-' + answer.requestId
+      const opened = await createWorkshopSlate(user, design, id, 'first-run')
+      // a finished page goes on being laid out by what it was made of when they change it by talking
+      if (madeOf) await designPages.save({ boardId: id, userId: user._id, ...madeOf }).catch(() => {})
       await Meteor.users.updateAsync({ _id: user._id }, { $set: { ...made, 'profile.start': { job: null, with: null, via: 'design', resolved: 'design.' + answer.starter, at: new Date(), v: FIRST_SLATE_VERSION } } })
       return opened
     }
@@ -102,6 +127,12 @@ Meteor.methods({
     // the switch is the server's (start/text-talk.mjs): off, the page builds from their words instead (firstSlate.create)
     if (!(await textTalk.forUser(user))) throw new Meteor.Error('turned-off', 'Talking a new slate through is off right now. Reload the page and try again.')
     if (!user) throw new Meteor.Error('sign-in', 'Open Slatebox again to start a slate.')
+    // never from a #brief link: following one reads nobody's tools
+    const ofTool = answer.via === 'brief' ? null : await toolBoardSlate(user, answer)
+    if (ofTool) {
+      await Meteor.users.updateAsync({ _id: user._id }, { $set: { 'profile.start': { job: null, with: null, via: 'talk', resolved: 'tool', at: new Date(), v: FIRST_SLATE_VERSION } } })
+      return ofTool
+    }
     // their words as typed: line breaks kept, control characters dropped ("<" and ">" stay: it is only ever shown as text)
     const brief = (answer.job ? jobOpening(answer.job) : answer.text).replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim()
     if (!brief) throw new Meteor.Error('invalid-answer', 'Say what this slate should do, in a few words.')

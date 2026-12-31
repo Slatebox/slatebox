@@ -35,7 +35,8 @@ export default function useMaker({ door, text, inputRef, act }) {
     if (!row || (row.when === 'designs' && !designHere())) return act.say(words, row?.id)
     if (row.opens === 'job' && !words) return act.board(row)
     const missing = skipped.current ? null : gap(row, read)
-    if (missing) { door.setTag(row.id); setAsked(missing); focus(); return undefined }
+    // (what a newsletter tells of is asked in Ask Slatebox, where the answer goes with what was said: useMakeTurn.mjs)
+    if (missing && missing.need !== 'story') { door.setTag(row.id); setAsked(missing); focus(); return undefined }
     if (row.opens === 'job' || row.opens === 'steps') return act.say(words, row.id)
     return act.hand({ make: row.id, text: words })
   }

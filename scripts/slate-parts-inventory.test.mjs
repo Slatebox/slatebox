@@ -202,7 +202,7 @@ const NOT_BESIDE = {
   'who changed which card: a row comes only from a save that changed a board on a slate that is there already, never from making one (board-changes/core.mjs)': ['boardChanges'],
   'a board that was deleted, for its Undo: a row comes only from the save that takes the board off, which changes the slate (boards-away/core.mjs)': ['boardsAway'],
   'sharing it changes the slate (sharingRevision, its settings)': ['slateAccess', 'slateLinkSecrets', 'slateLinkUnlocks', 'guestViews', 'slateJoinNotices'],
-  'of a note or a board, which is on the slate': ['iconCreditLegends', 'syncedCards', 'recipeNotes', 'workshopRooms', 'learnKeys', 'learnAttempts', 'learnSessions', 'learnMovedResults'],
+  'of a note, a page or a board, which is on the slate': ['designPages', 'iconCreditLegends', 'syncedCards', 'recipeNotes', 'workshopRooms', 'learnKeys', 'learnAttempts', 'learnSessions', 'learnMovedResults'],
   'parts of a row that is in BESIDE: a room, a call listened to, a piece of music, a walkthrough, a connected agent, a link for anyone': ['roomSeats', 'roomResponses', 'roomTallies', 'roomQuestions', 'drawnQuestions',
     'liveNotes', 'liveTranscripts', 'liveLedger', 'liveReceipts', 'liveRoster', 'slateSoundParts', 'slateWalkthroughAudio', 'mcpOutsideActions', 'sharedLinkVersions'],
   'who is there now, or a hand-over between two pages, for minutes; a record of what was done': ['agentPresence', 'slateLive', 'placeHandoffs', 'auditEvents'],

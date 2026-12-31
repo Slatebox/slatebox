@@ -14,6 +14,8 @@ export const middleIn = (o, box) => { const b = boxOf(o), x = b.x + b.width / 2,
 export const wordsOf = (o) => String(o?.text ?? '').replace(/\s+/g, ' ').trim()
 const isPage = (o) => Boolean(o.page && typeof o.page === 'object')
 const isPlain = (o) => o.sbRole === 'background' && typeof o.groupId === 'string' && !o.pageId && !o.sbPart && !wordsOf(o) && num(o.width) >= 100 && num(o.height) >= 100
+/** What code draws behind the words of a design (server/design/compose.mjs): its bands and patterns, and the dots and hairlines of its rows. */
+export const PATTERN = 'Pattern', LINES = 'Lines'
 const UNITS = { px: 1, in: 96, mm: 96 / 25.4 }
 const tidy = (n, places = 2) => Math.round(n * 10 ** places) / 10 ** places
 

@@ -54,7 +54,7 @@ async function saidUncharged(error, failure, { planId = null, payer = null, fres
   const who = error?.unmade || payer || (planId && service?.plans?.payer ? await service.plans.payer(planId).catch(() => null) : null)
   // (one that cannot be given back now comes back with the call tick)
   if (planId && (landed === undefined || landed === 'nothing')) await service?.plans?.drop?.(planId).catch((wrong) => console.error('[infographics] a plan could not be given back yet', wrong.message))
-  const words = who ? notCharged(who) : ''
+  const words = who && error?.code !== 'needs_facts' ? notCharged(who) : ''
   if (!words && landed !== 'made') return error
   if (landed !== 'made' && (error instanceof ActionError || (error?.status >= 400 && error.status < 500 && typeof error.code === 'string')))
     return problem(error.status, error.code, `${error.message} ${words}`, { details: error.details, retryAfter: error.retryAfter })

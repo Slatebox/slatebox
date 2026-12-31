@@ -3,6 +3,7 @@
 // updateLine (packageUp, collab.invoke, collab.send), so it is saved, shared and undoable as before.
 
 import { olderFill } from 'slateboxjs/operations'
+import { itemLink } from './tool-cards.mjs'
 import { offeredFont } from './offered-font.mjs'
 import { plainColor } from './svg-values.mjs'
 import { citeWithPicture, hasPictureCredit } from './picture-credit.mjs'
@@ -964,8 +965,11 @@ export function cardBar({ workshop, cardId, destinations, asksFirst, editable, c
   if (editable && canEdit) controls.push('edit')
   if (editable && lanes.length > 1) controls.push('move')
   if (conversation) controls.push('ask')
+  // a card from a tool: its pull request or issue there
+  const link = itemLink(card)
+  if (link) controls.push('link')
   if (editable && author) controls.push('remove')
-  return { card, lanes, controls, moveLabel: `Move to: ${current?.label ?? ''}` }
+  return { card, lanes, controls, ...(link && { link }), moveLabel: `Move to: ${current?.label ?? ''}` }
 }
 
 // ── Words ───────────────────────────────────────────────────────────────────────────────────

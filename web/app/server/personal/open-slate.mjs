@@ -26,7 +26,9 @@ export async function openOnNewSlate({ deps, principal, itemId, key, now = Date.
   const slate = made.slate
   const plan = { message: 'Built for you from an idea in For you.', operations: [{ kind: 'add_component', library: { itemId }, expectedRevision: slate.revision ?? 0 }] }
   const { body } = await applyAddComponent(principal, { shareId, plan }, { deps, mode: 'save', now, idempotencyKey: key, resource: slate })
-  return { shareId, revision: body.revision, boardId: body.boardId }
+  // a board about a tool they connected gets that tool's own items now (server/tool-boards); it never fails the opening
+  const filled = await deps.toolBoards?.fill(principal, { shareId })
+  return { shareId, revision: filled?.revision ?? body.revision, boardId: body.boardId }
 }
 
 /**
@@ -62,5 +64,6 @@ export async function openBoardsOnNewSlate({ deps, principal, itemIds, name, key
     if (index < itemIds.length - 1) slate = (await deps.resolveSlateForUser(shareId, principal.userId))?.slate
     if (!slate) throw new Error('The new slate could not be read.')
   }
-  return { shareId, revision, boardIds }
+  const filled = await deps.toolBoards?.fill(principal, { shareId })
+  return { shareId, revision: filled?.revision ?? revision, boardIds }
 }

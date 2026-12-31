@@ -55,7 +55,7 @@ const stubs = {
   'meteor/mongo': { Mongo: { Collection: class { constructor(name) { this.name = name } rawCollection() { return collection(this.name) } } } },
   'meteor/check': { check: () => {}, Match: nothing },
   'server/methods/ai/req': { default: async (options) => { reqs.push(options); if (options.feature === 'canvas') return { toolCall: { name: 'exec', arguments: { intent: 'Draw it', code: said.agent.shift() } } }; return { message: { content: FOX }, model: 'm' } } },
-  'server/metering/context.mjs': { runAIAction: async (_opts, fn) => { said.metered++; try { return await fn() } finally { said.metered-- } }, markNothingMade: () => { said.nothingMade++ }, requestSpent: () => 0, requestSpentUp: () => false, stoppedAtCeiling: () => false },
+  'server/metering/context.mjs': { runAIAction: async (_opts, fn) => { said.metered++; try { return await fn() } finally { said.metered-- } }, paidWhenWhole: (fn) => fn(), secondTry() {}, markNothingMade: () => { said.nothingMade++ }, requestSpent: () => 0, requestSpentUp: () => false, stoppedAtCeiling: () => false },
   'server/metering/meteor': { aiRefusal: async () => said.meter, canStartAI: async (_user, feature) => (feature === 'shape' ? said.mayDraw : said.canGenerate) },
   'server/metering/refusal-pay.mjs': { refusalErrorArgs: (refusal) => [refusal.error, refusal.reason] },
   'server/methods/ai/ai-settings': { surfaceOffFor: async ({ feature }) => (feature === 'shape' ? said.off : null), resolveRequestConnection: async () => said.model },
@@ -67,7 +67,7 @@ const stubs = {
   'server/exec/conversation.mjs': conversation,
   'server/exec/held-meteor': heldPreviews(),
   // no design is made in steps here (design-methods.test.mjs), so every Keep is of this connection's preview
-  'server/design/meteor': { startDesign: async () => null, designRuns: { kept: async () => null } },
+  'server/design/meteor': { startDesign: async () => null, servedHere: () => null, writesPages: async () => false, designPages: { layout: async () => null, save: async () => {} }, designRuns: { kept: async () => null } },
   'server/methods/ai/exec-chat.mjs': { ChatUnavailable },
   'imports/api/common/models': { Slates: { rawCollection: () => ({ updateOne: async () => {}, findOne: async () => ({}) }) }, SlateAccess: nothing, AIAudit: nothing },
 }

@@ -1,7 +1,7 @@
 // What code can tell about a design from its notes and its true picture. A gate, never a score: a design passes or it
 // has a named fault, and among those that pass the look decides (measures of tidiness would reward the forgettable page).
 // `boldness` only breaks ties, and chooses when nothing can look. Pure: pixels come in, words come out.
-import { contrast, rgbOf, standsOut, toHex } from './color.mjs'
+import { contrast, quarrels, rgbOf, standsOut, toHex } from './color.mjs'
 import { LEAST_RATIO, smallest } from './layout.mjs'
 import { factProblem } from './words.mjs'
 
@@ -113,7 +113,7 @@ export function faultsOf(made, { idea, words, design, bare = null, covered = nul
   }
 
   if (bare) {
-    const scale = bare.width / page.w
+    const scale = bare.width / page.w, groups0 = (item) => lineBoxes(item).map((box) => behind(bare, box, scale)[0]).filter(Boolean)
     for (const item of items) {
       let worst = Infinity
       let calm = 1
@@ -123,6 +123,8 @@ export function faultsOf(made, { idea, words, design, bare = null, covered = nul
         for (const { rgb, share } of groups) if (share > 0.04) worst = Math.min(worst, contrast(rgbOf(item.color), rgb))
       }
       if (worst < least(item, design)) add('contrast', item.n, 'these words are hard to read on what is behind them', worst < 1.8)
+      // (enough apart by the numbers, and lilac on teal shimmers and brown on brown sinks all the same)
+      else if (groups0(item).some(({ rgb, share }) => share > 0.5 && quarrels(item.color, toHex(rgb)))) add('contrast', item.n, 'the color of these words and the one behind them do not go together')
       if (calm < 0.8) add('busy', item.n, 'there is more than one color behind these words')
       // a hard edge or line of the drawing through small words: each can be read, and it looks crossed out
       if (item.level !== 'headline' && lineBoxes(item).some((box) => { const [first, ...rest] = behind(bare, box, scale); return rest.some(({ rgb, share }) => share > 0.04 && share < 0.6 && contrast(rgb, first.rgb) > 2.4) })) add('struck', item.n, 'an edge of the drawing runs through these words')
@@ -221,4 +223,13 @@ export function boldness(made, design) {
   const seen = main ? { x: Math.max(0, main.full[0]), y: Math.max(0, main.full[1]), w: Math.min(design.page.width, main.full[2]) - Math.max(0, main.full[0]), h: Math.min(design.page.height, main.full[3]) - Math.max(0, main.full[1]) } : null
   const share = Math.min(1, (area(head.ink) + (seen ? area(seen) : 0)) / page)
   return Math.min(12, Math.max(...sizes) / Math.min(...sizes)) * (0.15 + share)
+}
+
+/** How much of the main thing is on the page, 0 to 1: under seven tenths, what it is can no longer be told. No drawing: all of it. */
+export function onPage(made, page) {
+  const main = made.parts.find(({ group }) => group === 'main')
+  if (!main?.full) return 1
+  const [x1, y1, x2, y2] = main.full
+  // (its note's box may be larger than it, page.mjs ordered)
+  return area({ w: Math.min(x2, page.width) - Math.max(x1, 0), h: Math.min(y2, page.height) - Math.max(y1, 0) }) / Math.max(1, (x2 - x1) * (y2 - y1))
 }

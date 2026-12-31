@@ -9,6 +9,7 @@ import { PLAN_TOOL_NAME } from '../web/app/imports/api/common/start-interview.mj
 import { createStartInterview, talkPlanParameters } from '../web/app/server/start/interview-core.mjs'
 import { createCanvasConversation, sessionPrincipal } from '../web/app/server/exec/conversation.mjs'
 import { withTell } from '../web/app/server/exec/tell.mjs'
+import { withOwnFacts } from '../web/app/server/own-facts.mjs'
 import { renderExecTool } from '../web/app/server/actions/client-render.mjs'
 import { EXEC_LIMITS } from '../web/app/server/exec/limits.mjs'
 import { makeExecWorld } from './exec-test-world.mjs'
@@ -61,8 +62,13 @@ test('Ask Slatebox is told of no designs, whatever a slate kept from when they w
     return asked[0]
   }
   const off = await ask()
-  // (what it says of its change is asked for in every conversation, designs or not: exec/tell.mjs)
-  assert.deepEqual(off.tool.parameters, withTell(tool).parameters)
+  // (what it says of its change is asked for in every conversation, designs or not (exec/tell.mjs), and as in every drawing tool
+  // the decision about the person's own facts; nothing of designs)
+  const { code, ...rest } = withOwnFacts(withTell(tool)).parameters.properties, { code: asked, ...others } = off.tool.parameters.properties
+  assert.deepEqual(others, rest)
+  assert.deepEqual({ minLength: 1, ...asked }, code)
+  process.env.SLATEBOX_OWN_FACTS = '0'
+  try { assert.deepEqual((await ask()).tool.parameters, withTell(tool).parameters) } finally { delete process.env.SLATEBOX_OWN_FACTS }
   assert.doesNotMatch(JSON.stringify([off.system, off.prompts]), /newPage|design-page/)
   assert.ok('design' in (await withDesigns(ask)).tool.parameters.properties)
 

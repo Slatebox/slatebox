@@ -216,12 +216,18 @@ const PLANNING = Object.values(fixtures).flatMap((f) => (Array.isArray(f) ? f : 
 const live = async () => 'x'
 
 test('c: the tester\'s samples are asked as a person\'s request is: same answer shape, schemas, caps and retries', async () => {
-  const shape = ({ system: _s, prompts: _p, functions, ...rest }) => ({ ...rest, functions: functions.map(({ description: _d, ...tool }) => tool) })
+  // (the texts are the prompts', so they are what differs: the tool's own, and the two about what only the person knows, on every road)
+  const asked = ({ properties: { ownFacts, ownFactsSay, ...properties }, ...schema }) => ({ ...schema, properties: { ...properties, ...(ownFacts && { ownFacts: { ...ownFacts, description: 'x' }, ownFactsSay: { ...ownFactsSay, description: 'x' } }) } })
+  const shape = ({ system: _s, prompts: _p, functions, responseFormat: { json_schema: { schema, ...answer }, ...format }, flatSchema, ...rest }) => ({ ...rest, functions: functions.map(({ description: _d, parameters, ...tool }) => ({ ...tool, parameters: asked(parameters) })), responseFormat: { ...format, json_schema: { ...answer, schema: asked(schema) } }, ...(flatSchema && { flatSchema: asked(flatSchema) }) })
   const liveOf = { plan: REQUESTS.plan(), edit: REQUESTS.edit(), survey: REQUESTS.facts(), hostile: REQUESTS.facts() }
   for (const sample of PLANNING.samples) {
     const { request } = await buildTestRequest({ prompt: { id: 'infographic.plan', surface: 'infographic' }, candidate: { body: 'x' }, fixture: PLANNING, sample, live })
     assert.equal(request.responseFormat?.type, 'json_schema', sample.id)
     assert.deepEqual(shape(request), shape(liveOf[sample.id]), sample.id)
+    // a draft of them is tried out wherever a model may read them
+    if (liveOf[sample.id].functions[0].parameters.properties.ownFacts) {
+      for (const { properties } of [request.functions[0].parameters, request.responseFormat.json_schema.schema, request.flatSchema]) assert.deepEqual([properties.ownFacts.description, properties.ownFactsSay.description], ['x', 'x'], sample.id)
+    }
   }
 })
 
@@ -463,6 +469,22 @@ test('f: an agent that asks for the infographic again is sent back, not ended', 
   const { out, ran } = await firstDrawing({ first: { status: 'failed', calls: [], error: REFUSED }, then: [again, DREW] })
   assert.equal(out?.writes.length, 1)
   assert.equal(ran, 3)
+})
+// What only the person knows (own-facts.mjs): on an empty slate, planned by the start talk, it is a drawing to fill in; asked for by somebody, their question.
+test('f: a first drawing that lacks what only they know is drawn to fill in; an infographic they asked for asks them for it', async (t) => {
+  flagOn(t)
+  const error = { code: 'needs_facts', status: 422, message: 'Which three apartments, and what do you know of each?' }, first = { status: 'failed', calls: [{ method: 'infographics.create', ok: false, code: 'needs_facts' }], error }
+  const drawn = await firstDrawing({ first })
+  assert.deepEqual(drawn.out?.writes?.map((write) => write.method), ['slates.applyOperations'])
+  assert.match(JSON.stringify(drawn.asked[0]), /A comparison is a table.*Never write a number they did not give/)
+  // (the agent that wants the infographic once more is sent back to draw)
+  const again = await firstDrawing({ first, then: [first, DREW] })
+  assert.equal(again.out?.writes?.length, 1)
+  assert.equal(again.ran, 3)
+  const theirs = await firstDrawing({ instead: false, first })
+  assert.equal(theirs.out?.reply, error.message)
+  assert.equal(theirs.out.own.kind, 'missing')
+  assert.equal(theirs.asked.length, 0)
 })
 test('f: a refusal of the day\'s allowance still ends the turn, and an infographic asked for by a person is never drawn as notes', async (t) => {
   flagOn(t)

@@ -13,8 +13,8 @@ import { findingsOn } from './findings.mjs'
 // the page bar's Download, so nobody hands a page over without having been told.
 const reason = (error) => plainError(error, 'That did not work. Try again.')
 
-/** quiet: nothing at all when there is nothing to say (the Download panel); name: which page this is, among several. photos: false where an empty photo place is told of as the file is asked for (EmptyPhotoLine.jsx), so it is not said twice. */
-export default function PageFindings({ slate, pageId, quiet: calm = false, name = null, photos = true }) {
+/** quiet: nothing at all when there is nothing to say (the Download panel); name: which page this is, among several. rest: false where stand-ins and empty photo places are told of as the file is asked for (UnfinishedLine.jsx), so they are not said twice. */
+export default function PageFindings({ slate, pageId, quiet: calm = false, name = null, rest = true }) {
   const engine = slate?.v2 ?? slate
   const [found, setFound] = useState(undefined) // undefined: looking; null: the page is gone
   const [busy, setBusy] = useState(null)
@@ -39,12 +39,12 @@ export default function PageFindings({ slate, pageId, quiet: calm = false, name 
   if (error && !found) return <Typography role="alert" color="error.main" sx={small}>{error}</Typography>
   if (found === undefined) return calm ? null : <Typography role="status" color="text.secondary" sx={small}>Looking at it…</Typography>
   if (found === null) return <Typography role="status" color="text.secondary" sx={small}>That page is not on the slate any more.</Typography>
-  const waits = (one) => one.code === 'empty_slot' && waitsForPhoto(engine?.getNode?.(one.noteIds[0])?.options)
-  const { unchecked } = found, issues = photos ? found.issues : found.issues.filter((one) => !waits(one)), quiet = calm || issues.length < found.issues.length
+  const waits = (one) => one.standIns || one.code === 'empty_slot' && waitsForPhoto(engine?.getNode?.(one.noteIds[0])?.options)
+  const { unchecked } = found, issues = rest ? found.issues : found.issues.filter((one) => !waits(one)), quiet = calm || issues.length < found.issues.length
   if (quiet && !issues.length && !unchecked.length) return null
   return <Box data-page-findings={issues.length} sx={{ display: 'grid', gap: 1, gridTemplateColumns: 'minmax(0, 1fr)' }}>
     {name && <Typography sx={{ ...small, fontWeight: 700 }}>{name}</Typography>}
-    {!issues.length && <Box role="status" sx={{ display: 'flex', gap: 1, alignItems: 'flex-start', ...small }}><CheckCircleOutlineIcon color="success" sx={{ fontSize: 18, mt: '1px' }} aria-hidden /><span>{unchecked.length ? 'Nothing wrong in what I can check.' : 'Ready. I found nothing wrong.'}</span></Box>}
+    {!issues.length && <Box role="status" sx={{ display: 'flex', gap: 1, alignItems: 'flex-start', ...small }}><CheckCircleOutlineIcon color="success" sx={{ fontSize: 18, mt: '1px' }} aria-hidden /><span>{unchecked.length ? 'Nothing wrong in what I can check.' : found.paper ? 'I found nothing wrong on the page.' : 'Ready. I found nothing wrong.'}</span></Box>}
     {issues.length > 0 && <Box component="ul" aria-label="What to look at" sx={{ m: 0, p: 0, listStyle: 'none', display: 'grid', gap: 1 }}>
       {issues.map((one, i) => <Box component="li" key={`${one.code} ${one.noteIds.join()}`} data-page-finding={one.code} sx={{ display: 'grid', gridTemplateColumns: '18px minmax(0, 1fr) auto', columnGap: 1, alignItems: 'start', ...small }}>
         <ErrorOutlineIcon color={one.level === 'stop' ? 'error' : 'warning'} sx={{ fontSize: 18, mt: '1px' }} aria-hidden />

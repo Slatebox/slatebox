@@ -249,8 +249,20 @@ const IMPERATIVE = /^(?:explain|help|compare|plan|make|write|read|build|show|tea
 const A_BOARD = /\b(?:board|tablero|tableau)$/i
 const firstPerson = text => FIRST_PERSON.test(text) || FIRST_PERSON_CAP.test(text)
 const nounPhrase = part => words(part) <= 4 && !LINKING.test(part.replace(/^and\s+/i, '').trim())
+// "Drinks: lemonade 3, iced tea 2.50, coffee 2", "Cookie class: December 12, 2 pm, the library, $5": prices, days and times are words to print,
+// never cards to do. Money that is planned ("Budget: rent $1,200, food $400") is work.
+const PRICE = /(^|\s)([$€£] ?\d[\d.,]*|\d[\d.,]* ?[$€£]|\d*[.,]\d\d)\.?$/, NUMBERED = /\p{L}.* \d{1,3}\.?$/u
+const FACTS = [PRICE, /^([a-z]{3,6}day)?((^|,? )(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? \d{1,2}(st|nd|rd|th)?)?\.?$/i, /^(at |from )?(\d{1,2}(:\d\d)? ?[ap]\.?m\b.*|\d{1,2}:\d\d|noon|midnight)\.?$/i]
+const MONEY_WORK = /\b(budget|expense|cost|spend|saving|pipeline|deal|forecast|invoice|quote|salar|task|to-?do|sprint|plan|backlog|estimate)/i
+const toPrint = text => {
+  const [, heading, rest = text] = HEADING.exec(tidy(text)) ?? [], items = tidy(rest).split(/\s*[,;\n]\s*/).filter(Boolean)
+  if (items.length < 3 || MONEY_WORK.test(heading)) return false
+  // three days, or three times, are the columns of a week and of a day; a day, a time and a price are something to come to
+  const found = FACTS.map(fact => items.filter(item => fact.test(item)).length)
+  return ((found[0] > 0 || /\bmenu$/i.test(heading)) && items.every(item => PRICE.test(item) || NUMBERED.test(item))) || (found.filter(Boolean).length > 1 && (found[0] + found[1] + found[2]) * 2 >= items.length)
+}
 const itemsOf = (text, { headed = false } = {}) => {
-  if (SITE.test(text)) return []
+  if (SITE.test(text) || toPrint(text)) return []
   const lines = tidy(text).split('\n').map(line => line.trim().replace(/^[-*•]\s+|^\d+[.)]\s+/, '')).filter(Boolean)
   if (lines.length > 1) return lines.map(part => part.slice(0, 80))
   const line = lines[0] ?? ''
@@ -262,7 +274,7 @@ const itemsOf = (text, { headed = false } = {}) => {
   return list ? parts.map(part => part.replace(/^and\s+/i, '').slice(0, 80)) : []
 }
 // the items after a heading (or after a kind they name): read as a headed list
-const headedItems = text => (SITE.test(text) ? [] : itemsOf(afterHeading(text), { headed: true }))
+const headedItems = text => (SITE.test(text) || toPrint(text) ? [] : itemsOf(afterHeading(text), { headed: true }))
 
 // ---- a list, a sentence, or the names of columns ----------------------------------------------------------------------
 // Typed words are understood first (owner, 2026-12-02): "Our sprint board with To do, Doing and Done, and a drawing of how a card

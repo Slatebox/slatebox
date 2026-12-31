@@ -8,6 +8,7 @@
 //     is dropped (never printed);
 //   - nothing the agent sends marks a fact approved: only the person does (create's approve list, the card's Use it).
 // Pure: no Meteor, no model. pipeline.mjs sends the request; the tests read this file directly.
+import { withOwnFacts } from '../own-facts.mjs'
 import { promptText } from '../ai-control/prompts/index.mjs'
 import { CONFIG_DEFAULTS } from '../../imports/api/common/infographics/contract.mjs'
 import { claimWords, holdsHalf, namesIn, productsIn } from './compare.mjs'
@@ -82,24 +83,25 @@ export function factsSchema(sourceIds = []) {
   const { facts, gaps } = FACTS_TOOL.parameters.properties
   return sharedParts({ type: 'object', properties: { facts: { ...facts, items: { anyOf: forms } }, gaps }, required: ['facts'], additionalProperties: false })
 }
-export const factsTool = () => ({ ...FACTS_TOOL, description: promptText('tool.record_facts') })
+export const factsTool = () => withOwnFacts({ ...FACTS_TOOL, description: promptText('tool.record_facts') }, { short: true })
 
 /**
  * The one request for the fact sheet. sources: [{ id, kind, ref?, title, text }] (sources.mjs); brief: the person's
  * words. → a req() payload (feature set by the caller).
  */
 export function factsRequest({ brief, sources, maxFacts, maxTokens = CONFIG_DEFAULTS.factsMaxTokens }) {
-  const schema = factsSchema(sources.map((s) => s.id))
+  const schema = withOwnFacts({ parameters: factsSchema(sources.map((s) => s.id)) }, { short: true }).parameters
   const shown = sources.map((s) => ({ id: s.id, kind: s.kind, title: s.title, text: s.text }))
+  const tool = factsTool()
   return {
     system: promptText('infographic.facts', { maxFacts }),
     prompts: [{ role: 'user', content: [{ type: 'text', text: promptText('infographic.sources', { brief: JSON.stringify(String(brief || '').slice(0, FACT_LIMITS.briefChars)), sources: JSON.stringify(shown).replace(/```/g, '``​`') }) }] }],
-    functions: [{ ...factsTool(), parameters: schema }],
+    functions: [{ ...tool, parameters: schema }],
     function_call: { name: FACTS_TOOL.name },
     // Reasoning routes can accept structured data even when they cannot
     // combine a forced function with reasoning. Other routes keep the tool.
     responseFormat: { type: 'json_schema', json_schema: { name: FACTS_TOOL.name, schema } },
-    flatSchema: FACTS_TOOL.parameters,
+    flatSchema: tool.parameters,
     allowPlainText: true,
     // the answer's cap (config.factsMaxTokens), on every route: cost.mjs prices the run from it
     maxTokens,

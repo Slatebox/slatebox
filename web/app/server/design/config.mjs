@@ -18,7 +18,7 @@ export const DEFAULTS = Object.freeze({
   ceilingMicros: 40_000, // the most one design may cost, at the bound models' prices ($0.04)
   calls: 40, // the most calls one design may make, whoever pays
   tokens: 400_000, // the most tokens one design may use, whoever pays (an own key and a self-hosted server have no meter)
-  freeMisses: 5, // how many runs a day that made nothing cost a person nothing
+  freeMisses: 5, // how many changes a day to a presentation that changed nothing cost a person nothing (meteor.js freeTries)
   // The most each answer may take. A thinking model's cap holds its thinking and its answer together, so each is the answer's
   // own length (ANSWERS) and room to think: at 5,000 a rough was cut off with nothing written, at 700 a look (TEST, 2026-12-25)
   ideaTokens: 7000,

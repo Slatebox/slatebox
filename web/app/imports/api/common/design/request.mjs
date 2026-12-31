@@ -7,6 +7,7 @@
 //
 //   plainDesign(text)     the design a first message asks for and nothing else ("make me a flyer for our bake sale"), or null
 //   opensDesign(text)     whether a message opens by asking for one, for the talk no agent can answer
+//   designNamedAs(text)   the design their words name, for the talk whose agent gave no answer that can be used
 //   designNamed(text)     whether their words name a design: no site is guessed from the names on it
 //   designOf(labels)      the design an agent's answer names ("flyer", or ["flyer", "poster"])
 //   designSpec(turns, design)  its page (their size, else the kind's), the colors, quoted words and dates they gave
@@ -15,6 +16,7 @@
 //
 // Pure: no Meteor, no engine, and small, since the start page reads it in the browser.
 import { WORDS_MAX, MESSAGE_MAX, fitsWords } from '../words-limit.mjs'
+import { pageNames, pagesAsked, pagesUnsure } from './pages-asked.mjs'
 
 const IN = 96 // canvas units to an inch, as the printable sheet has it; a pixel is one unit
 const page = (width, height, said) => Object.freeze({ width, height, said })
@@ -39,6 +41,9 @@ const PAGES = Object.freeze({
   sticker: page(3 * IN, 3 * IN, '3 x 3 inches'),
 })
 
+/** A page of Letter as the same page of A4, whichever way it lies, and a business card as the one of those places. */
+const onA4 = (usual, id) => (usual.width === 816 && usual.height === 1056 ? PAGES.a4 : usual.width === 1056 && usual.height === 816 ? turned(PAGES.a4, 'wide') : id === 'business-card' ? page(321, 208, '85 x 55 mm') : usual)
+
 /** The kinds, with the page each has when they give no size. The agent names one by its label. */
 export const DESIGNS = Object.freeze([
   { id: 'story', label: 'story', page: 'story' },
@@ -62,7 +67,8 @@ export const DESIGNS = Object.freeze([
   { id: 'sign', label: 'sign', page: 'letter' },
   { id: 'door-hanger', label: 'door hanger', page: 'hanger' },
   { id: 'program', label: 'program', page: 'booklet' },
-  { id: 'announcement', label: 'announcement', page: 'card' },
+  { id: 'newsletter', label: 'newsletter', page: 'letter' },
+  { id: 'resume', label: 'resume', page: 'letter' },
   { id: 'sticker', label: 'sticker', page: 'sticker' },
   { id: 'shirt', label: 't-shirt design', page: 'portrait' },
   { id: 'logo', label: 'logo', page: 'square' },
@@ -71,14 +77,18 @@ export const DESIGNS = Object.freeze([
   { id: 'post', label: 'post', page: 'portrait' },
 ])
 export const DESIGN_LABELS = Object.freeze([...DESIGNS.map((kind) => kind.label), 'design'])
-const BY_ID = Object.freeze(Object.fromEntries(DESIGNS.map((kind) => [kind.id, kind])))
-const BY_LABEL = Object.freeze(Object.fromEntries(DESIGNS.map((kind) => [kind.label, kind])))
+// Slides asked for by number ("two slides for the meeting", pages-asked.mjs): each a page of its own. Code names this one, never the agent.
+const SLIDES = Object.freeze({ id: 'slide', label: 'slide', page: 'wide' })
+// "Announcement" says that there is news, not what is made: nobody is offered it any more. A request kept from before still reads.
+const OLD = Object.freeze([{ id: 'announcement', label: 'announcement', page: 'card' }])
+const BY_ID = Object.freeze(Object.fromEntries([...DESIGNS, SLIDES, ...OLD].map((kind) => [kind.id, kind])))
+const BY_LABEL = Object.freeze(Object.fromEntries([...DESIGNS, SLIDES, ...OLD].map((kind) => [kind.label, kind])))
 const usualPage = (kind) => (kind.page === 'wide-letter' ? page(11 * IN, 8.5 * IN, '11 x 8.5 inches') : PAGES[kind.page])
 
 /** The kinds and their pages as the agent reads them: "816 x 1056 (8.5 x 11 inches): menu, flyer, poster, sign". */
-export const pageLines = () => {
+export const pageLines = (paper = null) => {
   const by = new Map()
-  for (const kind of DESIGNS) { const { width, height, said } = usualPage(kind), size = `${width} x ${height}${said.endsWith('px') ? '' : ` (${said})`}`; by.set(size, [...(by.get(size) ?? []), kind.label]) }
+  for (const kind of DESIGNS) { const { width, height, said } = paper === 'a4' ? onA4(usualPage(kind), kind.id) : usualPage(kind), size = `${width} x ${height}${said.endsWith('px') ? '' : ` (${said})`}`; by.set(size, [...(by.get(size) ?? []), kind.label]) }
   return [...by].map(([size, labels]) => `${size}: ${labels.join(', ')}`).join('; ')
 }
 
@@ -95,7 +105,7 @@ export function designOf(named) {
 // after it nothing but dates, times, prices and a street address. It is a closed shape, not a reading: anything else in the
 // message, whatever it says, sends it to the agent, which costs a few seconds.
 const PLAIN = Object.freeze([
-  ['flyer', 'fl[iy]er|leaflet'], ['invitation', '(?:(?:birthday|wedding|party|graduation) )?invitation'], ['card', '(?:birthday|thank[ -]you|christmas|anniversary|get[ -]well) card'],
+  ['newsletter', 'newsletter'], ['flyer', 'fl[iy]er|leaflet'], ['invitation', '(?:(?:birthday|wedding|party|graduation) )?invitation'], ['card', '(?:birthday|thank[ -]you|christmas|anniversary|get[ -]well) card'],
   ['logo', 'logo'], ['business-card', 'business card'], ['postcard', 'postcard'], ['gift-card', 'gift certificate'], ['door-hanger', 'door hanger'], ['sign', '(?:yard|shop) sign'], ['post', '(?:instagram|facebook|linkedin) post'],
 ])
 const LEAD = '(?:(?:please )?(?:(?:can|could) you )?(?:please )?(?:make|create|design|draw)(?: me| us)? |(?:i|we) (?:need|want) |i[\'’]?d like )?(?:an? )?'
@@ -114,27 +124,34 @@ const PLAINLY = new RegExp(`${OPENS} for (?:my|our|an?|the) ${NOUN}(?: ${NOUN}){
 
 // what follows a design's name when it is the thing itself: its subject or nothing, never a noun ("a flyer drop schedule")
 const ITSELF = '(?=\\s*(?:$|[.,;:!?(\\n])|\\s+(?:for|of|with|on|in|at|to|from|about|that|saying|says|showing|announcing|and)(?!\\p{L}))'
-/** Whether words open by asking for a design: with no agent to ask, they never get a board of tasks. */
-export const opensDesign = (text) => new RegExp(OPENS + ITSELF, 'iu').test(String(text ?? '').trim())
+const labelOf = (match) => BY_ID[PLAIN[Object.keys(match.groups).findIndex((key) => match.groups[key] !== undefined)][0]].label
+/** The design words open by asking for, by its label, or null: with no agent to ask, they never get a board of tasks. */
+export const designOpened = (text) => { const match = new RegExp(OPENS + ITSELF, 'iu').exec(String(text ?? '').trim()); return match && labelOf(match) }
+export const opensDesign = (text) => designOpened(text) !== null
 /** The design a talk's first message plainly asks for and nothing else: { id, label } | null, and then the agent says. */
 export function plainDesign(text) {
   const match = PLAINLY.exec(String(text ?? '').trim().slice(0, 301).replace(/\s*\n\s*/g, ', ').replace(/\s+/g, ' '))
   if (!match || String(text).trim().length > 300) return null
-  const [id] = PLAIN[Object.keys(match.groups).findIndex((key) => match.groups[key] !== undefined)]
-  return { id, label: BY_ID[id].label }
+  const { id, label } = BY_LABEL[labelOf(match)]
+  return { id, label }
 }
 
 // A design's name in what comes before their list ("jar labels for my honey, wildflower, 12 oz"), with no longer name around
 // it ("flyer tasks: ..."), or asked of the agent anywhere ("can you make a flyer?"): the names on a design are not brands
 // whose site to look for (interview-core.mjs).
-const NAMED = /(?<![\p{L}-])(?:(?:fl[iy]er|leaflet|brochure|poster|invitation|menu(?: board)?|price list|badge|name tag|label|sticker|banner|logo|bookmark|postcard|business card|ad|ticket)s?|invite|(?:[\p{L}'’-]+ )card|post|sign|certificate|(?:book|cook|album) ?cover|thumbnail|door hanger|announcement|(?:instagram|insta|\d+ ?x ?\d+) story|(?:wedding|ceremony|concert|play|church) program(?:me)?)(?=\s*$|\s+(?:for|of|with|on|in|at|to|from|about|that|saying|says|showing|announcing|and)(?!\p{L}))/iu
+const NAMED = /(?<![\p{L}-])(?:(?:fl[iy]er|leaflet|brochure|poster|invitation|menu(?: board)?|price list|badge|name tag|label|sticker|banner|logo|bookmark|postcard|business card|ad|ticket|newsletter|resume|cv)s?|curriculum vitae|lebenslauf|invite|(?:[\p{L}'’-]+ )card|post|sign|certificate|(?:book|cook|album) ?cover|thumbnail|door hanger|announcement|(?:instagram|insta|\d+ ?x ?\d+) story|(?:wedding|ceremony|concert|play|church) program(?:me)?)(?=\s*$|\s+(?:for|of|with|on|in|at|to|from|about|that|saying|says|showing|announcing|and)(?!\p{L}))/iu
 const NAMED_ELSEWHERE = /(?<!\p{L})(?:הזמנה|פלאייר|פלייר|כרזה|פוסטר|תפריט|دعوة|ملصق|قائمة (?:ال)?طعام)(?!\p{L})|邀请函|邀請函|招待状|초대장|メニュー|菜单|菜單|메뉴|海报|海報|ポスター|포스터|(?<!\p{L})(?:приглашени|меню|афиш|листовк|speisekarte|einladung|flugblatt|plakat|cartaz|cartel(?!\p{L})|affiche|volante|folleto|panfleto|ulotk|zaproszeni|invitaci|convite|invito|volantin|faire-part)/iu
 const ASKED = new RegExp(`\\b(?:can|could) (?:you|u) (?:please )?(?:make|create|design|draw|do)(?: me| us)? (?:an? )?(?:${DESIGN_LABELS.join('|')})\\b`, 'i')
-/** Whether their words name a design. */
-export function designNamed(text) {
+const OTHER_NAMES = [[/fl[iy]er|leaflet|brochure/i, 'flyer'], [/invit/i, 'invitation'], [/price list/i, 'menu'], [/name tag/i, 'badge']]
+/** The design their words name, by its label ('design' when the word is one this file does not know the kind of), or null. */
+export function designNamedAs(text) {
   const words = String(text ?? '').slice(0, 2000), head = words.split(/[,，、:：.\n]/)[0]
-  return NAMED.test(head) || NAMED_ELSEWHERE.test(head) || ASKED.test(words)
+  const said = (NAMED.exec(head) ?? NAMED_ELSEWHERE.exec(head) ?? ASKED.exec(words))?.[0]
+  if (!said) return null
+  return OTHER_NAMES.find(([name]) => name.test(said))?.[1] ?? DESIGNS.find(({ label }) => said.toLowerCase().includes(label))?.label ?? 'design'
 }
+/** Whether their words name a design. */
+export const designNamed = (text) => designNamedAs(text) !== null
 
 // ---- what they gave to put on it -------------------------------------------------------------------------------------
 
@@ -152,7 +169,7 @@ const MOST = 4800
 const LEAST = 120
 // What a shape or a size word stands beside when it is the page's: the design, "format", or nothing more. "square post",
 // "in landscape", "5 x 7, simple"; never "Town Square", "my landscape business", "a 5x5 tournament" or "prints, 4x6 for $1".
-const PIECE = '(?:posts?|stor(?:y|ies)|flyers?|fliers?|posters?|invit\\w+|menus?|cards?|badges?|labels?|signs?|banners?|stickers?|tickets?|certificates?|covers?|pages?|photos?|images?|pictures?|graphics?|ads?|logos?|programs?|postcards?|handouts?|leaflets?|brochures?|bookmarks?|infographics?|thumbnails?|volantes?|carte[ls]\\w*|affiches?|plakate?|instagram|facebook|linkedin|social|format|shape|size|orientation|mode|layout|version|paper|ratio)'
+const PIECE = '(?:posts?|stor(?:y|ies)|flyers?|fliers?|posters?|invit\\w+|menus?|cards?|badges?|labels?|signs?|banners?|stickers?|tickets?|certificates?|covers?|pages?|photos?|images?|pictures?|pics?|graphics?|ads?|logos?|programs?|postcards?|handouts?|leaflets?|brochures?|bookmarks?|infographics?|thumbnails?|volantes?|carte[ls]\\w*|affiches?|plakate?|instagram|facebook|linkedin|social|format|shape|size|orientation|mode|layout|version|paper|ratio)'
 const OF_THE_PAGE = `(?=\\s*(?:$|[.,;:!?)\\]–—\\n]|[- ]?(?:a[3-6]|letter|tabloid|${PIECE})\\b|(?:for|with|in|on|and|please|pls|that|to|of|at|about)\\b(?!\\s*[$€£\\d])))`
 const SHAPE = OF_THE_PAGE.replace('for|with|in|on|and|please|pls|that|to|of|at|about', 'for|with|please|pls')
 const FLAT = new RegExp(`(?<![\\p{L}-])(?:landscape|horizontal(?:ly)?|sideways|querformat|apaisad[oa]|paysage|orizzontale|liggend)${SHAPE}|(?<![\\p{L}-])wide(?=[- ]${PIECE}\\b)`, 'iu')
@@ -188,7 +205,7 @@ function numbersAsked(words) {
 }
 
 // "cover for my presentation", "a title slide", "deck cover": as wide as the screen it is shown on
-const SLIDE = /\b(?:title|opening|cover|first|closing) slides?\b(?! ?shows?\b)|\b(?:presentation|keynote|slide ?show|slides?|(?:pitch|slide|sales) deck|deck)(?:'s)? cover\b|\bcovers? (?:slide |page |image )?(?:for|of|to) (?:(?:my|our|the|a|an|this|his|her|their) )?(?:[\p{L}-]+ ){0,2}(?:presentation|keynote|slides?|slide ?show|deck|talk)\b/iu
+const SLIDE = /\b(?:title|opening|cover|first|closing) slides?\b(?! ?shows?\b)|\b(?:presentation|keynote|slide ?show|slides?|(?:pitch|slide|sales) deck|deck)(?:'s)? cover\b|\bcovers? (?:slide |page |image )?(?:for|of|to) (?:(?:my|our|the|a|an|this|his|her|their) )?(?:[\p{L}-]+ ){0,2}(?:presentation\b|keynote\b|slides?\b|slide ?show\b|deck(?=\s*(?:$|[.,:;!?\n]|(?:on|for|about|to|called|at|with|in|and)\b))|talk\b)/iu
 // ... and not for another piece ("a flyer for my presentation"), but for one that only says what the presentation is about ("cover for my
 // presentation about menus"); nor where the cover is what one pays at a door ("$10 cover for the rooftop deck")
 const OTHER_PIECE = /\b(?:flyers?|fliers?|posters?|invit(?:ation|e)s?|(?:post)?cards?|menus?|posts?)\b/i
@@ -198,6 +215,12 @@ function slideAsked(words) {
   const at = words.search(SLIDE), plainly = words.search(ITS_COVER)
   return at >= 0 && !AT_THE_DOOR.test(words) && !OTHER_PIECE.test(plainly >= 0 ? words.slice(0, plainly) : words)
 }
+// "fits on a phone screen", "a phone wallpaper", "que se lea bien en el móvil", "soll als Bild aufs Handy passen": a page as tall as the
+// phone. Never what is only done with a phone ("call my phone", "phone screen repair", "the front desk phone works").
+const PHONE = '(?:(?:cell|mobile|smart) ?)?phones?(?! (?:number|repairs?|cases?|shop|store|calls?|lines?|cards?|chargers?|plans?|stands?|booths?|towers?)\\b)', WHOSE = "(?:(?:a|an|any|my|our|the|your|their|his|her|people'?s|everyone'?s|customers'?) )?"
+const ON_A_PHONE = new RegExp(`\\bphone (?:(?:lock|home) ?screen )?(?:wallpaper|background|lock ?screen|format|sized?)\\b|\\b(?:fits?|fitting|sized?|made|formatted|shaped|reads?|readable|legible|looks? (?:good|right|nice|fine|great)|viewed|opens?)(?: \\p{L}+){0,3} (?:on|onto|for|to|in) ${WHOSE}${PHONE}(?: screens?(?! (?:repair|protector|replacement|saver)))?(?!\\p{L})|\\b(?:picture|image|pic|graphic|page|version|one) (?:for|on) ${WHOSE}phones?\\b`
+  + '|(?<!\\p{L})(?:lea|leer|vea|ver|quepa|formato|tama[nñ]o|imagen|fondo|pantalla)(?: \\p{L}+){0,3} (?:en|para|de|del) (?:(?:el|la|un|mi|una) )?(?:pantalla (?:del?|de un) )?(?:m[oó]vil|celular|tel[eé]fono)(?!\\p{L})|(?<!\\p{L})(?:ler|ver|caiba|formato|tamanho|imagem|fundo|tela)(?: \\p{L}+){0,3} (?:no|na|para|de|do) (?:(?:o|a|um) )?(?:tela do )?(?:celular|telem[oó]vel)(?!\\p{L})'
+  + '|(?<!\\p{L})(?:lire|lisible|voir|tienne|format|taille|image|fond)(?: \\p{L}+){0,3} (?:sur|pour|de|d’|du) (?:(?:le|un|mon) )?(?:[ée]cran (?:de|du) )?(?:t[eé]l[eé]phone|portable|smartphone)(?!\\p{L})|(?<!\\p{L})(?:(?:aufs?|f[uü]rs?|am)(?: (?:das|dem|mein))? handy(?: \\p{L}+){0,2} (?:passen|passt|lesbar|lesen|anschauen)|(?:bild|format|gr[oö](?:ß|ss)e|hintergrund)(?: \\p{L}+){0,2} (?:aufs?|f[uü]rs?|am)(?: (?:das|dem|mein))? handy|handy(?:format|bildschirm|hintergrund|gr[oö](?:ß|ss)e))(?!\\p{L})', 'iu')
 /** The page size they gave in numbers or by name, or null. → { width, height, said } in canvas units */
 export function sizeAsked(text) {
   const words = String(text ?? '')
@@ -214,6 +237,7 @@ export function sizeAsked(text) {
   if (FOUR5.test(words)) return { ...PAGES.portrait }
   if (slideAsked(words) && !squareAsked(words) && !ONE1.test(words)) return { ...PAGES.wide }
   if (ONE1.test(words) || squareAsked(words)) return { ...PAGES.square }
+  if (ON_A_PHONE.test(words)) return { ...PAGES.story }
   return null
 }
 
@@ -232,6 +256,8 @@ const COLORS = Object.freeze({
   brown: '#6f4a2f', chocolate: '#4b2e1f', tan: '#cfae86', beige: '#e8dcc5', cream: '#f7efdc', ivory: '#fbf7ea', white: '#ffffff', black: '#141414', gray: '#7d828a', grey: '#7d828a', charcoal: '#33383f', silver: '#b9bec5',
   rojo: '#c8372d', azul: '#2b62b8', verde: '#2f7d4f', amarillo: '#f5cf2f', amarelo: '#f5cf2f', giallo: '#f5cf2f', negro: '#141414', preto: '#141414', nero: '#141414', blanco: '#ffffff', branco: '#ffffff', bianco: '#ffffff', naranja: '#ec7a1c', laranja: '#ec7a1c', rosa: '#e98bab', morado: '#6d3fa0', roxo: '#6d3fa0', dorado: '#c39a3a', dourado: '#c39a3a',
   rouge: '#c8372d', bleu: '#2b62b8', vert: '#2f7d4f', jaune: '#f5cf2f', noir: '#141414', blanc: '#ffffff', rot: '#c8372d', blau: '#2b62b8', grün: '#2f7d4f', gelb: '#f5cf2f', schwarz: '#141414', weiß: '#ffffff', weiss: '#ffffff', rood: '#c8372d', blauw: '#2b62b8', groen: '#2f7d4f', geel: '#f5cf2f', zwart: '#141414',
+  // ("make it bluish")
+  greenish: '#2f7d4f', bluish: '#2b62b8', blueish: '#2b62b8', reddish: '#c8372d', pinkish: '#e98bab', purplish: '#6d3fa0', yellowish: '#f5cf2f', orangish: '#ec7a1c', brownish: '#6f4a2f', grayish: '#7d828a', greyish: '#7d828a',
   赤: '#c8372d', 青: '#2b62b8', 緑: '#2f7d4f', 红: '#c8372d', 蓝: '#2b62b8', 绿: '#2f7d4f',
 })
 const COLOR_NAMES = Object.keys(COLORS).sort((a, b) => b.length - a.length)
@@ -240,8 +266,11 @@ const HEX = /#(?:[0-9a-f]{6}|[0-9a-f]{3})\b/gi
 // "orange tabby", "white feet", "lots of white space" and "the Blue Door" are not colors asked for: a color word is one when it
 // stands on its own ("green and friendly", "in navy") or beside a part of the design ("cream text", "one yellow circle").
 const COLORED = /^(?:\s*(?:$|[.,;:!?)"”\/&+-])|\s+(?:and|or|with|on|but|please|pls|as|for|if|y|e|et|und|con|com|avec|mit|en|em|accents?|backgrounds?|backdrop|text|letters?|lettering|words?|type|font|headline|title|border|frame|circles?|squares?|dots?|stripes?|lines?|shapes?|stars?|hearts?|ribbon|banner|theme|colou?rs?|tones?|palette|paper|page|ink|look|style|design|fondo|texto|letras|fundo|fond|texte|hintergrund|schrift)\b)/iu
-// "Mr Brown", "Tom White": a surname, its first name or title in front of it
-const SURNAME = /(?<![\p{L}])\p{Lu}[\p{L}.'’-]*\s+$/u
+// "Mr. Brown", "Tom White", "J. Black": a surname, its first name or title in front of it. Not what begins a sentence or a line behind a
+// name: "at Town Hall. Blue background", "at 12 Main St. Blue background"
+const SURNAME = /(?<!\p{L})(?:(?:\p{Lu}|Mr|Mrs|Ms|Mx|Sr|Sra|Prof|Rev|Hr|Mme|(?<!\d\s+(?:\p{Lu}[\p{L}'’-]*\s+){1,3})(?:Dr|St))\.|\p{Lu}[\p{L}'’-]*)[^\S\n]+$/u
+// ("until 8 P.M. Blue background", "by Ana B. Blue letters": with a word of the design behind it, it is no name)
+const LOOKS_BEHIND = /^\s+(?:background|backdrop|letters|lettering|text|font)(?!\p{L})/iu
 const GERMAN = /^(?:rot|blau|grün|gelb|schwarz|weiß|weiss|rosa)$/i
 const NO_COLOR = /\b(?:no|not|without|avoid|never|sin|sem|sans|ohne|kein\w*|senza|geen)\s+(?:any\s+)?$/i
 
@@ -249,8 +278,30 @@ const NO_COLOR = /\b(?:no|not|without|avoid|never|sin|sem|sans|ohne|kein\w*|senz
 const PRICES = /(?:[$€£]\s?\d+(?:[.,]\d\d)?|\b\d{1,3}(?:[.,]\d\d)?)(?=\s*(?:[,;.)\n]|$))/g
 const PRICED = /^[^.;:\n\d$€£]{0,28}(?:[$€£]\s?\d|\d{1,3}(?:[.,]\d\d)?\s*(?:[,;.)\n]|$))/
 const AS_COLOR = /(?:\b(?:in|on|with|use|using|and|or|make it|colou?rs?|background|text|en|con|y|em|com|e|et|avec|mit|und)|[:(])\s*$/i
+// "make a green flyer", "a red poster for the fair": the color in front of what is asked for. Not one of a thing it is about ("a flyer
+// for a lost blue badge"), nor what a label or a menu is for ("a cream label")
+const OF_IT = /^\s+(?:(?:simple|plain|modern|elegant|bold|bright|dark|light|fun|cute|classy|birthday|wedding|party|anniversary|graduation|baby shower|holiday|christmas|sale|event|thank[- ]you)\s+){0,2}(?<thing>fl[iy]er|leaflet|brochure|poster|invitation|invite|menu|business card|visiting card|postcard|badge|name tag|label|sticker|banner|bookmark|certificate|resume|newsletter|sign|logo)s?(?!\p{L})/iu
+// The verb that asks stands right before it ("we need to thank whoever found the blue badge" asks for no badge), and "we make red banners"
+// is their trade
+const TO_MAKE = /(?<!\p{L})(?:make|create|design|draw|do|generate|build|need|want|give|get|would like|['’]d like|looking for)\s+(?:(?:me|us|an?|some|the|my|our|another|new|please|just|and|or|very|really|nice|simple|plain|modern|elegant|bold|fun|cute|classy)\s+)*$/iu
+const FIRST_OF_ALL = /^\W*(?:(?:hi|hello|hey|please)\W+)*(?:(?:an?|some|the|my|our)\s+)?(?:(?:nice|simple|plain|modern|elegant|bold|fun|cute|classy|and|or)\s+)*$/iu
+const THEIR_TRADE = /(?<!\p{L})(?:i|we|they|who|that|which)\s+(?:(?:also|only|mostly|mainly|still|usually|often|always|hand)\s+)?(?:make|design|create|draw|build|do|generate)(?!\p{L})/iu
+const SOLD_ON_IT = /^(?:cream|chocolate|mint|peach|lime|olive|orange|plum|sage|lavender|amber|coral)$/i
+const A_THING_BEFORE = new RegExp(`(?<!\\p{L})(?:${DESIGNS.map(({ label }) => label).join('|')})`, 'iu')
+const clauseOf = (before) => before.slice(Math.max(0, ...[...before.matchAll(/[.!?:;,\n]/g)].map((one) => one.index + 1)))
+function ofWhatIsAsked(said, before, rest) {
+  const thing = OF_IT.exec(rest)?.groups.thing, front = clauseOf(before), bare = (text) => text.replace(COLOR_WORDS, ' ').replace(/\s+/g, ' ')
+  if (!thing || /^rose$/i.test(said) || (/^(?:label|sticker|menu)$/i.test(thing) && SOLD_ON_IT.test(said)) || (/^\p{Lu}/u.test(said) && before.trim())) return false
+  return (FIRST_OF_ALL.test(bare(before)) || TO_MAKE.test(bare(front))) && !THEIR_TRADE.test(front) && !A_THING_BEFORE.test(front)
+}
+// "a flyer in green", and their words from the next line on
+const LINE_ENDS = /^[^\S\n]*\n/, SAID_OF_IT = /(?<!\p{L})(?:in|use|using|(?:make|do|paint|color|colour) (?:it|this|them)|colou?rs?)\s*$/iu
+// (that line asks for it: "Printed flyers in red" and "Our team plays in red" stand in what they pasted)
+const ASKS = new RegExp(`^\\s*(?:(?:please|now|then|and|so|just|can|could|would|will|you|i|we|want|need|to|like|let['’]?s)\\s+)*(?:in|use|using|colou?rs?|(?:make|create|design|draw|do|generate|build|give|get|need|want|paint|print|like)\\s+(?:(?:me|us)\\s+)?(?:an?|it|this|them|the|my|our|some))(?!\\p{L})|^\\s*(?:an?\\s+(?:\\p{L}+\\s+){0,3})?(?:${DESIGNS.map(({ label }) => label).join('|')})(?!\\p{L})`, 'iu')
+const inTheirWish = (before) => SAID_OF_IT.test(before) && ASKS.test(clauseOf(before)) && !THEIR_TRADE.test(clauseOf(before))
 /** The colors they asked for and the ones they turned down: { asked: [{ said, hex, exact? }], avoid: [...] }. */
-export function colorsAsked(text) {
+// "make it bluish" in a request is a color to begin with; about a page that is there it is a wish the agent weighs
+export function colorsAsked(text, { roughly = false } = {}) {
   const words = String(text ?? '')
   const asked = []
   const avoid = []
@@ -258,19 +309,22 @@ export function colorsAsked(text) {
     const hex = match[0].length === 4 ? `#${[...match[0].slice(1)].map((c) => c + c).join('')}` : match[0]
     if (!asked.some((item) => item.hex === hex.toLowerCase())) asked.push({ said: match[0], hex: hex.toLowerCase(), exact: true })
   }
-  let refusedTo = -1
+  let refusedTo = -1, askedTo = -1
   const priceList = (words.match(PRICES) ?? []).length >= 4
   for (const match of words.matchAll(COLOR_WORDS)) {
     const said = (match[1] ?? match[2]).toLowerCase()
+    if (!roughly && said.endsWith('ish')) continue
     // "no pink or blue": the second color is turned down with the first
-    const rest = words.slice(match.index + match[0].length)
-    if (match[1] && (!COLORED.test(rest) || /^\p{Lu}/u.test(match[1]) && /^\s+\p{Lu}/u.test(rest) && !/^\s+[A-Z]{2,}/.test(rest))) continue
-    if (match[1] && /^\p{Lu}\p{Ll}/u.test(match[1]) && !GERMAN.test(match[1]) && SURNAME.test(words.slice(0, match.index).replace(/\b(In|On|With|And|Or|Use|Make|Colou?rs?|All|Dark|Light|Bright|Background|Text)(?=\s+$)/, (word) => word.toLowerCase()))) continue
+    const rest = words.slice(match.index + match[0].length), before = words.slice(0, match.index)
+    const colored = COLORED.test(rest) || ofWhatIsAsked(match[0], before, rest) || (LINE_ENDS.test(rest) && (inTheirWish(before) || (askedTo >= 0 && /^\s*(?:,|and|&)\s*$/i.test(words.slice(askedTo, match.index)))))
+    if (match[1] && (!colored || /^\p{Lu}/u.test(match[1]) && /^\s+\p{Lu}/u.test(rest) && !/^\s+[A-Z]{2,}/.test(rest))) continue
+    if (match[1] && /^\p{Lu}\p{Ll}/u.test(match[1]) && !GERMAN.test(match[1]) && !LOOKS_BEHIND.test(rest) && SURNAME.test(words.slice(0, match.index).replace(/\b(In|On|With|And|Or|Use|Make|Colou?rs?|All|Dark|Light|Bright|Background|Text)(?=\s+$)/, (word) => word.toLowerCase()))) continue
     if (priceList && PRICED.test(rest) && !AS_COLOR.test(words.slice(0, match.index)) && /[\p{L}]\s+$/u.test(words.slice(0, match.index))) continue
     const refused = NO_COLOR.test(words.slice(0, match.index)) || (refusedTo >= 0 && /^[\s,]*(?:or|and|nor|ni|ou|oder|o|e)?[\s,]*$/i.test(words.slice(refusedTo, match.index)) && refusedTo !== match.index)
     if (refused) refusedTo = match.index + match[0].length
     // "Dark green background #1F3D2B": the color they gave exactly is that one
     if (!refused && /^[^.;\n#]{0,24}#[0-9a-f]{3,6}\b/i.test(words.slice(match.index + match[0].length)) && !/[,;]/.test(words.slice(match.index + match[0].length).split('#')[0])) continue
+    if (!refused) askedTo = match.index + match[0].length
     const list = refused ? avoid : asked
     if (!list.some((item) => item.said === said)) list.push({ said, hex: COLORS[said] ?? COLORS[match[2]] })
   }
@@ -321,30 +375,37 @@ export const dateLine = ({ year, month, day, weekday }) => `${MONTH_NAMES[month]
 
 /**
  * What the drawing must keep to, read from what they said, turn by turn: { id, label, page: { width, height, said, asked },
- * pieces?, colors, avoid, quoted, dates, noPictures, only }. The latest turn that says something of the size, the colors or
- * the exact words is the one that counts.
+ * pieces?, asked?, wanted?, colors, avoid, quoted, dates, noPictures, only }. asked: how many pages of the one kind are made,
+ * wanted: how many they want, when that is more.
+ * maybeMore: they gave a number of pages that may not be its own. The latest turn that says something of the size, the colors or
+ * the exact words is the one that counts. paper: 'a4' where Letter is not what a printer holds (paper.mjs).
  */
-export function designSpec(turns, design, now = new Date()) {
+export function designSpec(turns, design, now = new Date(), paper = null) {
   if (!design) return null
   const said = (Array.isArray(turns) ? turns : [turns]).map((turn) => String(turn ?? ''))
   const words = said.join('\n')
   const latest = (read, found) => said.map(read).filter(found).at(-1) ?? null
   const kind = BY_ID[design.id] ?? BY_ID.post
   const sizeOf = (id, texts) => {
-    const size = texts.map(sizeAsked).filter(Boolean).at(-1)
-    if (size) return { ...size, asked: true }
-    const way = texts.map(turnAsked).filter(Boolean).at(-1) ?? null
-    return { ...turned(usualPage(BY_ID[id] ?? BY_ID.post), way), asked: Boolean(way) }
+    const size = texts.map(sizeAsked).filter(Boolean).at(-1), way = texts.map(turnAsked).filter(Boolean).at(-1) ?? null
+    const usual = usualPage(BY_ID[id] ?? BY_ID.post)
+    // ("a certificate on letter paper" names the sheet, and a certificate lies on its side)
+    if (size) return { ...(!way && usual.width > usual.height && [PAGES.letter, PAGES.a4].some(({ said }) => said === size.said) ? turned(size, 'wide') : size), asked: true }
+    return { ...turned(paper === 'a4' ? onA4(usual, id) : usual, way), asked: Boolean(way) }
   }
   // each piece at the size given beside its own name, else its own ("an Instagram story and an A5 flyer")
   const all = design.also?.length ? [{ id: kind.id, label: design.label ?? kind.label }, ...design.also] : null
   const at = all?.map(({ label }) => words.toLowerCase().indexOf(label)) ?? []
   const pieces = all?.map(({ id, label }, i) => ({ id, label, page: sizeOf(id, [at[i] < 0 ? '' : words.slice(Math.max(0, ...at.filter((n) => n >= 0 && n < at[i]).map((n) => n + 4)), Math.min(...at.filter((n) => n > at[i]), words.length))]) }))
-  const colors = latest(colorsAsked, ({ asked }) => asked.length)?.asked ?? []
+  const named = (text) => colorsAsked(text, { roughly: true }), colors = latest(named, ({ asked }) => asked.length)?.asked ?? []
+  // "two slides", "a menu, front and back": as many pages of the one kind, all of its size
+  const own = all ? null : sizeOf(kind.id, said), count = all ? null : pagesAsked(said, kind.id)
+  const maybeMore = !all && !count && pagesUnsure(said, kind.id)
+  const same = count && pageNames(design.label ?? kind.label, count).map((label) => ({ id: kind.id, label, page: own }))
   return {
     id: kind.id, label: design.label ?? kind.label,
-    page: pieces?.[0].page ?? sizeOf(kind.id, said), ...(pieces && { pieces }),
-    colors, avoid: (latest(colorsAsked, ({ avoid }) => avoid.length)?.avoid ?? []).filter((no) => !colors.some((color) => color.said === no.said)),
+    page: pieces?.[0].page ?? own, ...((pieces || same) && { pieces: pieces ?? same }), ...(same && { asked: same.length, ...(count.wanted && { wanted: count.wanted }) }), ...(maybeMore && { maybeMore }),
+    colors, avoid: (latest(named, ({ avoid }) => avoid.length)?.avoid ?? []).filter((no) => !colors.some((color) => color.said === no.said)),
     quoted: latest(quotedWords, (list) => list.length) ?? [], dates: datesAsked(words, now),
     noPictures: /\bno (?:pictures?|photos?|images?|drawings?|illustrations?|graphics?)\b/i.test(words),
     only: /\bnothing else\b|\bonly (?:those|these|that|this)(?: words| text)?\b|\bjust (?:those|these) words\b/i.test(words),
@@ -356,7 +417,7 @@ const oneSpace = (text) => String(text ?? '').replace(/[^\S\n]+/g, ' ').replace(
 const aLabel = (label) => `${/^[aeiou]/i.test(label) ? 'an' : 'a'} ${label}`
 /** "a flyer", "a flyer, a poster and an invitation". */
 export const designSaid = ({ label, also = [] }) => { const all = [label, ...also.map((item) => item.label)].map(aLabel); return all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all.at(-1)}` : all[0] }
-const LABEL = `(?:${DESIGN_LABELS.join('|')})`
+const LABEL = `(?:${[...DESIGN_LABELS, SLIDES.label, ...OLD.map(({ label }) => label)].join('|')})`
 const DRAWN = new RegExp(`^Draw an? ${LABEL}(?:(?:, | and )an? ${LABEL}){0,3}: ?`, 'i')
 const LATER = '\n(Later words change earlier ones.)'
 const FROM = /\nFrom ([\w-]+(?:\.[\w-]+)+): ([^\n]*)$/

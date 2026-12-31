@@ -392,7 +392,8 @@ export const NOT_ON_IT = [
   ['flyer yoga at noon, free entry', ['Yoga'], ['noon', 'free entry']],
   ['poster party till midnight, entry free', ['Party'], ['midnight', 'entry free']],
   ['flyer yoga at noon', ['Yoga', 'At 12'], []],
-  ['sign: gluten free pies', ['Pies'], []],
+  // (no price that is free, but a word about what people can eat: that is never lost in silence, design/safety.mjs)
+  ['sign: gluten free pies', ['Pies'], ['sign: gluten free pies']],
   ['flyer yoga 20 a class', ['Yoga'], ['20']],
   ['poster "eat more pie" friday', ['Eat pie', 'Friday'], ['eat more pie']],
   ['flyer dog walks, call 555-0142', ['Dog walks'], ['555-0142']],

@@ -66,7 +66,14 @@ const PLANNING = {
     })
     if (item?.id === 'plan') return as(planRequest({ brief: '', facts: [] }), 'infographic.plan', 'infographic.plan.facts', 'tool.plan_infographic')
     if (item?.id === 'edit') return as(editRequest({ content: CONTENT, instructions: '' }), 'infographic.edit', 'infographic.edit.request', 'tool.edit_infographic')
-    return as(factsRequest({ brief: '', sources: item?.id === 'hostile' ? HOSTILE : SOURCES, maxFacts: 40 }), 'infographic.facts', 'infographic.sources', 'tool.record_facts')
+    const sheet = await as(factsRequest({ brief: '', sources: item?.id === 'hostile' ? HOSTILE : SOURCES, maxFacts: 40 }), 'infographic.facts', 'infographic.sources', 'tool.record_facts')
+    // the question about what only the person knows, where it is asked (server/own-facts.mjs)
+    // (on every road the answer may take: the tool call, the structured answer and its flat form)
+    if (!sheet.functions[0].parameters.properties.ownFacts) return sheet
+    const which = await render('own.facts.sheet'), say = await render('own.facts.sheet.say')
+    const asked = ({ properties, ...schema }) => ({ ...schema, properties: { ...properties, ownFacts: { ...properties.ownFacts, description: which }, ownFactsSay: { ...properties.ownFactsSay, description: say } } })
+    const { json_schema: answer, ...format } = sheet.responseFormat
+    return { ...sheet, functions: [{ ...sheet.functions[0], parameters: asked(sheet.functions[0].parameters) }], responseFormat: { ...format, json_schema: { ...answer, schema: asked(answer.schema) } }, flatSchema: asked(sheet.flatSchema) }
   },
   parses: (response, item) => verdict(() => {
     if (item?.id === 'plan') {

@@ -49,3 +49,25 @@ export function along(points, n) {
     return [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, -(q[1] - p[1]) / long, (q[0] - p[0]) / long]
   })
 }
+/**
+ * A palette's brushes. fill('sun') and line('sun', 4) are the attributes that paint a mark with that token,
+ * stop('sun', 0.5) a gradient stop. artwork() reads the token names back and stores their colors on the note.
+ */
+export function brushes(palette) {
+  const color = (name) => {
+    if (!palette[name]) throw new Error(`starter palette has no ${name}`)
+    return palette[name]
+  }
+  return {
+    fill: (name, opacity) => `fill="${color(name)}" data-sb-token-fill="${name}"${opacity === undefined ? '' : ` fill-opacity="${opacity}"`}`,
+    line: (name, width, opacity) => `fill="none" stroke="${color(name)}" data-sb-token-stroke="${name}" stroke-width="${r1(width)}" stroke-linecap="round" stroke-linejoin="round"${opacity === undefined ? '' : ` stroke-opacity="${opacity}"`}`,
+    stop: (name, offset, opacity = 1) => `<stop offset="${offset}" stop-color="${color(name)}" data-sb-token-stop="${name}"${opacity === 1 ? '' : ` stop-opacity="${opacity}"`}/>`,
+  }
+}
+export const rect = (x, y, w, h, paint, corner = 0) => `<rect x="${r1(x)}" y="${r1(y)}" width="${r1(w)}" height="${r1(h)}"${corner ? ` rx="${r1(corner)}"` : ''} ${paint}/>`
+export const circle = (x, y, r, paint) => `<circle cx="${r1(x)}" cy="${r1(y)}" r="${r1(r)}" ${paint}/>`
+export const oval = (x, y, rx, ry, paint, turn = 0) => `<ellipse cx="${r1(x)}" cy="${r1(y)}" rx="${r1(rx)}" ry="${r1(ry)}" ${paint}${turn ? ` transform="rotate(${r1(turn)} ${r1(x)} ${r1(y)})"` : ''}/>`
+export const path = (d, paint, more = '') => `<path d="${d}" ${paint}${more}/>`
+export const group = (inside, transform, more = '') => `<g${transform ? ` transform="${transform}"` : ''}${more}>${inside}</g>`
+/** The point `d` from (x, y), `degrees` clockwise from the right. */
+export const polar = (x, y, degrees, d) => [x + Math.cos((degrees * Math.PI) / 180) * d, y + Math.sin((degrees * Math.PI) / 180) * d]

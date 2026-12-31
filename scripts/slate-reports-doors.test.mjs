@@ -206,9 +206,16 @@ test('a published presentation outlives its slate: every place that looks one up
   const made = read('server/methods/presentations-made-from.mjs')
   assert.match(made, /projection: \{ slateShareId: 1, userId: 1, name: 1, version: 1 \}/)
   assert.match(made, /const names = made\.filter\(\(one\) => one\.userId === viewerId\)\.map\(\(one\) => one\.name\)\n\s+return \{ names, others: made\.length - names\.length \}/)
+  // whose look a slate wears: handed the slate as it was read, it reads the team's id of its presentation and nothing else
+  assert.match(read('server/teams/look-team.js'), /export async function lookTeamOf\(slate\) \{\n\s+if \(slate\.orgId\) return slate\.orgId\n/)
+  assert.deepEqual(read('server/teams/look-team.js').match(/SlatePresentations\.\w+\([^\n]*/g).map((line) => /fields: \{ orgId: 1 \} \}\)$/.test(line)), [true])
+  assert.match(read('server/methods/organizationSettings.js'), /const slate = await findSlate\(\{ shareId \}\)\n\s+if \(!slate \|\| !await canReadSlate\(userId, slate, \{ inPage: true \}\)\) return undefined\n\s+const orgId = await lookTeamOf\(slate\)/)
+  assert.match(player, /if \(!slateDetails\?\.userId\) return none\n\s+const orgId = await lookTeamOf\(slateDetails\)/)
+  assert.match(player, /const barOf = slateDetails && await canReadSlate\(user\._id, slateDetails, \{ inPage: true \}\) \? await lookTeamOf\(slateDetails\) : user\.orgId/)
+  assert.deepEqual([...filesUnder('server'), ...filesUnder('../../enterprise/server')].flatMap((file) => read(file).match(/(?<!function )lookTeamOf\(.*?\)/g) ?? []).sort(), ['lookTeamOf(saved ?? { userId })', 'lookTeamOf(slate)', 'lookTeamOf(slateDetails)', 'lookTeamOf(slateDetails)'])
   // a new place that finds a published presentation by itself joins docs/slate-reports.md and this list
   const files = [...filesUnder('server'), ...filesUnder('../../enterprise/server')].filter((file) => /(SlatePresentations|presentations)(\.rawCollection\(\))?\.(find|findOne|findOneAsync)\([^;]{0,60}?slateShareId/s.test(read(file)) && !/^server\/(migrations|learn)\//.test(file))
-  assert.deepEqual(files.map((file) => relative(app, join(app, file))).sort(), ['server/actions/mount.js', 'server/lti/meteor.js', 'server/methods/canvas-conversation.js', 'server/methods/presentations-made-from.mjs', 'server/methods/presentations.js', 'server/roster/held-slates.mjs', 'server/shared-links/meteor.js', 'server/slate-kinds/core.mjs', 'server/team-export/export-core.mjs'])
+  assert.deepEqual(files.map((file) => relative(app, join(app, file))).sort(), ['server/actions/mount.js', 'server/lti/meteor.js', 'server/methods/canvas-conversation.js', 'server/methods/presentations-made-from.mjs', 'server/methods/presentations.js', 'server/roster/held-slates.mjs', 'server/shared-links/meteor.js', 'server/slate-kinds/core.mjs', 'server/team-export/export-core.mjs', 'server/teams/look-team.js'])
 })
 
 test('no tool, action or API path reports, blocks or decides: the served lists stay as they are', () => {

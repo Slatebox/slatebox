@@ -99,7 +99,8 @@ test('the card registry maps each kind to its component', () => {
   // Restated (cut out a photo, 2026-12-26): which photo, when a request can mean more than one (chat-intents/cutout.mjs).
   // Restated (notes copied to another slate, 2026-12-28): the copy card (chat-intents/copy-notes.mjs).
   // Restated (a presentation as a video, 2026-12-28): the Make a video card (chat-intents/export.mjs; scripts/presentation-video-ask.test.mjs).
-  assert.deepEqual(Object.keys(CHAT_CARDS).sort(), ['classes', 'connect', 'connected', 'copy-notes', 'course', 'cut-out', 'design-check', 'design-file', 'disconnect', 'download', 'embed', 'invite', 'mermaid', 'my-courses', 'photos', 'pictures', 'save-to', 'teach', 'together-team', 'video'])
+  // Restated (finished pages to look through, 2026-12-27): the page gallery's card ("show me your newsletters"), scripts/design-gallery.test.mjs.
+  assert.deepEqual(Object.keys(CHAT_CARDS).sort(), ['classes', 'connect', 'connected', 'copy-notes', 'course', 'cut-out', 'design-check', 'design-file', 'disconnect', 'download', 'embed', 'invite', 'mermaid', 'my-courses', 'photos', 'pictures', 'ready', 'save-to', 'teach', 'together-team', 'video'])
 })
 
 test('the Find a picture card shows what was asked for with its source and license, and a press adds one to this slate', async () => {
@@ -172,6 +173,11 @@ test('the Find a picture card shows what was asked for with its source and licen
   for (const words of [failed.host.textContent, above]) assert.doesNotMatch(words, /press/i)
   assert.match(above, /lighthouse/)
   await failed.done()
+  // none, and the server says why: that is what stands there
+  answers = { 'pictures.search': { pictures: [], more: false, notice: 'One collection did not answer.' } }
+  const noticed = await mount(h(PicturesCard, { intent, shareId: 's1' }))
+  assert.match(noticed.host.textContent, /One collection did not answer\./)
+  await noticed.done()
 })
 
 test('the words above the pictures say that they were looked for once they were, and a refused search says only why', async () => {
@@ -581,4 +587,18 @@ test('a link an agent gave (?cutout=) waits for the slate to load, then opens th
   assert.ok(document.body.querySelector('[data-cut-out]'), 'the card is open')
   await done()
   globalThis.Meteor = was
+})
+
+test('the picture card says that pictures are free to use only of pictures whose license it has', async () => {
+  const { default: PicturesCard } = await import('../web/app/imports/ui/components/chat-cards/PicturesCard.jsx')
+  const { OPEN_PICTURES_LINE } = await import('../web/app/imports/api/common/picture-words.mjs')
+  const intent = { intent: 'pictures.find', actionId: 'pictures.search', card: 'pictures', args: { query: 'lighthouse' }, confirm: false, personOnly: true, mcpTool: null }
+  const of = async (pictures) => {
+    answers = { 'pictures.search': { pictures, more: false } }
+    const { host, done } = await mount(h(PicturesCard, { intent, shareId: 's1', onSettled: () => {} })), says = host.textContent.includes(OPEN_PICTURES_LINE)
+    await done()
+    return says
+  }
+  const found = (credit) => ({ id: 'a:1', title: 'Lighthouse', preview: 'data:image/webp;base64,AA', ...(credit && { credit }) }), known = found({ source: 'Art Institute of Chicago', license: 'CC0 1.0' })
+  assert.deepEqual([await of([known]), await of([]), await of([found(null)]), await of([known, { ...found(null), id: 'g:2' }])], [true, false, false, false])
 })

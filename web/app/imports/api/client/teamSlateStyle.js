@@ -3,21 +3,24 @@ import CONSTANTS from '../common/constants'
 import { pageTeam } from '../../ui/common/page-team'
 import { DEFAULT_PRESET_QUERY, defaultPreset } from '../common/brandSettings.mjs'
 
-// The team's slate style (the brand kit's default preset value) for this person, asked once for a page of
-// cards: My slates draws a dozen at a time. Asked again after a while, so a style changed in the brand kit
-// shows on the next visit. Null for a guest, a person with no team, or a team with no style.
+// The style a slate's card is drawn on (the brand kit's default preset value of the slate's own team, as its canvas opens it),
+// asked once for each team on a page of cards: My slates draws a dozen at a time. A slate in no team is asked for by itself.
+// Asked again after a while, so a style changed in the brand kit shows on the next visit. Null for a team with no style.
 const FRESH_FOR = 30 * 1000
-let asked = null
+let asked = { userId: null, styles: new Map() }
 
-export default function teamSlateStyle() {
+export default function teamSlateStyle(slate) {
   const userId = Meteor.userId?.() ?? null
-  // The server answers from the person's own record (a team-less person is refused: no style), so a
-  // page whose user document has not arrived yet still asks (and names no team).
+  // The server answers from the slate and the person's own record, so a page whose user document has not arrived yet still asks (and names no team).
   if (!userId) return Promise.resolve(null)
-  if (asked && asked.userId === userId && Date.now() - asked.at < FRESH_FOR) return asked.style
-  const style = Meteor.callAsync(CONSTANTS.methods.organizationSettings.getByQuery, { ...DEFAULT_PRESET_QUERY }, { teamId: pageTeam() ?? undefined })
+  if (asked.userId !== userId) asked = { userId, styles: new Map() }
+  const of = slate?.orgId ? `team ${slate.orgId}` : `slate ${slate?.shareId ?? ''}`
+  const known = asked.styles.get(of)
+  if (known && Date.now() - known.at < FRESH_FOR) return known.style
+  const query = { ...DEFAULT_PRESET_QUERY, ...(slate?.shareId && { slate: slate.shareId }) }
+  const style = Meteor.callAsync(CONSTANTS.methods.organizationSettings.getByQuery, query, { teamId: pageTeam() ?? undefined })
     .then((settings) => defaultPreset(settings)?.value ?? null)
     .catch(() => null)
-  asked = { userId, at: Date.now(), style }
+  asked.styles.set(of, { at: Date.now(), style })
   return style
 }

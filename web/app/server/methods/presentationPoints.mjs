@@ -7,6 +7,7 @@
 // planDeckPointsFor.
 import { TALK_LOOKS } from '../../imports/api/common/talk-drawing.mjs'
 import { promptText } from '../ai-control/prompts/index.mjs'
+import { readOwnFacts, unmarked, withOwnFacts } from '../own-facts.mjs'
 
 export const POINTS_LIMITS = Object.freeze({ sectionsMin: 3, sectionsMax: 6, pointsMax: 3, headingChars: 80, pointChars: 140 })
 /** The answer's most tokens: six sections of three short points, with room. */
@@ -17,7 +18,7 @@ export const POINTS_TIME_LIMIT_MS = 30_000
 const LOOK_SAYS = { shape: 'The outline it is drawn with', body: 'What it becomes when the presentation rises into 3D', surface: 'What it is made of in 3D', drawing: 'The drawing on it' }
 /** The planPoints tool: the sections in the order they are presented, each a heading and its key points; with `looks` (3D is on), how each is drawn too. */
 export function pointsFunctions(text = promptText, { looks = false } = {}) {
-  return [{
+  return [withOwnFacts({
     name: 'planPoints',
     description: text('tool.plan-presentation-points'),
     parameters: {
@@ -39,7 +40,20 @@ export function pointsFunctions(text = promptText, { looks = false } = {}) {
       },
       required: ['sections'],
     },
-  }]
+  })]
+}
+
+/**
+ * The answer by what it decided (own-facts.mjs): { asks } where the points are things only the person knows and nobody gave
+ * them, else { outline, says? }: points that are examples say so, in their words and in `says`.
+ */
+export function pointsBy(raw) {
+  const { own } = readOwnFacts(raw)
+  if (own.kind === 'missing') return { asks: own.say }
+  const outline = pointsOutline(raw)
+  if (own.kind !== 'examples' || !outline) return { outline }
+  const mark = unmarked(own, outline.split('\n').filter((line) => line.startsWith('  ')).map((line) => line.trim()))
+  return { outline: mark ? outline.replace(`  ${mark.from}`, () => `  ${mark.to}`) : outline, says: own.say }
 }
 
 /** The request's system text and its user turn: the topic and any brief as JSON strings (the person's words, data). */

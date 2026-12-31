@@ -29,12 +29,34 @@ const { ok, pages } = await slatebox.designs.check({ shareId: made.shareId })
 On a slate where people work, all three steps run before anybody has kept the design: `designs.check` looks at your own pages while
 they wait, so put right what it finds first, and then ask the person to press **Keep**.
 
-`kind` is `invitation`, `flyer`, `poster`, `menu`, `card`, `business-card`, `post` or `story`. Leave out `starter` for the best
+`kind` is `invitation`, `flyer`, `poster`, `menu`, `card`, `business-card`, `post`, `story`, `newsletter`, `cover` or `resume`. Leave out `starter` for the best
 match. With `shareId`, the pages go beside what that slate holds.
+
+### A finished page, with the words by part
+
+Newsletters, covers, flyers, invitations, posts, menus, cards, business cards and resumes also come as finished pages with a place for every word.
+`designs.starters` lists them under `templates`; name a `kind` and each says its parts. `designs.start` takes one as `template`:
+
+```js
+const { templates } = await slatebox.designs.starters({ kind: 'newsletter', words: 'our neighborhood in winter' })
+// templates[0].template is 'news/…', and templates[0].parts is [{ id: 'name', is, needed }, { id: 'lead.title', … }, …]
+
+await slatebox.designs.start({ kind: 'newsletter', template: 'news/hillside', parts: {
+  name: 'Mill Lane News', 'lead.title': 'The garden is open', 'lead.body': 'We planted forty trees in October.',
+  'stories.0.title': 'A new bus', 'stories.0.body': 'The 14 now stops at the school.',
+} })
+```
+
+A list counts from 0: `stories.0.title`, `stories.1.title`. A flyer's `what` and an invitation's `notes` also take an array, and a
+menu takes `dishes: ['Tomato soup 7', 'Bread 3']`. A resume takes `skills` and the lines of a job, `jobs.0.did`, the same way.
+Send only what the person told you of their work: leave out a job, a year or a phone number you do not have. `words`, one
+sentence, works here too, and `size` is one of the page's own sizes. A part the page can't do without and nobody gave stands there
+as a sample ("Day and date"): `missing` names them, and `message` says so to the person. With no words at all, every part says
+what goes there.
 
 | Method | REST | What it does |
 | --- | --- | --- |
-| `designs.starters` | `GET /api/v1/designs/starters` | Finished designs, their pages, the words they need, and every page size |
+| `designs.starters` | `GET /api/v1/designs/starters` | Finished designs and finished pages, the words they need, and every page size |
 | `designs.start` | `POST /api/v1/designs` | One of them in the words given. No model runs and nothing is counted |
 | `designs.resize` | `POST /api/v1/slates/{shareId}/design-sizes` | The same design in other sizes beside it, said as people say them: `["post", "story", "18 x 24 in poster"]` |
 | `designs.check` | `GET /api/v1/slates/{shareId}/design-check` | Words too long, too faint, over something or cut off; a picture too small. Your own waiting pages too |

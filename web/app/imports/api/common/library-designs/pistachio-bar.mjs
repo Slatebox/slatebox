@@ -1,5 +1,5 @@
 // Something back on the menu: one ice cream bar, bigger than the page, leaning across a page cut corner to corner.
-import { SHAPES, brushes, describe, drawing, group, oval, page, path, r1, rect, seeded, words } from './kit.mjs'
+import { SHAPES, brushes, describe, drawing, group, oval, page, path, r1, rect, seeded, saysParts, words } from './kit.mjs'
 
 const C = Object.freeze({
   pink: '#ff6f9f', hot: '#f4437f', green: '#bfdc7a', leaf: '#93b84a', mint: '#e2f2b0', choc: '#3d1420', cocoa: '#6b2a34', shine: '#a3535c', nut: '#e9c67c', shell: '#c98f3c', stick: '#f4d6a0', grain: '#d6a765',
@@ -81,8 +81,9 @@ function wide() {
   ]
 }
 
+const PARTS = saysParts('back', ['until'], ['shop'])
 export default Object.freeze({
-  slug: 'design-pistachio-bar', title: 'Back on the menu',
+  slug: 'design-pistachio-bar', title: 'Back on the menu', parts: PARTS,
   summary: 'A menu change as a post, a story and a wide picture: one ice cream bar with a bite gone, leaning right across the page.',
   description: describe('The words are text notes, the pink page is a plain colored note, and the ice cream bar and the darker corner behind it are drawings you can move.'),
   synonyms: ['menu change', 'new on the menu', 'ice cream', 'dessert', 'product', 'special'],

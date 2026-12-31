@@ -181,6 +181,7 @@ export const ACCOUNT_DATA = Object.freeze({
 
   // ---- designs ----
   designRuns: row('a design the agent is making for them, with what they asked for', ['userId'], goes('web/app/server/design/meteor.js', 'store.forget(userId)')),
+  designPages: row('what a page they made from a template was made of', ['userId'], goes('web/app/server/design/meteor.js', 'pageRecords.forget(userId)')),
   photoLinks: row('a link that lets others add photos to their slate', ['userId'], goes('web/app/server/photos/meteor.js', 'photoLinks.forget({ userId })')),
   linkPhotos: row('a photo added through such a link, with the first name left with it', ['from'], goes('web/app/server/photos/meteor.js', 'photoLinks.forget({ userId })')),
   photoLinkCounts: row('how many photos came from one place, by a keyed hash', [], expires('two days (expiresAt)')),

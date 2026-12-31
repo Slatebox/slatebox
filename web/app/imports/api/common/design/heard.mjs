@@ -242,8 +242,8 @@ function bareFact(said_, page, now) {
   const [, m, n] = new RegExp(`^(?:${SO})?(?:on )?(${MONTHS.map((name) => `${name}|${name.slice(0, 3)}`).join('|')})\\.? (\\d{1,2})(?:st|nd|rd|th)?$`, 'iu').exec(words) ?? [], at = m ? MONTHS.findIndex((name) => name.slice(0, 3).toLowerCase() === m.slice(0, 3).toLowerCase()) : -1
   if (at >= 0 && Number(n) > new Date(2028, at + 1, 0).getDate() && daysOn(page).length) return told({ ask: `${MONTHS[at]} has no ${Number(n)}, so I left the date. Which day is it?` })
   // ("2 to 4", of a page that says "1 to 3 pm": afternoon still)
-  const [, from, to] = one(`(?:${SO})?(?:at |from )?(noon|\\d{1,2}(?::\\d{2})?) (?:to|until|till|-|–) (\\d{1,2}(?::\\d{2})?)`).exec(words) ?? [], [was] = timesOn(page), late = was?.to && /([ap])\.?m\.?$/i.exec(was.text)?.[0]
-  if (from && late && clockOf(was.to) && minutesOf(clockOf(to), 'p') > (from === 'noon' ? 720 : minutesOf(clockOf(from), 'p')) && Number.parseInt(to, 10) < 12 && !(/^a/i.test(late))) return { as: `change “${was.text}” to “${from.toLowerCase()}${was.sep ?? ' to '}${to}${/ [ap]\.?m/i.test(was.text) ? ' ' : ''}${late}”` }
+  const [, from, to, sharp = ''] = one(`(?:${SO})?(?:at |from )?(noon|\\d{1,2}(?::\\d{2})?) (?:to|until|till|-|–) (\\d{1,2}(?::\\d{2})?)( sharp| on the dot)?`).exec(words) ?? [], [was] = timesOn(page), late = was?.to && /([ap])\.?m\.?$/i.exec(was.text)?.[0]
+  if (from && late && clockOf(was.to) && minutesOf(clockOf(to), 'p') > (from === 'noon' ? 720 : minutesOf(clockOf(from), 'p')) && Number.parseInt(to, 10) < 12 && !(/^a/i.test(late))) return { as: `change “${was.text}” to “${from.toLowerCase()}${was.sep ?? ' to '}${to}${/ [ap]\.?m/i.test(was.text) ? ' ' : ''}${late}${/^\s*(?:sharp|on the dot)(?!\p{L})/iu.test(String(was.o.text).slice(was.index + was.text.length)) ? '' : sharp.toLowerCase()}”` }
   return time && timesOn(page).length ? { as: `it starts at ${time}` } : null
 }
 /** Another place, of a page that says where it is, where no rule knows which line it is: instead of it, or a line of its own? */
@@ -347,7 +347,7 @@ function notThis(words, page, alone) {
   if (!to || /(?<!\p{L})(?:is|are|do|does|did|why|should|must|can)$/iu.test(to) || (isRemark(to) && bareToken(to.split(' ')[0]) !== bareToken(from.split(' ')[0]))) return null
   const has = (said) => texts(page).filter((o) => wordAt(line(o.text), said) >= 0), was = has(from)
   // ("1 to 4 not 1 to 3", of "1 to 3 pm": afternoon still)
-  const hours = /^\d{1,2}(?::\d{2})? ?(?:to|-|–) ?\d{1,2}(?::\d{2})?$/i.test(to) && was.length === 1 ? bareFact(to, page, new Date()) : null
+  const hours = /^\d{1,2}(?::\d{2})? ?(?:to|-|–) ?\d{1,2}(?::\d{2})?(?: sharp| on the dot)?$/i.test(to) && was.length === 1 ? bareFact(to, page, new Date()) : null
   if (hours) return hours
   // ("at 6 not 5", of a page that says "5pm" or "5:00 PM" in one piece)
   const hour = /^\d{1,2}(?::\d{2})?$/, [clock, ...more] = hour.test(to) && hour.test(from) && !was.length ? timesOn(page).filter((time) => !time.to && clockOf(time.from)?.hour === clockOf(from)?.hour && minutesOf(clockOf(time.from)) % 60 === minutesOf(clockOf(from)) % 60) : []

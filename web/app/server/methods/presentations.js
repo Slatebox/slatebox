@@ -3,7 +3,8 @@ import { randomBytes } from 'node:crypto'
 import { deckSaved, liftSaved } from '../tips/deck.mjs'
 import { Meteor } from 'meteor/meteor'
 import { check, Match } from 'meteor/check'
-import { canEditSlate, deckAuthorMayKeep, findSlate } from '../common/slate-access'
+import { canEditSlate, canReadSlate, deckAuthorMayKeep, findSlate } from '../common/slate-access'
+import { lookTeamOf } from '../teams/look-team'
 import { checkCopies } from '../learn/check-copy-meteor.js'
 import { apart } from '../blocks/meteor'
 import { withShownAuthor } from '../common/outside-names-meteor'
@@ -47,7 +48,7 @@ import { currentAIAction, delivered, giveBackRequest, giveBackSearches, keepActi
 import { checkThereWith } from '../metering/open-charges.mjs'
 import { workOn } from '../teams/working-on.mjs'
 import { resolveRequestConnection } from './ai/ai-settings'
-import { POINTS_OUTPUT_TOKENS, POINTS_TIME_LIMIT_MS, pointsEstimateMicros, pointsFunctions, pointsLooks, pointsOutline, pointsPrompts } from './presentationPoints.mjs'
+import { POINTS_OUTPUT_TOKENS, POINTS_TIME_LIMIT_MS, pointsEstimateMicros, pointsFunctions, pointsLooks, pointsBy, pointsPrompts } from './presentationPoints.mjs'
 import {
   LICENCE_FILTER, MAX_DECK_IMAGES, MAX_DECK_IMAGES_PER_DAY, PLAYER_SLATE_FIELDS, deckRecord, imageEstimateMicros, ogCardReady, pictureChange, pictureTime, playerSlate, withPieces, shortenedWords, withoutShownBefore,
   presentationName, resolveDirectionImages, revertChange, sanitizeBakedDeck, sanitizeDirectionShape, styleChange,
@@ -133,9 +134,10 @@ const BOARD_PART = /^(?:b\d+:)?(?:(?:lane|card|column|caption|image|question)-|r
 // A slate as its canvas opens it (slateBackground.mjs shownContainerStyle): one stored without a background (a board made on the
 // server, an import) is on the team's style, and one whose background names no color is on white. A copy made without one goes by
 // the saved slate's.
+// (the team: whose look the presentation wears, below)
 async function onItsBackground(slate, saved, userId) {
   const own = slate?.options?.containerStyle ?? saved?.options?.containerStyle
-  const orgId = own ? null : (await Meteor.users.findOneAsync(userId, { fields: { orgId: 1 } }))?.orgId
+  const orgId = own ? null : await lookTeamOf(saved ?? { userId })
   const team = orgId ? defaultPreset(await OrganizationSettings.find({ orgId, ...DEFAULT_PRESET_QUERY }).fetchAsync())?.value : null
   return { ...slate, options: { ...slate?.options, containerStyle: shownContainerStyle(own, team) } }
 }
@@ -145,7 +147,7 @@ async function publishedLook({ userId, slateShareId, presentation, presentationD
   if (!directed && hasOwnLook(presentation)) return null
   const { layout: planned } = sanitizeLayout(presentation.presentationData ?? presentationData)
   if (!planned) return null
-  const saved = await checkCopies.startForEveryone(await Slates.findOneAsync({ shareId: slateShareId }, { fields: { ...HIDING_FIELDS, ...PLAYER_SLATE_FIELDS } }))
+  const saved = await checkCopies.startForEveryone(await Slates.findOneAsync({ shareId: slateShareId }, { fields: { ...HIDING_FIELDS, ...PLAYER_SLATE_FIELDS, shareId: 1, userId: 1, orgId: 1 } }))
   // (a small talk plays its copy where 3D is on; a design's page does wherever the studio is)
   if (!directed && !solidsHere() && !(designHere() && saved?.nodes?.some((node) => node?.options?.page))) return null
   // The saved slate, when it has every note the deck shows; otherwise (an edit not saved yet) the
@@ -512,8 +514,7 @@ async function mayChangePublished(userId, row) {
 export async function playerChrome(slateDetails) {
   const none = { presentationMenuBgColorKey: null, presentationControlsColorKey: null, logoUrl: null }
   if (!slateDetails?.userId) return none
-  const author = await Meteor.users.findOneAsync(slateDetails.userId, { fields: { orgId: 1 } })
-  const orgId = author?.orgId
+  const orgId = await lookTeamOf(slateDetails)
   // The team's one slate style for the bar colors, and the square logo in use: the newest one
   // not removed (brandSettings.mjs, the same pick as the brand kit page).
   const orgSettings = orgId ? await OrganizationSettings.find({
@@ -636,8 +637,10 @@ method[CONSTANTS.methods.presentations.forPlayer] = async ({
   const slateHasChangedSincePresentationWasCreated =
     presentations[0]?.timestamp <= slateDetails?.lastSaved
 
-  if (user?.orgId) {
-    const orgSettings = await OrganizationSettings.find({ orgId: user.orgId, ...DEFAULT_PRESET_QUERY }).fetchAsync()
+  // (what the published one wears; for somebody who may not read the slate, or one not saved yet, their own team's, which says nothing of it)
+  const barOf = slateDetails && await canReadSlate(user._id, slateDetails, { inPage: true }) ? await lookTeamOf(slateDetails) : user.orgId
+  if (barOf) {
+    const orgSettings = await OrganizationSettings.find({ orgId: barOf, ...DEFAULT_PRESET_QUERY }).fetchAsync()
     const bar = barColors(defaultPreset(orgSettings)?.value)
     presentationMenuBgColorKey = bar.presentationMenuBgColorKey
     presentationControlsColorKey = bar.presentationControlsColorKey
@@ -1896,7 +1899,7 @@ export async function createPresentationFor({ userId, shareId, brief = '', style
  * they are drawn and presented as any slate. Counted like Present's plan: in the request it runs in (deckRequestFor
  * holds one for the whole call, so the points and the plan are one request), else in one of its own. The model and its
  * connection come from the presentation part's settings, never from here. → outline text (with how each section looks, where
- * 3D is on: { outline, looks }), or null when the answer held
+ * 3D is on: { outline, looks?, says? }), or null when the answer held
  * too little to draw; a meter refusal (402) is thrown as it is; the agent being unreachable is 'points-unavailable'.
  */
 export async function planDeckPointsFor({ userId, topic, brief = '' }) {
@@ -1919,9 +1922,11 @@ export async function planDeckPointsFor({ userId, topic, brief = '' }) {
     if (!response || response.abort) throw new Meteor.Error('points-unavailable', outWords(response, { words: false }) || planFailureReason(response))
     const toolUse = response?.json?.content?.find?.((part) => part.type === 'tool_use')
     const answer = toolUse?.input || response?.json
-    const outline = pointsOutline(answer)
+    const { asks, outline, says } = pointsBy(answer)
+    // what only the person knows, which nobody gave: asked for, never made up (nothing was made, so the request is given back)
+    if (asks) { markNothingMade({ asks: true }); throw new Meteor.Error('needs-facts', asks) }
     if (!outline) throw tooLittle
-    return solidsHere() ? { outline, looks: pointsLooks(answer) } : outline
+    return solidsHere() || says ? { outline, ...(solidsHere() && { looks: pointsLooks(answer) }), ...(says && { says }) } : outline
   }).catch((error) => {
     if (error === tooLittle) return null
     throw error

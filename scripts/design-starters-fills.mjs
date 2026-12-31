@@ -4,7 +4,13 @@ const place = 'The old grange at Wetherby Hollow\n1140 Upper Meadow Road'
 const ru = { day: 'Суббота, 18 сентября', time: 'в шесть вечера', place: 'Дом у реки\nНабережная, 14', reply: 'Ответьте до 1 августа: 555 0118' }
 const long = { day: 'Wednesday, September 28', time: 'half past five until about ten', place, reply: 'Say yes by Wednesday, August 12: maximiliana.bart@example.com' }
 const wed = { long: { names: ['Maximiliana', 'Bartholomew-James'], ...long }, other: { names: ['Ελευθερία', 'Κωνσταντίνος'], day: 'Σάββατο, 18 Σεπτεμβρίου', time: 'στις έξι το απόγευμα', place: 'Εκκλησία Αγίου Νικολάου\nΝαύπλιο', reply: 'Απαντήστε έως 1 Αυγούστου' }, bare: { names: ['Al', 'Jo'], day: 'May 2', place: 'Our garden' } }
+const post = (long, about, other, bare) => ({ long: { title: long, about }, other: { title: other }, bare: { title: bare } })
 const fills = {
+  'first-bowls': post('The Wetherby Hollow noodle house opens at last on May 12', 'Come early: the first fifty bowls are half price, all day', 'Открываем лапшичную', 'Ramen is here'),
+  'did-the-thing': post('Maximiliana Bartholomew has graduated with honors', 'Six years, three jobs, two moves, one very patient grandmother, and a degree in marine biology. We could not be prouder of her.', 'Екатерина закончила школу', 'Jo graduated'),
+  'pistachio-bar': post('Pistachio ice cream is back in Wetherby Hollow at last', 'Every day from noon until the last bar is gone, through September', 'Фисташковое мороженое', 'Pistachio'),
+  'long-lunch': post('Maximiliana turns ninety on Sunday, September 28', 'Lunch from half past twelve in the garden, coats advised', 'Бабушке девяносто', 'Lunch at Al’s'),
+  bunday: post('A dozen cinnamon buns for the whole street, $24', 'Order by Thursday at noon. Pick up on Saturday from eight, at the Wetherby Hollow Bakery', 'Булочки с корицей', 'Bake sale'),
   'reef-knot': wed, 'full-bloom': wed, 'two-brushes': wed,
   toasted: { long: { name: 'Maximiliana', age: 'thirty-seven', ...long }, other: { name: 'Екатерина', age: 'forty', ...ru }, bare: { name: 'Al', day: 'May 2', place: 'Our garden' } },
   'hat-dinosaur': { long: { name: 'Maximiliana', age: 'seven and a half', ...long }, other: { name: 'Ярослав', ...ru }, bare: { name: 'Bo', age: '3', day: 'May 2', place: 'Our house' } },

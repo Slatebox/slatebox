@@ -27,6 +27,8 @@ import { wrapData } from '../ai-control/render.mjs'
 import { authorTool, laneDraftCheck, parseLaneDraft } from './workshop-lane-draft.mjs'
 import { componentDraftCheck, componentTool, parseComponentDraft } from './workshop-component-draft.mjs'
 import { gridDraftCheck, gridTool, parseGridDraft } from './workshop-grid-draft.mjs'
+import { decided, draftBy, readOwnFacts, turnOf, withOwnFacts } from '../own-facts.mjs'
+import { listedIn } from '../exec/named-list.mjs'
 import { slateSaveCore, SlateEvents } from '../slate-save'
 import { nameOnBoard } from '../roster/board-names-meteor'
 import { readMoveLog, timeInLane, waitedLine } from '../workshop-move-log.mjs'
@@ -90,8 +92,10 @@ export function chatOnPreview({ shareId, workshop, message, history, files = nul
 // files: what is attached to the message, read, or null
 async function chatTurn(input, map, forUser = null, previewed = null, files = null) {
   // the tools, instructions and retry are prompts an administrator can edit (ai-control/prompts/workshop.mjs)
-  const tool = map ? mapChatTool() : laneTool()
-  const prepare = map ? prepareMapReply : prepareLaneReply
+  const tool = withOwnFacts(map ? mapChatTool() : laneTool())
+  const prepare = (given, workshop, selection) => turnOf(given, { prepare: args => (map ? prepareMapReply : prepareLaneReply)(args, workshop, selection), before: workshop,
+    known: [message, files?.words ?? '', ...history.map(one => one.content), JSON.stringify(workshop)].join('\n'),
+    isListed: listedIn([message, ...history.filter(one => one.role === 'user').map(one => one.content)], files?.own) })
   const { shareId, revision, message } = input || {}
   // Which board of the slate (its first, "main", when the page names none); `revision` is that board's own.
   const boardId = input?.boardId ?? MAIN_BOARD
@@ -172,7 +176,12 @@ async function chatTurn(input, map, forUser = null, previewed = null, files = nu
       throw new Meteor.Error('reply-unavailable', outWords(turn) || 'The model could not prepare a reply. Your board is still saved.')
     }
     await currentBoard()
-    if (turn.toolCall) return { ...prepare(turn.toolCall.arguments, workshop, selection), revision }
+    if (turn.toolCall) {
+      const made = prepare(turn.toolCall.arguments, workshop, selection)
+      // asked for what only they know, and proposed nothing: nothing was made
+      if (!made.workshop && readOwnFacts(turn.toolCall.arguments).own.kind === 'missing') markNothingMade({ asks: true })
+      return { ...made, revision }
+    }
     const reply = typeof turn.message.content === 'string' ? turn.message.content : turn.message.content.find(part => part.type === 'text').text
     // words alone propose nothing, so they never say to keep anything: no Keep is shown (board-reshape.mjs)
     return { reply: map ? reply : withoutDeadKeep(reply), workshop: null, revision }
@@ -248,8 +257,16 @@ async function draftWorkshop(brief, format = 'lanes', currentDraft, forYou = nul
       return { tool, parse: args => parseGridDraft(args, { message: brief }), instructions: personalInstructions(promptText('workshop.draft.grid'), forYou), check: toolCall => gridDraftCheck(toolCall, { tool, message: brief }) }
     },
   }[format]?.()
-  const tool = special?.tool || { ...authorTool, description: promptText('tool.draft_workshop') }
-  const parse = special?.parse || parseLaneDraft
+  const bare = special?.tool || { ...authorTool, description: promptText('tool.draft_workshop') }
+  // whether it needs what only the person knows is said in the same call (own-facts.mjs); a changed rule of a board needs none
+  const tool = base ? bare : withOwnFacts(bare)
+  const parse = given => (special?.parse || parseLaneDraft)(readOwnFacts(given).args)
+  // a board of lanes that lacks them is right with no cards on it, and steps that nobody gave are asked for, whatever stands beside
+  const asksOnly = !['lanes', 'component', 'grid'].includes(format)
+  const enough = toolCall => {
+    if (base || format === 'grid' || toolCall?.name !== tool.name || readOwnFacts(toolCall.arguments).own.kind !== 'missing') return false
+    try { return asksOnly || parse(toolCall.arguments).lanes.length > 0 } catch { return false }
+  }
   // (pictures and PDFs are parts of their own, which only the SDK's way carries)
   const send = files?.parts.length ? (request) => withHeldFiles({ ...request, sdkChat: true }, req) : req
   const plan = await send({
@@ -265,7 +282,9 @@ async function draftWorkshop(brief, format = 'lanes', currentDraft, forYou = nul
     // is read as that call (text-tool-call.mjs); the board's own check still runs on it. Only these opt in.
     ...((!special || special.check) && { textToolCalls: true }),
     maxResponseValidationRetries: 1,
-    validateResponse({ toolCall }) {
+    validateResponse({ toolCall: made }) {
+      if (enough(made)) return null
+      const toolCall = made && { ...made, arguments: readOwnFacts(made.arguments).args }
       // a lane board or a component: its slips repaired, and a retry that names what was wrong (workshop-lane-draft.mjs,
       // workshop-component-draft.mjs: a component is also held to the quality gate)
       if (!special || special.check) {
@@ -291,7 +310,11 @@ async function draftWorkshop(brief, format = 'lanes', currentDraft, forYou = nul
   if (plan.abort) throw new Meteor.Error('draft-unavailable', abortWords(plan) || outWords(plan, { words: !forYou || Boolean(forYou.agent) }) || (choseTheirModel(plan)
     ? `${plan.chosenLabel} could not return a usable draft. Check the model service and its tool-calling support, or choose another model in your AI settings.`
     : NO_DRAFT))
-  return parse(plan.toolCall.arguments)
+  const { own } = readOwnFacts(plan.toolCall.arguments)
+  decided(own)
+  // steps nobody gave are asked for, never drawn (native-conversation.js): nothing was made
+  if (!base && own.kind === 'missing' && asksOnly) { markNothingMade(); return null }
+  return draftBy(own, parse(plan.toolCall.arguments), listedIn([brief], files?.own))
 }
 
 // A For you draft's instructions: the component's or page's own, then what is known about the person and why the

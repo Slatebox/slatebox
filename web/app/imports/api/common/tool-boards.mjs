@@ -8,7 +8,7 @@
 //
 // Where a board's cards came from is kept on its slate as options.boardSource[boardId], server-written and its owner's
 // alone (makers-words.mjs, protected-options.mjs):
-//   { from: 'tool', ref, name, subject, state, readAt, count, more, partial, scope, scopes, scopeKind }
+//   { from: 'tool', ref, name, subject, state, readAt, count, more, partial, scope, scopes, scopeKind, held, shared, keep }
 //   { from: 'examples', cards: { <card id>: <its label> } }    cards the agent wrote as examples on a general subject
 import { tidyText } from './personal-facts.mjs'
 
@@ -19,6 +19,8 @@ const DAYS = 14
 
 const lane = (id, label) => Object.freeze({ id, label })
 const subject = (value) => Object.freeze({ ...value, lanes: Object.freeze(value.lanes) })
+// GitHub has no "tasks": a checklist of them is not its issues
+const ISSUES = /\b(issues?|tickets?|bugs?|sprints?|backlogs?|triage|stand-?ups?|assigned)\b/i
 const TICKETS = /\b(issues?|tickets?|bugs?|sprints?|cycles?|backlogs?|triage|stand-?ups?|tasks?|stories|assigned)\b/i
 
 /**
@@ -36,7 +38,7 @@ export const WORK_TOOLS = Object.freeze({
         lanes: [lane('draft', 'Draft'), lane('review', 'In review'), lane('checks', 'Checks passing'), lane('approved', 'Approved'), lane('merged', 'Merged lately')],
       }),
       issues: subject({
-        is: TICKETS, what: ['issue', 'issues'],
+        is: ISSUES, what: ['issue', 'issues'],
         reads: 'Reads your open issues from GitHub',
         none: 'You have no open issues on GitHub: none assigned to you, and none you opened.',
         lanes: [lane('assigned', 'Assigned to me'), lane('opened', 'Opened by me'), lane('closed', 'Closed lately')],
@@ -113,10 +115,9 @@ export function toolOfBoard({ tools = [], uses = [], words = [], asked = false }
   if (!asked) return null
   const mine = /\b(my|mine|our|me)\b/i.test(text)
   for (const [ref, tool] of Object.entries(WORK_TOOLS)) {
-    if (!mine) break
     const key = about(ref)
-    // pull requests are GitHub's; issues belong to a tool only where it is named
-    if (key && (tool.say.test(text) || (ref === 'github' && key === 'prs'))) {
+    // named with what it holds; "my open PRs" are GitHub's without its name, where issues could be any tool's
+    if (key && (tool.say.test(text) || (mine && ref === 'github' && key === 'prs'))) {
       return { ref, name: tool.name, subject: key, connected: tools.some((item) => item?.cardId === ref) }
     }
   }
@@ -136,10 +137,38 @@ export function exampleSource(workshop) {
   const cards = Object.fromEntries((workshop?.cards ?? []).filter((card) => card.label).map((card) => [card.id, card.label]))
   return Object.keys(cards).length ? { from: 'examples', cards } : null
 }
+// never half an emoji (a cut through its two halves)
+const shorten = (words, max) => (words.length <= max ? words : `${words.slice(0, max - 1).replace(/[\uD800-\uDBFF]$/, '').replace(/\s+\S{0,12}$/, '')}…`)
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+// a day of about the last year, else the month and its year
+const dated = (on, now) => {
+  const at = new Date(on ?? NaN)
+  if (!Number.isFinite(at.getTime())) return null
+  return `${MONTHS[at.getUTCMonth()]} ${now - at.getTime() > 330 * 86_400_000 ? at.getUTCFullYear() : at.getUTCDate()}`
+}
+
+/** An item as its card says it: its title, where it is, whose, and the day it was opened, in the 80 characters a card holds. */
+export function itemLabel({ title, where, by, on, asked = false }, now = Date.now()) {
+  const tail = [where && shorten(where, 28), by && shorten(by, 18), dated(on, now)].filter(Boolean).join(' · ')
+  const head = `${asked ? 'Review: ' : ''}${String(title || '').replace(/\s+/g, ' ').trim()}`
+  return `${shorten(head, LABEL - tail.length - 3)} · ${tail}`
+}
+/** The cards of what was read, newest first, as many as `room` holds: { cards, open }, open the number not finished. */
+export function itemCards({ items = [], room = READ_CARDS }) {
+  const late = new Set(['merged', 'closed', 'done'])
+  const lately = items.filter((item) => late.has(item.lane)).slice(0, 5)
+  const open = items.filter((item) => !late.has(item.lane)).slice(0, Math.max(0, room - lately.length))
+  return { open: open.length, cards: [...open, ...lately].slice(0, room).map((item) => ({ id: `tw${item.id}`, label: itemLabel(item), laneId: item.lane, asNote: { link: { type: 'url', data: item.url, show: true } } })) }
+}
+
+/** What tells which tool an idea is about: its title and brief; why it was suggested only where it says it uses one. */
+export const ideaWords = ({ title, why, brief, tools = [] }) => [title, brief, ...(tools?.length ? [why] : [])]
+
 /** What the idea's card says Build it will do, before the press; null for a general subject. */
-export function readsLine({ title, why, brief, tools: uses = [] } = {}) {
+export function readsLine(idea = {}) {
+  const uses = idea.tools ?? []
   const connected = uses.map((name) => ({ name, cardId: Object.keys(WORK_TOOLS).find((ref) => WORK_TOOLS[ref].is.test(name)) ?? null }))
-  const tool = toolOfBoard({ tools: connected, uses, words: [title, brief, why] })
+  const tool = toolOfBoard({ tools: connected, uses, words: ideaWords(idea) })
   if (!tool) return null
   return workSubject(tool.ref, tool.subject)?.reads ?? `Opens with its lanes and no cards: Slatebox cannot fill a board from ${tool.name} yet`
 }
@@ -149,23 +178,45 @@ export function sourceWords(source) {
   const name = source?.name || 'that tool'
   const [one, many] = workSubject(source?.ref, source?.subject)?.what ?? ['item', 'items']
   const none = workSubject(source?.ref, source?.subject)?.none
+  // a board that was filled before keeps its cards when a later read fails
+  // one organization or repository chosen: what is said is about that one
+  const chosen = typeof source?.scope === 'string' && source.scope ? source.scope : null
+  const left = source?.held > 0 ? 'its cards are from an earlier look' : 'this board is empty'
   switch (source?.state) {
     case 'filled': {
       const count = source.count ?? 0
       const more = source.more > 0 ? `, and ${source.more} more on ${name}` : ''
-      return { text: `${count} ${count === 1 ? one : many} from your ${name}${more}.`, act: 'read' }
+      const partial = source.partial ? ` ${name} left some of it out this time.` : ''
+      const at = chosen ? ` in ${chosen}` : ''
+      return { text: `${count} ${count === 1 ? one : many} from your ${name}${at}${more}.${partial}`, act: 'read' }
     }
-    case 'none': return { text: none ?? `${name} has nothing for this board.`, act: 'read' }
-    case 'failed': return { text: `Slatebox could not read your ${name} just now, so this board is empty.`, act: 'read' }
-    case 'connect': return { text: `${name} is not connected, so this board is empty.`, act: 'connect' }
-    case 'sign_in': return { text: `${name} needs you to sign in again, so this board is empty.`, act: 'connect' }
-    case 'not_allowed': return { text: `Slatebox may not look up ${many} in your ${name}, so this board is empty. You can allow it under Integrations.`, act: 'integrations' }
+    case 'none': return { text: chosen ? `No open ${many} for you in ${chosen} on ${name}.` : none ?? `${name} has nothing for this board.`, act: 'read' }
+    case 'failed': return { text: `Slatebox could not read your ${name} just now, so ${left}.`, act: 'read' }
+    case 'connect': return { text: `${name} is not connected, so ${left}.`, act: 'connect' }
+    case 'sign_in': return { text: `${name} needs you to sign in again, so ${left}.`, act: 'connect' }
+    case 'sign_up': return { text: `Sign up, and you can connect your ${name}. Until then this board is empty: nothing was made up.`, act: 'signup' }
+    case 'not_allowed': return { text: `Slatebox may not look up ${many} in your ${name}, so ${left}. You can allow it under Integrations.`, act: 'integrations' }
     case 'unsupported': return { text: `Slatebox cannot fill a board from ${name} yet, so this one has its lanes and no cards. Nothing was made up.`, act: null }
-    default: return { text: `This board holds no ${many} yet: Slatebox has not read your ${name}. Nothing was made up.`, act: null }
+    default: return source?.shared
+      ? { text: `Others can open this slate, so Slatebox has not put your ${many} on it. Read your ${name} to show them here.`, act: 'read' }
+      : { text: `This board holds no ${many} yet: Slatebox has not read your ${name}. Nothing was made up.`, act: 'read' }
   }
 }
+/** What a filled board's owner is told once: what moving a card does, and who sees the titles. */
+export const FILLED_WORDS = Object.freeze({
+  moves: (name) => `Moving a card here changes nothing on ${name}.`,
+  private: 'Titles can come from private repositories and projects, and are now on this slate: whoever you share it with sees them.',
+  privateHere: 'Some titles may be private.', more: 'Options',
+  read: 'Read again', retry: 'Try again', first: (name) => `Read my ${name}`, connect: (name) => `Connect ${name}`, signIn: (name) => `Sign in to ${name}`, integrations: 'Open Integrations',
+  keep: 'Keep this board up to date', keeps: (name) => `Reads your ${name} again when you open this slate. Whoever can open it sees what is new.`, signUp: 'Sign up',
+  all: 'Everything', which: Object.freeze({ owner: 'Which organization?', repo: 'Which repository?' }),
+})
+/** Whether the tool people call by this name is among a person's connected ones: Jira's card is "Jira, Confluence and Loom". */
+export const isConnected = (name, tools = []) => tools.some((tool) => tool?.name === name || workTool(tool?.cardId)?.name === name || String(tool?.name ?? '').split(/,\s+|\s+and\s+/).includes(name))
+export const NOT_IN_CLASS = 'No tool is read on a class’s slate or for a student’s account.'
+/** What an answer in a conversation says of a tool's board: what is on it, and that private titles are now on the slate. */
+export const sourceReply = (source) => [sourceWords(source).text, ...(source?.state === 'filled' ? [FILLED_WORDS.private] : [])].join(' ')
 export const EXAMPLE_WORDS = Object.freeze({
   text: 'These cards are examples, written by the agent. Clear them and add your own.',
   clear: 'Clear the examples', keep: 'Keep them',
 })
-export { LABEL as CARD_LABEL }

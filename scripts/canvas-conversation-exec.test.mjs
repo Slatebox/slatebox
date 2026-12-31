@@ -103,6 +103,19 @@ test("the row a kept drawing is stored as is one the page draws, with the lines 
   }
 });
 
+test("where 3D is off, a design's page this server laid out is kept with its thin lines, and nobody else's note is that low", async (t) => {
+  const was = process.env.SLATEBOX_3D;
+  process.env.SLATEBOX_3D = "0";
+  t.after(() => { if (was === undefined) delete process.env.SLATEBOX_3D; else process.env.SLATEBOX_3D = was; });
+  const { world, conversation, principal } = setup(t);
+  const line = { kind: "add_nodes", count: 1, ids: ["rule"], shape: "rectangle", text: "", x: 900, y: 40, width: 400, height: 2, style: { borderWidth: 0, backgroundColor: "#1d5a43" } };
+  const writes = [{ n: 1, method: "slates.applyOperations", input: { shareId: "demo", plan: { message: "A page", operations: [line] }, userMessage: "", expectedRevision: world.slate("demo").revision ?? 0 } }];
+  await assert.rejects(conversation.keep({ principal, writes, execId: "exec-note" }), { code: "invalid_operation_plan", message: /height must be a number from 20/ });
+  assert.equal(world.slate("demo").nodes.length, 2);
+  await conversation.keep({ principal, writes, execId: "exec-page", ownPage: true });
+  assert.equal(world.slate("demo").nodes.at(-1).options.height, 2);
+});
+
 test("a design's page is saved as it was shown: no note grows and pushes the ones below it", async (t) => {
   // three words of 40 in a box as tall as they are, a line right under them, and a thin rule: what the page's own layout measured
   const at = (id, y, height, text, fontSize) => ({ kind: "add_nodes", count: 1, ids: [id], shape: "rectangle", text, x: 900, y, width: 300, height, style: { fontSize } });

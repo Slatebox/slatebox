@@ -10,6 +10,8 @@
 // own board builder share it) and its meter (the drafting's), and the library's daily branch allowance, checked
 // before the drafting so a refused draft is never billed.
 import { buildProblems } from '../personal/core.mjs'
+import { boardFor } from '../tool-boards/draft.mjs'
+import { sourceReply, toolSource } from '../../imports/api/common/tool-boards.mjs'
 import { repairComponent } from '../../imports/api/common/builder-freeform.mjs'
 import { buildQuizBoard, QUIZ_LIMITS } from '../../imports/api/common/learn/quiz.mjs'
 import { readQuizKey, validateWorkshop } from 'slateboxjs/workshops/model'
@@ -28,7 +30,9 @@ const fail = (status, code, message, details) => Object.assign(new Error(message
  * deps: {
  *   draft({ userId, brief, format })   → the drafted board (workshops.js draftForAgent), or throws the drafting's refusal
  *   library                            canBuildDrafted(principal) (throws when today's branches are spent),
- *                                      buildDrafted(principal, { workshop, title }) → { shareId, revision, boardId }
+ *                                      buildDrafted(principal, { workshop, title, source }) → { shareId, revision, boardId }
+ *   connectedTools?(userId)            → [{ name, cardId }]: a board about one of them holds its own items or none
+ *   fill?(principal, { shareId })      puts them there (server/tool-boards) → { sources: { [boardId]: source }, revision }
  *   chat({ userId, map, input })       smartComponents.refine: one turn of the board's own conversation (workshops.js
  *                                      chatForAgent) → { reply, workshop | null, override?, action? }
  *   editsBetween(before, after)        the workshop_edits that turn one board into the other (the engine's kits)
@@ -39,7 +43,7 @@ const fail = (status, code, message, details) => Object.assign(new Error(message
  */
 export const REFINE_LIMITS = Object.freeze({ words: 1200 })
 export { QUIZ_LIMITS }
-export function createComponentDrafts({ draft, library, chat = null, editsBetween = null, saveKeys = null }) {
+export function createComponentDrafts({ draft, library, chat = null, editsBetween = null, saveKeys = null, connectedTools = null, fill = null }) {
   /**
    * kind quiz: a knowledge check built from the questions the agent wrote (no drafting, so nothing is metered): a board
    * of columns whose cards are answer chips, its answer rule, and its answers kept apart from the board.
@@ -73,14 +77,26 @@ export function createComponentDrafts({ draft, library, chat = null, editsBetwee
     if (kind === 'quiz') return draftQuiz(principal, input, description)
     // today's branch allowance first: the drafting is billed, so a draft that would be refused is never made
     await library.canBuildDrafted(principal)
-    const drafted = await draft({ userId: principal.userId, brief: description, format: kind })
-    const problems = buildProblems(drafted, kind, description)
-    // what the quality gate found is written for an agent: it goes back in details, for the next try
-    if (problems.length) throw fail(422, 'weak_draft', COMPONENT_DRAFT_WORDS.weakDraft, { problems: problems.map((problem) => String(problem).slice(0, 400)).slice(0, 12) })
-    const board = kind === 'grid' ? drafted : repairComponent(drafted, { message: description }).workshop
-    const title = (typeof input.title === 'string' && input.title.trim() ? input.title.trim() : board.title || 'Untitled smart component').slice(0, COMPONENT_DRAFT_LIMITS.title)
-    const made = await library.buildDrafted(principal, { workshop: { ...board, title }, title })
-    return { shareId: made.shareId, revision: made.revision, boardId: made.boardId, kind, title, outline: outlineOf(board, kind) }
+    const named = typeof input.title === 'string' ? input.title.trim() : ''
+    const { board, source, say } = await boardFor({
+      tools: connectedTools ? await connectedTools(principal.userId) : [], words: [named, description], asked: true, title: named,
+      async draft() {
+        const drafted = await draft({ userId: principal.userId, brief: description, format: kind })
+        const problems = buildProblems(drafted, kind, description)
+        // what the quality gate found is written for an agent: it goes back in details, for the next try
+        if (problems.length) throw fail(422, 'weak_draft', COMPONENT_DRAFT_WORDS.weakDraft, { problems: problems.map((problem) => String(problem).slice(0, 400)).slice(0, 12) })
+        return kind === 'grid' ? drafted : repairComponent(drafted, { message: description }).workshop
+      },
+    })
+    const title = (named || board.title || 'Untitled smart component').slice(0, COMPONENT_DRAFT_LIMITS.title)
+    const made = await library.buildDrafted(principal, { workshop: { ...board, title }, title, source })
+    const after = source.from === 'tool' && fill ? await fill(principal, { shareId: made.shareId }) : null
+    const cards = after?.sources[made.boardId]?.count
+    // the agent hears what its person reads beside the board: whose items these are, or why there are none
+    const note = source.from === 'tool' ? sourceReply(after?.sources[made.boardId] ?? toolSource(source)) : say ?? null
+    // a board from a tool is a board of lanes whatever was asked, and the outline says how many cards it really holds
+    const outline = outlineOf(board, source.from === 'tool' ? 'component' : kind)
+    return { shareId: made.shareId, revision: after?.revision ?? made.revision, boardId: made.boardId, kind: source.from === 'tool' ? 'component' : kind, title, outline: { ...outline, ...(cards && { cards }) }, ...(note && { note }) }
   }
   /**
    * smartComponents.refine: the person's agent asks a board in plain words, as the person asks it in its

@@ -12,6 +12,7 @@ import { DOOR, firstMakes, groupLink, makeLink, makeOf } from '../../../api/comm
 import { BARE } from '../../../api/common/make/bare.mjs'
 import { pickedLine } from '../../../api/common/make/picked-line.mjs'
 import { hasStarters } from '../../../api/common/make/kinds.mjs'
+import { LOOK_WORDS, lookAsk, lookFor, lookOf } from '../../../api/common/make/ready-look.mjs'
 import { space } from '../../common/AccountLayout'
 import EnterpriseSlot from '../../common/EnterpriseSlot'
 import MakeBox from './MakeBox'
@@ -40,6 +41,9 @@ const WAIT_MS = 3000
 const STRIP_ROOM = { minHeight: { xs: 200, sm: 232 } }
 // what stands among the first choices already
 const FIRST_IDS = firstMakes({ on: { designs: true, infographics: true } }).map(({ id }) => id)
+// The finished pages to look through: fetched when they are asked for.
+const ReadyGallery = lazy(() => import('./ReadyGallery'))
+ReadyGallery.what = 'The finished pages'
 
 export const DOOR_COLUMNS = { xs: 'repeat(2, minmax(0, 1fr))', md: 'repeat(4, minmax(0, 1fr))' }
 const SMALL_COLUMNS = { xs: 'repeat(2, minmax(0, 1fr))', sm: 'repeat(4, minmax(0, 1fr))', md: 'repeat(6, minmax(0, 1fr))' }
@@ -75,10 +79,21 @@ export default function DoorPage({ search, text, setText, focusWords, returning,
     for (const [name, does] of Object.entries(all)) window.addEventListener(name, does)
     return () => { for (const [name, does] of Object.entries(all)) window.removeEventListener(name, does) }
   }, [])
-  // with files it is a message like any other, in the conversation beside a new slate
-  const submit = () => { const batch = files.take(); if (batch) act.hand({ make: door.tag, text: text.trim(), files: batch }); else maker.submit() }
   const row = makeOf(door.tag)
-  const designs = row?.opens === 'design' && hasStarters(row.id)
+  // looking through the finished pages: by the button, by saying so ("Show me your newsletters"), or by a link (?look=news)
+  const [looking, setLooking] = useState(() => { try { const id = new URLSearchParams(search).get('look'); return id === null ? null : lookOf(id)?.id ?? 'news' } catch { return null } })
+  const look = (family) => { door.setTag(null); setLooking(family ?? 'news') }
+  useEffect(() => { if (door.tag) setLooking(null) }, [door.tag])
+  // with files it is a message like any other, in the conversation beside a new slate
+  const submit = () => {
+    const batch = files.take(), asked = batch ? null : lookAsk(text)
+    if (batch) return act.hand({ make: door.tag, text: text.trim(), files: batch })
+    if (!asked) return maker.submit()
+    maker.clear(); setText(''); return look(asked.family)
+  }
+  const lookLine = text.trim() ? LOOK_WORDS.worded : LOOK_WORDS.line
+  const family = row?.opens === 'design' ? lookFor(row.id) : null
+  const designs = row?.opens === 'design' && (hasStarters(row.id) || Boolean(family))
   const status = maker.asked?.question ?? (row ? (door.read.line && text.trim() ? door.read.line : pickedLine(row)) : door.line ?? '')
   // Enter opens an empty slate for somebody who has been here: the box has the keyboard, but on a phone it would only cover the page
   const [desk] = useState(() => { try { return window.matchMedia('(min-width: 900px) and (pointer: fine)').matches } catch { return false } })
@@ -88,7 +103,7 @@ export default function DoorPage({ search, text, setText, focusWords, returning,
   useEffect(() => { if (drawn) startPage.stands() }, [drawn])
   // Under a filter what stands below the finished ones comes once they are known, or known to be none, so it never moves. A read
   // that takes longer holds it back no more, and the room stays as it is.
-  const [came, setCame] = useState(null), filter = designs || door.group === 'all' ? null : door.group
+  const [came, setCame] = useState(null), filter = designs || looking || door.group === 'all' ? null : door.group
   const come = (known) => setCame((was) => (was?.filter === filter ? was : { filter, known }))
   useEffect(() => { if (!filter) return undefined; const timer = setTimeout(() => come(false), WAIT_MS); return () => clearTimeout(timer) }, [filter]) // eslint-disable-line react-hooks/exhaustive-deps
   const here = !filter || came?.filter === filter
@@ -109,18 +124,29 @@ export default function DoorPage({ search, text, setText, focusWords, returning,
     <MakeBox big text={text} onText={setText} row={row} files={files} over={over} onClear={maker.clear} onSubmit={submit} ready={maker.ready || files.items.length > 0} inputRef={inputRef} focus={!early && (focusWords || Boolean(linked) || (returning && desk))}
       input={{ 'data-first-text': '', ...(onTalk ? {} : { 'data-start-talk': '' }) }} />
     <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 2, rowGap: 1, mt: space.group, mb: space.text, minHeight: 32 }}>
-      <MakeGroups big group={designs ? null : door.group} onGroup={(id) => { if (designs) maker.clear(); door.setGroup(id) }} has={door.has} />
+      <MakeGroups big group={designs || looking ? null : door.group} onGroup={(id) => { if (designs) maker.clear(); setLooking(null); door.setGroup(id) }} has={door.has} />
       {/* (while it says nothing it takes no line of its own on a phone) */}
       <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1, minWidth: 0, '&:not(:has(> :not(:empty)))': { position: 'absolute' } }}>
         <Typography role="status" aria-live="polite" data-make-line="" sx={{ fontSize: 15, fontWeight: 600, color: 'primary.main' }}>{status}</Typography>
         {maker.asked?.need === 'day' && <Button size="small" variant="outlined" data-make-skip="" onClick={maker.skip} sx={{ borderRadius: 5 }}>{DOOR.noDate}</Button>}
       </Box>
     </Box>
-    {drawn && !designs && <React.Suspense fallback={null}><Ready part="fits" text={door.said} kind={door.read.kinds[0] ?? null} /></React.Suspense>}
-    {designs
+    {drawn && !designs && !looking && <React.Suspense fallback={null}><Ready part="fits" text={door.said} kind={door.read.kinds[0] ?? null} /></React.Suspense>}
+    {looking && !designs ? <Box component="section" aria-label={LOOK_WORDS.title} data-make-looking="">
+      <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 2, mb: space.text }}>
+        <Typography sx={{ fontSize: 15, color: 'text.secondary' }}>{lookLine}</Typography>
+        <Button data-make-back="" onClick={() => setLooking(null)} sx={quiet}>{LOOK_WORDS.back}</Button>
+      </Box>
+      <React.Suspense fallback={<Box sx={{ minHeight: 320 }} />}><ReadyGallery key={looking} family={looking} big cols={DOOR_COLUMNS} gap={1.5} onPick={(one) => maker.design({ ...one, text })} /></React.Suspense>
+    </Box> : designs
       ? <Box component="section" aria-label={`${row.label} designs`} data-make-designs="">
-        <Typography sx={{ fontSize: 15, color: 'text.secondary', mb: space.text }}>Pick one and change anything. Your words go on as you type.</Typography>
-        <React.Suspense fallback={<Box sx={{ minHeight: 320 }} />}><MakeStarters make={row.id} text={text} big cols={DOOR_COLUMNS} gap={1.5} onPick={(one) => maker.design({ ...one, make: row.id, text })} onDraw={maker.submit} /></React.Suspense>
+        {hasStarters(row.id) && <><Typography sx={{ fontSize: 15, color: 'text.secondary', mb: space.text }}>Pick one and change anything. Your words go on as you type.</Typography>
+        <React.Suspense fallback={<Box sx={{ minHeight: 320 }} />}><MakeStarters make={row.id} text={text} big cols={DOOR_COLUMNS} gap={1.5} onPick={(one) => maker.design({ ...one, make: row.id, text })} onDraw={maker.submit} /></React.Suspense></>}
+        {family && <>
+          {hasStarters(row.id) && <Typography component="h2" sx={{ fontWeight: 700, fontSize: 18, mt: space.group }}>{LOOK_WORDS.title}</Typography>}
+          <Typography sx={{ fontSize: 15, color: 'text.secondary', mb: space.text }}>{lookLine}</Typography>
+          <React.Suspense fallback={<Box sx={{ minHeight: 320 }} />}><ReadyGallery family={family} only make={row.id} big cols={DOOR_COLUMNS} gap={1.5} onPick={(one) => maker.design({ ...one, text })} /></React.Suspense>
+        </>}
       </Box>
       : door.group === 'all' ? <>
         <MakeTiles big label={DOOR.question} rows={door.rows} on={kinds} enter={enter} last={door.last} cols={DOOR_COLUMNS} gap={1.5} onPick={maker.pick} />
@@ -137,6 +163,7 @@ export default function DoorPage({ search, text, setText, focusWords, returning,
         <Typography component="span" sx={{ fontSize: 15, fontWeight: 600, mr: 1 }}>{DOOR.have}</Typography>
         {onImport && <Button data-start-import="" onClick={onImport} sx={quiet}>{DOOR.import}</Button>}
         <Button data-start-picture="" onClick={() => act.hand({ make: 'picture', text: '' })} sx={quiet}>{DOOR.picture}</Button>
+        <Button data-start-look="" onClick={() => { look(null); window.scrollTo?.({ top: 0 }) }} sx={quiet}>{LOOK_WORDS.button}</Button>
         {!returning && <Button data-start-empty="" onClick={act.empty} sx={quiet}>{makeOf('empty').label}</Button>}
         {onTalk && <Button data-start-talk="" onClick={onTalk} sx={quiet}>Talk it through with Slatebox</Button>}
       </Box>

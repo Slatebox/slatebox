@@ -275,6 +275,26 @@ test('with the slate open, a PDF, a PNG, an SVG and the slides are drawn here as
   }
 })
 
+test('a design that still says "Your name or group" says so with every file, drawn here or by the server, and not with a picture of some notes only', async () => {
+  const { user: before } = globalThis.__paySheetTest, SAYS = '“Your name or group” is still a stand-in. The file says just that.'
+  const notes = (text) => [{ options: { id: 'p1', page: { name: 'Flyer' }, xPos: 0, yPos: 0, width: 816, height: 1056 } }, { options: { id: 'w1', pageId: 'p1', slot: 'words', text, xPos: 40, yPos: 40, width: 300, height: 40 } }]
+  answers = { 'exports.slate': (a) => ({ url: 'https://app.slatebox.test/exports/t/q1', fileName: `q1.${a.format}` }) }
+  globalThis.__drawnTest = async (draw) => ({ fileName: `here.${draw.format}`, notes: [] })
+  globalThis.__paySheetTest.user = () => ({ _id: 'ada', isAnonymous: false })
+  const chat = await mount(card('download as PDF')), said = () => chat.q('[data-download-done]').textContent
+  const press = async (format) => { await click(chat.q(`[data-download-format="${format}"]`)); await click(chat.q('[data-download-go]')); for (let i = 0; i < 20 && !chat.q('[data-download-done]'); i++) await settle() }
+  try {
+    win.slate = { nodes: {}, getAllNodes: () => notes('Your name or group') }
+    await press('pdf'); assert.equal(said(), `Downloaded here.pdf.${SAYS}`)
+    await press('drawio'); assert.equal(said(), `Downloaded q1.drawio. Open it again (for 15 minutes).${SAYS}`)
+    await press('png'); assert.equal(said(), `Downloaded here.png.${SAYS}`)
+    await click(chat.q('[data-download-png="selected"]')); await press('png'); assert.equal(said(), 'Downloaded here.png.')
+    await press('pptx'); assert.equal(said(), `Downloaded here.pptx.${SAYS}`, 'PowerPoint has the whole slate, whatever is checked for a picture')
+    win.slate = { nodes: {}, getAllNodes: () => notes('Harbor School') }
+    await press('pdf'); assert.equal(said(), 'Downloaded here.pdf.')
+  } finally { delete win.slate; globalThis.__paySheetTest.user = before; await chat.done() }
+})
+
 test('"a PowerPoint I can edit": the same card on Editable notes; Download calls slates.editablePowerPoint and says what the file changes', async () => {
   calls.length = 0
   answers = { 'slates.editablePowerPoint': { url: 'https://app.slatebox.test/exports/t/q1.pptx', fileName: 'q1.pptx', warnings: ['One picture was left out.'] }, 'exports.presentation': { url: 'https://app.slatebox.test/exports/t/deck.pptx', fileName: 'deck.pptx' } }

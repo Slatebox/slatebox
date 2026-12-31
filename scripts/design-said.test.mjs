@@ -42,6 +42,20 @@ test('"change it to blue" is a color and "to bold" a style: letters inside words
   for (const end of ['a.b', '@', 'zq']) { const from = performance.now(); wordAt(`${'a-'.repeat(100000)}${end}`, 'a'); assert.ok(performance.now() - from < 1000, `${end}: ${Math.round(performance.now() - from)} ms`) }
 })
 
+test('a weekday that says which buns they are is not the date: "Six Sunday, January 24 buns" is never written', async () => {
+  let slate = { options: { id: 's' }, nodes: [] }
+  for (const plan of pagedPlans(await loadStarter('bunday'), { first: 'post' }).plans) slate = applyPlanToJSON(slate, plan).slate
+  const made = () => world({ nodes: structuredClone(slate.nodes), host: { pageInView: () => 'post_page', made: () => ({ make: 'post', starter: 'bunday', text: '' }) } }), all = (w) => texts(w.nodes()).join(' | ')
+  const w = made(), { reply } = await w.ask('Change the date to January 24')
+  assert.match(all(w), /Six Sunday buns/)
+  assert.match(all(w), /January 24/)
+  assert.doesNotMatch(all(w), /January 24 buns/)
+  assert.match(reply, /January 24/)
+  // (another weekday is what the buns are called by)
+  const other = made()
+  await other.ask('change Sunday to Saturday')
+  assert.match(all(other), /Six Saturday buns/)
+})
 test('words for words change whole words only', async () => {
   const w = world({ nodes: invitation({ first: true }) })
   assert.equal(await w.ask('change turd to Sunday'), null)

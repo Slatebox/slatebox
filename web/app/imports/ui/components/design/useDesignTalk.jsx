@@ -18,6 +18,7 @@ import executeSlateOperations from '../../../api/client/executeSlateOperations'
 import { askForPhotos, PHOTO_WORDS_LATER } from '../photos/photoBus'
 import { PREVIEW_GONE, PREVIEW_SHOWN } from '../../../api/client/kept-view.mjs'
 import { asOwnStep } from '../../../api/client/replaceSlate.mjs'
+import { focusNote } from '../../common/note-focus.mjs'
 import { inClear, showPage } from '../../common/showPage.mjs'
 import { boardNotes } from '../../common/boardNotes.mjs'
 import { pageMostSeen } from '../../../api/common/design/bar-place.mjs'
@@ -25,7 +26,7 @@ import { plainError } from '../../../api/common/plain-error.mjs'
 import { partSoon } from './partSoon.mjs'
 import { useReleaseHold } from '../../../api/client/release-hold.mjs'
 import { lazyQuiet as lazy } from '../../common/guarded'
-import { callForTeam, pageTeam } from '../../common/page-team'
+import { pageTeam } from '../../common/page-team'
 import { markAgentKept } from '../GuestSaveNudge'
 import { countPreview } from '../../../api/client/ownCounts'
 import MakeTag from '../make/MakeTag'
@@ -98,8 +99,9 @@ export default function useDesignTalk({ shareId, slateNow, readNodes, selection,
       pageInView: () => props.current.near ?? mod.pageInView(nodes(), props.current.readFrame?.()),
       can: { cutOut: cutOutHere() }, cutOut: askCutOut, phone: () => props.current.phone, made: () => props.current.made?.() ?? null,
       prepare: (plan) => SlateOperations.designReady?.(plan),
-      // (of the team this page shows: with another one open by now that is said, never another team's colors)
-      kit: () => callForTeam('brand.get').catch((error) => (error?.error === 'team_switched' ? { refused: error.reason } : { hasKit: false })),
+      // (the kit of the slate's own team; with another team open by now than the page shows, that is said)
+      kit: () => Meteor.callAsync('canvasConversation.teamKit', shareId, { teamId: pageTeam() }).catch((error) => (error?.error === 'team_switched' ? { refused: error.reason } : { hasKit: false })),
+      team: pageTeam,
       logo: (how = {}) => Meteor.callAsync('canvasConversation.teamLogo', shareId, { ...how, teamId: pageTeam() }).catch(() => null),
       call: (method, ...args) => told(args[1], () => Meteor.callAsync(method, ...args)),
       watch: watchDesign, change: setState,
@@ -111,8 +113,8 @@ export default function useDesignTalk({ shareId, slateNow, readNodes, selection,
         const all = plans.map((operations) => ({ message: label, operations }))
         for (const plan of all) await SlateOperations.designReady?.(plan)
         return asOwnStep(slate.v2, async () => {
-          if (all.length === 1) return executeSlateOperations({ slate, plan: all[0], userMessage: label, as: 'own' })
-          return slate.v2.ownStep(async () => { for (const plan of all) await executeSlateOperations({ slate, plan, userMessage: label }) })
+          if (all.length === 1) return executeSlateOperations({ slate, plan: all[0], userMessage: label, as: 'own', laidOut: true })
+          return slate.v2.ownStep(async () => { for (const plan of all) await executeSlateOperations({ slate, plan, userMessage: label, laidOut: true }) })
         })
       },
       undo: () => engine()?.undo?.(), canUndo: () => Boolean(engine()?.undoRedoState?.().canUndo), mark,
@@ -271,7 +273,7 @@ export default function useDesignTalk({ shareId, slateNow, readNodes, selection,
       const mine = choice?.turn === turnId ? choice : null, done = last?.turn === turnId ? last : null
       return mine || done ? <Suspense fallback={null}><TakesCard choice={mine} last={done} busy={busy || working} phone={phone}
         onPick={(one) => press((t) => t.pick(one))} onMore={() => press((t) => t.more())} onDrop={() => press((t) => { t.drop(); return { reply: 'Gone. Nothing on your slate changed.', turn: turnId } })}
-        onUndo={() => press((t) => t.undo())} onOthers={() => press((t) => t.others())} onSlide={(value) => press((t) => t.slide(value))}
+        onUndo={() => press((t) => t.undo())} onOthers={() => press((t) => t.others())} onSlide={(value) => press((t) => t.slide(value))} onFill={(id) => focusNote(props.current.slateNow()?.v2 ?? props.current.slateNow(), id, { reduced: Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) })}
         onLook={(one) => { talk.current?.mark(one.key); if (phone) { marked.current = one.page; lookAt() } }} /></Suspense> : null
     },
   }

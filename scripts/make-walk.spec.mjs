@@ -4,7 +4,8 @@
 // (make-walk-model.mjs) behind the server's own AI connection, so all of the server's part runs: the steps, the run, Keep.
 //   cd scripts && SLATEBOX_ORIGIN=... SLATEBOX_MONGO=<url> SLATEBOX_DRIVER=<the build's mongodb package> npx playwright test make-walk.spec.mjs [--browser=webkit]
 // SLATEBOX_WIDTH=390 walks it on a phone. SLATEBOX_SHOTS=<folder> keeps a picture of each step (SLATEBOX_SHARP=2: twice as sharp). Needs settings.design.on, design.steps
-// on for everyone and the stand-in as ai.use.default; with designs off only the last test runs.
+// on for everyone, design.templates false (these are the drawn ones; finished pages are walked in design-ready.spec.mjs) and the
+// stand-in as ai.use.default; with designs off only the last test runs.
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { deflateSync, crc32 } from 'node:zlib'

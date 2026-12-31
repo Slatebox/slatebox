@@ -1,0 +1,3 @@
+import { NEWS } from '../art/words3.mjs'
+const re = (one, scene) => ({ ...one, content: { ...one.content, scene } })
+export const CASES = { owner: re(NEWS.owner, 'winter'), full: re(NEWS.full, 'garden'), least: re(NEWS.least, 'garden'), spanish: re(NEWS.spanish, 'sea'), long: re(NEWS.long, 'sill'), garamond: { ...re(NEWS.full, 'sea'), pair: 'garamond' }, a4: { ...re(NEWS.spanish, 'garden'), size: 'a4' }, booklet: { ...re(NEWS.least, 'sea'), size: 'booklet' }, post: { ...re(NEWS.spanish, 'sea'), size: 'post' }, story: { ...re(NEWS.long, 'sill'), size: 'story' }, dark: { ...re(NEWS.spanish, 'garden'), theme: { main: '#f3e9d2', accent: '#e2a33b', sun: '#d95d39', paper: '#1d2430' } } }

@@ -1,8 +1,9 @@
 // One design as ordinary notes: the page, the drawing's parts, the words, all in one group. Drawn in the page's own
 // coordinates (0, 0 is its top left corner) and put on the slate by `placed`. Pure.
 import { applyPlanToJSON } from 'slateboxjs/operations'
-import { artNote, drawingParts } from './drawing.mjs'
+import { artNote, drawingParts, readDrawing } from './drawing.mjs'
 import { paint, setWords, wordNote } from './layout.mjs'
+import { svgOf } from './marks.mjs'
 import { withTheirColors } from './idea.mjs'
 import { photoNote } from './photo-place.mjs'
 
@@ -53,22 +54,40 @@ export function composeDesign({ idea, words, design, drawing = null, change = {}
   const { items, colors, plain } = paint(set, colored, change)
   const more = { groupId: `${id}-group` }
   const named = (part) => (id === PAGE ? part : `${id}-${part}`)
-  const wordNotes = items.map((item) => wordNote(item, named(`w${item.n}`), more, design.page))
+  // (a dish and its price are two notes that go by one number)
+  const dishes = items.filter(({ part }) => part === 'item').map(({ n }) => n), called = ({ n, part }) => (part === 'item' ? `dish${dishes.indexOf(n) + 1}` : part === 'price' ? `price${dishes.indexOf(Math.floor(n)) + 1}` : part === 'figure' ? `w${Math.floor(n)}figure` : `w${n}`)
+  const wordNotes = items.map((item) => wordNote(item, named(called(item)), more, design.page))
   const made = drawing ? drawingParts(drawing, change.art?.faint ? faded(colors, change.art.faint) : colors, design.page, change.art) : { parts: [], extra: 0 }
   const parts = ordered(made.parts, wordNotes.map(boxOf), design.page)
   const page = { kind: 'add_nodes', count: 1, ids: [id], shape: 'rectangle', text: '', x: 0, y: 0, width: design.page.width, height: design.page.height, style: { backgroundColor: colors.page, borderWidth: 0, role: 'background', ...more } }
   const art = (group) => parts.filter((part) => part.group === group).map((part) => artNote(part, named(group), more))
   const photo = idea.photo ? [photoNote(idea.photo, colors, design, named('photo'), more)] : []
-  const notes = [page, ...photo, ...art('back'), ...art('main'), ...art('small'), ...art('small-front'), ...wordNotes, ...art('front')]
+  // what code drew behind the words (compose.mjs): a band of color is a plain note, anything else a drawing of its own
+  const marks = (set.marks ?? []).flatMap(({ box, slot, faint, svg, thin }, i) => { const id = named(`${thin ? 'line' : 'mark'}${i + 1}`); return slot
+    ? [{ kind: 'add_nodes', count: 1, ids: [id], shape: 'rectangle', text: '', x: box.x, y: box.y, width: box.w, height: box.h, style: { role: 'art', backgroundColor: (faint ? faded(colors, faint) : colors)[slot], borderWidth: 0, ...more } }]
+    : drawingParts(readDrawing(svgOf(design.page, svg), design.page), colors, design.page).parts.map((part) => artNote({ ...part, box, says: '' }, id, more)) })
+  const notes = [page, ...marks, ...photo, ...art('back'), ...art('main'), ...art('small'), ...art('small-front'), ...wordNotes, ...art('front')]
   return { notes, set: { ...set, items }, colors, parts, extra: made.extra, plain }
 }
 
 /** The notes as the slate they make, the way a save makes it. */
-export const slateOf = (notes) => applyPlanToJSON({ options: {}, nodes: [] }, { message: 'Design', operations: structuredClone(notes) }).slate
+export const slateOf = (notes) => inPlans(notes).reduce((slate, operations) => applyPlanToJSON(slate, { message: 'Design', operations: structuredClone(operations) }).slate, { options: {}, nodes: [] })
+/** As many operations as one plan holds at the most, one plan after the other. */
+export const inPlans = (operations, most = 50) => Array.from({ length: Math.max(1, Math.ceil(operations.length / most)) }, (_, i) => operations.slice(i * most, (i + 1) * most))
 
 /** A design's notes at a place on a slate, under ids of their own: { x, y, id } (designContext's page). */
 export function placed(notes, { x, y, id }) {
   const old = notes[0].ids[0]
   const rename = (name) => (name === old ? id : `${id}-${name.startsWith(`${old}-`) ? name.slice(old.length + 1) : name}`)
-  return notes.map((note) => ({ ...note, ids: note.ids.map(rename), x: Math.round((note.x + x) * 10) / 10, y: Math.round((note.y + y) * 10) / 10, style: { ...note.style, groupId: `${id}-group` } }))
+  // (a page from a template is a page of the studio already: its parts name it and are pressed one by one, so nothing holds them together)
+  const own = ({ groupId: _group, ...style }) => (style.design || style.page ? { ...style, ...(style.design && { design: { ...style.design, page: rename(style.design.page) } }) } : { ...style, groupId: `${id}-group` })
+  return notes.map((note) => ({ ...note, ids: note.ids.map(rename), x: Math.round((note.x + x) * 10) / 10, y: Math.round((note.y + y) * 10) / 10, style: own(note.style) }))
+}
+
+/** A front and its back, a menu over two pages: one design, so what is said of one is found on the other. A page of a set already is left as it is. */
+export function oneDesign(notes) {
+  const pages = notes.filter((note) => note.style?.page), [first] = pages
+  if (pages.length < 2 || first.style.page.set) return notes
+  const id = first.ids[0], stamp = { kind: 'update_nodes', target: { ids: [id] }, changes: { page: { set: {} } } }
+  return notes.flatMap((note) => (note === first ? [note, stamp] : note.style?.page ? [{ ...note, style: { ...note.style, page: { ...note.style.page, set: id, index: pages.indexOf(note) } } }] : [note]))
 }

@@ -1,0 +1,120 @@
+// Who a board from a tool is filled for, and what happens to it when the tool cannot be read (server/tool-boards/core.mjs),
+// over a slate held in memory and a tool that answers what each case says.
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { validateWorkshop } from 'slateboxjs/workshops/model'
+import { createToolBoards } from '../web/app/server/tool-boards/core.mjs'
+import { lanesBoard, toolSource } from '../web/app/imports/api/common/tool-boards.mjs'
+
+const TOOL = { ref: 'github', name: 'GitHub', subject: 'prs' }
+const item = (number, lane = 'review') => ({ id: String(number).padStart(12, '0'), url: `https://github.com/northwind/ledger/pull/${number}`, title: `Change ${number}`, where: `ledger#${number}`, by: 'mira-w', on: '2026-12-20T00:00:00Z', lane })
+const found = (items, extra = {}) => ({ items, total: items.length, partial: false, scopeKind: 'owner', scopes: [{ key: 'northwind', label: 'northwind', count: items.length }, { key: 'contoso', label: 'contoso', count: 1 }], ...extra })
+const put = (row, path, value) => { const keys = path.split('.'), last = keys.pop(); let at = row; for (const key of keys) at = at[key] ??= {}; at[last] = value }
+
+function world({ slate = {}, may = true, alone = true, tools = [{ name: 'GitHub', cardId: 'github' }], answer = () => found([item(1), item(2)]) } = {}) {
+  const row = { _id: 's1', shareId: 'abc', userId: 'mira', revision: 1, options: { name: 'x', boardSource: { main: toolSource(TOOL) } }, creative: { revision: 0, model: { kind: 'workshop', workshop: validateWorkshop(lanesBoard(TOOL, 'Mine')) } }, nodes: [], ...slate }
+  const reads = []
+  const service = createToolBoards({
+    now: () => Date.parse('2026-12-26T08:00:00Z'),
+    resolveSlateForUser: async (shareId, userId) => (shareId === 'abc' && ['mira', 'sam'].includes(userId) ? { slate: structuredClone(row), canEdit: true } : null),
+    saveCore: { async save({ build }) { const write = build(structuredClone(row)); if (!write) return; for (const [path, value] of Object.entries(write.set)) put(row, path, value); for (const [path, by] of Object.entries(write.inc ?? {})) put(row, path, (path.split('.').reduce((at, key) => at?.[key], row) ?? 0) + by) } },
+    connectedTools: async () => tools, mayRead: async () => may, alone: async () => alone,
+    readItems: async (_principal, input) => { reads.push(input); return answer(input) },
+  })
+  return { row, reads, service, cards: () => row.creative.model.workshop.cards.map((card) => card.label), source: () => row.options.boardSource.main }
+}
+const mira = { kind: 'person', userId: 'mira' }, sam = { kind: 'person', userId: 'sam' }
+const refusal = (code) => () => { throw Object.assign(new Error('x'), { code }) }
+
+test('filled with what the tool holds, for the slate’s owner alone: a teammate who may edit it reads nothing', async () => {
+  const w = world()
+  await assert.rejects(w.service.read(sam, { shareId: 'abc' }), (error) => error.code === 'not_found')
+  assert.match((await w.service.make(sam, { shareId: 'abc', message: 'a board of my open PRs' })).reply, /only on a slate of your own/)
+  assert.deepEqual([w.reads, w.cards()], [[], []])
+  await w.service.fill(mira, { shareId: 'abc' })
+  assert.deepEqual([w.source().state, w.source().count, w.cards().length], ['filled', 2, 2])
+})
+
+test('a class’s slate or a student: no tool is read; a guest signs up first; a slate others can open waits for the owner’s press', async () => {
+  const student = world({ may: false })
+  await assert.rejects(student.service.read(mira, { shareId: 'abc' }), (error) => error.code === 'not_here')
+  assert.match((await student.service.make(mira, { shareId: 'abc', message: 'a board of my open PRs' })).reply, /No tool is read/)
+  const guest = world({ may: 'guest' })
+  assert.equal((await guest.service.read(mira, { shareId: 'abc' })).source.state, 'sign_up')
+  const shared = world({ alone: false })
+  await shared.service.fill(mira, { shareId: 'abc' })
+  assert.deepEqual([shared.source().state, shared.source().shared], ['unread', true])
+  assert.deepEqual([student.reads, guest.reads, shared.reads], [[], [], []])
+  await shared.service.read(mira, { shareId: 'abc' })
+  assert.equal(shared.source().state, 'filled')
+})
+
+test('each way a read can fail is said as it is, the cards of an earlier look stay, and none is only ever none', async () => {
+  let next = () => found([item(1), item(2)])
+  const w = world({ answer: (input) => next(input) })
+  await w.service.read(mira, { shareId: 'abc' })
+  for (const [code, state] of [['not_connected', 'connect'], ['needs_sign_in', 'sign_in'], ['not_allowed', 'not_allowed'], ['tools_changed', 'not_allowed'], ['unavailable', 'failed'], ['busy', 'failed'], [undefined, 'failed']]) {
+    next = refusal(code)
+    const { source } = await w.service.read(mira, { shareId: 'abc' })
+    assert.deepEqual([source.state, source.held, w.cards().length], [state, 2, 2], String(code))
+  }
+  next = () => found([], { scopes: [], scopeKind: null })
+  assert.equal((await w.service.read(mira, { shareId: 'abc' })).source.state, 'none')
+  assert.deepEqual(w.cards(), [])
+})
+
+test('one organization: only one of the names shown, kept for the next look, and everything again with one press', async () => {
+  const w = world()
+  await w.service.read(mira, { shareId: 'abc' })
+  await assert.rejects(w.service.read(mira, { shareId: 'abc', scope: 'somebody-else' }), (error) => error.code === 'invalid_request')
+  await w.service.read(mira, { shareId: 'abc', scope: 'contoso' })
+  await w.service.read(mira, { shareId: 'abc' })
+  await w.service.read(mira, { shareId: 'abc', scope: null })
+  assert.deepEqual(w.reads.map((input) => input.scope), [null, 'contoso', 'contoso', null])
+  assert.equal(w.source().scopes.length, 2)
+})
+
+test('kept up to date: on, off, and a failed look does not turn it off', async () => {
+  let next = () => found([item(1)])
+  const w = world({ answer: (input) => next(input) })
+  await w.service.read(mira, { shareId: 'abc', keep: true })
+  next = refusal('unavailable')
+  await w.service.read(mira, { shareId: 'abc' })
+  assert.equal(w.source().keep, true)
+  await w.service.read(mira, { shareId: 'abc', keep: false })
+  assert.equal(w.source().keep, undefined)
+})
+
+test('a board already full of the person’s own cards: never "you have none", and a lane they gave a limit is no failure', async () => {
+  const lanes = lanesBoard(TOOL, 'Mine').lanes
+  const own = Array.from({ length: 24 }, (_, i) => ({ id: `o${i}`, label: `Mine ${i}`, laneId: 'draft' }))
+  const full = world({ slate: { creative: { revision: 0, model: { kind: 'workshop', workshop: validateWorkshop({ ...lanesBoard(TOOL, 'Mine'), cards: own }) } } } })
+  const { source } = await full.service.read(mira, { shareId: 'abc' })
+  assert.deepEqual([source.state, source.count, source.more, full.cards().length], ['filled', 0, 2, 24])
+  const limited = world({ slate: { creative: { revision: 0, model: { kind: 'workshop', workshop: validateWorkshop({ ...lanesBoard(TOOL, 'Mine'), lanes: lanes.map((lane) => (lane.id === 'review' ? { ...lane, capacity: 1 } : lane)) }) } } } })
+  assert.deepEqual([(await limited.service.read(mira, { shareId: 'abc' })).source.count, limited.cards().length], [2, 2])
+})
+
+test('asked for twice in Ask Slatebox: the same board, read again', async () => {
+  const w = world({ slate: { options: { name: 'Untitled Slate' }, creative: null } })
+  assert.match((await w.service.make(mira, { shareId: 'abc', message: 'a board of my open PRs' })).reply, /^Here is the board\. 2 pull requests from your GitHub\./)
+  assert.match((await w.service.make(mira, { shareId: 'abc', message: 'show my open PRs here' })).reply, /^That board is here already/)
+  // two tools named: one board is one tool's, and it is said
+  const both = world({ slate: { options: { name: 'Untitled Slate' }, creative: null } })
+  assert.match((await both.service.make(mira, { shareId: 'abc', message: 'Make a board of my open PRs and my Linear issues' })).reply, /It holds GitHub only: ask for Linear next/)
+})
+
+test('the words the agent’s decision asks with (own-facts.mjs wayTo) make each tool’s board, or it says why it is empty', async () => {
+  const fresh = (extra = {}) => world({ slate: { options: { name: 'Untitled Slate' }, creative: null }, ...extra })
+  const w = fresh()
+  assert.match((await w.service.make(mira, { shareId: 'abc', message: 'a board of my GitHub pull requests' })).reply, /^Here is the board\. 2 pull requests from your GitHub\./)
+  assert.deepEqual(w.cards().map((label) => label.slice(0, 8)), ['Change 1', 'Change 2'])
+  const jira = fresh({ answer: refusal('not_connected') })
+  assert.match((await jira.service.make(mira, { shareId: 'abc', message: 'a board of my Jira issues' })).reply, /^Here is the board\. Jira is not connected, so this board is empty\./)
+  const failing = fresh({ answer: refusal('unavailable') })
+  assert.match((await failing.service.make(mira, { shareId: 'abc', message: 'a board of my GitHub issues' })).reply, /could not read your GitHub just now, so this board is empty/)
+  assert.deepEqual([jira.cards(), failing.cards()], [[], []])
+  const inClass = fresh({ may: false, tools: [] })
+  assert.match((await inClass.service.make(mira, { shareId: 'abc', message: 'a board of my GitHub issues' })).reply, /^No tool is read on a class/)
+  assert.deepEqual([inClass.row.creative, inClass.reads], [null, []])
+})

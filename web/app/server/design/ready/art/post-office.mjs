@@ -1,0 +1,30 @@
+// A typed letter: the sheet with its folds, a stamp with a small view on it, a postmark, and a striped edge for a letter that flew. Our own drawings.
+import { circle, cut, group, path, polar, r1, rect, scenic, seeded } from './pens.mjs'
+import { VIEWS, airs } from './arch.mjs'
+import { mix } from '../lib/theme.mjs'
+import { THINGS } from '../../things/index.mjs'
+import { legible } from '../../things/paint.mjs'
+
+/** A sheet with a perforated edge. */
+const perforated = (w, h, r) => { const nx = Math.round(w / (r * 3)), ny = Math.round(h / (r * 3)), sx = w / nx, sy = h / ny, bite = (n, s, line, arc) => Array.from({ length: n }, () => `${line((s - 2 * r) / 2)}${arc}${line((s - 2 * r) / 2)}`).join(''), a = r1(r), d = r1(2 * r); return `M0 0${bite(nx, sx, (v) => `h${r1(v)}`, `a${a} ${a} 0 0 0 ${d} 0`)}${bite(ny, sy, (v) => `v${r1(v)}`, `a${a} ${a} 0 0 0 0 ${d}`)}${bite(nx, sx, (v) => `h${r1(-v)}`, `a${a} ${a} 0 0 0 ${-d} 0`)}${bite(ny, sy, (v) => `v${r1(-v)}`, `a${a} ${a} 0 0 0 0 ${-d}`)}Z` }
+function stamp(p, x, y, w, h, o, id) {
+  const e = w * 0.085, iw = w - 2 * e, ih = h - 2 * e, one = THINGS[o.thing], white = one && (one.pale || ['ghost', 'snowman', 'tooth'].includes(one.key))
+  let inside
+  if (one) { // our thing on a sun, engraved-looking in two colors; what is white in life stands on a dark one
+    const k = Math.min((iw * 0.66) / one.w, (ih * 0.58) / one.h), inks = { A: 'land4', B: 'warm', C: 'glow', L: 'warm', D: 'deep', K: 'land4', W: 'glow', F: 'sun', P: 'low', ...(white && { A: 'warm', B: 'blush', C: 'white', D: 'deep', K: 'high', W: 'white' }) }, dark = { ...inks, A: 'land3', B: 'blush', C: 'low' }, hexOf = (n) => p.fill(n).match(/#[0-9a-f]{6}/)[0], clear = legible(one, inks, hexOf, hexOf(white ? 'land4' : 'glow'), white ? ['white', 'glow', 'warm', 'sun'] : ['warm', 'blush', 'land3', 'land4', 'deep'])
+    const rays = Array.from({ length: 28 }, (_, i) => { const [ax, ay] = polar(iw / 2, ih * 0.52, i * (360 / 28), iw * 0.1), [bx, by] = polar(iw / 2, ih * 0.52, i * (360 / 28), iw * 1.1); return cut(ax, ay, bx, by, iw * 0.012) }).join('')
+    inside = rect(0, 0, iw, ih, p.fill('high')) + path(rays, p.fill('glow', 0.7)) + circle(iw / 2, ih * 0.52, iw * 0.36, p.fill(white ? 'land4' : 'glow')) + `<g transform="translate(${r1((iw - one.w * k) / 2)} ${r1(ih * 0.52 - (one.h * k) / 2)}) scale(${k.toFixed(4)})">${one.marks.replace(/\b(fill|stroke)="([PABLCDKWF])([+-]?)"/g, (_, key, l, t) => { const n = clear(l, t === '-' ? dark[l] : inks[l]); return `${key}="${hexOf(n)}" data-sb-token-${key}="${n}"` })}</g>`
+  } else inside = VIEWS[o.view][0](p, iw, ih, { id: `${id}v` })
+  return group(path(perforated(w, h, w * 0.026), p.fill('deep', 0.22) + ` transform="translate(${r1(w * 0.02)} ${r1(w * 0.028)})"`) + path(perforated(w, h, w * 0.026), p.fill('white')) + `<defs><clipPath id="${id}c"><rect x="0" y="0" width="${r1(iw)}" height="${r1(ih)}"/></clipPath></defs><g transform="translate(${r1(e)} ${r1(e)})" clip-path="url(#${id}c)">${inside}</g>` + rect(e, e, iw, ih, p.line('land4', w * 0.009)), `translate(${r1(x)} ${r1(y)}) rotate(2.4 ${r1(w / 2)} ${r1(h / 2)})`)
+}
+/** The postmark: two rings with a star, and waves that run over the stamp. */
+const postmark = (p, x, y, r, wide) => group(circle(0, 0, r, p.line('land4', r * 0.05)) + circle(0, 0, r * 0.7, p.line('land4', r * 0.035)) + path(Array.from({ length: 24 }, (_, i) => { const [a, b] = polar(0, 0, i * 15, r * 0.77), [c, d] = polar(0, 0, i * 15, r * 0.92); return cut(a, b, c, d, i % 6 ? r * 0.016 : r * 0.05) }).join('') + Array.from({ length: 5 }, (_, i) => { const [a, b] = polar(0, 0, i * 72 - 90, r * 0.06), [c, d] = polar(0, 0, i * 72 - 90, r * 0.4); return cut(a, b, c, d, r * 0.09) }).join(''), p.fill('land4')) + path([-0.62, -0.31, 0, 0.31, 0.62].map((f) => `M${r1(r * 1.1)} ${r1(f * r)}${`q${r1(wide / 16)} ${r1(-r * 0.13)} ${r1(wide / 8)} 0t${r1(wide / 8)} 0`.repeat(4)}`).join(''), p.line('land4', r * 0.05)), `translate(${r1(x)} ${r1(y)}) rotate(-7)`).replace('<g ', '<g opacity="0.62" ')
+/** scene: 'plain' a folded sheet, 'airmail' stripes round it, 'black-edge' a fine dark frame. at: [x, y, w] of the stamp in shares of the width. */
+export function sheet(p, W, H, { scene = 'plain', view = 'sea', thing = null, at = [0.665, 0.07, 0.25], id = 'l', folds: folded = true } = {}) {
+  const u = Math.min(W, H) / 480, w = W * at[2], h = w * 1.22, x = W * at[0], y = W * at[1], folds = (folded ? [1 / 3, 2 / 3] : []).map((f) => `<rect x="0" y="${r1(H * f - 16 * u)}" width="${W}" height="${r1(16 * u)}" fill="url(#${id}fold)"/>` + rect(0, H * f, W, 1.1 * u, p.fill('crease'))).join('')
+  let edge = ''
+  if (scene === 'airmail') { const t = 13 * u, step = 19 * u; let a = '', b = ''; const slant = (px, py, along, down) => (along ? `M${r1(px)} ${r1(py)}h${r1(step * 0.62)}l${r1(-t * 0.6)} ${r1(t)}h${r1(-step * 0.62)}Z` : `M${r1(px)} ${r1(py)}l${r1(t)} ${r1(-t * 0.6)}v${r1(step * 0.62)}l${r1(-t)} ${r1(t * 0.6)}Z`); for (let i = -1; i * step < W + step; i++) { const d = slant(i * step, 0, true) + slant(i * step, H - t, true); if (i % 2) a += d; else b += d } for (let i = 0; i * step < H - step; i++) { const d = slant(0, i * step + t * 1.4, false) + slant(W - t, i * step + t * 1.4, false); if (i % 2) a += d; else b += d } edge = path(a, p.fill('land4')) + path(b, p.fill('accent')) }
+  if (scene === 'black-edge') edge = rect(9 * u, 9 * u, W - 18 * u, H - 18 * u, p.line('land4', 2.4 * u)) + rect(14 * u, 14 * u, W - 28 * u, H - 28 * u, p.line('land4', 0.8 * u))
+  return `<defs><linearGradient id="${id}fold" x1="0" y1="0" x2="0" y2="1">${p.stop('land4', 0, 0)}${p.stop('land4', 1, 0.055)}</linearGradient></defs>` + rect(0, 0, W, H, p.fill('page')) + folds + edge + stamp(p, x, y, w, h, { view, thing }, id) + postmark(p, x - w * 0.16, y + h * 0.78, w * 0.31, w * 1.0)
+}
+export const letterSheet = (o) => scenic(sheet, `A typed letter with a postage stamp`, { ...o, more: (c) => ({ ...airs(c), page: c.paper, crease: mix(c.paper, '#ffffff', parseInt(c.paper.slice(1, 3), 16) < 90 ? 0.07 : 0.3), white: mix(c.paper, '#ffffff', 0.8) }) })

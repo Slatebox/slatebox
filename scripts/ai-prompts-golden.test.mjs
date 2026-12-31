@@ -11,6 +11,9 @@
 // An empty slate while the agent asks (feat/chat-flow-1226, 2026-12-26): the start talk is told the person's words are its first
 // message and the slate is empty (they are no note on it any more); that one sentence changed in start:talkFirst, :talkSite and
 // :talkPlan, here and in start-talk-designs.golden.json. Every other site kept its bytes.
+// 2026-12-27: whether an ask needs facts only the person knows (own-facts.mjs) is decided in every drawing call. With
+// SLATEBOX_OWN_FACTS=0, as here, every site kept its bytes (ownFacts:tool, ownFacts:sheet, ownFacts:again and ownFacts:page are new, the decision's own words);
+// on, each tool gains its four fields and nothing else changes: the test below says so for every site.
 // The engine that has 3D (feat/solid-1221): a glow's place has its limits and a text line's color its kind (a note's least
 // size is still 20 while 3D is off), so exec:first, exec:fix and exec:noChange were captured again with
 // `node --import ./scripts/one-engine.mjs scripts/ai-request-golden.mjs --prompts`; the diff in each is those comments of
@@ -26,6 +29,16 @@
 // what is drawn and who would know it (design:stranger), and design:same is new. Only design sites changed.
 // 2026-12-27: exec:first, exec:fix and exec:noChange gained four names in the plan's two shape lists (cloud, cross, speechbubble,
 // twowayarrow: the shape menu's own outlines, shape-words.mjs withMenuShapes). Every other site kept its bytes.
+// 2026-12-26: a design begins as one of our finished pages (design-leap): two sites born in the registry and recorded new,
+// design:fill and design:fillMend (server/design/ready/ask.mjs); every site before them kept its bytes.
+// 2026-12-27: design:fill and design:fillMend were captured again (design-leap2/words): a newsletter tells only what was told, and lists are
+// shown with examples; design:fillCheck is new (each sentence read once more). Every other site kept its bytes.
+// 2026-12-26: design:idea, :ideaAgain and :ideaRetry were captured again (design-bar/words): the model sorts out what was said to us first
+// (a notes list in its answer), a page of a kind says what it is, and four examples. Every other site kept its bytes.
+// 2026-12-26 (design-bar/drawings): the idea gets the list of our own drawings and names one (ourThings, thing), the drawing step keeps what it
+// draws whole and off the words, and design:judge is new (design.judge, design_judge). Only design sites changed.
+// The same day "resume" joined the designs the start talk may name (feat/cards-resumes): one word more in the `design` list of its
+// three sites in start-talk-designs.golden.json, nothing else in them.
 // 2026-12-30: exec:first, exec:fix and exec:noChange name one plan more, DeleteBoardPlan (a board can be deleted). Every other site kept its bytes.
 // The agent says what is a design (train/designs-1222): with designs on (SLATEBOX_DESIGN, design/flag.mjs) the start talk's rules and
 // its propose_plan tool's `design` field say when to set it on a slate board and that a sheet to fill in by hand is a grid. Those three
@@ -274,6 +287,8 @@
 // were recorded again, that sentence their only change.
 // The same day: a comparison whose numbers nobody gave is planned as a table to fill in, never as an infographic; the same three again.
 // The same day: how a system works, or what it is built of, is planned as a drawing of its parts, never as lanes; the same three again.
+// 2026-12-30: design:fill and design:fillEarlier were captured again: the drawings are offered by what they show ("birthday cake", "pottery
+// wheel"). Every other site kept its bytes.
 import test from 'node:test'
 // Figures nobody gave (TEST walk 2026-12-21): the canvas conversation, the lane chat and the lane and component drafts say
 // never to make up a figure, and the start talk's two plan tools say to promise only what a board holds. The sites that send
@@ -307,7 +322,7 @@ const recorder = here('./ai-request-golden.mjs').pathname
 const oneEngine = here('./one-engine.mjs').href
 // The recorder reads enterprise files too, and those name shared code as Meteor does ('/imports/…').
 const enterpriseResolve = here('./enterprise-resolve.mjs').href
-const runWith = (env, ...args) => execFileSync(process.execPath, ['--no-deprecation', '--import', oneEngine, '--import', enterpriseResolve, recorder, ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, env: { ...process.env, ...env } })
+const runWith = (env, ...args) => execFileSync(process.execPath, ['--no-deprecation', '--import', oneEngine, '--import', enterpriseResolve, recorder, ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, env: { ...process.env, SLATEBOX_OWN_FACTS: '0', ...env } })
 const run = (...args) => runWith({ SLATEBOX_DESIGN: '0' }, ...args)
 
 test('every prompt site sends the same bytes as before the prompts moved', () => {
@@ -317,6 +332,24 @@ test('every prompt site sends the same bytes as before the prompts moved', () =>
   for (const [site, request] of Object.entries(JSON.parse(golden))) assert.deepEqual(JSON.parse(now)[site], request, site)
   // the same text, in the same order: what reaches the provider
   assert.equal(now, golden)
+})
+
+test('the decision about own facts: on, a drawing tool gains its fields and Ask Slatebox’s instructions one sentence; nothing else changes', () => {
+  const off = JSON.parse(run('--prompts')), on = JSON.parse(runWith({ SLATEBOX_DESIGN: '0', SLATEBOX_OWN_FACTS: '1' }, '--prompts'))
+  const bare = (value) => {
+    if (Array.isArray(value)) return value.map(bare)
+    if (typeof value === 'string') return value.replace('write a plausible one the person', 'write a plausible example the person').replace(',"ownFacts":"not_needed"}', '}').replace(/ That never goes for facts only the person knows: ownFacts in the exec call says what to do with those\./, '')
+    if (!value || typeof value !== 'object') return value
+    const { ownFacts, ownFactsSay: _say, exampleWord: _word, ownFactsFrom: _from, ...rest } = value
+    const out = Object.fromEntries(Object.entries(rest).map(([key, item]) => [key, key === 'required' && Array.isArray(item) ? item.filter((name) => name !== 'ownFacts') : bare(item)]))
+    // an answer that lacks the facts may come with no program
+    if (ownFacts && out.code) out.code = { type: out.code.type, minLength: 1, ...out.code }
+    return out
+  }
+  const drawing = Object.keys(off).filter((site) => site !== 'ownFacts:tool' && JSON.stringify(on[site]) !== JSON.stringify(off[site]))
+  for (const site of drawing) assert.deepEqual(bare(on[site]), off[site], site)
+  assert.deepEqual(drawing.sort(), ['draft:component', 'draft:grid', 'draft:lanes', 'draft:map', 'draft:release-plan', 'exec:first', 'exec:fix', 'exec:noChange', 'infographic:facts', 'laneChat', 'mapChat',
+    'personal:draft:component', 'personal:draft:grid', 'presentation:points', 'presentation:pointsBrief', 'tile:draft:component', 'tile:draft:grid'])
 })
 
 test('designs on: the start talk is told what a design is, and nothing else it says changes with them', () => {

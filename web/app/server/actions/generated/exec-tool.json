@@ -4019,7 +4019,7 @@
     {
       "name": "start_design",
       "title": "Start a design",
-      "description": "Start an invitation, flyer, poster, menu, card, post or story from a finished design, in your words, on a new slate or beside what a slate holds.\n\nStart a design from a finished one: an invitation, flyer, poster, menu, card, business card, post or story, as real pages of editable notes. Say what goes on it in words (\"Wren and Otis, Saturday June 6, 3 pm, in the orchard\"), or by part in parts. What was not said is left off and named in missing; ours names words of Slatebox's own that stayed. What it had no room for is named in left: put it on with slates.applyOperations. Without starter, the best match for the words. Without shareId, a new private slate; with it, the pages go beside what the slate holds, one save like slates.applyOperations, and an agent's are a live suggestion (202) for people on the slate to keep, unless a person lets it edit; the same start again while it waits answers with the one that waits. No agent runs and nothing is counted. For a design of your own, add a note with style.page and its parts with style.design (designs.starters says how); check it with designs.check.",
+      "description": "Start an invitation, flyer, poster, menu, card, post, story or newsletter from a finished design, in your words, on a new slate or beside what a slate holds.\n\nStart a design from a finished one: an invitation, flyer, poster, menu, card, business card, post, story, newsletter, cover or resume, as real pages of editable notes. template takes a page from designs.starters with your words by part (a newsletter, a cover and a resume are always made from one); with no words at all it opens with samples, each saying what goes there. Say what goes on it in words (\"Wren and Otis, Saturday June 6, 3 pm, in the orchard\"), or by part in parts. What was not said is left off and named in missing; ours names words of Slatebox's own that stayed. What it had no room for is named in left: put it on with slates.applyOperations. Without starter, the best match for the words. Without shareId, a new private slate; with it, the pages go beside what the slate holds, one save like slates.applyOperations, and an agent's are a live suggestion (202) for people on the slate to keep, unless a person lets it edit; the same start again while it waits answers with the one that waits. No agent runs and nothing is counted. For a design of your own, add a note with style.page and its parts with style.design (designs.starters says how); check it with designs.check.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -4033,9 +4033,13 @@
               "card",
               "business-card",
               "post",
-              "story"
+              "story",
+              "newsletter",
+              "cover",
+              "resume",
+              "certificate"
             ],
-            "description": "What is being made."
+            "description": "What is being made. cover is the cover of a presentation or a report."
           },
           "starter": {
             "type": "string",
@@ -4044,9 +4048,22 @@
             "pattern": "^[a-z0-9-]+$",
             "description": "A design from designs.starters."
           },
+          "template": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "pattern": "^[a-z]+/[a-z0-9-]+$",
+            "description": "A finished page from designs.starters (templates), in place of a starter: \"news/hillside\"."
+          },
+          "size": {
+            "type": "string",
+            "maxLength": 20,
+            "pattern": "^[a-z0-9-]+$",
+            "description": "With a template: one of its sizes, by id. Its first when left out."
+          },
           "words": {
             "type": "string",
-            "maxLength": 1200,
+            "maxLength": 6000,
             "description": "Everything that goes on it, as somebody would say it: who, the day, the time, the place, how to reply."
           },
           "parts": {
@@ -4130,7 +4147,7 @@
     {
       "name": "list_design_starters",
       "title": "Find a design to start from",
-      "description": "Finished invitations, flyers, posters, menus, cards, posts and stories to start from, best match first.\n\nFinished designs to start from: invitations, flyers, posters, menus, cards, business cards, posts and stories, each a set of real pages with editable notes. words (a sentence: \"a wedding invitation for Wren and Otis, June 6\") puts the ones made for that occasion first. parts are the words a design needs, by id; needed says it makes no sense without them. pages are its sizes. sizes lists every page size there is, for a page of your own (slates.applyOperations: a note with style.page { w, h, unit, name }, and its parts with style.design { page: \"<the page's id>\" }). Changes nothing.",
+      "description": "Finished invitations, flyers, posters, menus, cards, posts and stories to start from, best match first.\n\nFinished designs to start from: invitations, flyers, posters, menus, cards, business cards, posts and stories, each a set of real pages with editable notes. words (a sentence: \"a wedding invitation for Wren and Otis, June 6\") puts the ones made for that occasion first. parts are the words a design needs, by id; needed says it makes no sense without them. pages are its sizes. sizes lists every page size there is, for a page of your own (slates.applyOperations: a note with style.page { w, h, unit, name }, and its parts with style.design { page: \"<the page's id>\" }). templates are finished pages with a part for every word on them: newsletters, covers, flyers, invitations, posts, menus, cards, business cards, resumes. With kind, each says its parts by id; designs.start takes one as template, with the words by part. Changes nothing.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -4144,9 +4161,13 @@
               "card",
               "business-card",
               "post",
-              "story"
+              "story",
+              "newsletter",
+              "cover",
+              "resume",
+              "certificate"
             ],
-            "description": "What is being made."
+            "description": "What is being made. cover is the cover of a presentation or a report."
           },
           "words": {
             "type": "string",

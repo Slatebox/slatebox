@@ -4,7 +4,6 @@
 import { Buffer } from 'node:buffer'
 import { dirname } from 'node:path'
 import { VIEWER_FIELDS } from '../common/slate-people.mjs'
-import { kitRead } from '../methods/organization-settings-core.mjs'
 import { staffReach } from '../roster/staff-reach-meteor'
 import express from 'express'
 import { Meteor } from 'meteor/meteor'
@@ -43,7 +42,8 @@ import { slateSaveCore } from '../slate-save'
 import { replacedValues } from '../replaced-values-meteor'
 import CONSTANTS from '../../imports/api/common/constants'
 import { everyAddress } from '../../imports/api/common/design/cutout-address.mjs'
-import { DEFAULT_PRESET_QUERY, currentLogo, defaultPreset } from '../../imports/api/common/brandSettings.mjs'
+import { teamBrand } from '../teams/team-brand'
+import { DEFAULT_PRESET_QUERY, defaultPreset } from '../../imports/api/common/brandSettings.mjs'
 import { createPendingCards } from '../pending-cards/core.mjs'
 import { presetLook } from '../../imports/ui/common/noteStyle.mjs'
 import AuthManager from '../../imports/api/common/AuthManager'
@@ -148,6 +148,7 @@ import { rooms, roomFeeds, roomAsks, drawnQuestions } from '../rooms/meteor'
 import '../solids/meteor'
 import '../sound/flag'
 import { slateSound } from '../sound/meteor'
+import { designPages, teamLogo } from '../design/meteor'
 import { solidRunner } from '../solids/runner'
 import { walkthroughs } from '../walkthroughs/meteor'
 import { createComponentReader } from '../apart/components.mjs'
@@ -359,10 +360,8 @@ export const deps = {
         isPublic: false,
       })
     },
-    loadUser: async (userId) => {
-      const user = ownTeam.acting(await Meteor.users.findOneAsync(userId, { fields: { _id: 1, orgId: 1, isOrgOwner: 1, teams: 1, isAnonymous: 1 } }))
-      return user && { _id: user._id, ...(user.orgId !== undefined && { orgId: user.orgId }), ...(user.isAnonymous !== undefined && { isAnonymous: user.isAnonymous }) }
-    },
+    // (with their teams: whose brand kit goes on a slate, teams/kit-team.mjs; a token's person as the team it was made in sees them)
+    loadUser: async (userId) => ownTeam.acting(await Meteor.users.findOneAsync(userId, { fields: { ...VIEWER_FIELDS, _id: 1, orgId: 1 } })),
     // A team's note look (its brand kit's default preset: colours and type), which an import's notes take on a slate
     // with no note to take after; undefined when the team chose none (the default look stands). Its font is named by
     // a typography setting, read as createSlate.js reads it.
@@ -603,6 +602,10 @@ deps.readComponents = createComponentReader({ program: () => Assets.getTextAsync
 // slates.importMermaid, slates.importDiagram: a large diagram is laid out in a process of its own too
 deps.layOutDiagram = createDiagramReader({ program: () => Assets.getTextAsync('apart/diagrams.cjs'), log: (error) => console.warn('[diagrams] layout', error.code, error.cause?.message || '') }) // eslint-disable-line no-console
 deps.forgetOpened = (slate) => openedRows.forgetSlates(slate)
+// designs.start from a finished page (server/design/ready): what it was made of is kept, so talking can lay it out again
+deps.designPages = designPages
+// designs.start, on a slate a person has open: the logo in their team's brand kit, when their words ask for it (server/design/team-logo.mjs)
+deps.teamLogo = teamLogo
 deps.placeSlate = (user, projectId, options) => checkPlacement({ access: projectAccess }, user, projectId, options)
 // slates.attest, slates.attestations, attestations.* (server/attestations): signed-off versions
 deps.attestations = attestations
@@ -617,15 +620,7 @@ deps.slateVersions = slateVersions
 // signoffs.request, evidence.request, pendingCards.* (server/pending-cards): an agent's card for its person to act on
 deps.pendingCards = createPendingCards({ collection: PendingChatCards.rawCollection(), appOrigin })
 // brand.get, brand.apply: the team's brand kit as its page keeps it (the colors, the logo in use, the one default preset)
-// (what this person reads of it: methods/organization-settings-core.mjs kitRead)
-deps.teamBrand = async (orgId, userId) => {
-  const may = kitRead(await Meteor.users.findOneAsync({ _id: userId }, { fields: VIEWER_FIELDS }), orgId)
-  if (!may) return {}
-  const settings = await OrganizationSettings.find(may.query, { ...(may.fields && { fields: may.fields }) }).fetchAsync()
-  const fonts = {}
-  for (const setting of settings) if (setting?.type === 'typography' && setting.value?.name && setting.value.value) fonts[setting.value.name] = setting.value.value
-  return { colors: settings.filter((s) => s?.type === 'color'), logo: currentLogo(settings, 'squareLogo'), preset: defaultPreset(settings), fonts }
-}
+deps.teamBrand = teamBrand
 // growth.prompt (server/growth): a next-step offer shown or chosen, counted in the paid funnel on Slatebox Cloud only
 deps.growthPrompts = growthPrompts
 // free Slatebox Pro for teachers and staff (server/education/meteor.js): Slatebox Cloud only

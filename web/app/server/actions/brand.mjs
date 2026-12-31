@@ -8,6 +8,7 @@ import { problem } from './errors.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
 import { loadSlateForCaller } from './slate-access.mjs'
 import { applyToCanvas, canvasEdit } from './slate-operations.mjs'
+import { ourKit } from '../teams/kit-team.mjs'
 import { brandKitFrom, brandPlan, brandPlanWords } from '../../imports/api/common/brand-apply.mjs'
 import { namedTeam } from '../teams/named-team.mjs'
 
@@ -28,15 +29,21 @@ const kitOut = {
   required: ['teamId', 'hasKit', 'colors', 'logo', 'style'],
 }
 
-// The caller's team kit: the team they belong to, never another (teamId, when given, must be theirs). A page says which team
-// it shows (ctx.teamId, and the page's session of Ask Slatebox): once they have another open, the kit of that one is not read.
+// A page says which team it shows (ctx.teamId, and the page's session of Ask Slatebox): once they have another open, that is said and no kit
+// is read. → the team it shows, or undefined where it names none.
+function openTeam(user, principal, ctx) {
+  const shown = String(principal.tokenId ?? '').startsWith('session:') ? principal.teamId : principal.tokenId ? undefined : ctx.teamId
+  if (shown !== undefined) namedTeam(user?.orgId || null, shown, { here: true })
+  return shown
+}
+
+// The caller's team kit: the team they belong to, never another (teamId, when given, must be theirs).
 async function kitFor(principal, teamId, ctx) {
   const { deps } = ctx
   const user = await deps.loadUser(principal.userId)
   const orgId = user?.orgId || null
   if (teamId && teamId !== orgId) throw problem(403, 'forbidden', 'You can read only your own team\'s brand kit.')
-  const shown = String(principal.tokenId ?? '').startsWith('session:') ? principal.teamId : principal.tokenId ? undefined : ctx.teamId
-  if (shown !== undefined) namedTeam(orgId, shown, { here: true })
+  openTeam(user, principal, ctx)
   if (!orgId || !deps.teamBrand) return { teamId: orgId, ...brandKitFrom({}) }
   return { teamId: orgId, ...brandKitFrom(await deps.teamBrand(orgId, principal.userId)) }
 }
@@ -100,8 +107,12 @@ export const brandApply = defineAction({
   },
   load: loadSlateForCaller(true, { byProjectLink: true }),
   async handler(principal, input, ctx) {
-    const { mode, resource: slate } = ctx
-    const kit = await kitFor(principal, null, ctx)
+    const { deps, mode, resource: slate } = ctx
+    // The slate's own team decides whose kit it is (teams/kit-team.mjs), for an agent's token too, whichever of its person's teams it was made in:
+    // it may change this slate already, and gets the kit only where its person is a full member. brand.get, which names a team and no slate, keeps to the token's.
+    // (and a page left open on another team is told so first)
+    const user = await deps.loadUser(principal.userId), shown = openTeam(user, principal, ctx)
+    const kit = await ourKit(user, slate, { userId: principal.userId, shown, teamBrand: deps.teamBrand })
     const plan = brandPlan(slate, kit)
     const base = { shareId: slate.shareId, operations: plan.operations, summary: plan.summary, words: brandPlanWords(plan.summary), reason: plan.reason }
     // A preview reads; it never saves (and a plan with nothing in it saves nothing either).

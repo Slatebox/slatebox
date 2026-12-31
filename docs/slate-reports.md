@@ -116,6 +116,7 @@ looks one up has to look at the slate too. The places, all closed with it:
 | The API, MCP, `exec`, exports of a presentation, the library, copies, LTI | Read the slate first |
 | A person's own version of the presentation: played, listed or opened to edit | `slateIsGone` (`server/slate-reports/gone.js`) |
 | What goes with a student or a class, said before it is deleted | Opens none. Whoever deletes reads the titles of their own and how many others made, a closed slate's too, since those go along |
+| Whose look a slate and its presentation wear (`server/teams/look-team.js`) | Opens none. It is handed the slate as it was read, and reads only which team the presentation was made in |
 
 Courses open by their own record. A course's slate can't be reported here; the course has its own report.
 

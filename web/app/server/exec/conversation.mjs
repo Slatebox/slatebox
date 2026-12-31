@@ -24,18 +24,30 @@ import { namedParts } from '../../imports/api/common/native-graph-draft.mjs'
 import { placeArt } from '../../imports/api/common/design-art/plan.mjs'
 import { wordsLost } from './words-lost.mjs'
 import { deriveKey, newExecId as defaultExecId } from './keys.mjs'
-import { execChat } from '../methods/ai/exec-chat.mjs'
+import { ChatUnavailable, execChat } from '../methods/ai/exec-chat.mjs'
 import { roomsHere } from '../../imports/api/common/rooms/flag.mjs'
 import { pollAsked, withDrawnPoll } from '../../imports/api/common/drawn-poll.mjs'
 import { bracketDrawing, bracketWhy, placeholderDrawing, placeholderWhy, unbracketOperations } from '../../imports/api/common/draft-placeholders.mjs'
+import { heldBack, ownFactsOn, unmarked, wayTo, wronglyMarked } from '../own-facts.mjs'
+import { listOperations, listedIn } from './named-list.mjs'
+import { readyAsk } from '../design/ready/kinds.mjs'
 import { readGiven } from './design-words.mjs'
 import { withinAddresses } from '../common/only-addresses.mjs'
 import { addressesTheyGave } from './addresses.mjs'
+import { answeredNow, heldFor, heldSaid, mayStand, offWrites, offerSaid, toldIn, tookSaid, unheldIn, unsureSaid } from '../design/held.mjs'
+import { askMay, readMay } from '../design/ready/ask.mjs'
+import { heldIn, offPage, sortOf, standsIn } from '../../imports/api/common/design/held-back.mjs'
+import { answersIn } from '../../imports/api/common/design/held-asked.mjs'
+import { onePlan } from './waiting.mjs'
+import { langOf } from '../../imports/api/common/design/lang.mjs'
 import { designHere } from '../../imports/api/common/design/flag.mjs'
 import { airOperations, lookOperations, withLook } from './drawing-air.mjs'
 import { sizeMeant } from '../../imports/api/common/solids/note-options.mjs'
 import { PLAN_OPERATIONS } from '../infographics/land.mjs'
-import { createDesigns, designFrame, designPages, designProblem, designWarning, fitDesignPlan } from './design-draft.mjs'
+import { createDesigns, designFrame, designPages, designProblem, designSafety, designSheets, designWarning, fitDesignPlan, withoutSheets } from './design-draft.mjs'
+import { extraSheets, missingPages, pagesOn, sheetsProblem, sheetsTold, unusable } from './design-sheets.mjs'
+import { maybeMoreSaid, pageAdded, uncountedSaid } from './page-talk.mjs'
+import { opensSlides } from '../../imports/api/common/design/pages-asked.mjs'
 import { isCreditNote as isIconCredits } from '../../imports/api/common/vendor-icons/legend.mjs'
 import { isPictureCredits } from '../../imports/api/common/picture-credit.mjs'
 import { drawingLanguage } from '../../imports/api/common/plan-language.mjs'
@@ -135,7 +147,11 @@ function relaidReport(before, operations) {
 export function describeWrites(board, writes) {
   const before = new Map((board?.nodes || []).map((node) => [node.options?.id, String(node.options?.text ?? '')]))
   const created = new Set()
-  const labels = []
+  // the new notes by what they say, once the plan is through: one it words anew or takes out again is named as it ends
+  const made = []
+  const without = (id) => { for (const one of made) one.ids.delete(id) }
+  // what is said of a whole infographic, before its notes
+  const pages = []
   const changes = new Map()
   const removed = new Map()
   const restyled = new Set()
@@ -150,18 +166,23 @@ export function describeWrites(board, writes) {
   for (const { method, input, body } of writes) {
     // a slate may hold several infographics: which page this lays out again, by its title
     const title = method === 'infographics.update' && body?.title
-    if (title) labels.push(`Lays out "${title}" again`)
+    if (title) pages.push(`Lays out "${title}" again`)
     const approved = String(method).startsWith('infographics.') ? unsourcedYes(input, body) : []
-    if (approved.length) labels.push(`Uses ${approved.length === 1 ? 'a number' : `${approved.length} numbers`} with no source: ${approved.join(', ')}`)
+    if (approved.length) pages.push(`Uses ${approved.length === 1 ? 'a number' : `${approved.length} numbers`} with no source: ${approved.join(', ')}`)
     const report = body?.report || relaidReport(before, body?.operations)
     for (const id of report.created || []) created.add(id)
     for (const op of body?.operations || []) {
       // the icons' and the pictures' credits are credits, not one of the drawing's notes: never listed or counted (legend.mjs)
-      if (op?.kind === 'add_nodes' && (op.ids || []).some((id) => created.has(id) && !isCreditNote(id)) && op.text) labels.push(String(op.text))
+      if (op?.kind === 'add_nodes' && (op.ids || []).some((id) => created.has(id) && !isCreditNote(id)) && op.text) made.push({ ids: new Set(op.ids), text: String(op.text) })
+      if (op?.kind === 'duplicate_nodes') for (const id of op.ids || []) if (created.has(id)) made.push({ ids: new Set([id]), text: '' })
       if (op?.kind === 'update_nodes' && op.changes?.text !== undefined)
-        for (const id of op.target?.ids || [])
+        for (const id of op.target?.ids || []) {
+          const at = made.findIndex(({ ids }) => ids.has(id))
+          if (at >= 0) { without(id); made.splice(at + 1, 0, { ids: new Set([id]), text: String(op.changes.text) }) }
           if (before.has(id) && !created.has(id) && !isCreditNote(id)) rewrites(id, op.changes.text)
+        }
       if (op?.kind === 'add_nodes') for (const id of report.again || []) if (op.ids?.includes(id)) rewrites(id, op.text)
+      if (op?.kind === 'delete_nodes') for (const id of op.target?.ids || []) without(id)
     }
     for (const id of report.deleted || [])
       if (before.has(id) && !created.has(id) && !isPictureCredits(id)) removed.set(id, { id, text: before.get(id) })
@@ -172,6 +193,7 @@ export function describeWrites(board, writes) {
     for (const id of report.connectionsUpdated || []) if (!drawn.has(id)) linesChanged.add(id)
   }
   for (const id of [...changes.keys(), ...removed.keys()]) restyled.delete(id)
+  const labels = [...pages, ...made.filter(({ ids, text }) => ids.size && text).map(({ text }) => text)]
   if (restyled.size) labels.push(`Moves or restyles ${restyled.size} ${restyled.size === 1 ? 'note' : 'notes'}`)
   if (linesChanged.size) labels.push(`Changes ${linesChanged.size} ${linesChanged.size === 1 ? 'line' : 'lines'}`)
   return { labels, links, changes: [...changes.values()], removed: [...removed.values()] }
@@ -347,12 +369,50 @@ export function infographicPicker(writes, shareId) {
   return null
 }
 
+const wordsOf = (options) => String(options?.text ?? '')
+/** The words a drawing writes: those of its new notes, and of the notes on the slate it words anew. */
+function wordsWritten(board, writes, shareId) {
+  const slate = slateAfter(board, writes, shareId)
+  if (!slate) return []
+  const before = new Set((board?.nodes || []).map((node) => node.options?.id))
+  return [...slate.nodes.filter((node) => !before.has(node.options?.id)).map((node) => wordsOf(node.options)),
+    ...changedNotes(board?.nodes, slate.nodes).filter(({ was, now }) => now && wordsOf(now) !== wordsOf(was)).map(({ now }) => wordsOf(now))]
+}
+/** The writes to this slate with the first note of these words worded otherwise, in the plan Keep saves and the operations the preview draws. */
+function reworded(writes, shareId, change) {
+  const said = (operations) => {
+    let done = false
+    const walk = (value, key) => {
+      if (key === 'text' && !done && value === change.from) { done = true; return change.to }
+      if (Array.isArray(value)) return value.map((item) => walk(item, null))
+      return value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([name, item]) => [name, walk(item, name)])) : value
+    }
+    return operations.map((op) => walk(op, null))
+  }
+  return writes.map((write) => (write?.method !== 'slates.applyOperations' || write.input?.shareId !== shareId ? write : {
+    ...write,
+    ...(Array.isArray(write.input?.plan?.operations) && { input: { ...write.input, plan: { ...write.input.plan, operations: said(write.input.plan.operations) } } }),
+    ...(Array.isArray(write.body?.operations) && { body: { ...write.body, operations: said(write.body.operations) } }),
+  }))
+}
 // A program never draws a picture: it would be paid for and shown to nobody. The call says only that a picture is wanted
 // (exec-chat.mjs PICTURE_CHOICE), and the conversation draws the one.
 const NOT_IN_A_PROGRAM = Object.freeze({ 'drawings.create': 'A picture cannot be made here. Make the change as notes with slates.applyOperations.' })
 
+/** The person's connected tools (own-facts.mjs). Not being able to look them up never costs them their drawing. */
+async function toolNames(at) {
+  try {
+    const tools = await at.tools?.()
+    return Array.isArray(tools) ? tools : []
+  } catch (error) {
+    console.warn('[canvasConversation] connected tools:', error?.message) // eslint-disable-line no-console
+    return []
+  }
+}
+
 // giveBack(userId, planIds): those infographics will not be kept, so what they hold goes back (metering/when-made.mjs)
-export function createCanvasConversation({ registry, gate, service, manifest, tool, newExecId = defaultExecId, presence = null, storedHere, giveBack = async () => {} }) {
+// secondTry(): → whether a design may be drawn once more, which the person does not pay for (metering/context.mjs); false: the first one stands
+export function createCanvasConversation({ registry, gate, service, manifest, tool, newExecId = defaultExecId, presence = null, storedHere, toolsOf = null, giveBack = async () => {}, secondTry = () => {} }) {
   // The reasons a script run would be held for, as warnings. The program's reads carry over:
   // what it read decides whether saving here puts content where more people can see it.
   async function warningsFor(principal, writes, readRank = null, shareId = null, board = null) {
@@ -402,16 +462,72 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
     }
   }
 
-  // A design's writes with its page put right (design-draft.mjs fitDesignPlan), previewed again as they will be
-  // saved; as the model drew them when it made no design, when nothing needs doing, or when the plan put right is refused.
-  async function designed({ principal, board, design, writes }) {
-    const at = writes.findIndex((write) => write.method === 'slates.applyOperations' && Array.isArray(write.body?.operations))
-    if (!design || at < 0 || writes.filter((write) => write.method === 'slates.applyOperations').length > 1) return writes
+  // The writes with the person's own list whole (named-list.mjs), previewed again as they will be saved; as the agent drew them when
+  // nothing needs doing, or when the plan put right is refused.
+  async function listed({ principal, board, message, shareId, writes }) {
+    const at = writes.findIndex((write) => write.method === 'slates.applyOperations' && write.input?.shareId === shareId && Array.isArray(write.body?.operations))
+    if (at < 0 || writes.length > 1 || !ownFactsOn() || board.library?.mode === 'build') return writes
+    try {
+      const more = listOperations(message, { before: board?.nodes ?? [], nodes: slateAfter(board, writes, shareId)?.nodes ?? [] })
+      if (!more.length) return writes
+      const { input, body } = writes[at], right = { ...input, plan: { ...input.plan, operations: [...body.operations, ...more] } }
+      const result = await registry.run(principal, 'slates.applyOperations', { ...right, mode: 'preview' })
+      console.warn('[canvasConversation] their list put right:', more.length) // eslint-disable-line no-console
+      return writes.map((write, index) => (index === at ? { ...write, input: right, body: result.body } : write))
+    } catch (error) {
+      console.warn('[canvasConversation] list left as drawn:', error?.code || error?.message) // eslint-disable-line no-console
+      return writes
+    }
+  }
+
+  /** A design's one plan put right (design-draft.mjs fitDesignPlan), or null when it is as it should be. */
+  function fittedPlan(board, design, { operations, message }) {
+    const before = new Set((board?.nodes || []).map((node) => node.options?.id))
+    const { slate, report } = applyNewPlan(structuredClone({ ...board, nodes: board?.nodes || [] }), { message: message || 'Preview', operations }, { requireMatches: false })
+    return fitDesignPlan(operations, (report?.operations || []).map((op) => op?.changed ?? []), slate.nodes.filter((node) => !before.has(node.options?.id)), design)
+  }
+  // (the most operations one plan holds, slates.applyOperations)
+  const PLAN_ROOM = 50
+  const isPlan = (write) => write.method === 'slates.applyOperations' && Array.isArray(write.body?.operations)
+  const planAt = (writes) => (writes.filter((write) => write.method === 'slates.applyOperations').length > 1 ? -1 : writes.findIndex(isPlan))
+  /** A design drawn in several calls (a page in each) as the one plan it is, while a plan has room for it; else as it was. */
+  function asOnePlan(writes) {
+    const plans = writes.filter(isPlan), operations = plans.flatMap((write) => write.body.operations)
+    if (plans.length < 2 || operations.length > PLAN_ROOM) return writes
+    const [first] = plans
+    return writes.flatMap((write) => (write === first ? [{ ...first, input: { ...first.input, plan: { ...first.input.plan, operations } }, body: { ...first.body, operations } }] : isPlan(write) ? [] : [write]))
+  }
+  /** What stands on each page of a design of several, once put right (design-sheets.mjs), or null. */
+  function sheetsOf(board, design, writes) {
+    // (more calls than one plan holds are read as they were drawn, all of them together)
+    const body = writes[planAt(writes)]?.body, plans = writes.filter(isPlan).map((write) => write.body.operations)
+    if (!plans.length) return null
+    try { return designSheets(body ? [fittedPlan(board, design, body) ?? body.operations] : plans, board, design) } catch { return null }
+  }
+
+  /** The same of a design in more calls than one plan holds: each call without the pages nobody could use, previewed again. */
+  async function withoutPages({ principal, board, writes, gone }) {
+    const out = []
+    for (const write of writes) {
+      const operations = isPlan(write) ? withoutSheets(write.body.operations, board, gone) : null
+      if (isPlan(write) && !operations) continue
+      if (!operations) { out.push(write); continue }
+      const input = { ...write.input, plan: { ...write.input.plan, operations } }
+      out.push({ ...write, input, body: (await registry.run(principal, 'slates.applyOperations', { ...input, mode: 'preview' })).body })
+    }
+    if (!out.length) throw new ChatUnavailable('Its pages could not be used.', undefined, { unusable: true })
+    return out
+  }
+
+  // A design's writes with its page put right, previewed again as they will be saved; as the model drew them when it made no
+  // design, when nothing needs doing, or when the plan put right is refused. gone: pages nobody could use (sheetsOf), left out.
+  async function designed({ principal, board, design, writes, gone = [] }) {
+    const at = planAt(writes)
+    if (design && at < 0 && gone.length) return await withoutPages({ principal, board, writes, gone })
+    if (!design || at < 0) return writes
     const { input, body } = writes[at]
     try {
-      const before = new Set((board?.nodes || []).map((node) => node.options?.id))
-      const { slate, report } = applyNewPlan(structuredClone({ ...board, nodes: board?.nodes || [] }), { message: body.message || 'Preview', operations: body.operations }, { requireMatches: false })
-      const fitted = fitDesignPlan(body.operations, (report?.operations || []).map((op) => op?.changed ?? []), slate.nodes.filter((node) => !before.has(node.options?.id)), design)
+      const all = fittedPlan(board, design, body), fitted = gone.length ? withoutSheets(all ?? body.operations, board, gone) : all
       // as a page of a design, else as put right alone
       const plans = [designPages(fitted ?? body.operations, board, design), fitted].filter(Boolean)
       for (const [i, operations] of plans.entries()) {
@@ -421,6 +537,7 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
       }
       return writes
     } catch (error) {
+      if (gone.length) throw new ChatUnavailable('Its pages could not be used.', undefined, { unusable: true })
       console.warn('[canvasConversation] design left as drawn:', error?.code || error?.message) // eslint-disable-line no-console
       return writes
     }
@@ -460,7 +577,33 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
     return previewPlan({ principal, shareId, board, message: `${before}\n${message}`.trim(), id, plan: { ...plan, operations: [...first.operations, ...plan.operations] } })
   }
 
-  async function preview(ask) {
+  async function preview(request) {
+    const stands = []
+    return withoutAsked(await previewOnce({ ...request, stands }), { ...request, stands })
+  }
+
+  /**
+   * What the person was asked about ("Take it off or leave it on?") and answered with more words than an answer has: it is off the page, whatever else
+   * the agent did, or only said. What they did not speak of is asked about again.
+   */
+  async function withoutAsked(answer, { principal, shareId, board, message, history = [], id, was = null, view = null, stands }) {
+    if (!answer || answer.handed || answer.action || answer.picture) return answer
+    const { off, open, maybe } = answeredNow(history, message, stands)
+    if (!off.length && !open.length && !maybe.length) return answer
+    const lang = answersIn(history, message).at(-1)?.lang ?? 'en', drawn = answer.reply ? was : answer.writes, first = onePlan(drawn ?? []), held = { values: off.map((value) => ({ value, sort: sortOf(value) })), wishes: [] }
+    const say = (...lines) => { const was = answer.reply ?? answer.tell ?? '', said = [was, ...lines.filter((line) => line && !was.includes(line))].filter(Boolean).join(' '); return said ? answer.reply ? { reply: said } : { tell: said } : {} }
+    if (drawn?.length && !first) return { ...answer, ...say(unsureSaid([...off, ...open], lang)) }
+    const plan = first && off.length ? offWrites([{ method: 'slates.applyOperations', input: { shareId, plan: first } }], shareId, held, '').writes[0].input.plan : first, shown = plan ? withPlan(board, plan, message) : board
+    const texts = (shown.nodes ?? []).map(({ options }) => String(options?.text ?? '')).join('\n'), again = [offerSaid(maybe.filter((value) => !standsIn({ value, sort: sortOf(value) }, texts)), lang), unsureSaid(open, lang, texts)].filter(Boolean).join(' '), has = off.length ? (shown.nodes ?? []).filter(({ options }) => heldIn(options?.text, held).length) : []
+    const onPage = has.filter(({ options }) => view?.pageId && options.pageId === view.pageId), notes = onPage.length ? onPage : has
+    if (!notes.length && plan === first) return { ...answer, ...say(again) }
+    const operations = [...(plan?.operations ?? []), ...notes.map(({ options }) => ({ kind: 'update_nodes', target: { ids: [options.id] }, changes: { text: offPage(options.text, held) } }))]
+    const { canvas, ...made } = await previewPlan({ principal, shareId, board, message, id, plan: { ...(plan ?? { message: 'Taken off' }), operations } }), frame = designFrame(canvas?.nodes), [tell = ''] = Object.values(say(off.length ? tookSaid(off, lang) : '', again))
+    const { reply: _reply, ...rest } = answer
+    return { ...rest, ...made, provider: answer.provider ?? 'ai', tell, canvas: frame ? { ...canvas, design: frame } : canvas }
+  }
+
+  async function previewOnce(ask) {
     // What a turn planned and does not show is nobody's to keep: a draft that is done over, before the next one starts (which
     // takes its place in the day's failures), and whatever is left when the turn ends with something else or with nothing.
     let planned = []
@@ -496,12 +639,15 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
   }
 
   // draft(run): one program of the turn (preview above)
+  // told: what the person is told above Keep whatever is drawn (what was left off before the agent read their words), or null.
   // picture: the agent may choose a picture instead of notes; then the answer is { picture: true }, for the caller to draw.
   // typed: what the person wrote themselves, for the searches that go by it (classroom/outside-search.mjs askedForIcon).
   // files: what is attached to the message, read (chat-files/prompt.mjs): data for the agent, and given as much as their words.
   // fromFile: a preview changed further whose own message had a file.
   // waiting: the preview that this message changes (waiting.mjs waitingOf): what is drafted takes its place, whole. was: its writes.
-  async function drafted({ principal, shareId, board, message, typed = null, history = [], useAI, id, model, selection = null, view = null, picture = false, design: settled = null, actions = null, files = null, fromFile = false, waiting = null, was = null, instead = false, guest = async () => false }, draft) {
+  // handed(design): whether a design the agent names is made another way (server/design/ready): then the answer is { handed: its names }.
+  // paper: the paper of the place they write from ('a4'), for a page they gave no size (imports/api/common/design/paper.mjs).
+  async function drafted({ stands = [], principal, shareId, board, message, typed = null, history = [], useAI, id, model, selection = null, view = null, picture = false, design: settled = null, actions = null, files = null, fromFile = false, waiting = null, was = null, instead = false, guest = async () => false, handed = null, paper = null, told = null }, draft) {
     // What is made from a file opens only the addresses the person wrote, here and when it is kept, and its record keeps none of
     // its words: with a file in this message or in one that goes along (history), or from a plan the agent wrote after reading
     // one (start/interview-core.mjs).
@@ -515,16 +661,34 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
     let calls
     let readRank = null
     let canvas = null
-    let tell = ''
+    let tell = '', short = false, uncounted = '', left = ''
     // a contact or a price on a design that differs from theirs, or a price worked out, said above Keep (design-draft.mjs designWarning)
     let check = null
+    // that a drawing holds examples, or places for what only the person knows, said there too (own-facts.mjs)
+    let ownSay = null
     if (useAI) {
+      // which tools are connected is said to the agent; whether what is asked for would have to come out of one, it says
+      // itself in the call that draws (own-facts.mjs)
+      const at = settled || !ownFactsOn() ? {} : toolsOf?.(principal, board) ?? {}
+      const tools = await toolNames(at)
+      const known = [given, ...history.flatMap((turn) => [turn.message, turn.reply]), ...(board?.nodes || []).map((node) => wordsOf(node.options))].join('\n')
+      const replied = (answer) => ({ id, mode: 'draw', format: 'drawing', provider: 'ai', labels: [], links: 0, changes: [], removed: [], warnings: [], calls: [], writes: [], ...answer })
+      const may = async () => { try { return at.may ? await at.may() : true } catch { return false } }
+      const wayFor = async (own) => wayTo(own, { tools, may: Boolean(own.from) && await may() })
+      const lacking = async (own) => replied({ reply: own.say, nothingMade: true, ...await wayFor(own) })
       // a flyer, a menu, a card: drawn on its own page with their words (design-draft.mjs), when the agent says that is what
       // it makes. Never where a smart component is built (there a description is the board), nor while designs are off.
-      const designs = board.library?.mode === 'build' || !designHere() ? null : createDesigns({ message: said, board, history, settled, files })
-      let last = false, sentBack = false
+      // (slides asked for here by number, and the page left out of a design of several ("add the page about ..."), are settled by code)
+      const on = board.library?.mode !== 'build' && designHere(), more = on && !settled && !waiting ? pageAdded({ message, history, board }) : null
+      const kind = settled ?? (more ? [more.label] : !waiting && !selection && opensSlides(message) ? ['slide'] : null)
+      const designs = on ? createDesigns({ message: said, newest: message, board, history, settled: kind, more, files, paper }) : null
+      let last = false, sentBack = false, doubted = false, printed = false
+      // the tries at a design of several pages, each with how many of its pages are wrong
+      const tries = [], mayAgain = async () => (await secondTry()) !== false
       // what they look at while a preview waits: the slate with that preview on it, whose parts have names too
       const looked = waiting && was ? slateAfter(board, replayed(was), shareId) : null, parts = looked && namedParts(looked)
+      const inPreview = (looked?.nodes ?? []).map((node) => wordsOf(node.options)).join('\n')
+      // (a design asked for that never came is no drawing to pay for)
       const outcome = await execChat({
         model,
         manifest,
@@ -535,24 +699,42 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
         history,
         selection,
         view,
-        picture,
-        actions,
+        picture: picture && !more,
+        actions: more ? null : actions,
         files,
         instead,
         waiting: parts ? { ...waiting, data: { ...waiting.data, parts } } : waiting,
         // the drawing a talk's plan asked for is in that plan's language (a design keeps the person's own words)
         language: settled ? '' : drawingLanguage(board, message),
+        tools: tools.map((one) => one.name).filter(Boolean),
         // a drawing whose notes are placeholders ("placeholder" five times, "Goal 1/2/3") or leave bracketed blanks
         // ("Owners: Product [Name]", "[Metric 1]") is drafted again, once
-        judge: async (drawn, design) => {
-          const nodes = canvasOfWrites(board, drawn, shareId)?.nodes
+        judge: async (drawnBy, design, own) => {
+          const drawn = design ? asOnePlan(drawnBy) : drawnBy, sheets = design ? sheetsOf(board, design, drawn) : null, nodes = canvasOfWrites(board, drawn, shareId)?.nodes
+          if (design) tries.push({ drawn, wrong: sheets ? sheets.filter(unusable).length + Math.abs(sheets.length - (design.pages?.length ?? sheets.length)) + missingPages(sheets, design).length : 0 })
+          // their real items can come onto the slate themselves: better than empty places for them
+          if (own?.kind === 'missing' && !design && (await wayFor(own)).toolBoard) return { instead: { reply: own.say, own }, check: 'ownFacts' }
+          // ticket numbers nobody gave: with nothing given, no such drawing is shown; else the agent is asked once more
+          const held = heldBack(own, wordsWritten(board, drawn, shareId), `${known}\n${inPreview}`)
+          // (a design is asked for once more before it is held back: it is always a page)
+          const again = held?.why && !last && !doubted
+          if (held && (held.instead || again)) {
+            console.warn('[canvasConversation] numbers nobody gave:', own.kind) // eslint-disable-line no-console
+            if (held.instead && !(design && again && await mayAgain())) return { instead: { reply: held.instead, own }, check: 'ownFacts' }
+            doubted = true
+            if (!design || await mayAgain()) return { why: held.why, check: 'ownFacts' }
+          }
           // a design that leaves out a contact or a price of their last message is drawn again, once; its words are the
           // agent's, a blank it marks included ("[phone number]"), and are never changed here
           if (design) {
             await readGiven(design)
-            const why = last ? null : designProblem(nodes, design)
+            const pages = sheets && sheetsProblem(sheets, design)
+            // (what they keep off is owed by no page, and one that prints it is drawn once more. If it comes again, it is taken off below)
+            const held = heldFor(design, design), known = `${design.words}\n${design.known ?? ''}`, there = last || printed ? [] : wordsWritten(board, drawn, shareId).flatMap((text) => heldIn(text, held, known)).map(({ value }) => value)
+            if (there.length && await mayAgain()) { printed = true; return { why: `it prints ${[...new Set(there)].join(' and ')}, which they asked to keep off the page. Draw the whole ${design.label} again without it, and without a gap where it stood`, check: 'keptOff', stands: true } }
+            const why = last ? null : [designProblem(nodes, unheldIn(design, held)), pages].filter(Boolean).join('. And ') || null
             if (why) console.warn(`[canvasConversation] design draft: ${mayOpen ? 'left out or changed what a file gives' : why.slice(0, 300)}`) // eslint-disable-line no-console
-            return why && { why, check: 'designDraft', stands: true }
+            return why && await mayAgain() && { why, check: 'designDraft', stands: true }
           }
           // (drawn again once; what comes then stands)
           const missed = last || sentBack ? null : partMissed(looked?.nodes ?? board.nodes ?? [], slateAfter(board, drawn, shareId)?.nodes, message)
@@ -562,24 +744,71 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
             console.warn(`[canvasConversation] placeholder draft: ${verdict.junk} of ${verdict.notes} notes`) // eslint-disable-line no-console
             return placeholderWhy(verdict)
           }
-          const blanks = bracketDrawing(nodes, { message: given })
+          // (empty places are right for what only the person knows)
+          const blanks = own?.kind === 'missing' ? null : bracketDrawing(nodes, { message: given })
           if (blanks) console.warn(`[canvasConversation] bracketed blanks: ${blanks.blanks} in ${blanks.notes} notes`) // eslint-disable-line no-console
           return blanks ? bracketWhy(blanks) : null
         },
-        designs,
+        designs: designs && { ...designs, handed, likely: () => designs.read(readyAsk(message, { open: true })?.label) },
         // the second draft still leaves bracketed blanks: they are said in plain words ("[Name]" → "Name to be decided")
-        repair: (drawn, design) => { last = true; return design ? drawn : unbracketWrites(drawn, shareId, given) },
+        // (of two tries at several pages, the one with more pages right)
+        repair: (drawn, design) => { last = true; return design ? tries.toReversed().reduce((best, one) => (one.wrong < best.wrong ? one : best)).drawn : unbracketWrites(drawn, shareId, given) },
         // wallMs: a program that makes or changes an infographic only (exec-chat.mjs INFOGRAPHIC_WALL_MS)
         run: (intent, code, options) =>
           draft(() => service.run({ principal: { ...principal, asked: { shareId, words: typed, ...(waiting && { before: waiting.words }) } }, surface: 'app', intent, code, mode: 'preview', writableShareIds: [shareId], refuses: NOT_IN_A_PROGRAM, ...bounds, ...(options?.wallMs && { wallMs: options.wallMs }) })),
-      })
+      }).catch((error) => { if (kind && error instanceof ChatUnavailable) error.unusable = true; throw error })
       if (outcome.picture) return { picture: true }
       if (outcome.action) return { action: outcome.action }
-      if (outcome.reply) return { id, mode: 'draw', format: 'drawing', provider: 'ai', reply: outcome.reply, labels: [], links: 0, changes: [], removed: [], warnings: [], calls: [], writes: [] }
+      if (outcome.handed) return { handed: outcome.handed }
+      if (outcome.reply) return outcome.own?.kind === 'missing' ? lacking(outcome.own) : replied({ reply: outcome.reply })
       const { design } = outcome
       tell = outcome.tell ?? ''
-      writes = design ? await designed({ principal, board, design, writes: outcome.writes }) : await aired({ principal, board, writes: outcome.writes })
-      check = design ? designWarning(canvasOfWrites(board, writes, shareId)?.nodes ?? [], design) : null
+      let { own } = outcome
+      let held = design ? heldFor(design, design) : null, unsure = []
+      const off = design ? offWrites(outcome.writes, shareId, held, `${design.words}\n${design.known ?? ''}`) : null
+      if (off) {
+        outcome.writes = off.writes
+        // (a number that stands there though a sentence of theirs may ask to keep it off: one question about that value)
+        const stood = await mayStand({ texts: wordsWritten(board, off.writes, shareId), messages: toldIn(design), held, ask: async (about) => { const answer = await model?.question?.(askMay({ ...about, maxTokens: 2000 })); return answer ? readMay(answer, about.values) : null } })
+        unsure = stood.unsure
+        if (stood.off.length) {
+          const next = offWrites(off.writes, shareId, { values: stood.off }, '')
+          outcome.writes = next.writes; held = stood.held
+          off.taken = [...new Set([...off.taken, ...next.taken])]; off.stays = [...off.stays, ...next.stays]
+        }
+      }
+      // what they listed themselves is no example; with nothing else made up, nothing is said of examples either
+      const mine = design ? [] : wronglyMarked(own, wordsWritten(board, outcome.writes, shareId), listedIn([message, waiting?.words, ...history.map((turn) => turn?.message)], files?.own))
+      for (const one of mine) outcome.writes = reworded(outcome.writes, shareId, one)
+      if (mine.length && !wordsWritten(board, outcome.writes, shareId).some((text) => text.toLowerCase().includes(own.word.toLowerCase()))) own = null
+      if (!design) outcome.writes = await listed({ principal, board, message, shareId, writes: outcome.writes })
+      const mark = design ? null : unmarked(own, wordsWritten(board, outcome.writes, shareId))
+      if (mark) outcome.writes = reworded(outcome.writes, shareId, mark)
+      // the pages nobody could use are left out, and what the person reads counts the ones that are there
+      const drawnBy = design ? asOnePlan(outcome.writes) : outcome.writes, sheets = design ? sheetsOf(board, design, drawnBy) : null, gone = sheets?.filter(unusable) ?? []
+      if (sheets && gone.length === sheets.length) throw new ChatUnavailable('Its pages could not be used.', undefined, { unusable: true })
+      writes = design ? await designed({ principal, board, design, writes: drawnBy, gone }) : await aired({ principal, board, writes: drawnBy })
+      // what is said is held to what stands there at the end
+      if (gone.length && sheetsOf(board, design, writes)?.some((sheet) => unusable(sheet) || gone.some(({ id }) => id === sheet.id))) throw new ChatUnavailable('Its pages could not be used.', undefined, { unusable: true })
+      if (sheets) {
+        const there = sheets.filter((sheet) => !gone.includes(sheet)), missing = missingPages(sheets, design)
+        short = missing.length > 0
+        const around = [tell, ...history.map((turn) => turn?.message)].filter(Boolean).join('\n')
+        tell = sheetsTold({ sheets: there, missing, design, tell, around })
+        if (short) { uncounted = uncountedSaid(design.theirRequest ?? design.turns, around); left = tell }
+        // (more than one drawing holds: said as well)
+        else if (design.wanted > design.pages.length) left = tell
+      } else if (design?.maybeMore && pagesOn(canvasOfWrites(board, writes, shareId)?.nodes ?? [], board, design) < 2) {
+        left = maybeMoreSaid(design.turns, tell)
+        tell = [tell, left].filter(Boolean).join(' ')
+      }
+      stands.push(...(held?.settled ?? []).map(({ value }) => value))
+      // (last: what counts the pages may say the reply again)
+      if (off) tell = [tell, heldSaid(held, langOf(design.words) ?? 'en', { on: `${design.words}\n${design.known ?? ''}`, taken: off.taken, page: off.stays.join('\n'), shown: (canvasOfWrites(board, writes, shareId)?.nodes ?? []).map(({ options }) => String(options?.text ?? '')).join('\n') }), unsureSaid(unsure, langOf(design.words) ?? 'en')].filter(Boolean).join(' ')
+      const drawnNodes = canvasOfWrites(board, writes, shareId)?.nodes ?? []
+      check = [told, design && designWarning(drawnNodes, unheldIn(design, held)), design && designSafety(drawnNodes, design, langOf(design.words) ?? 'en')].filter(Boolean).join(' ') || null
+      // (an infographic's own sheet knows best which facts it lacks: infographics/pipeline.mjs ownSheet)
+      ownSay = writes.find(({ method, body }) => method === 'infographics.create' && typeof body?.says === 'string')?.body.says ?? own?.say ?? null
       execId = outcome.result.execId
       readRank = outcome.result.context?.minReadRank ?? null
       calls = outcome.result.calls
@@ -641,8 +870,12 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
       lineWords: lineWordsOf(board, writes, shareId),
       ...(tell && { tell }),
       canvas: relaid ? null : canvas,
+      // (fewer pages than they asked for: nothing is counted for it, and whoever sees to that says so with these words)
+      ...(short && { short, uncounted }),
+      // (what is said of the pages, for whoever reports in words of their own: agents/teammate.mjs)
+      ...(left && { pagesSaid: left }),
       ...(!canvas && !relaid && writes.length > 0 && changesNothing(board, writes, shareId) && { nothing: true }),
-      warnings: [...await warningsFor(principal, writes, readRank, shareId, board), ...(check ? [{ rule: 'design_check', words: check }] : [])],
+      warnings: [...await warningsFor(principal, writes, readRank, shareId, board), ...(check ? [{ rule: 'design_check', words: check }] : []), ...(ownSay ? [{ rule: 'own_facts', words: ownSay }] : [])],
       calls,
       writes: writes.map((write) => { const page = pageShown(write); return page ? { ...remembered(write), page } : remembered(write) }),
       execId,
@@ -672,7 +905,8 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
           // page: under the note ids it was shown with
           { ...principal, runId: execId, personKeeps: true, ...(write.page && { page: write.page }) },
           write.method,
-          { ...write.input, mode: 'save' },
+          // (one made on what the write before it left is on the slate as that left it)
+          { ...write.input, ...(write.after && saved.at(-1)?.body?.revision !== undefined && { expectedRevision: saved.at(-1).body.revision }), mode: 'save' },
           { idempotencyKey: deriveKey(subject, execId, write.n), ownPage, asSeen, ...(asks && { fence: asks }) }
         ))
         saved.push({ n: write.n, method: write.method, status: result.status, replayed: Boolean(result.meta?.replayed), body: result.body })

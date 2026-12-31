@@ -1,5 +1,6 @@
 // Designs for an agent, a script or a program, the same ones people get on "What should we make?" and by the page's bar:
-//   designs.starters   the finished designs, by what is asked for, with the words each needs
+//   designs.starters   the finished designs, by what is asked for, with the words each needs, and the finished pages to look
+//                      through with every part they have (server/design/ready/gallery.mjs)
 //   designs.start      one of them on a new slate, or beside what a slate holds, in the words given. No agent, nothing counted
 //   designs.resize     the same design in other sizes beside it, as people say them: "post", "18 x 24 in poster", "A3"
 //   designs.check      what is wrong with a page before it is handed over, each with the notes it is about
@@ -14,6 +15,7 @@ import { runDesignAction } from '../../imports/api/common/design/actions.mjs'
 import { readPages } from '../../imports/api/common/design/pages.mjs'
 import { oneSize } from '../../imports/api/common/design/sizes-said.mjs'
 import { boxOf, SIZES } from '../../imports/api/common/design/sizes.mjs'
+import { samplesLeft } from '../../imports/api/common/design/samples.mjs'
 import { slatePreview } from '../../imports/api/common/slate-preview.mjs'
 import { designMeasure, designReach } from '../design/words-width.mjs'
 import { trulyFound } from '../../imports/api/common/design/letters-clear.mjs'
@@ -24,17 +26,21 @@ import { applyAll, createImportedSlate, placementOn, refuseOwnDrawing } from './
 import { canvasEdit, canvasEditRoute, refuseWhilePaused, showAgent } from './slate-operations.mjs'
 import { publicAction, shownTo, withOwnGhosts } from '../agents/suggestions.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
+import { WORDS_MAX } from '../../imports/api/common/words-limit.mjs'
 import { includesWaitingOut, sharedInput, slateSeenBy } from './solids/shared.mjs'
 
 const { checkPage, loadContent } = design
 
 // the ready-made designs, fetched when one is asked for: none of them is read as the server starts
 const picks = () => import('../../imports/api/common/make/starters.mjs')
+const gallery = () => import('../design/ready/gallery.mjs')
 
 export const DESIGNS_OFF = 'Designs are part of the design studio, which is not turned on on this server.'
 export const KINDS_MADE = Object.freeze(['invitation', 'flyer', 'poster', 'menu', 'card', 'business-card', 'post', 'story'])
+// These are made from the finished pages alone: no drawn starter is of their kind.
+export const KINDS_READY = Object.freeze(['newsletter', 'cover', 'resume', 'certificate'])
 // The words anybody uses for these, for describe({ q }).
-const WORDS = 'poster flyer flier leaflet invitation invite wedding birthday card business card menu social post instagram story banner design canva graphic print page'
+const WORDS = 'poster flyer flier leaflet invitation invite wedding birthday card business card menu social post instagram story banner design canva graphic print page newsletter gazette bulletin cover resume cv certificate award diploma'
 export const WAITS_WORDS = 'It is waiting on the slate for a person to keep it.'
 export const WAITS_ALREADY = 'This design is on the slate already, waiting for a person to keep it. No second one was made.'
 export const EXPORT_WORDS = 'Open the slate to download this page.'
@@ -45,9 +51,11 @@ const WHOLE_SLATE = Object.freeze({
   message: 'exports.slate gives a PDF, PNG or SVG at an address that lasts 15 minutes. Its PDF, asked for without layout or paper, has one page for each page of the design, at its true size (with many other notes beside the design it shows the whole slate, and its warnings say which). A PNG or SVG shows the whole slate. All of them leave out photos, effects such as shadows, and what waits to be kept.',
 })
 
-const kindInput = { type: 'string', enum: KINDS_MADE, description: 'What is being made.' }
+const kindInput = { type: 'string', enum: [...KINDS_MADE, ...KINDS_READY], description: 'What is being made. cover is the cover of a presentation or a report.' }
 const pageIdInput = { type: 'string', minLength: 1, maxLength: 200, description: 'A page\'s note id. Leave it out for every page.' }
 const sizeOutput = { type: 'object', properties: { w: { type: 'number' }, h: { type: 'number' }, unit: { type: 'string', enum: ['px', 'in', 'mm'] }, width: { type: 'number', description: 'In slate units.' }, height: { type: 'number' } }, required: ['w', 'h', 'unit', 'width', 'height'] }
+
+const pageSizeOutput = { type: 'object', properties: { id: { type: 'string' }, name: { type: 'string' }, w: { type: 'number' }, h: { type: 'number' }, unit: { type: 'string' } }, required: ['id', 'name', 'w', 'h', 'unit'] }
 
 const said = ({ width, height, print }) => { const size = print ? { w: print.w, h: print.h, unit: print.unit } : { w: width, h: height, unit: 'px' }; return { ...size, ...boxOf(size) } }
 // (a look made of the person's own words is drawn for a kind: its pages and parts come with it)
@@ -56,6 +64,11 @@ const starterRow = (name, kind, starter) => ({
   starter: name, kind, title: starter.title,
   pages: (starter.plain ? starter.example(kind) : starter).pages.map(({ shape }) => ({ id: shape.id, name: shape.name, size: said(shape) })),
   parts: partsOf(starter, kind).map(({ id, is, needed }) => ({ id, is, needed })),
+})
+const PAGE_OF = { news: 'newsletter', event: 'flyer', invite: 'invitation', post: 'post', list: 'menu', cover: 'cover', card: 'card', business: 'business-card', resume: 'resume', certificate: 'certificate' }
+const templateRow = ({ partsOf, sizeOf }, one, kind) => ({
+  template: one.id, kind: kind ?? PAGE_OF[one.family], name: one.name, is: one.is, sizes: one.sizes.map((id) => { const { width, height, ...size } = sizeOf(id); return size }),
+  ...(kind && { parts: partsOf(one.family) }),
 })
 /** Words given for a part as the part takes them, or null when they are blank: names are a list however they are written, everything else is one line of words or, for dishes, names and prices. */
 function partGiven(id, given) {
@@ -100,9 +113,9 @@ export const designsStarters = defineAction({
   id: 'designs.starters',
   title: 'Find a design to start from',
   description:
-    'Finished designs to start from: invitations, flyers, posters, menus, cards, business cards, posts and stories, each a set of real pages with editable notes. words (a sentence: "a wedding invitation for Wren and Otis, June 6") puts the ones made for that occasion first. parts are the words a design needs, by id; needed says it makes no sense without them. pages are its sizes. sizes lists every page size there is, for a page of your own (slates.applyOperations: a note with style.page { w, h, unit, name }, and its parts with style.design { page: "<the page\'s id>" }). Changes nothing.',
+    'Finished designs to start from: invitations, flyers, posters, menus, cards, business cards, posts and stories, each a set of real pages with editable notes. words (a sentence: "a wedding invitation for Wren and Otis, June 6") puts the ones made for that occasion first. parts are the words a design needs, by id; needed says it makes no sense without them. pages are its sizes. sizes lists every page size there is, for a page of your own (slates.applyOperations: a note with style.page { w, h, unit, name }, and its parts with style.design { page: "<the page\'s id>" }). templates are finished pages with a part for every word on them: newsletters, covers, flyers, invitations, posts, menus, cards, business cards, resumes. With kind, each says its parts by id; designs.start takes one as template, with the words by part. Changes nothing.',
   heldTool: true,
-  words: `${WORDS} template templates starter ready made example`,
+  words: `${WORDS} template templates starter ready made example gallery`,
   tool: { name: 'list_design_starters', title: 'Find a design to start from', description: 'Finished invitations, flyers, posters, menus, cards, posts and stories to start from, best match first.' },
   toolset: 'slates',
   kind: 'read',
@@ -118,15 +131,20 @@ export const designsStarters = defineAction({
         pages: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, name: { type: 'string' }, size: sizeOutput }, required: ['id', 'name', 'size'] } },
         parts: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, is: { type: 'string', description: 'What it is, in words.' }, needed: { type: 'boolean' } }, required: ['id', 'is', 'needed'] } },
       }, required: ['starter', 'kind', 'title', 'pages', 'parts'] } },
-      sizes: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, name: { type: 'string' }, w: { type: 'number' }, h: { type: 'number' }, unit: { type: 'string' } }, required: ['id', 'name', 'w', 'h', 'unit'] } },
+      templates: { type: 'array', description: 'Finished pages, best match first.', items: { type: 'object', properties: {
+        template: { type: 'string', description: 'What designs.start takes as template.' }, kind: { type: 'string' }, name: { type: 'string' }, is: { type: 'string', description: 'What it looks like.' },
+        sizes: { type: 'array', items: pageSizeOutput, description: 'The sizes it is laid out for, its own first.' },
+        parts: { type: 'array', description: 'The words on it by part, when kind was named. A list is named by its first place: stories.0.title, then stories.1.title.', items: { type: 'object', properties: { id: { type: 'string' }, is: { type: 'string' }, needed: { type: 'boolean' } }, required: ['id', 'is', 'needed'] } },
+      }, required: ['template', 'kind', 'name', 'is', 'sizes'] } },
+      sizes: { type: 'array', items: pageSizeOutput },
     },
-    required: ['starters', 'sizes'],
+    required: ['starters', 'templates', 'sizes'],
   },
   async handler(_principal, { kind, words = '' }) {
-    const { loadStarter, startersFit } = await picks()
-    const starters = []
-    for (const one of kind ? [kind] : KINDS_MADE) for (const name of startersFit(one, words).names) starters.push(starterRow(name, one, await loadStarter(name)))
-    return { starters, sizes: SIZES.map(({ id, name, w, h, unit }) => ({ id, name, w, h, unit })) }
+    const [{ loadStarter, startersFit }, ready] = await Promise.all([picks(), gallery()])
+    const starters = [], known = kind === undefined || ready.FAMILY_OF[kind]
+    for (const one of kind ? KINDS_MADE.filter((made) => made === kind) : KINDS_MADE) for (const name of startersFit(one, words).names) starters.push(starterRow(name, one, await loadStarter(name)))
+    return { starters, templates: known ? ready.galleryRows({ kind, words }).map((one) => templateRow(ready, one, kind)) : [], sizes: SIZES.map(({ id, name, w, h, unit }) => ({ id, name, w, h, unit })) }
   },
 })
 
@@ -134,7 +152,7 @@ export const designsStarters = defineAction({
 const partsInput = { type: 'object', description: 'The words by part id (designs.starters lists a design\'s parts), used before anything read from words: { "day": "Saturday, June 6", "names": ["Wren", "Otis"] }.', additionalProperties: { oneOf: [{ type: 'string', maxLength: 400 }, { type: 'array', maxItems: 24, items: { type: 'string', maxLength: 200 } }] } }
 
 async function wordsOn(input) {
-  const { loadStarter, starterNames, startersFit, wordStarter } = await picks()
+  const { loadStarter, pagedPlans, starterNames, startersFit, toldOf, wordStarter } = await picks()
   const known = starterNames(input.kind)
   if (input.starter !== undefined && !known.includes(input.starter)) throw problem(400, 'invalid_request', `No ${input.kind} design has that name. There are: ${known.join(', ')}.`, { details: { field: 'starter' } })
   const words = String(input.words ?? '')
@@ -147,22 +165,45 @@ async function wordsOn(input) {
     if (put) own[id] = put
   }
   const one = wordStarter(starter, input.kind, { ...fit.said, parts: { ...fit.said.parts, ...own } })
-  return { name: input.starter ?? fit.names[0], starter, one }
+  return { name: input.starter ?? fit.names[0], title: starter.title, one, missing: one.missing, left: one.left, ours: one.added.filter((words) => /\p{L}{3}/u.test(words)), message: toldOf(one), called: one.called, pagedPlans }
 }
+
+/** One of the finished pages with the words they gave: by part, in a sentence, or none yet, when every part says what goes there. */
+async function wordsOnPage(input, now, logo = null) {
+  const { FAMILY_OF, contentFrom, galleryRows, isTemplate, pageOf, partsOf: ownParts, sizeOf, templateOf, toldOf: saidOn, tooLong } = await gallery()
+  const field = (name, message) => problem(400, 'invalid_request', message.slice(0, 400), { details: { field: name } })
+  if (input.starter !== undefined) throw field('starter', input.template === undefined ? `A ${input.kind} is made from a template: designs.starters lists them.` : 'Name a starter or a template, not both.')
+  const own = galleryRows({ kind: input.kind, words: input.words ?? '' }), id = input.template ?? own[0]?.id
+  if (!FAMILY_OF[input.kind] || !isTemplate(id) || !own.some((one) => one.id === id)) throw field('template', `No ${input.kind} template has that name. There are: ${FAMILY_OF[input.kind] ? own.map((one) => one.id).join(', ') : 'none'}.`)
+  const facts = templateOf(id)
+  if (input.size !== undefined && !facts.sizes.includes(input.size)) throw field('size', `${facts.name} is laid out for: ${facts.sizes.map((size) => `${size} (${sizeOf(size).name})`).join(', ')}.`)
+  const { content, unknown, half } = contentFrom(facts.family, input.parts)
+  if (unknown.length) throw field('parts', `This page has no part called ${unknown.join(', ')}. It has: ${ownParts(facts.family).map((part) => part.id).join(', ')}.`)
+  const long = tooLong(facts.family, input.parts)
+  if (long.length) throw field('parts', `Too long for their places: ${long.map(({ part, has, most }) => `${part} has ${has} letters and takes ${most}`).join('; ')}.`)
+  const made = await pageOf({ template: id, words: input.words ?? '', content, size: input.size, kind: input.kind, now: new Date(now()), logo })
+  const left = [...half.map((part) => String(input.parts[part] ?? part)), ...made.left]
+  return {
+    name: id, title: facts.name, made, missing: made.samples, left, ours: [], message: saidOn({ ...made, left }),
+    called: made.example ? facts.name : textOf(made) || facts.name,
+  }
+}
+const textOf = ({ record: { content } }) => [content.name, content.title, content.host, content.front, content.who].map((one) => (typeof one === 'string' ? one : null)).find(Boolean)?.slice(0, 80)
 
 export const designsStart = defineAction({
   id: 'designs.start',
   title: 'Start a design',
   description:
-    'Start a design from a finished one: an invitation, flyer, poster, menu, card, business card, post or story, as real pages of editable notes. Say what goes on it in words ("Wren and Otis, Saturday June 6, 3 pm, in the orchard"), or by part in parts. What was not said is left off and named in missing; ours names words of Slatebox\'s own that stayed. What it had no room for is named in left: put it on with slates.applyOperations. Without starter, the best match for the words. Without shareId, a new private slate; with it, the pages go beside what the slate holds, one save like slates.applyOperations, and an agent\'s are a live suggestion (202) for people on the slate to keep, unless a person lets it edit; the same start again while it waits answers with the one that waits. No agent runs and nothing is counted. For a design of your own, add a note with style.page and its parts with style.design (designs.starters says how); check it with designs.check.',
+    'Start a design from a finished one: an invitation, flyer, poster, menu, card, business card, post, story, newsletter, cover or resume, as real pages of editable notes. template takes a page from designs.starters with your words by part (a newsletter, a cover and a resume are always made from one); with no words at all it opens with samples, each saying what goes there. Say what goes on it in words ("Wren and Otis, Saturday June 6, 3 pm, in the orchard"), or by part in parts. What was not said is left off and named in missing; ours names words of Slatebox\'s own that stayed. What it had no room for is named in left: put it on with slates.applyOperations. Without starter, the best match for the words. Without shareId, a new private slate; with it, the pages go beside what the slate holds, one save like slates.applyOperations, and an agent\'s are a live suggestion (202) for people on the slate to keep, unless a person lets it edit; the same start again while it waits answers with the one that waits. No agent runs and nothing is counted. For a design of your own, add a note with style.page and its parts with style.design (designs.starters says how); check it with designs.check.',
   heldTool: true,
   words: `${WORDS} make create new start template resize linkedin`,
-  tool: { name: 'start_design', title: 'Start a design', description: 'Start an invitation, flyer, poster, menu, card, post or story from a finished design, in your words, on a new slate or beside what a slate holds.' },
+  tool: { name: 'start_design', title: 'Start a design', description: 'Start an invitation, flyer, poster, menu, card, post, story or newsletter from a finished design, in your words, on a new slate or beside what a slate holds.' },
   toolset: 'slates',
   kind: 'write',
   scope: 'slates:write',
-  principals: ['person', 'agent'],
-  mounts: { ddp: false, http: { method: 'POST', path: '/designs', operationId: 'startDesign' } },
+  // (a guest, from their page only, puts one on a slate they may edit; a new slate is refused them below)
+  principals: ['person', 'guest', 'agent'],
+  mounts: { ddp: true, http: { method: 'POST', path: '/designs', operationId: 'startDesign' } },
   modes: ['save', 'preview'],
   idempotency: 'optional',
   input: {
@@ -170,7 +211,9 @@ export const designsStart = defineAction({
     properties: {
       kind: kindInput,
       starter: { type: 'string', minLength: 1, maxLength: 60, pattern: '^[a-z0-9-]+$', description: 'A design from designs.starters.' },
-      words: { type: 'string', maxLength: 1200, description: 'Everything that goes on it, as somebody would say it: who, the day, the time, the place, how to reply.' },
+      template: { type: 'string', minLength: 1, maxLength: 60, pattern: '^[a-z]+/[a-z0-9-]+$', description: 'A finished page from designs.starters (templates), in place of a starter: "news/hillside".' },
+      size: { type: 'string', maxLength: 20, pattern: '^[a-z0-9-]+$', description: 'With a template: one of its sizes, by id. Its first when left out.' },
+      words: { type: 'string', maxLength: WORDS_MAX, description: 'Everything that goes on it, as somebody would say it: who, the day, the time, the place, how to reply.' },
       parts: partsInput,
       pages: { type: 'string', enum: ['asked', 'all'], description: 'asked (what kind names, the default on a slate that holds notes) or all of the design\'s sizes (the default on a new slate).' },
       shareId: shareIdInput,
@@ -184,7 +227,7 @@ export const designsStart = defineAction({
     properties: {
       ok: { type: 'boolean' }, mode: { type: 'string' },
       shareId: { oneOf: [{ type: 'string' }, { type: 'null' }] }, url: { oneOf: [{ type: 'string', format: 'uri' }, { type: 'null' }] }, revision: { type: 'integer' },
-      starter: { type: 'string' }, title: { type: 'string' },
+      starter: { type: 'string', description: 'The starter or the template it was made from.' }, title: { type: 'string' },
       pages: { type: 'array', items: { type: 'object', properties: { id: { type: 'string', description: 'The page\'s note id.' }, name: { type: 'string' } }, required: ['id', 'name'] } },
       missing: { type: 'array', items: { type: 'string' }, description: 'What was not said and is not on it, in words.' },
       left: { type: 'array', items: { type: 'string' }, description: 'Words that were given and are not on it.' },
@@ -203,38 +246,43 @@ export const designsStart = defineAction({
     if (slate && input.projectId !== undefined) throw problem(400, 'invalid_request', 'projectId is for a new slate: leave out shareId, or move the slate with projects.moveSlate.')
     const user = slate ? null : await deps.loadUser(principal.userId)
     if (!slate && (!user || user.isAnonymous)) throw problem(403, 'registration_required', 'Create an account to do this.')
-    const [{ name, starter, one }] = await Promise.all([wordsOn(input), loadContent()])
+    const isFinished = input.template !== undefined || KINDS_READY.includes(input.kind)
+    if (input.size !== undefined && !isFinished) throw problem(400, 'invalid_request', 'size goes with a template; a starter has its own sizes (pages).', { details: { field: 'size' } })
+    const [design] = await Promise.all([isFinished ? wordsOnPage(input, now, principal.kind === 'person' && slate && mode === 'save' && deps.teamLogo ? (how) => deps.teamLogo({ userId: principal.userId, slateId: slate._id, teamId: (principal.tokenId ? principal.teamId : ctx.teamId) ?? null, plate: how?.plate === true }) : null) : wordsOn(input), loadContent()]), { name, title } = design
     if (slate) refuseOwnDrawing(slate, 'a design')
     const asked = (input.pages ?? (slate ? 'asked' : 'all')) === 'asked'
-    const wanted = asked ? { ...one.starter, pages: one.starter.pages.filter(({ shape }) => shape.id === one.page) } : one.starter
     const route = slate ? await canvasEditRoute(principal, ctx) : null
     const waiting = slate && deps.suggestions ? await deps.suggestions.list(slate._id) : []
-    const request = JSON.stringify([input.kind, name, input.words ?? '', Object.entries(input.parts ?? {}).sort(([a], [b]) => (a < b ? -1 : 1)), asked])
+    const request = JSON.stringify([input.kind, name, input.words ?? '', Object.entries(input.parts ?? {}).sort(([a], [b]) => (a < b ? -1 : 1)), asked, ...(input.size ? [input.size] : [])])
     const same = route?.kind === 'suggest' ? waiting.find((action) => action.agentId === route.who.agentId && action.asked === request && action.items.every((item) => item.state === 'pending')) : null
     const place = slate ? placeBeside(slate, waiting, principal) : null
-    const { pagedPlans, toldOf } = await picks()
-    const plans = pagedPlans(wanted, { first: one.page, ...(place && { at: place.origin, prefix: prefixFor(place.existingIds, name) }) }).plans
+    const { plans, record = null, open = null } = design.made ? (await gallery()).putOn(design.made, { ...(place?.origin ?? { x: 10000, y: 10000 }), id: `${prefixFor(place?.existingIds ?? [], name.split('/')[1])}page` }) : startPlans(design, asked, place)
     if (slate && plans.length > 1) throw problem(400, 'too_many_notes', 'All of this design\'s sizes are more than one save holds. Use pages "asked", or leave out shareId for a slate of their own.')
     const operations = plans.flatMap((plan) => plan.operations)
     const answer = {
-      ok: true, mode, starter: name, title: starter.title,
+      ok: true, mode, starter: name, title,
       pages: operations.filter((op) => op.style?.page).map((op) => ({ id: op.ids[0], name: op.style.page.name })),
-      missing: one.missing, left: one.left, ours: one.added.filter((words) => /\p{L}{3}/u.test(words)), message: toldOf(one),
+      missing: design.missing, left: design.left, ours: design.ours, message: design.message,
     }
+    // what the page was made of, so that it can be laid out again when they change it by talking (server/design/ready/records.mjs)
+    const remember = (boardId) => (record && boardId && deps.designPages ? deps.designPages.save({ boardId, userId: principal.userId, pageId: open, record }).catch(() => {}) : null)
     const url = (shareId) => new URL(`/canvas/${shareId}`, deps.appOrigin()).href
     if (same) {
       const pages = same.items.map((item) => item.node?.options).filter((o) => o?.page).map((o) => ({ id: o.id, name: o.pageName || 'Page' }))
       return { status: 202, body: { ...answer, pages, message: `${WAITS_ALREADY} ${answer.message}`, shareId: slate.shareId, url: url(slate.shareId), revision: slate.revision ?? 0, outcome: 'suggested', suggestion: publicAction(same) } }
     }
     if (!slate) {
-      const { slate: content } = applyAll(deps, { options: { name: starter.title, description: '' }, nodes: [] }, plans, `Start ${starter.title}`)
+      const { slate: content } = applyAll(deps, { options: { name: title, description: '' }, nodes: [] }, plans, `Start ${title}`, { ownPage: Boolean(design.made) })
       if (mode === 'preview') return { status: 200, body: { ...answer, shareId: null, url: null, revision: 0, operations } }
-      const content2 = { ...content, options: { ...content.options, name: one.called, openOn: answer.pages[0].id } }
-      const made = await createImportedSlate(principal, user, content2, { deps, now, projectId: input.projectId, source: 'design' })
+      let boardId = null
+      const content2 = { ...content, options: { ...content.options, name: design.called, openOn: answer.pages[0].id } }
+      const made = await createImportedSlate(principal, user, content2, { deps, now, projectId: input.projectId, source: 'design', onRow: ({ _id }) => { boardId = _id } })
+      await remember(boardId)
       return { status: 201, body: { ...answer, ...made, outcome: 'saved' } }
     }
-    const result = await canvasEdit(principal, { shareId: input.shareId, plan: { message: `Added ${starter.title}.`, operations }, userMessage: `Start ${starter.title}`, expectedRevision: slate.revision ?? 0, asked: request }, ctx, route)
+    const result = await canvasEdit(principal, { shareId: input.shareId, plan: { message: `Added ${title}.`, operations }, userMessage: `Start ${title}`, expectedRevision: slate.revision ?? 0, asked: request }, { ...ctx, ownPage: Boolean(design.made) }, route)
     const { body } = result
+    if (mode !== 'preview') await remember(slate._id)
     if (mode !== 'preview' && principal.kind === 'agent' && result.status === 201) await showAgent(principal, slate, body, deps)
     return {
       status: result.status,
@@ -242,6 +290,10 @@ export const designsStart = defineAction({
     }
   },
 })
+function startPlans({ name, one, pagedPlans }, asked, place) {
+  const wanted = asked ? { ...one.starter, pages: one.starter.pages.filter(({ shape }) => shape.id === one.page) } : one.starter
+  return { plans: pagedPlans(wanted, { first: one.page, ...(place && { at: place.origin, prefix: prefixFor(place.existingIds, name) }) }).plans }
+}
 // Beside what the slate holds and what waits on it to be kept: a design a person keeps later finds its ids and its place free.
 // (an id somebody else's private suggestion has is taken too, and where that one lies is not said)
 const placeBeside = (slate, waiting, principal) => ({
@@ -299,7 +351,10 @@ export const designsCheck = defineAction({
   async handler(principal, input, ctx) {
     const { resource: slate } = ctx, { drawn, pages: asked, includesWaiting } = await pagesSeen(principal, input, ctx)
     const by = new Map(drawn.nodes.map(({ options }) => [options.id, options]))
-    const pages = asked.map(({ id, ...page }) => { const { ok, size, issues, unchecked } = checkPage(drawn, id, { measure: designMeasure }); return { pageId: id, ...page, ok, size, issues: trulyFound(issues, by, { design, content, measure: designMeasure, reach: designReach }), unchecked } })
+    const pages = asked.map(({ id, ...page }) => {
+      const { ok, size, issues, unchecked } = checkPage(drawn, id, { measure: designMeasure }), samples = samplesLeft(drawn.nodes.map((node) => node.options).filter((o) => o?.pageId === id))
+      return { pageId: id, ...page, ok: ok && !samples, size, issues: [...(samples ? [samples] : []), ...trulyFound(issues, by, { design, content, measure: designMeasure, reach: designReach })], unchecked }
+    })
     return { shareId: slate.shareId, revision: slate.revision ?? 0, ok: pages.every((page) => page.ok), pages, includesWaiting }
   },
 })

@@ -29,6 +29,9 @@ ClassesCard.what = 'Your classes'
 // Find a picture (pictures.search, slates.addPicture): its own chunk too.
 const PicturesCard = lazy(() => import('./PicturesCard'))
 PicturesCard.what = 'Find a picture'
+// The finished pages to look through (designs.start): its own chunk too.
+const ReadyCard = lazy(() => import('./ReadyCard'))
+ReadyCard.what = 'The finished pages'
 // The person's own photos, and photos people add by link: its own chunk too.
 const PhotosCard = lazy(() => import('./PhotosCard'))
 PhotosCard.what = 'Your photos'
@@ -73,6 +76,8 @@ export const CHAT_CARDS = Object.freeze({
   'together-team': TogetherTeamChatCard,
   // "find a picture of a lighthouse": public domain and CC0 pictures, a press adds one
   pictures: PicturesCard,
+  // "show me your newsletters": the finished pages, a press puts one on the slate
+  ready: ReadyCard,
   // "add my photos", "let guests add photos"
   photos: PhotosCard,
   // "copy these three to my Launch slate"

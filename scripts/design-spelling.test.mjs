@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { designContext } from '../web/app/server/exec/design-draft.mjs'
 import { kindIn } from '../web/app/server/design/given.mjs'
-import { readsEnglish, spellingOf } from '../web/app/server/design/spelling.mjs'
+import { keptSmall, readsEnglish, spellingOf } from '../web/app/server/design/spelling.mjs'
 import { checkWords } from '../web/app/server/design/words.mjs'
 
 const design = (words) => designContext(kindIn(words), words, null, new Date('2026-12-21T12:00:00Z'))
@@ -141,10 +141,14 @@ test('a piece comes out with its slips put right, however the agent wrote it, an
     ['poster for jose and ana, june 5', ['José and Ana', 'June 5'], ['José and Ana', 'June 5']],
     ['I do nails at home, dm @nails.by.jo or see nails.example', ['I do nails at home', 'DM @nails.by.jo', 'See nails.example'], ['I do nails at home', 'DM @nails.by.jo', 'See nails.example']],
     ['card for Marguerite Oyelaran, marguerite@oyelaran.example', ['Marguerite Oyelaran', 'marguerite@oyelaran.example'], ['Marguerite Oyelaran', 'marguerite@oyelaran.example']],
+    // who he is to them is said to us, not to him (asides.mjs): until 12-26 these three printed it. Off a card it is for the reader
+    ['thank you card for my kids teacher, Mr. Abernathy', ["Thank you, my kid's teacher, Mr. Abernathy"], ['Thank you, Mr. Abernathy']],
+    ['thank you card for my kids teacher, Mr. Abernathy', ["For my kids' teacher, Mr. Abernathy"], ['Thank you, Mr. Abernathy']],
+    ['thank you card for my kids teacher, Mr. Abernathy', ['Thank you, my kids teacher, Mr. Abernathy'], ['Thank you, Mr. Abernathy']],
     // two readings: as typed, on a line of its own
-    ['thank you card for my kids teacher, Mr. Abernathy', ["Thank you, my kid's teacher, Mr. Abernathy"], ["Thank you, my kid's teacher, Mr. Abernathy"]],
-    ['thank you card for my kids teacher, Mr. Abernathy', ["For my kids' teacher, Mr. Abernathy"], ["For my kids' teacher, Mr. Abernathy"]],
-    ['thank you card for my kids teacher, Mr. Abernathy', ['Thank you, my kids teacher, Mr. Abernathy'], ['Thank you\nmy kids teacher\nMr. Abernathy']],
+    ['post about my kids teacher, Mr. Abernathy', ["My kid's teacher, Mr. Abernathy"], ["My kid's teacher, Mr. Abernathy"]],
+    ['post about my kids teacher, Mr. Abernathy', ["About my kids' teacher, Mr. Abernathy"], ["About my kids' teacher, Mr. Abernathy"]],
+    ['post about my kids teacher, Mr. Abernathy', ['My kids teacher, Mr. Abernathy'], ['My kids teacher\nMr. Abernathy']],
     ['post that says "were closed monday"', ['were closed monday'], ['were closed monday']],
     ['domingo 14 de febrero, bautizo de mi hija en casa', ['Bautizo de mi hija', 'domingo 14 de febrero', 'En casa'], ['Bautizo de mi hija', 'domingo 14 de febrero', 'En casa']],
   ]) {
@@ -194,4 +198,14 @@ test('odd and very long words are read quickly and never throw', () => {
   const from = Date.now(), long = "my moms, were closed jan 3 i teach my kids teacher its - ".repeat(60)
   for (const text of ['', "'''", '’s', 'i', 'were', 'my my my', 'a'.repeat(3000), "o'".repeat(800), '😀 were 😀', long]) assert.doesNotThrow(() => page(text || 'x', text || 'x', long.slice(0, 200)))
   assert.ok(Date.now() - from < 3000)
+})
+
+test('names typed small that the page prints small are said, whoever made the page', () => {
+  const said = (words, ...texts) => keptSmall(texts, { words })
+  assert.deepEqual(said('a wedding invitation for ana and luis, september 18', 'ana & luis', 'September 18'), ['ana', 'luis'])
+  assert.deepEqual(said('birthday for ana and marrta, saturday', 'ana and marrta'), ['ana', 'marrta'])
+  assert.deepEqual(said('piano lessons with josé', 'Piano lessons', 'with josé'), ['josé'])
+  // written with a capital, not on the page, no name, or not theirs to say
+  for (const [words, ...texts] of [['for ana and luis', 'Ana & Luis'], ['for ana and luis', 'You are invited'], ['for Ana and Luis', 'Ana & Luis'], ['a yard sale, max 20 people', 'max 20 people'], ['menu, short stack 6, bottomless joe 3', 'bottomless joe 3'], ['pottery and painting class', 'pottery and painting'], ['menu for the little lantern', 'the little lantern']]) assert.deepEqual(said(words, ...texts), [], words)
+  assert.equal(page('a wedding invitation for ana and luis', 'ana & luis').say, 'I kept ana and luis small, as you typed them.')
 })

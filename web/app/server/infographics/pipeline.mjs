@@ -17,6 +17,7 @@ import { sectionsOf } from '../../imports/api/common/infographics/compile.mjs'
 import { illustratedPlan } from '../../imports/api/common/infographics/plate.mjs'
 import { factMap, recordFromView } from '../../imports/api/common/infographics/model.mjs'
 import { promptRef } from '../ai-control/prompts/index.mjs'
+import { readOwnFacts } from '../own-facts.mjs'
 import { abortOf, cutOff, OVER_BUDGET, toolArgs } from './answer.mjs'
 import { BUDGET_WORDS, droppedWords, imageTokensOf, overWords, pngSize, runBudget } from './budget.mjs'
 import { checkFacts, factsRequest, FACTS_TOOL, needsApproval } from './facts.mjs'
@@ -53,6 +54,14 @@ async function ask(deps, principal, request, which) {
 
 const overBudget = (budget) => fail(402, OVER_BUDGET, overWords(budget?.short()))
 
+// what only the person knows, and nothing they gave says any of it: asked for, never planned from nothing (own-facts.mjs)
+function ownSheet(sheet, args) {
+  const { own } = readOwnFacts(args)
+  if (own.kind === 'missing' && !sheet.facts.some((fact) => fact.status !== 'unsourced')) fail(422, 'needs_facts', own.say)
+  // told with the page: that what is on it is made up, or, where it is drawn from the facts there are, which ones are missing. Only with
+  // something the sheet itself lists as not answered: a sentence that asks for what they gave is never passed on
+  return own.kind === 'examples' || (own.kind === 'missing' && sheet.gaps.length) ? { ...sheet, says: own.say } : sheet
+}
 /** The fact sheet: one request, and one retry when the check dropped facts the agent can fix. */
 async function factSheet(deps, principal, { brief, sources, config, budget }) {
   if (budget) return factSheetWithin(budget, deps, principal, { brief, sources, config })
@@ -66,14 +75,14 @@ async function factSheet(deps, principal, { brief, sources, config, budget }) {
     const fewer = Math.min(config.maxFacts, FACTS_AFTER_CUT_OFF)
     const shorter = factsRequest({ brief, sources, maxFacts: fewer, maxTokens: config.factsMaxTokens })
     args = toolArgs(await ask(deps, principal, retryTurns(shorter, {}, [factsCutOff(fewer)], FACTS_TOOL.name), 'plan'), 'facts')
-    return checkFacts(args, sources, { maxFacts: fewer, brief })
+    return ownSheet(checkFacts(args, sources, { maxFacts: fewer, brief }), args)
   }
   let sheet = checkFacts(args, sources, { maxFacts: config.maxFacts, brief })
   if (sheet.dropped.length && args) {
     args = toolArgs(await ask(deps, principal, retryTurns(request, args, sheet.problems, FACTS_TOOL.name), 'plan'), 'facts') || args
     sheet = checkFacts(args, sources, { maxFacts: config.maxFacts, brief })
   }
-  return sheet
+  return ownSheet(sheet, args)
 }
 
 // What stands in for the person's words when they are sent once, as their source (budget.mjs facts: once).
@@ -103,17 +112,18 @@ async function factSheetWithin(budget, deps, principal, { brief, sources, config
     const fewer = Math.min(config.maxFacts, FACTS_AFTER_CUT_OFF)
     const shorter = await again({}, [factsCutOff(fewer)]) || overBudget(budget)
     // cut off twice: stopped here, before the plan is paid for, and not the conversation model's to try again (402)
-    return checkFacts((await askFacts(shorter)).args || fail(402, OVER_BUDGET, BUDGET_WORDS.noFacts), sources, { maxFacts: fewer, brief })
+    const fresh = (await askFacts(shorter)).args || fail(402, OVER_BUDGET, BUDGET_WORDS.noFacts)
+    return ownSheet(checkFacts(fresh, sources, { maxFacts: fewer, brief }), fresh)
   }
   const sheet = checkFacts(args, sources, { maxFacts: config.maxFacts, brief })
-  if (!sheet.dropped.length || !args) return sheet
+  if (!sheet.dropped.length || !args) return ownSheet(sheet, args)
   const retry = await again(args, sheet.problems)
   if (!retry) {
     budget.say(droppedWords(sheet.dropped.length))
-    return sheet
+    return ownSheet(sheet, args)
   }
   const second = (await askFacts(retry)).args
-  return second ? checkFacts(second, sources, { maxFacts: config.maxFacts, brief }) : sheet
+  return second ? ownSheet(checkFacts(second, sources, { maxFacts: config.maxFacts, brief }), second) : ownSheet(sheet, args)
 }
 
 /**
@@ -359,6 +369,7 @@ export async function planInfographic(context, input) {
     ;({ sources, warnings } = await gatherSources(input, deps))
     if (!sources.length) fail(400, 'nothing_to_read', 'Say what the infographic is about, or give a page, a document or notes to make it from.')
     sheet = await factSheet(deps, principal, { brief: input.brief, sources, config, budget })
+    if (sheet.says) warnings = [...warnings, sheet.says]
     content = await planContent(deps, principal, { brief: input.brief, facts: sheet.facts, config, budget })
   } else {
     const problems = contentProblems(content, { checkContent: deps.checkContent, maxSections: config.maxSections })
@@ -405,11 +416,11 @@ export async function planInfographic(context, input) {
     factSheet: { facts: sheet.facts, checks: sheet.checks, dropped: sheet.dropped, gaps: sheet.gaps, sources: sourceList(sources) },
     variants: variants.map(({ variantId, styleId, layout, fixes }) => ({ variantId, styleId, layout, fixes })),
     prompts,
-    ...(leftOut && { leftOut }),
+    ...(leftOut && { leftOut }), ...(sheet.says && { says: sheet.says }),
     ...(input.ofClassSlate && { ofClassSlate: input.ofClassSlate }),
   }
   const planId = deps.plans ? await deps.plans.put(principal.userId, plan, input.planKey || null) : null
-  return { planId, factSheet: plan.factSheet, content, unsourced: needsApproval(content.facts), variants, warnings, prompts, ...(leftOut && { leftOut }) }
+  return { planId, factSheet: plan.factSheet, content, unsourced: needsApproval(content.facts), variants, warnings, prompts, ...(leftOut && { leftOut }), ...(sheet.says && { says: sheet.says }) }
 }
 
 /**

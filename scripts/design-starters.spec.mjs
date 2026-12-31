@@ -173,7 +173,7 @@ each(DESIGN_STARTERS, (starter) => {
   })
 })
 
-each(DESIGN_STARTERS.filter((s) => s.parts), (starter) => {
+each(DESIGN_STARTERS.filter((s) => s.parts && !s.anew), (starter) => {
   test(`${starter.title}, in somebody's own words`, async ({ page }) => {
     for (const how of ['long', 'other']) {
       const { starter: filled } = fillStarter(starter, FILLS[starter.slug][how])

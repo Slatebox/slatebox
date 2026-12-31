@@ -278,6 +278,139 @@ for (const [where, View, given] of panels) {
     assert.deepEqual([named('canvasConversation.preview').length, named('canvasConversation.keep').length], [asked, 0])
   })
 
+  test(`${where}: "Take it off or leave it on?" has two buttons that say what they do, under a reply and under the preview itself, and a typed "no" throws nothing away`, async (t) => {
+    const ask = '“555-0133” is on the page. Take it off or leave it on?', makes = await opened(t, 'held', { tell: ask })
+    await settle(() => button('Take it off'))
+    assert.ok(button('Leave it on') && button('Keep changes'))
+    answers['canvasConversation.preview'] = speaks('OK, still on the page: “555-0133”.')
+    await act(async () => { button('Leave it on').click() })
+    await settle(() => /still on the page/.test(words()))
+    assert.deepEqual(revised.at(-1), ['Leave it on: “555-0133”', 'first']); assert.equal(button('Take it off'), undefined, 'answered')
+    answers['canvasConversation.preview'] = speaks(`It is blue now. ${ask}`)
+    await say('is it blue?')
+    await settle(() => button('Take it off'))
+    answers['canvasConversation.preview'] = makes
+    await say('no')
+    await settle(() => /A test step stands before Ship/.test(words()))
+    assert.deepEqual(revised.at(-1), ['no', 'first']); assert.ok(button('Keep changes')); assert.equal(named('canvasConversation.keep').length, 0)
+  })
+
+  for (const [how, first] of [['after a change', true], ['on a page that was kept first', false]]) for (const by of ['put it back', 'the button', ...(first ? ['Undo'] : [])]) test(`${where}: what was taken off comes back by ${by === 'put it back' ? 'saying "put it back"' : by}, ${how}, and stays with the next change`, async (t) => {
+    const took = 'I took “555-0133” off the page. Say “put it back” if you want it there.', ask = '“555-0133” is on the page. Take it off or leave it on?', sent = []
+    const makes = await opened(t, `back ${by} ${first}`, { tell: ask })
+    await settle(() => button('Take it off'))
+    if (!first) { await act(async () => { button('Keep changes').click() }); await settle(() => !button('Keep changes') && button('Take it off')) }
+    const made = answers['canvasConversation.preview']
+    answers['canvasConversation.preview'] = async (...params) => { sent.push([params[1], params[2]]); return { ...await made(...params), ...(by !== 'Undo' && { change: undefined }), tell: took, ...(!first && { before: undefined }) } }
+    await act(async () => { button('Take it off').click() })
+    await settle(() => /I took/.test(words()) && button('Put it back'))
+    assert.deepEqual(sent.at(-1)[0], 'Take it off: “555-0133”'); assert.ok(sent.at(-1)[1].at(-1).reply.includes(ask), 'the question goes along')
+    const asked = sent.length
+    if (by === 'put it back') await say(by); else await act(async () => { (by === 'Undo' ? button('Undo') : button('Put it back')).click() })
+    await settle(() => /Back on the page: “555-0133”/.test(words()))
+    assert.equal(sent.length, asked, 'no request'); assert.equal(Boolean(button('Keep changes')), first); assert.doesNotMatch(words(), /no earlier one/)
+    await say('draw a flow from ship to test')
+    await settle(() => sent.length > asked)
+    const { heldBack } = await import('../web/app/imports/api/common/design/held-back.mjs'), { answersIn } = await import('../web/app/imports/api/common/design/held-asked.mjs'), [message, history] = sent.at(-1)
+    assert.deepEqual(heldBack({ messages: [...history.map((turn) => turn.message), message], answers: answersIn(history, message) })?.values ?? [], [], 'the next change leaves it there')
+  })
+
+  test(`${where}: after it was taken off, "keep it" is the button Keep, and a change that did more is not undone by "put it back"`, async (t) => {
+    const took = 'I took “555-0133” off the page. Say “put it back” if you want it there.', sent = []
+    await opened(t, 'fine so', { tell: '“555-0133” is on the page. Take it off or leave it on?' })
+    await settle(() => button('Take it off'))
+    const made = answers['canvasConversation.preview']
+    answers['canvasConversation.preview'] = async (...params) => { sent.push(params[1]); return { ...await made(...params), tell: took } }
+    await say('take it off and make it blue')
+    await settle(() => /I took/.test(words()) && button('Put it back'))
+    await say('put it back')
+    await settle(() => sent.length === 2)
+    assert.equal(sent.at(-1), 'put it back'); assert.doesNotMatch(words(), /Back on the page/, 'the blue is not lost in silence')
+    await settle(() => button('Put it back') && button('Keep changes'))
+    await say('keep it')
+    await settle(() => !button('Keep changes'))
+    assert.equal(sent.length, 2, 'no request'); assert.doesNotMatch(words(), /Back on the page/)
+  })
+
+  test(`${where}: "Put it back or leave it off?" has its two buttons; one changes nothing and asks nobody, the other asks for the page with it`, async (t) => {
+    const took = 'I took “555-0133” off the page. Say “put it back” if you want it there.', offer = '“555-0133” is off the page. Put it back or leave it off?', sent = []
+    await opened(t, 'offered', { tell: '“555-0133” is on the page. Take it off or leave it on?' })
+    await settle(() => button('Take it off'))
+    const made = answers['canvasConversation.preview'], then = [took, offer, offer]
+    answers['canvasConversation.preview'] = async (...params) => { sent.push(params[1]); return { ...await made(...params), tell: then.shift() ?? 'Done.' } }
+    await act(async () => { button('Take it off').click() })
+    await settle(() => /I took/.test(words()))
+    await say('people have to be able to reach me')
+    await settle(() => button('Leave it off') && button('Put it back'))
+    await act(async () => { button('Leave it off').click() })
+    await settle(() => !button('Leave it off'))
+    assert.equal(sent.length, 2, 'no request'); assert.ok(button('Keep changes'), 'the page still waits')
+    await say('people have to be able to reach me by phone')
+    await settle(() => sent.length === 3 && button('Put it back'))
+    await act(async () => { button('Put it back').click() })
+    await settle(() => sent.length === 4)
+    assert.equal(sent.at(-1), 'Put it back: “555-0133”'); assert.doesNotMatch(words(), /Back on the page/, 'only once it is')
+  })
+
+  test(`${where}: asked "Put it back or leave it off?" about the page as it is, "Put it back" is one step back, with no agent`, async (t) => {
+    const took = 'I took “555-0133” off the page. Say “put it back” if you want it there.', offer = '“555-0133” is off the page. Put it back or leave it off?', sent = []
+    await opened(t, 'offered as it is', { tell: '“555-0133” is on the page. Take it off or leave it on?' })
+    await settle(() => button('Take it off'))
+    const made = answers['canvasConversation.preview']
+    answers['canvasConversation.preview'] = async (...params) => { sent.push(params[1]); return sent.length === 1 ? { ...await made(...params), tell: took } : { id: params[4]?.revise ?? 'x', reply: offer } }
+    await act(async () => { button('Take it off').click() })
+    await settle(() => /I took/.test(words()))
+    await say('should I put it back?')
+    await settle(() => button('Leave it off') && button('Put it back'))
+    assert.ok(button('Keep changes'), 'the page still waits')
+    await act(async () => { button('Put it back').click() })
+    await settle(() => /Back on the page: “555-0133”/.test(words()))
+    assert.equal(sent.length, 2, 'no request')
+  })
+
+  for (const by of ['the button', 'saying it', 'Undo']) test(`${where}: two things were taken off and one is asked about: ${by === 'Undo' ? 'Undo brings both back and names both' : `by ${by}, "Put it back" is no step back, which would bring both`}`, async (t) => {
+    const two = '“555-0133”, “rosa@example.com”', sent = []
+    await opened(t, `one of two ${by}`, { tell: `${two} are on the page. Take them off or leave them on?` })
+    await settle(() => button('Take them off'))
+    const made = answers['canvasConversation.preview'], then = [`I took ${two} off the page. Say “put it back” if you want it there.`, null, 'Back on the page: “555-0133”.']
+    answers['canvasConversation.preview'] = async (...params) => { sent.push(params[1]); const tell = then[sent.length - 1]; return tell ? { ...await made(...params), change: undefined, tell } : { id: params[4]?.revise ?? 'x', reply: '“555-0133” is off the page. Put it back or leave it off?' } }
+    await act(async () => { button('Take them off').click() })
+    await settle(() => /I took/.test(words()))
+    await say('put the number back')
+    await settle(() => button('Leave it off') && button('Put it back'))
+    if (by === 'saying it') await say('put it back'); else await act(async () => { button(by === 'Undo' ? 'Undo' : 'Put it back').click() })
+    if (by === 'Undo') { await settle(() => /Back on the page/.test(words())); assert.ok(words().includes(`Back on the page: ${two}.`)); assert.equal(sent.length, 2); return }
+    await settle(() => sent.length === 3)
+    assert.equal(sent[2], by === 'saying it' ? 'put it back' : 'Put it back: “555-0133”'); assert.doesNotMatch(words(), /Back on the page: “555-0133”, /)
+  })
+
+  test(`${where}: while the question is open, words about something else go where they always go, and its two buttons stay`, async (t) => {
+    const ask = '“555-0133” is on the page. Take it off or leave it on?', routes = {}, was = { ...answers }
+    const tried = async (held) => {
+      calls.length = 0; revised.length = 0; localStorage.clear(); sessionStorage.clear(); for (const name of Object.keys(answers)) delete answers[name]; Object.assign(answers, was)
+      const host = document.createElement('div'), root = createRoot(host), out = []
+      document.body.appendChild(host)
+      answers['canvasConversation.preview'] = speaks(held ? `Here it is. ${ask}` : 'Here it is.')
+      await act(async () => root.render(React.createElement(MemoryRouter, null, React.createElement(View, given))))
+      await act(async () => getDefaultStore().set(agentStarterRun, { nonce: `${where} open ${held}`, shareId: 'share1', text: 'draw a flow from plan to ship' }))
+      await settle(() => /Here it is/.test(words()))
+      answers['canvasConversation.preview'] = speaks('Done with that.')
+      for (const said of ['make a workshop', 'every Monday post the issues from Linear here', 'pode mudar a cor para azul?', 'who can see this slate?']) {
+        const from = calls.length
+        await say(said)
+        await settle(() => words().includes(said))
+        await act(async () => { await new Promise((resolve) => { setTimeout(resolve, 150) }) })
+        out.push([said, ...calls.slice(from).map(([name]) => name).filter((name) => /preview|chat|Chat/i.test(name))])
+        if (held) assert.ok(button('Take it off') && button('Leave it on') && words().includes(ask), `${said}: still asked: ${words()}`)
+      }
+      await act(async () => root.unmount()); host.remove()
+      return out
+    }
+    t.after(() => { for (const name of Object.keys(answers)) delete answers[name]; Object.assign(answers, was); document.body.replaceChildren(); localStorage.clear(); sessionStorage.clear() })
+    routes.without = await tried(false); routes.open = await tried(true)
+    assert.deepEqual(routes.open, routes.without)
+  })
+
   for (const said of ['never mind', 'forget it', 'cancel']) test(`${where}: "${said}" to a question of Slatebox's is a no to that; the preview stays`, async (t) => {
     await opened(t, 'asked ' + said)
     answers['canvasConversation.preview'] = speaks('I can make the title bigger too. Shall I?')
@@ -589,7 +722,7 @@ test('what was typed on the start page goes on in the message box: it has focus,
     const host = document.body.appendChild(document.createElement('div')), root = createRoot(host)
     const gone = async () => { if (host.isConnected) { await act(async () => root.unmount()); host.remove() } }
     t.after(gone)
-    getDefaultStore().set(makeAtom, { make: null, text: 'a newsletter for my church', via: 'page', at: Date.now() })
+    getDefaultStore().set(makeAtom, { make: null, text: 'a mind map of our church year', via: 'page', at: Date.now() })
     await act(async () => root.render(React.createElement(MemoryRouter, null, React.createElement(Panel, { ...panels[0][2], canEdit: true }))))
     await settle(() => button('Keep changes'))
     assert.equal(document.activeElement?.getAttribute('aria-label') ?? 'nothing', coarse ? 'nothing' : 'Message Slatebox')

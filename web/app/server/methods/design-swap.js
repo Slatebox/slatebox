@@ -13,7 +13,6 @@ import { SWAP_TAKES, SWAP_WORDS, thingName, titleOf } from '../../imports/api/co
 import { GUEST_AGENT_REASON } from '../../imports/api/common/guest-save.mjs'
 import { deps } from '../actions/mount'
 import { promptText } from '../ai-control/prompts/index.mjs'
-import { freeTries } from '../design/meteor'
 import { createSwapRuns } from '../design/swap-runs.mjs'
 import { holdCharges, runAIAction, settleCharges } from '../metering/context.mjs'
 import { onSlates } from '../teams/working-on.mjs'
@@ -39,9 +38,8 @@ async function drawingAt(shareId, userId, noteId) {
 
 // One request for all three: its estimate and its most are those of as many drawings.
 const runs = createSwapRuns({
-  metered: (userId, fn) => runAIAction({ feature: 'shape', kind: 'ai', userId, estimateMicros: SWAP_TAKES * actionEstimateMicros('shape'), ceilingMicros: SWAP_TAKES * actionCeilingMicros('shape'), perCallMicros: actionEstimateMicros('shape') }, fn),
+  metered: (userId, fn) => runAIAction({ feature: 'shape', kind: 'ai', designs: true, userId, estimateMicros: SWAP_TAKES * actionEstimateMicros('shape'), ceilingMicros: SWAP_TAKES * actionCeilingMicros('shape'), perCallMicros: actionEstimateMicros('shape') }, fn),
   holdCharges, settleCharges,
-  misses: freeTries, freeMisses: freeTries.most,
   async draw({ words, how, old, n, again, who, wanted, page }, { signal }) {
     const what = words ? `${words.replace(/[.\s]*$/, '')}.` : `A drawing for a page that says “${page.slice(0, 100)}”.`
     const describe = promptText('drawing.swap', { what, how, old: old.title.slice(0, 90) }).slice(0, 600)

@@ -1,5 +1,5 @@
 // A bakery's weekend box, seen from above: six buns, each on its own square of paper, and the words in the room left over.
-import { SHAPES, brushes, circle, describe, drawing, group, oval, page, path, plain, polar, r1, rect, seeded, smooth, words } from './kit.mjs'
+import { SHAPES, brushes, circle, describe, drawing, group, oval, page, path, plain, polar, r1, rect, seeded, smooth, saysParts, words } from './kit.mjs'
 
 const C = Object.freeze({
   jam: '#c4143f', pink: '#ffb0c4', rose: '#f0728f', sky: '#9fd2f0', butter: '#ffcf4d', mint: '#9ad9b8', milk: '#fff7e8', choc: '#3b1511', crust: '#dc8a33', bake: '#b05c1c', glow: '#f4b860', orange: '#ff7a2f',
@@ -75,6 +75,8 @@ function treat(name, x, y, w, h, paper, s = 1, turn = 0) {
 }
 
 const bunday = (at) => words('bunday', { text: 'Bun\nday', font: HEAD, weight: 800, color: C.pink, tall: 0.84, spacing: -0.03, role: 'title', ...at })
+// (nothing to say in it: the page's own red goes on there)
+const tile = (at) => ({ ...plain('note', at), beside: 'box', bare: C.jam })
 const box = (at) => words('box', { text: 'Six Sunday buns\n$18 a box', font: TEXT, weight: 800, color: C.milk, tall: 1.12, spacing: -0.015, role: 'subtitle', ...at })
 const order = (at) => words('order', { text: 'Order by Friday noon\nCrumb Lane Bakery', font: TEXT, weight: 500, color: C.milk, tall: 1.35, ...at })
 
@@ -90,7 +92,7 @@ function post() {
     ...treat('iced', 360, y2, w, y3 - y2, 'milk', 1, -38),
     ...treat('jammy', 720, y2, w, y3 - y2, 'pink', 1.04),
     ...treat('knot', 0, y3, w, end - y3, 'orange', 1.02, 12),
-    plain('note', { x: 360, y: y3, w: 720, h: end - y3, fill: C.choc }),
+    tile({ x: 360, y: y3, w: 720, h: end - y3, fill: C.choc }),
     bunday({ x: 48, y: 53.5, w: 644, h: 523, valign: 'middle', size: 242 }),
     box({ x: 398, y: 1040, w: 650, h: 130, size: 46 }),
     order({ x: 400, y: 1170, w: 630, h: 104, size: 34 }),
@@ -103,7 +105,7 @@ function story() {
     ...treat('cinnamon', 0, 0, 540, 400, 'sky', 1.28),
     ...treat('shell', 540, 0, 540, 400, 'butter', 1.28, -14),
     ...treat('iced', 720, 400, 360, 560, 'milk', 1.32, -82),
-    plain('note', { x: 0, y: 960, w: 1080, h: 288, fill: C.choc }),
+    tile({ x: 0, y: 960, w: 1080, h: 288, fill: C.choc }),
     ...treat('knot', 0, 1248, 648, 672, 'orange', 2, 12),
     ...treat('cross', 648, 1248, 432, 336, 'mint', 1.08, 9),
     ...treat('jammy', 648, 1584, 432, 336, 'pink', 1.08),
@@ -123,15 +125,16 @@ function wide() {
     ...treat('cross', 1536, h, w, h, 'mint', 1.06, 9),
     ...treat('knot', 1152, 2 * h, w, h, 'orange', 1.12, 12),
     ...treat('jammy', 1536, 2 * h, w, h, 'pink', 1.12),
-    plain('note', { x: 0, y: 2 * h, w: 1152, h, fill: C.choc }),
+    tile({ x: 0, y: 2 * h, w: 1152, h, fill: C.choc }),
     bunday({ x: 56, y: 43.5, w: 978, h: 623, valign: 'middle', size: 292 }),
     box({ x: 68, y: 740, w: 1040, h: 170, size: 62 }),
     order({ x: 70, y: 902, w: 1020, h: 134, size: 45 }),
   ]
 }
 
+const PARTS = saysParts('bunday', ['box', 'order'])
 export default Object.freeze({
-  slug: 'design-bunday', title: 'Bakery weekend box',
+  slug: 'design-bunday', title: 'Bakery weekend box', parts: PARTS,
   summary: 'A bakery’s weekend box as a post, a story and a wide picture: six buns, each on its own bright square.',
   description: describe('The words are text notes, every square is a plain colored note, and each bun is a drawing you can move or swap for a photo.'),
   synonyms: ['bakery', 'offer', 'weekend special', 'pastry', 'buns', 'cafe', 'preorder'],

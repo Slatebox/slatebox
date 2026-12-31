@@ -24,7 +24,7 @@
 //
 // A page for paper is drawn at its real size, 96 units to the inch, which is how the engine stores an in or mm page
 // (PRINT below is what it stores). A page for a screen has one unit to the pixel.
-import { along, r1, seeded, smooth, taper } from '../design/lines.mjs'
+import { along, brushes, r1, rect, seeded, smooth, taper } from '../design/lines.mjs'
 
 export const SHAPES = Object.freeze({
   post: Object.freeze({ id: 'post', name: 'Post', width: 1080, height: 1350, margin: 50, small: 34, safe: Object.freeze({ top: 60, bottom: 60 }) }),
@@ -72,30 +72,10 @@ const OPS = 50
 
 // ─── Numbers ───────────────────────────────────────────────────────────────────────────────────
 export { along, r1, seeded, smooth, taper }
-/** The point `d` from (x, y), `degrees` clockwise from the right. */
-export const polar = (x, y, degrees, d) => [x + Math.cos((degrees * Math.PI) / 180) * d, y + Math.sin((degrees * Math.PI) / 180) * d]
+export { polar } from '../design/lines.mjs'
 
 // ─── A drawing's own marks, each colored by a named token ──────────────────────────────────────
-/**
- * A palette's brushes. fill('sun') and line('sun', 4) are the attributes that paint a mark with that token,
- * stop('sun', 0.5) a gradient stop. artwork() reads the token names back and stores their colors on the note.
- */
-export function brushes(palette) {
-  const color = (name) => {
-    if (!palette[name]) throw new Error(`starter palette has no ${name}`)
-    return palette[name]
-  }
-  return {
-    fill: (name, opacity) => `fill="${color(name)}" data-sb-token-fill="${name}"${opacity === undefined ? '' : ` fill-opacity="${opacity}"`}`,
-    line: (name, width, opacity) => `fill="none" stroke="${color(name)}" data-sb-token-stroke="${name}" stroke-width="${r1(width)}" stroke-linecap="round" stroke-linejoin="round"${opacity === undefined ? '' : ` stroke-opacity="${opacity}"`}`,
-    stop: (name, offset, opacity = 1) => `<stop offset="${offset}" stop-color="${color(name)}" data-sb-token-stop="${name}"${opacity === 1 ? '' : ` stop-opacity="${opacity}"`}/>`,
-  }
-}
-export const circle = (x, y, r, paint) => `<circle cx="${r1(x)}" cy="${r1(y)}" r="${r1(r)}" ${paint}/>`
-export const oval = (x, y, rx, ry, paint, turn = 0) => `<ellipse cx="${r1(x)}" cy="${r1(y)}" rx="${r1(rx)}" ry="${r1(ry)}" ${paint}${turn ? ` transform="rotate(${r1(turn)} ${r1(x)} ${r1(y)})"` : ''}/>`
-export const rect = (x, y, w, h, paint, corner = 0) => `<rect x="${r1(x)}" y="${r1(y)}" width="${r1(w)}" height="${r1(h)}"${corner ? ` rx="${r1(corner)}"` : ''} ${paint}/>`
-export const path = (d, paint, more = '') => `<path d="${d}" ${paint}${more}/>`
-export const group = (inside, transform, more = '') => `<g${transform ? ` transform="${transform}"` : ''}${more}>${inside}</g>`
+export { brushes, circle, group, oval, path, rect } from '../design/lines.mjs'
 
 // ─── Notes ─────────────────────────────────────────────────────────────────────────────────────
 const box = ({ x, y, w, h }) => ({ x: r1(x), y: r1(y), width: r1(w), height: r1(h) })
@@ -245,7 +225,7 @@ export function starterPlans(starter) {
   starter.pages.forEach(({ shape, notes }, i) => {
     const at = places[i]
     above(`${shape.id}_label`, at, 82, `${shape.name}, ${shape.print ? `${shape.print.w} × ${shape.print.h} ${shape.print.unit}` : `${shape.width} × ${shape.height}`}`, 600, '#3d4a44')
-    for (const { one: _one, beside: _beside, ...note } of notes) {
+    for (const { one: _one, beside: _beside, bare: _bare, ...note } of notes) {
       const { locked: _locked, ...style } = note.style
       operations.push({ ...note, ids: note.ids.map((id) => `${shape.id}_${id}`), x: r1(note.x + at.x), y: r1(note.y + at.y), style: { ...style, groupId: `${shape.id}_group` } })
     }
@@ -316,7 +296,34 @@ export function designStarter(starter) {
  * on every page, named after the part (or the notes `put` names), so a sentence can fill it, and one that was not said can
  * be asked for. `is` says it to a person, `needed` that the page makes no sense without it, `asked: false` that nobody misses it.
  */
-export const part = (id, is, { needed = false, asked = true, notes = [id], put = (said) => ({ [id]: said }) } = {}) => Object.freeze({ id, is, needed, ...(!asked && { asked }), notes: Object.freeze(notes), put })
+export const part = (id, is, { needed = false, asked = true, fits = false, notes = [id], put = (said) => ({ [id]: said }) } = {}) => Object.freeze({ id, is, needed, ...(!asked && { asked }), ...(fits && { fits }), notes: Object.freeze(notes), put })
+
+/**
+ * The parts of a post or a story, which says one thing and perhaps a little more: `title` the note of its largest words, `more` the notes
+ * for the rest (one sentence each, the last holds what is left), `none` the notes that are only the example's.
+ */
+export const saysParts = (title, more, none = []) => Object.freeze([
+  part('title', 'what it says', { needed: true, fits: true, notes: [title, ...none], put: (words) => ({ [title]: words }) }),
+  part('about', 'more about it', { asked: false, fits: true, notes: more, put: (words) => { const lines = String(words).split(/(?<=[.!?])\s+(?=\S)/u); return Object.fromEntries(more.map((id, i) => [id, i < more.length - 1 ? lines[i] ?? '' : lines.slice(i).join(' ')])) } }),
+])
+
+/**
+ * A headline somebody else wrote, set by code and not shrunk or broken by the canvas: how much is left of the note's size when every
+ * line of it stands in its box, and the words in those lines, as even as they can be. Broken here, they are the same lines in every size.
+ */
+function fitted({ width, height, style }, text) {
+  const { fontFamily, fontSize, lineHeight, letterSpacing = 0, textTransform } = style, wide = (line) => (lineWidth(fontFamily, textTransform === 'uppercase' ? line.toUpperCase() : line) + letterSpacing * line.length) * 1.04
+  // ("9 am", "March 6" and a price stay on one line)
+  const whole = (paragraph) => paragraph.split(/(?<!\d) (?!\d)|(?<=\d) (?!(?:am|pm|a\.m|p\.m)\b)|(?<!\b(?:jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*\.?) (?=\d)/i)
+  const broken = (paragraph, room) => { const lines = []; for (const word of whole(paragraph)) { if (wide(word) > room) return null; const last = lines.at(-1); if (last && wide(`${last} ${word}`) <= room) lines[lines.length - 1] = `${last} ${word}`; else lines.push(word) } return lines }
+  const paragraphs = text.split('\n')
+  for (let share = 1; share > 0.24; share -= 0.02) {
+    const size = fontSize * share, room = (width - 16) / size, set = paragraphs.map((one) => broken(one, room))
+    if (set.some((lines) => !lines) || ((set.flat().length - 1) * (Number(lineHeight) || 1.3) + REACH[fontFamily][0] + REACH[fontFamily][1]) * size > height) continue
+    return { share, text: set.map((lines, i) => { let best = lines; for (let less = 0.97; less > 0.4; less -= 0.03) { const next = broken(paragraphs[i], room * less); if (next?.length !== lines.length) break; best = next } return best.join('\n') }).join('\n') }
+  }
+  return { share: 0.24, text }
+}
 
 /**
  * A starter in a person's own words. said: { part id: words } (a list where the part's `put` takes one).
@@ -346,7 +353,7 @@ export function fillStarter(starter, said, { ours = () => true } = {}) {
     for (const id of p.notes) text.set(id, String(put[id] ?? '').trim())
     if (!given && p.asked !== false) missing.push({ id: p.id, is: p.is, needed: p.needed })
   }
-  const added = new Set()
+  const added = new Set(), fits = new Set(parts.flatMap((one) => (one.fits ? one.notes : [])))
   // A longer name is set smaller on its one line, down to under a third of its size, and two names of one part by the same
   // share, so neither looks like an afterthought. Lines somebody broke by hand keep their breaks down to three quarters; past
   // that the canvas breaks them.
@@ -369,17 +376,20 @@ export function fillStarter(starter, said, { ours = () => true } = {}) {
     }
     return { shares, down }
   }
-  const pages = starter.pages.map(({ shape, notes }) => { const { shares, down } = sharesOf(notes); return {
+  // (a design whose lines are set by their own length is drawn anew for theirs)
+  const pages = (starter.anew?.(said) ?? starter.pages).map(({ shape, notes }) => { const { shares, down } = sharesOf(notes); return {
     shape,
     notes: notes.flatMap((note) => {
       const id = note.ids[0]
-      if (note.beside && text.get(note.beside) === '') return []
+      if (note.theirs) { const { theirs: _, ...own } = note; return [own] }
+      // (a tile of a pattern stays, in the color it has with nothing to say)
+      if (note.beside && text.get(note.beside) === '') { const { bare, ...tile } = note; return bare ? [{ ...tile, style: { ...tile.style, backgroundColor: bare } }] : [] }
       if (!text.has(id)) { if (String(note.text || '').trim()) { if (!ours(note.text)) return []; added.add(note.text.replace(/\s*\n\s*/g, ' ')) } return [note] }
       const now = text.get(id)
       if (!now) return []
-      const share = shares.get(id) ?? 1
+      const set = fits.has(id) && now !== note.text ? fitted(note, now) : null, share = set?.share ?? shares.get(id) ?? 1
       const by = down.get(id) ?? 0
-      return [{ ...note, text: now === note.text ? now : saidBreak(note, now), ...(by && { y: r1(note.y + by), height: r1(note.height - by) }), ...(share < 1 && { style: { ...note.style, fontSize: r1(note.style.fontSize * share) } }) }]
+      return [{ ...note, text: set?.text ?? (now === note.text ? now : saidBreak(note, now)), ...(by && { y: r1(note.y + by), height: r1(note.height - by) }), ...(share < 1 && { style: { ...note.style, fontSize: r1(note.style.fontSize * share) } }) }]
     }),
   } })
   return { starter: designStarter({ ...starter, pages }), missing, added: [...added] }

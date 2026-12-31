@@ -11,6 +11,7 @@ import { contrast, distance, readable } from './color.mjs'
 import { safeOf } from './idea.mjs'
 import { pairOf } from './pairs.mjs'
 import { fill } from './fill.mjs'
+import { arranged, inkOn } from './compose.mjs'
 
 const round = (n) => Math.round(n * 10) / 10
 const clamp = (value, min, max) => Math.min(Math.max(value, min), Math.max(min, max))
@@ -25,8 +26,8 @@ export function smallest(design) {
 }
 
 /** On a sheet of Letter or larger, read by somebody walking past: 14 points at the least. A long list is read up close. */
-const AFAR = (14 / 72) * 96, LONG_LIST = 11
-const fromAfar = (design) => isPrint(design) && Math.min(design.page.width, design.page.height) >= 765
+export const AFAR = (14 / 72) * 96, LONG_LIST = 11
+export const fromAfar = (design) => isPrint(design) && Math.min(design.page.width, design.page.height) >= 765
 
 const fontOf = (face) => noteFont({ family: face.family, weight: face.weight })
 const shown = (face, text) => (face.caps ? text.toUpperCase() : text)
@@ -45,7 +46,10 @@ export function hasLetters(face, text) {
 const MONTH = '(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?'
 const KEEP = [
   new RegExp(`\\b(${MONTH}) (\\d{1,2}(?:st|nd|rd|th)?\\b)`, 'gi'), new RegExp(`\\b(\\d{1,2}(?:st|nd|rd|th)?) (${MONTH})(?=\\W|$)`, 'gi'),
-  /(\d) ((?:a\.?m\.?|p\.?m\.?|uhr|h|€|kg|km|min|%)(?=\W|$))/gi, /([$€£]) (\d)/g, /\b(no\.|nr\.|room|suite|unit|#) (\d)/gi, /(\d) ([–-]) (\d)/g,
+  /(\d) ((?:a\.?m\.?|p\.?m\.?|uhr|h|€|kg|km|min|%)(?=\W|$))/gi, /([$€£]) (\d)/g, /\b(no\.|nr\.|room|suite|unit|#) (\d)/gi, /\b((?:Mr|Mrs|Ms|Dr|Prof|St|Sr|Sra|Dra|Mx|Rev)\.) (\p{Lu})/gu, /(\d) ([–-]) (\d)/g,
+  /(\d{1,2}(?:st|nd|rd|th)?,) (20\d\d)(?!\d)/g,
+  // a house and its street ("9 Orchard Mews"), never a day and what follows it
+  new RegExp(`(?<!(?:${MONTH.replace(/(?<=[(?:|])([a-z])(?=[a-z]{2}[|)])/g, (m) => `[${m.toUpperCase()}${m}]`)}|[$€£]) ?)(?<![\\d:.,-])(\\d{1,5}[a-z]?) (\\p{Lu}\\p{Ll}+)`, 'gu'),
 ]
 const NB = '\u00a0'
 /** The pieces a line may break between: words, with a date, a time, a price or a phone number held together. */
@@ -56,8 +60,19 @@ function unitsOf(line) {
   return text.split(' ').filter(Boolean).map((unit) => unit.replaceAll(NB, ' '))
 }
 
+// The breaks of the last words measured, per font: a page tries the same words at many sizes, and the breaks are the same at each.
+const breaks = new WeakMap()
 /** Words on exactly `count` lines whose longest is as short as can be; short joining words don't end a line. null: too few. */
 export function balance(face, text, count) {
+  const font = fontOf(face), known = breaks.get(font) ?? breaks.set(font, new Map()).get(font), key = `${count}/${face.caps}/${face.spacing}/${text}`
+  if (!known.has(key)) {
+    if (known.size > 400) known.clear()
+    known.set(key, balanced(face, text, count))
+  }
+  const made = known.get(key)
+  return made && { ...made, lines: [...made.lines] }
+}
+function balanced(face, text, count) {
   const units = unitsOf(text.replace(/\n/g, ' '))
   if (units.length < count) return null
   const width = new Map()
@@ -77,7 +92,8 @@ export function balance(face, text, count) {
       return
     }
     for (let to = from + 1; to <= units.length - left + 1; to += 1) {
-      const dangling = /^(?:a|an|the|of|to|at|in|on|for|and|or|&|by|de|la|el|le|les|der|die|das|und|y|e)$/i.test(units[to - 1]) ? 0.6 : 0
+      // a line ends best after a comma, and never on a small word
+      const dangling = /[,;:]$/.test(units[to - 1]) ? -0.4 : /^(?:a|an|the|of|to|at|in|on|for|and|or|&|by|de|la|el|le|les|der|die|das|und|y|e)$/i.test(units[to - 1]) ? 0.6 : 0
       walk(to, left - 1, [...lines, units.slice(from, to).join(' ')], Math.max(most, line(from, to)), cost + dangling)
     }
   }
@@ -95,7 +111,7 @@ function greedy(face, units, most) {
   return { lines, wide: Math.max(...lines.map((line) => widthOf(face, line))) }
 }
 /** Words at one size in a width: their own line breaks kept, as few lines as fit, balanced. */
-function wrap(face, text, size, width) {
+export function wrap(face, text, size, width) {
   const out = text.split('\n').filter((line) => line.trim()).map((para) => {
     const need = Math.max(1, Math.ceil((widthOf(face, para) * size) / width))
     for (let count = need; count < need + 4; count += 1) {
@@ -125,7 +141,7 @@ export const blockOf = (face, lines) => { const { cap, hang } = reachOf(face); r
 const tallOf = (item) => item.size * blockOf(item.face, item.lines)
 
 /** The largest some words can be in a box: one to three lines (their own breaks when they have them). A long title may take up to six, when that makes it clearly larger. */
-function largest(face, text, width, height, most, { long = false } = {}) {
+export function largest(face, text, width, height, most, { long = false } = {}) {
   let best = null
   const own = text.split('\n').filter((line) => line.trim())
   const counts = own.length > 1 ? [0] : long && text.length > 28 ? [1, 2, 3, 4, 5, 6] : [1, 2, 3]
@@ -172,6 +188,8 @@ function columnCut(rest) {
  */
 export function setWords(idea, words, design, change = {}) {
   const ways = alike(words), { least } = smallest(design), afar = fromAfar(design) ? Math.max(least, AFAR) : least
+  // a page with a name is laid out as that page (compose.mjs); words it can't hold are set as one column, as below
+  if (idea.layout) for (const floor of new Set([afar, least])) { const set = arranged(idea, words, design, change, floor); if (set) return { ...set, least: floor } }
   // (a page nobody could fill at 14 points is still a page: then as small as can be read in the hand)
   for (const floor of new Set([afar, least])) {
     const passes = floor === least || words.length <= LONG_LIST ? [[], [{}, { ratio: 1.7 }], [{ ratio: 1.2, hard: true }]] : [[]]
@@ -230,7 +248,7 @@ function alike(words) {
 const isTold = ({ kind }) => kind === 'fact' || kind === 'item', isPlain = ({ kind }) => ['about', 'from', 'ours'].includes(kind)
 
 /** A web or mail address wider than the page, broken where one is read: before its @, a dot or a slash. */
-const broken = (face, text, most) => text.split(/([^\S\n]+|\n)/).map((part) => {
+export const broken = (face, text, most) => text.split(/([^\S\n]+|\n)/).map((part) => {
   if (!part.trim() || widthOf(face, part) <= most) return part
   const lines = []
   for (const piece of part.split(/(?=[@./_-])/)) {
@@ -384,6 +402,7 @@ function spread(items, safe, small) {
  * person gave (`fixed`). Words on the thing in the picture read against that thing.
  */
 export function paint(set, idea, change = {}) {
+  if (set.layout) return painted(set, change)
   const colors = { ...idea.colors }
   const fixed = idea.fixed ?? new Set()
   const against = (color, behind, least) => readable(color, behind, least) ?? (contrast('#ffffff', behind) > contrast('#111111', behind) ? '#ffffff' : '#111111')
@@ -424,6 +443,17 @@ export function paint(set, idea, change = {}) {
   return { ...set, items, colors }
 }
 
+/** The same for a page with a name: every line reads on the color it stands on, and no two colors quarrel (color.mjs). */
+function painted(set, change) {
+  const { colors } = set, large = Math.max(...set.items.map(({ size }) => size)) * 0.45
+  const items = set.items.map(({ tone, behind = 'page', ...item }) => {
+    if (change.hexes?.[item.n]) return { ...item, color: change.hexes[item.n], tone }
+    const back = colors[behind], slot = change.wordColors?.[item.n] ?? tone, need = item.level === 'headline' || item.size >= large ? 3.6 : 4.7
+    return { ...item, tone, behind, color: inkOn(back, [colors[slot], ...(behind === 'page' ? [colors.words] : [colors.page, colors.words, '#fff8ea', '#1b1a1f'])].filter(Boolean), need) }
+  })
+  return { ...set, items, colors }
+}
+
 const WORDS_SHAPE = Object.freeze({ name: 'words', d: 'M0 0H100V100H0Z', fillRule: 'nonzero' })
 const ROLE = { headline: 'title', second: 'subtitle', small: 'body' }
 
@@ -446,7 +476,8 @@ export function wordNote(item, id, more = {}, page = null) {
   // The box is as tall as the face reaches, which is past its capitals: near an edge it is kept on the page, and the words
   // where they were, so nothing sticks out of a picture of the page.
   const top = ink.y + (riseOf(face, lines[0]) + reachOf(face).cap) * size - first
-  const inside = (at, long, most) => (page && long <= most ? clamp(at, 0, most - long) : at)
+  // (a box longer than a small page, 484 px on an invitation of 480, sticks out as little on both sides)
+  const inside = (at, long, most) => (!page ? at : long <= most ? clamp(at, 0, most - long) : clamp(at, most - long, 0))
   const [left, over] = [inside(x, w, page?.width), inside(top, h, page?.height)]
   const nudge = { x: round(x - left), y: round(top - over) }
   return {

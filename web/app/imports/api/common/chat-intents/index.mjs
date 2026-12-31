@@ -56,14 +56,15 @@ export const INTENT_ROWS = [...CONNECT_ROWS, ...IMPORT_ROWS, ...EXPORT_ROWS, ...
 // its words are anchored and never name a vendor
 // notes: "copy these three to my Launch slate" (copy-notes.mjs), the notes selected onto another slate (slates.takeNotes)
 // pictures: "find a picture of a lighthouse" (pictures.mjs), the picture card (pictures.search, slates.addPicture)
+// ready: "show me your newsletters" (ready.mjs), the finished pages (designs.start)
 // photos: "add my photos", "let guests add photos" (photos.mjs), the photos card (slates.addPhoto, photoLinks.*)
 // design: the changes to a page of a design (design.mjs), read only where the page hands its reading in
 export const ROUTED_ROWS = [...TEAM_ROWS, ...COPY_NOTES_ROWS, ...CONNECT_ROWS, ...EXPORT_ROWS, ...COURSE_ROWS, ...COURSES_ROWS, ...EDUCATION_ROWS, ...CLASSES_ROWS]
 
 /** The studio's rows (studio-rows.mjs hands them in), or the pictures' alone (picture-rows.mjs), each once: a page's changes are read before
  *  export, pictures and photos last. */
-export function joinStudioRows({ design = [], pictures = [], photos = [] }) {
-  const [first, last] = [design, [...pictures, ...photos]].map((rows) => rows.filter((row) => !INTENT_ROWS.includes(row)))
+export function joinStudioRows({ design = [], pictures = [], photos = [], ready = [] }) {
+  const [first, last] = [design, [...pictures, ...photos, ...ready]].map((rows) => rows.filter((row) => !INTENT_ROWS.includes(row)))
   INTENT_ROWS.push(...first, ...last)
   ROUTED_ROWS.splice(ROUTED_ROWS.indexOf(EXPORT_ROWS[0]), 0, ...first)
   ROUTED_ROWS.push(...last)

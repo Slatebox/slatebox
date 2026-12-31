@@ -1,0 +1,56 @@
+// An hour said without am or pm, of a page that has one: [the page's time, what they said, what its headline is ('' as it was), what the
+// page says then, and how that was known]. kept: the page's own half. words: the sentence or the kind of event says it. asked: 'a / b' is
+// what each of the two choices gives, and nothing changes before one is taken. (design-hours.test.mjs)
+export const HOURS = [
+  ['7 pm', "it's at 8", '', '8 pm', 'kept'],
+  ['7 pm', 'its at 5', '', '5 pm', 'kept'],
+  ['7 pm', 'its at 11', '', '11 pm', 'kept'],
+  ['5 pm', 'its at 6', '', '6 pm', 'kept'],
+  ['noon', 'its at 1', '', '1 pm', 'kept'],
+  ['noon', 'its at 5', '', '5 pm', 'kept'],
+  ['10 am', 'its at 9', '', '9 am', 'kept'],
+  ['10 am', 'its at 8:30', '', '8:30 am', 'kept'],
+  ['11 am', 'its at 7', '', '7 am', 'kept'],
+  ['7 am', 'its at 6', '', '6 am', 'kept'],
+  ['6 am', 'its at 5', '', '5 am', 'kept'],
+  ['17:00', 'its at 6', '', '18:00', 'kept'],
+  ['10 am to 12 pm', 'it ends at 5', '', '10 am to 5 pm', 'kept'],
+  ['9 to 11 am', 'it ends at 1', '', '9 am to 1 pm', 'kept'],
+  ['6 to 8 pm', 'it starts at 7', '', '7 to 8 pm', 'kept'],
+  ['10 am', 'its at 5 pm', '', '5 pm', 'words'],
+  ['10 am', 'its at 5 in the evening', '', '5 pm', 'words'],
+  ['10 am', 'its at 5 tonight', '', '5 pm', 'words'],
+  ['7 pm', 'its at 9 in the morning', '', '9 am', 'words'],
+  ['10 am', 'its at 5', 'Dinner with friends', '5 pm', 'words'],
+  ['10 am', 'its at 6', 'Evening yoga', '6 pm', 'words'],
+  ['10 am', 'its at 7:30 tonight', '', '7:30 pm', 'words'],
+  ['9 am', 'its at 6', 'Sunrise yoga', '6 am', 'words'],
+  ['7 pm', 'its at 1', 'Lunch for all', '1 pm', 'words'],
+  ['5 pm', 'its at 11', 'Sunday brunch', '11 am', 'words'],
+  ['10 am', "it's at 5", '', '5 am / 5 pm', 'asked'],
+  ['10 am', 'it starts at 5', '', '5 am / 5 pm', 'asked'],
+  ['10 am', 'its 5 not 10', '', '5 am / 5 pm', 'asked'],
+  ['10 am', 'change the time to 5', '', '5 am / 5 pm', 'asked'],
+  ['10 am', 'its at 5:30', '', '5:30 am / 5:30 pm', 'asked'],
+  ['10 am', 'its at 5 sharp', '', '5 am sharp / 5 pm sharp', 'asked'],
+  ['9 am', 'its at 6', '', '6 am / 6 pm', 'asked'],
+  ['8 am', 'its at 6', '', '6 am / 6 pm', 'asked'],
+  ['10 am', 'its at 1', '', '1 am / 1 pm', 'asked'],
+  ['10 am', 'its at 12', '', 'midnight / noon', 'asked'],
+  ['5 pm', 'its at 10', '', '10 am / 10 pm', 'asked'],
+  ['3 pm', 'its at 10', '', '10 am / 10 pm', 'asked'],
+  ['7 pm', 'its at 1', '', '1 am / 1 pm', 'asked'],
+  // (a headline that says both says neither)
+  ['10 am', 'its at 5', 'Morning yoga, evening tea', '5 am / 5 pm', 'asked'],
+  // (of a time with an end: the other half is as long as it was, so the end is not asked for as well)
+  ['10 am to 12 pm', 'its at 5', '', '5 am to 12 pm / 5 to 7 pm', 'asked'],
+  ['9 to 11 am', 'it starts at 5', '', '5 to 11 am / 5 to 7 pm', 'asked'],
+  ['1 to 3 pm', 'its at 11', '', '11 am to 3 pm / 11 pm to 1 am', 'asked'],
+]
+/** What of a page is no time of its own and is not changed: what each way on gives. */
+export const OF_ANOTHER = [
+  ['10 am', 'doors at 5', ['add “Doors at 5”', 'it starts at 5 pm'], '5 pm'],
+  ['10 am', 'dinner is at 5', ['add “Dinner at 5”', 'it starts at 5 pm'], '5 pm'],
+  ['10 am', 'breakfast is at 6', ['add “Breakfast at 6”', 'it starts at 6 am'], '6 am'],
+  ['5 pm', 'dinner is at 6', ['add “Dinner at 6”', 'it starts at 6'], '6 pm'],
+]

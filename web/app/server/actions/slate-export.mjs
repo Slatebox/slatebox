@@ -26,6 +26,7 @@ import { designHere } from '../../imports/api/common/design/flag.mjs'
 import { designSheets } from '../../imports/api/common/design/page-file.mjs'
 import { noteAddress } from '../../imports/api/common/design/page-words.mjs'
 import { readerNotices } from '../common/slate-for-reader.mjs'
+import { unfinishedNotice } from '../common/unfinished-notice.mjs'
 
 export const EXPORT_TOOLSET = 'exports'
 // Every format export_slate writes: the pictures, then the diagram files.
@@ -167,7 +168,8 @@ export async function deliverExport(principal, deps, slate, made, format, cameBy
     ...(made.notes !== undefined && { notes: made.notes, lines: made.lines }),
     url: exportFileUrl(deps.appOrigin(), ticket, made.fileName),
     expiresAt,
-    warnings: made.warnings ?? [],
+    // (a design with stand-ins or an empty photo place is exported all the same, and whoever asked is told)
+    warnings: [...(made.warnings ?? []), ...unfinishedNotice(slate)],
   }
 }
 

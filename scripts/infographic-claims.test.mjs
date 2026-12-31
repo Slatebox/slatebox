@@ -262,6 +262,10 @@ test('4 (review): a fact sheet cut off at its cap is asked for once more, shorte
   assert.equal(model.asked[1].which, 'plan')
   assert.match(JSON.stringify(model.asked[1].request), /at most 15 facts/)
   assert.equal(out.factSheet.facts.length, 1, 'the shorter sheet is used')
+  // what the shorter one says of their own facts holds as well: asked for, never planned from nothing
+  const none = scriptedModel([cut, call('record_facts', { facts: [], ownFacts: 'missing', ownFactsSay: 'Which numbers did your quarter have?' }), call('plan_infographic', plan), call('plan_infographic', plan)])
+  await assert.rejects(planInfographic({ principal: { userId: 'u' }, deps: { ...deps, ask: none.ask }, config: { ...infographicsConfig({}), critiqueRounds: 0 } }, { brief: 'Our quarter in numbers' }), { code: 'needs_facts', message: 'Which numbers did your quarter have?' })
+  assert.equal(none.asked.length, 2)
 })
 
 test('4 (review): numbered placeholders ("Stage 2" with nothing said) are sent back once to be named', () => {

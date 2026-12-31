@@ -155,9 +155,9 @@ export default function SnapSlate({
       const copy = JSON.parse(JSON.stringify(slate))
       copy.nodes = Array.isArray(copy.nodes) ? copy.nodes : []
       // The background its canvas opens on (slateBackground.mjs): its own, else the team's style, else white.
-      // Only a slate stored without one waits for the team's style (asked once for the page).
+      // Only a slate stored without one waits for the team's style (asked once for each team on the page).
       const stored = copy.options?.containerStyle
-      const style = stored && typeof stored === 'object' ? Promise.resolve(null) : teamSlateStyle()
+      const style = stored && typeof stored === 'object' ? Promise.resolve(null) : teamSlateStyle(slate)
       style.then((team) => {
         if (gone.current) return
         shown.current = shownContainerStyle(stored, team)

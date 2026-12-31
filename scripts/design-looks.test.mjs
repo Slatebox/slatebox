@@ -70,8 +70,13 @@ test('whatever happens to the drawings there are three to choose from, and the f
   for (const [name, draw] of [['always cut', () => CUT], ['letters in both', () => letters], ['no connection', () => ({ abort: true, failure: 'busy' })], ['one of the two', (info) => (/oven/.test(info.known.picture) ? CUT : undefined)]]) {
     const made = await choose('bakery', { draw })
     three(made, name)
-    assert.equal(made.takes[0].take.name, 'Big letters', name)
+    assert.equal(made.takes[0].take.name, 'Bread', `${name}: one of ours, for which nothing is asked`)
   }
+  // while every drawing is still being made there is one to look at, and both drawings are offered when they come
+  let answered = 0
+  const at = [], slow = await choose('bakery', { draw: async () => { await new Promise((resolve) => { setTimeout(resolve, 3000) }); answered += 1; return undefined } }, { deps: { publish: (version) => { if (version.stage === 'take') at.push([version.take.name, answered]); return at.length } } })
+  assert.deepEqual(at[0], ['Bread', 0])
+  assert.deepEqual([at.length, slow.model.count.draw, at.some(([name]) => name === 'Loaves')], [3, 2, true])
 })
 
 test('an answer with one idea in it still gives three, with pictures and without', async () => {
@@ -96,13 +101,15 @@ test('a stranger says what is drawn: what nobody knows, what looks like another 
     const made = await choose('bakery', { seen: () => seenAs(seen), ...(same && { same: () => tool('design_same', { same }) }) })
     three(made, name)
     assert.equal(made.result.log.filter((line) => line.name === 'drawing dropped').length, 2, name)
-    assert.equal(made.result.log.filter((line) => line.name === 'ours').length, 2, name)
+    // (more of ours are made than are offered: the best three of up to six)
+    assert.ok(made.result.log.filter((line) => line.name === 'ours').length >= 2, name)
+    assert.ok(!made.takes.some(({ take }) => take.name === 'Loaves'), `${name}: the drawing that fell out is not among them`)
     assert.ok(!made.model.count.pick)
   }
   const kept = await choose('bakery', { seen: () => seenAs({ drawn: 'a crescent moon' }) })
   assert.ok(!kept.result.log.some((line) => line.name === 'drawing dropped'), 'a plain name for the thing is right')
   const silent = await choose('bakery', { seen: () => ({ abort: true, failure: 'busy' }) })
-  assert.ok(!silent.result.log.some((line) => line.name === 'ours'), 'no answer is no complaint')
+  assert.ok(!silent.result.log.some((line) => line.name === 'drawing dropped') && silent.takes.some(({ take }) => take.name === 'Loaves'), 'no answer is no complaint')
 })
 
 test('a part the finishing drew wrong leaves the rough they chose', async () => {

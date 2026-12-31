@@ -28,6 +28,7 @@ meteor.mock('server/exec/meteor', { createMeteorExec: () => ({}), ensureExecColl
 await import('../web/app/server/publications.js')
 await import('../web/app/server/methods/daily.js')
 await import('../web/app/server/methods/collaborators.js')
+await import('../web/app/server/methods/organizationSettings.js')
 await import('../web/app/server/voice/meteor.js')
 const { tickCall } = await import('../web/app/server/metering/meteor.js')
 const { regularPass } = await import('../web/app/server/link-protection/regular-pass-meteor.js')
@@ -118,6 +119,15 @@ for (const role of ['viewer', 'commenter', 'editor']) {
     assert.equal(JSON.stringify(await db.projectArrivals.find({}).toArray()).includes(key), false)
   })
 }
+
+test('the background of the slate\'s team comes with the slate, for who came by the link once, and nothing else of its brand kit', async () => {
+  const PRESET = { type: 'preset', intentionId: 'default' }
+  await db.organizationSettings.insertMany(['A', 'B'].map((orgId) => ({ _id: `style-${orgId}`, orgId, ...PRESET, value: { categoryFont: 'Text', background: { colorValue: orgId } } })))
+  const style = async () => (await meteor.call('organizationSettings.getByQuery', as('eve'), { ...PRESET, slate: 'share-s1' }))[0].value
+  assert.deepEqual(await style(), { categoryFont: 'Text', background: { colorValue: 'B' } })
+  await open('eve', { projectKey: await link('viewer') })
+  assert.deepEqual(await style(), { background: { colorValue: 'A' } })
+})
 
 test('lowered, raised, made new and switched off: every door follows', async () => {
   const key = await link('editor')

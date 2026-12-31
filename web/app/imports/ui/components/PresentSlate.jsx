@@ -57,8 +57,7 @@ import { lanesToDraw, workshopScenes, workshopScenesKey } from './presentations/
 import prepareSlateSurface, { retakeStage, stageFollowsHidden } from './presentations/prepareSlateSurface'
 import { hiddenNotes } from '../common/hiddenNotes.mjs'
 import LeftOutLines from './presentations/LeftOutLines'
-import EmptyPhotoPlace from './presentations/EmptyPhotoPlace'
-import { emptyPlaces, emptyPlacesWords } from '../../api/common/design/empty-place.mjs'
+import Unfinished, { publishedAnyway } from './presentations/Unfinished'
 import { pagesSeen } from '../../api/common/design/piece.mjs'
 import { readPages } from '../../api/common/design/pages.mjs'
 import { calmMotion, focusNote } from '../common/note-focus.mjs'
@@ -263,7 +262,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
   const marked = useRef(true)
   // Somebody else changed this presentation: nothing was saved over it. at: 'step' (a step is being written) or 'page'; { busy, error }
   const [meanwhile, setMeanwhile] = useState(null)
-  const [emptyPhoto, setEmptyPhoto] = useState(null) // { places, words } while Publish says that a photo place is empty
+  const [unfinished, setUnfinished] = useState(null) // { left, say, seen } while Publish says what still stands in for something
   const setPresentOpen = useSetAtom(isPresentOpen)
   const [leftOutLines, setLeftOutLines] = useState(null) // { lines, error, busy } while publishing asks about them
   const [showViewpointBorders, setShowViewpointBorders] = useState(false)
@@ -806,19 +805,22 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
     notice(`This presentation is unpublished. Reopening its viewer or embeds will no longer show it. Direct image links, cached views, and saved or remixed copies may remain.`, 5000)
   }
 
-  // Publish, pressed: a photo place visitors would see empty is named first. Told once for each press; it is published all the same if they say so.
-  const pressPublish = (event) => {
-    const nodes = (slate?.v2 ?? slate)?.nodes?.allNodes ?? [], pages = paged ? pagesSeen(nodes) : readPages(nodes).filter(({ real }) => real), places = emptyPlaces(pages)
-    if (places.length) setEmptyPhoto({ places, words: emptyPlacesWords(places, { alone: pages.length < 2 }) })
-    else handlePublish(event)
+  // Publish, pressed: a stand-in or an empty photo place visitors would see is named first, once for the same state of them; it is
+  // published all the same if they say so.
+  const pressPublish = async (event) => {
+    const button = { currentTarget: event?.currentTarget } // (gone from the event once this has waited)
+    const nodes = (slate?.v2 ?? slate)?.nodes?.allNodes ?? [], pages = paged ? pagesSeen(nodes) : readPages(nodes).filter(({ real }) => real)
+    const words = pages.length ? await import('../../api/common/design/unfinished.mjs').catch(() => null) : null, left = words?.unfinishedOn(pages)
+    if (left && !publishedAnyway.has(left.state)) setUnfinished({ left, say: words.unfinishedWords(left, { alone: pages.length < 2 }), seen: words.unfinishedSeen(left, 'visitors') })
+    else handlePublish(button)
   }
-  const goToPhotoPlace = () => {
-    const [{ id }] = emptyPhoto.places
-    setEmptyPhoto(null)
+  const goToUnfinished = () => {
+    const { first } = unfinished.left
+    setUnfinished(null)
     setMoreAnchorEl(null)
     setPresentOpen(false)
     // (once the presenter is gone and the canvas has the screen again)
-    setTimeout(() => focusNote(slate?.v2 ?? slate, id, { reduced: calmMotion() }), 0)
+    setTimeout(() => focusNote(slate?.v2 ?? slate, first, { reduced: calmMotion() }), 0)
   }
   // leftOut: what its owner chose for the lines a board's hidden answer keeps out of it (LeftOutLines), each { line, text }
   const handlePublish = saves(async (event, leftOut) => {
@@ -2578,7 +2580,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
           <IconButton size="small" aria-label="Close" onClick={() => setMeanwhile(null)}><CloseIcon fontSize="small" /></IconButton>
         </Box>
       )}
-      <EmptyPhotoPlace words={emptyPhoto?.words ?? ''} onClose={() => setEmptyPhoto(null)} onGo={goToPhotoPlace} onPublish={() => { setEmptyPhoto(null); handlePublish(null) }} />
+      <Unfinished asks={unfinished} onClose={() => setUnfinished(null)} onGo={goToUnfinished} onPublish={() => { publishedAnyway.add(unfinished.left.state); setUnfinished(null); handlePublish(null) }} />
       <LeftOutLines lines={leftOutLines?.lines} opening={openingOf(curPresentation.viewpoints, { live: Boolean(curPresentation.deckLook) })} error={leftOutLines?.error} busy={Boolean(leftOutLines?.busy)} onCancel={() => setLeftOutLines(null)}
         onOpenAgain={leftOutLines?.changed ? async () => { setLeftOutLines((now) => ({ ...now, busy: true })); const steps = await openAgain(); setMeanwhile(null); setLeftOutLines((now) => now && { ...now, busy: false, ...(steps ? { changed: false, error: '' } : { error: 'It could not be opened. Try again in a moment.' }) }) } : null}
         onPublish={(leftOut) => { setLeftOutLines((now) => ({ ...now, busy: true })); handlePublish(null, leftOut) }} />

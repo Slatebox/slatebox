@@ -39,7 +39,7 @@ const HOW = {
   [`${W}ai-control/index.mjs`]: { asks: 2, none: 'an administrator tries a model' },
   [`${W}chat-files/meteor.js`]: { asks: 4, here: 1, by: [`${W}methods/canvas-conversation.js`, `${W}methods/native-conversation.js`] },
   [`${W}chat-files/place-meteor.js`]: { asks: 1, by: [`${W}methods/canvas-conversation.js`] },
-  [`${W}design/meteor.js`]: { asks: 4, by: [`${W}methods/canvas-conversation.js`] },
+  [`${W}design/meteor.js`]: { asks: 6, by: [`${W}methods/canvas-conversation.js`] },
   [`${W}diagram-import/reader-meteor.js`]: { asks: 2, by: [REGISTRY] },
   [`${W}infographics/meteor.js`]: { asks: 4, by: [REGISTRY] },
   [`${W}instance/meteor.js`]: { asks: 1, by: [`${W}methods/workshops.js`] },
@@ -55,7 +55,8 @@ const HOW = {
   [`${W}methods/ai/processScratch.js`]: { asks: 2, by: [`${W}methods/openai.js`] },
   [`${W}methods/ai/processTemplateAugment.js`]: { asks: 2, by: [`${W}methods/openai.js`] },
   [`${W}methods/ai/req.js`]: { asks: 1, none: 'the request itself: it reads what the caller named' },
-  [`${W}methods/canvas-conversation.js`]: { asks: 11, here: 1 },
+  // (the twelfth is modelFor's short question beside a drawing: it names the slate as the drawing does, and has the same callers)
+  [`${W}methods/canvas-conversation.js`]: { asks: 12, here: 1 },
   [`${W}methods/daily.js`]: { asks: 2, here: 3 },
   [`${W}methods/design-swap.js`]: { asks: 2, here: 1 },
   [`${W}methods/images.js`]: { asks: 2, here: 2 },

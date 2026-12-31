@@ -252,6 +252,9 @@ test('presentations: points and a plan the agent could not make are given back',
   // Restated (3D on by default, 2026-12-25): with 3D a plan is the points and how each is drawn (looks)
   assert.match((await planDeckPointsFor({ userId: 'u1', topic: 'Bees' })).outline, /Why bees/)
   assert.equal(plans(), 1, 'points that were made are counted')
+  answers = [{ json: { ownFacts: 'missing', ownFactsSay: 'What did you ship? Paste it here.', sections: [] } }]
+  await assert.rejects(quiet(() => planDeckPointsFor({ userId: 'u1', topic: 'What we shipped' })), (error) => error.error === 'needs-facts' && error.reason === 'What did you ship? Paste it here.')
+  assert.equal(plans(), 1, 'a question back is given back too')
 })
 
 // A drawing on a new slate goes on after its method has answered (keepActionOpen): that it made nothing is known later.

@@ -155,6 +155,14 @@ for (const [where, View, given] of panels) {
     assert.equal(shown.at(-1), null)
   })
 
+  test(`${where}: that what landed is an example is said with it, as it would stand above Keep`, async (t) => {
+    await open(t, View, given)
+    server.preview = () => ({ ...drawn('p1', ['Example: Order', 'Example: Pay']), warnings: [{ rule: 'own_facts', words: 'These are examples: put your own in their place.' }] })
+    await say('draw an example of a flow')
+    await settle(() => button(LANDED_WORDS.undo))
+    assert.equal(words().split('These are examples: put your own in their place.').length, 2, 'once')
+  })
+
   test(`${where}: it is nothing its person did: "How did you hear about Slatebox?", the tips and "Bring a teammate" go on waiting, until they ask for something else`, async (t) => {
     await open(t, View, given, 'draw a flow from order to pay')
     await settle(() => button(LANDED_WORDS.undo))
@@ -517,6 +525,13 @@ test('Stop while a flyer is made in steps: the run is stopped, and no ready-made
 })
 
 // A board, on the server's real methods (first-drawing-server.mjs): the page takes it, takes it off and puts it back as Canvas.jsx does.
+test('a design followed to its end is told with what it has to say of its words', async () => {
+  const { followRun } = await import('../web/app/imports/ui/components/design/followRun.mjs')
+  const now = { state: 'made', step: 'look', n: 1, labels: ['Fiesta'], ours: null, left: ['16h'], lang: 'es', say: 'Escribí enero.', canvas: { notes: [] } }
+  const { shown } = await followRun({ call: async () => now, shareId: 'share1', res: { id: 'd1' }, run: { current: null }, onStep() {}, onVersion() {}, onEnd() {} })
+  assert.deepEqual([shown.lang, shown.say, shown.left], ['es', 'Escribí enero.', ['16h']])
+})
+
 test('a board that landed: Undo, Redo, and Make it again that comes to nothing, each on the real server', async (t) => {
   const real = await realServer()
   t.after(() => real.end())

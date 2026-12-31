@@ -223,7 +223,7 @@ test('a public copy keeps what a 3D step is built from, and nothing else new', (
   // the publish road loads the real size from the slate
   const source = readFileSync(new URL('../web/app/server/methods/presentations.js', import.meta.url), 'utf8')
   assert.equal(PLAYER_SLATE_FIELDS['options.space3d'], 1)
-  assert.match(source, /Slates\.findOneAsync\(\{ shareId: slateShareId \}, \{ fields: \{ \.\.\.HIDING_FIELDS, \.\.\.PLAYER_SLATE_FIELDS \} \}\)/)
+  assert.match(source, /Slates\.findOneAsync\(\{ shareId: slateShareId \}, \{ fields: \{ \.\.\.HIDING_FIELDS, \.\.\.PLAYER_SLATE_FIELDS, shareId: 1, userId: 1, orgId: 1 \} \}\)/)
 })
 
 test('lifts are set, turned off and on, and given a light in all the forms a row holds', () => {

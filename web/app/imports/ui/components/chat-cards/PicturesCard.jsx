@@ -110,7 +110,7 @@ export default function PicturesCard({ intent, shareId, onSettled, onReply = nul
       {busy && busy !== 'search' && <Typography variant="body2" color="text.secondary" role="status">Adding the picture…</Typography>}
       {said && !above && <Typography variant="body2" color="text.secondary" role="status" data-pictures-said="" {...(none && { ref: choices, 'data-turn-choices': '' })}>{said}</Typography>}
       {refused && <PayNotice refusal={refused.refusal} from="pictures" retry={refused.retry} inline said={above} />}
-      {!above && !(refused && none) && <Typography variant="caption" color="text.secondary">{none ? '' : 'Press one to add it. '}{OPEN_PICTURES_LINE} {NOTE_CREDIT_LINE}{found.notice ? ` ${found.notice}` : ''}</Typography>}
+      {!above && !(refused && none) && (!none || found.notice) && <Typography variant="caption" color="text.secondary" data-pictures-line="">{[!none && 'Press one to add it.', !none && found.pictures.every((picture) => picture.credit?.license) && `${OPEN_PICTURES_LINE} ${NOTE_CREDIT_LINE}`, found.notice].filter(Boolean).join(' ')}</Typography>}
       {found.more && <Box><Button size="small" aria-disabled={Boolean(busy) || undefined} onClick={() => search(found.q, found.page + 1)}>More pictures</Button></Box>}
     </Box>
   )

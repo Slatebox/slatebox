@@ -10,6 +10,7 @@ import Typography from '@mui/material/Typography'
 import AutoAwesomeOutlined from '@mui/icons-material/AutoAwesomeOutlined'
 import CONSTANTS from '../../../api/common/constants'
 import { IDEA_KIND_LABELS, IDEA_WORDS, buildingWords, ideasMadeLine } from '../../../api/common/personal-ideas.mjs'
+import { readsLine } from '../../../api/common/tool-boards.mjs'
 import { SECTION_HEADING, SPACE } from '../../common/AccountLayout'
 import { openMadeSlateEditing } from '../../common/phoneView.mjs'
 import { CARD } from '../../../api/common/card-tokens.mjs'
@@ -33,7 +34,9 @@ const visuallyHidden = { position: 'absolute', width: '1px', height: '1px', p: 0
 
 function IdeaCard({ idea, busy, building, stale, onBuild, onDismiss, compact }) {
   const titleId = useId()
-  const words = buildingWords(idea)
+  // an idea about a tool they connected: what Build it reads there, said before the press
+  const reads = readsLine(idea)
+  const words = buildingWords(idea, reads)
   return (
     <Box component="li" data-idea={idea.id} aria-labelledby={titleId} aria-busy={building || undefined}
       sx={{ listStyle: 'none', border: 1, borderColor: 'divider', borderRadius: `${CARD.radius}px`, bgcolor: 'background.paper', p: compact ? SPACE.tight : SPACE.text,
@@ -46,6 +49,7 @@ function IdeaCard({ idea, busy, building, stale, onBuild, onDismiss, compact }) 
           {idea.tools.map((tool) => <Chip key={tool} label={tool} size="small" variant="outlined" />)}
         </Box>
       )}
+      {reads && !idea.built && <Typography variant="body2" sx={{ fontWeight: 600, overflowWrap: 'anywhere' }} data-idea-reads="">{reads}</Typography>}
       {/* said once, by the section's live region; shown here beside the card being built */}
       {building && <Typography variant="body2" sx={{ fontWeight: 600 }} data-idea-progress="">{words.progress}</Typography>}
       <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: SPACE.tight, mt: 'auto', pt: SPACE.hair }}>
@@ -122,7 +126,7 @@ export default function ForYou({ variant = 'page', fresh = false, given = null, 
   const build = async (idea) => {
     setBusy(idea.id)
     setError('')
-    setStatus(buildingWords(idea).progress)
+    setStatus(buildingWords(idea, readsLine(idea)).progress)
     try {
       const made = await Meteor.callAsync(M.build, { ideaId: idea.id })
       setStatus(`Built ${made.title}. Opening it…`)

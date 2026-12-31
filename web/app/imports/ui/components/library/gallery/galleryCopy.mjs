@@ -2,6 +2,7 @@
 // category chips, the count line, a card's author, provenance and use lines, the license line, the query string the
 // list keeps its filters in, and the ?copy=1 deep link from slatebox.com, which runs once.
 import { BOARDS_ONLY, CATEGORY_LABELS, LIBRARY_CATEGORIES, LIBRARY_FORMATS, LIBRARY_KINDS, PRESENTATION_BADGE, hasPresentation, isDesign } from '../../../../api/common/library-model.mjs'
+import { designHere } from '../../../../api/common/design/flag.mjs'
 import { OWN_DESIGN_LINE, isOwnDesign } from '../../../../api/common/own-design.mjs'
 import { minutesText } from '../../../../api/common/learn/minutes-text.mjs'
 
@@ -36,16 +37,20 @@ export const facetScope = ({ kind, q } = {}) => `${kind || ''}|${(q || '').trim(
 export const SORTS = Object.freeze([{ id: 'new', label: 'New' }, { id: 'popular', label: 'Most used' }])
 // An infographic is a slate (its format says so, formatChip): an item stored before then reads as a slate too.
 export const KIND_NAMES = Object.freeze({ component: 'Smart component', slate: 'Slate', presentation: 'Presentation', recipe: 'Recipe', course: 'Course', infographic: 'Slate' })
+// The design studio's finished pages (gallery/ReadyPages.jsx): a tab of the library, and no kind of item in it, so library.list is never
+// asked for one. There where the studio is on.
+export const DESIGNS_TAB = 'design'
 /**
  * The kind tabs: Recipes only where recipes run here (library.stats counts them only then), so a locked install never
  * shows a dead tab. Infographics are slates (the Slates tab; /infographics searches for them): no tab of their own.
  */
-export const kindTabsFor = ({ recipes = false } = {}) => [
+export const kindTabsFor = ({ recipes = false, designs = false } = {}) => [
   ...KIND_TABS,
+  ...(designs ? [{ id: DESIGNS_TAB, label: 'Designs' }] : []),
   ...(recipes ? [{ id: 'recipe', label: 'Recipes' }] : []),
 ]
 /** What the library page reads from library.stats: which optional tabs this server shows. */
-export const tabsShown = (stats) => ({ recipes: Number.isInteger(stats?.recipes), infographics: Number.isInteger(stats?.infographics) })
+export const tabsShown = (stats) => ({ recipes: Number.isInteger(stats?.recipes), infographics: Number.isInteger(stats?.infographics), ...(designHere() && { designs: true }) })
 
 /** "Has a presentation" on a slate or infographic card published with its deck, or null. → { label, ariaLabel, play } */
 export function presentationBadge(item) {
@@ -200,7 +205,7 @@ export function previewLabel(item) {
  */
 export function readGalleryQuery(search = '') {
   const params = new URLSearchParams(search)
-  const kind = LIBRARY_KINDS.includes(params.get('kind')) ? params.get('kind') : null
+  const kind = LIBRARY_KINDS.includes(params.get('kind')) || (params.get('kind') === DESIGNS_TAB && designHere()) ? params.get('kind') : null
   const category = LIBRARY_CATEGORIES.includes(params.get('category')) ? params.get('category') : null
   const format = [...LIBRARY_FORMATS, BOARDS_ONLY].includes(params.get('format')) ? params.get('format') : null
   const sort = params.get('sort') === 'popular' ? 'popular' : 'new'

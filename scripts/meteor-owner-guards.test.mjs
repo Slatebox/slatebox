@@ -153,7 +153,8 @@ test('a request canceled while it was prepared gives back what it held, whatever
   const studio = [...answered.matchAll(/^ {6}if\((?:design\.on &&|res\.run\))[^]*?^ {6}\}\n/gm)].map(([block]) => block)
   assert.equal(studio.length, 2)
   const canceled = studio.reduce((rest, block) => rest.replace(block, ''), answered).split(/if\(turn!==asked\.current(?: \|\| \(left\.current && ready\?\.tellShown\))?\)/).slice(1).map((then) => then.slice(0, then.indexOf('return')))
-  assert.equal(canceled.length, 3)
+  // (two of them where an answer in words still looks something up: a board from their tool, a Connect button)
+  assert.equal(canceled.length, 5)
   for (const then of canceled) assert.match(then, /^ *\{\s*(\/\/[^\n]*\s*)?dropPreview\(via,(?:res|ready\?)\.id\)/)
   // a connection's requests are answered in turn, so the next preview is there before the canceled one's Discard is
   const waiting = async (planIds, kept) => {

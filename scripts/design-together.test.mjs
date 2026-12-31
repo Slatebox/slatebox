@@ -55,7 +55,9 @@ test('three designs though one drawing is cut off, their slips right on each, an
   for (const take of g.takes) {
     const w = kept(g, take)
     assert.match(take.say, /I wrote mom's, Saturday and January\./, take.take.name)
-    for (const words of ["My mom's 70th birthday", 'Saturday January 30 at 5pm', '418 Larch Street', 'Gloria', 'she means it']) once(w, words)
+    for (const words of ["My mom's 70th birthday", 'Saturday January 30 at 5pm', '418 Larch Street', 'Gloria', 'No gifts please']) once(w, words)
+    // (said to us, and on no line: asides.mjs)
+    assert.ok(!w.words().some((text) => /means it/.test(text)), take.take.name)
   }
 })
 test('a correction finds its line wherever the design has it: a time in one piece with the day, an address broken where it fits', async () => {

@@ -5,5 +5,6 @@ import { DESIGN_ROWS } from './design.mjs'
 import { PICTURE_ROWS } from './pictures.mjs'
 import { PHOTO_ROWS } from './photos.mjs'
 import { CUTOUT_ROWS } from './cutout.mjs'
+import { READY_ROWS } from './ready.mjs'
 
-joinStudioRows({ design: DESIGN_ROWS, pictures: PICTURE_ROWS, photos: [...PHOTO_ROWS, ...CUTOUT_ROWS] })
+joinStudioRows({ design: DESIGN_ROWS, pictures: PICTURE_ROWS, photos: [...PHOTO_ROWS, ...CUTOUT_ROWS], ready: READY_ROWS })

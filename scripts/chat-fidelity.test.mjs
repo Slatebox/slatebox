@@ -38,7 +38,7 @@ const stubs = {
   'meteor/check': { check: () => {}, Match: nothing },
   'server/methods/ai/req': { default: async (options) => { said.reqs.push(options); const next = said.agent.shift(); await said.hold; if (next === undefined) return { abort: true }
     return next.text ? { message: { content: next.text } } : { toolCall: { name: 'exec', arguments: { intent: 'Draw it', code: next } } } } },
-  'server/metering/context.mjs': { runAIAction: async (_options, fn) => { said.metered++; return fn() }, markNothingMade: () => { said.nothingMade++ }, requestSpent: () => 0, requestSpentUp: () => false, stoppedAtCeiling: () => false },
+  'server/metering/context.mjs': { runAIAction: async (_options, fn) => { said.metered++; return fn() }, paidWhenWhole: (fn) => fn(), secondTry() {}, markNothingMade: () => { said.nothingMade++ }, requestSpent: () => 0, requestSpentUp: () => false, stoppedAtCeiling: () => false },
   'server/metering/meteor': { aiRefusal: async () => null, canStartAI: async () => true },
   'server/metering/refusal-pay.mjs': { refusalErrorArgs: (refusal) => [refusal.error, refusal.reason] },
   'server/methods/ai/ai-settings': { surfaceOffFor: async () => null, resolveRequestConnection: async () => ({ connection: {} }) },
@@ -49,7 +49,7 @@ const stubs = {
   'server/actions/client-render.mjs': { renderExecTool: () => ({ exec: { name: 'exec', description: '', inputSchema: {} } }) },
   'server/exec/meteor': { createMeteorExec: () => ({ gate: world.exec.gate, service: { ...world.exec.service, run: (asked) => { said.asked = asked.principal.asked; return world.exec.service.run(asked) } }, manifest: world.exec.manifest, store: { writeRun: async () => {} } }) },
   'server/exec/conversation.mjs': conversation, 'server/exec/held-meteor': heldPreviews(),
-  'server/design/meteor': { startDesign: async () => null, designRuns: { kept: async () => null, saved: async () => {} } },
+  'server/design/meteor': { startDesign: async () => null, servedHere: () => null, writesPages: async () => false, designPages: { layout: async () => null, save: async () => {} }, designRuns: { kept: async () => null, saved: async () => {} } },
   'server/methods/ai/exec-chat.mjs': { ChatUnavailable },
   'imports/api/common/models': { Slates: { rawCollection: () => ({ updateOne: async () => ({ matchedCount: 1 }), findOne: async () => ({}) }) }, SlateAccess: nothing, AIAudit: nothing, LibraryItems: nothing, SlatePresentations: { findOneAsync: async () => said.presents?.() ?? null } },
 }

@@ -12,22 +12,31 @@
 //   money, calls or time run out   what is there is what they get
 //   stopped                        the same
 //
-// With `choose` in deps a person picks: the roughs are shown side by side as each lands and has been seen by a stranger who says
-// what is drawn, no look is paid for to choose between them, and the one they take is finished. What they wait does not count against the run's time.
+// With `choose` in deps a person picks out of three. Up to six are made for them (offer): an idea about a thing we have a drawing
+// of gets ours at once, the model draws only what we lack, and each is looked at by somebody who knows the request and says
+// whether they would use it as it is. The first yes is shown at once, and after FIRST_MS the best there is; a no is never offered while there
+// is a better one. The one they take is finished. What they wait does not count against the run's time.
 //
 // Pure: everything outside comes in as deps, so the tests run the whole of it with a stand-in model.
-import { askDrawing, askIdeas, askPick, askRepairs, askSame, askStranger, readIdeas, readPick, readRepairs, readSame, readSeen, said } from './asks.mjs'
-import { createBudget } from './budget.mjs'
+import { askDrawing, askIdeas, askJudge, askPick, askRepairs, askSame, askStranger, readIdeas, readJudge, readPick, readRepairs, readSame, readSeen, said } from './asks.mjs'
+import { CANDIDATES, createBudget } from './budget.mjs'
+import { pagesFor } from './compose.mjs'
 import { DrawingRefused, readDrawing, svgIn } from './drawing.mjs'
 import { checkIdeas, chooseIdeas } from './idea.mjs'
+import { formatsSay } from './formats.mjs'
 import { hasLetters } from './layout.mjs'
-import { boldness, clearOf, coveredBy, faultsOf, hardToSee } from './measure.mjs'
-import { carryOut, chooseBest, drawingWrong, namedIt, newWins, oldWins, onDrawing, readOn, seeIt, strangerSays } from './look.mjs'
+import { boldness, clearOf, coveredBy, faultsOf, hardToSee, onPage } from './measure.mjs'
+import { carryOut, chooseBest, drawingWrong, namedIt, newWins, oldWins, onDrawing, readOn, seeIt, standing, strangerSays } from './look.mjs'
 import { composeDesign, placed } from './page.mjs'
 import { pairOf } from './pairs.mjs'
 import { aboutOne, photoIdeas } from './photo-place.mjs'
+import { askedPicture } from './picture-of.mjs'
+import { langOf } from './ready/make.mjs'
+import { noPictureSaid } from './ready/reply.mjs'
 import { wantsPhoto } from './route.mjs'
 import { spareIdea } from './shapes.mjs'
+import { nextToOffer, subjectOf } from './things/fit.mjs'
+import { canDraw, thingOf, unwanted } from './things/pick.mjs'
 import { checkWords, letDoubtsBe, mendWords, questionOf, takenOff } from './words.mjs'
 import { drawnThing, takeName } from '../../imports/api/common/design/take-names.mjs'
 import { agentOut } from '../methods/ai/abort-words.mjs'
@@ -39,6 +48,10 @@ export const QUESTION = 'What should it say?'
 const AGAIN_MS = 30_000
 /** The longest a stranger's look at one drawing holds it back. */
 const SEEN_MS = 10_000
+/** How long after the idea the first design is shown at the latest, looked at or not. */
+const FIRST_MS = 4000
+/** The least of a drawn thing that is on the page. */
+const WHOLE = 0.7
 
 class Stopped extends Error {}
 
@@ -69,7 +82,10 @@ export async function makeDesign(deps, { design, config, routes, recent = [] }) 
   let short = false // a call did not fit under the ceiling
   let lost = false // the last call got no answer, through no fault of theirs (abort-words.mjs agentOut)
   let missing = [] // names and notices of theirs that are on no version (words.mjs)
+  const also = formatsSay(design)
   let saying = '' // what the reply says of their words (words.mjs)
+  // (what they wanted a picture of: a version that shows none of it says so)
+  const pictured = askedPicture(design), lacks = (version) => (pictured && (!version.drawing || (version.ours && String(version.shape).split(':')[0] !== pictured.thing)) ? noPictureSaid(pictured.what, langOf(design.words)) : '')
 
   const stopped = () => { if (signal.aborted) throw new Stopped() }
   const progress = async (step) => { try { await deps.progress?.(step) } catch { /* the run goes on */ } }
@@ -80,7 +96,7 @@ export async function makeDesign(deps, { design, config, routes, recent = [] }) 
     const n = shown
     version.n = n
     if (stage === 'take') { version.name = takeName({ move: version.idea.photo ? 'photo' : version.idea.move, photo: version.idea.photo?.name, says: version.drawing?.says, page: version.made.colors.page }, names); names.push(version.name.name) }
-    await deps.publish?.({ n, stage, ...(stage === 'take' && { take: version.name }), notes: version.made.notes, words: version.words, idea: version.idea, left: missing, ...(saying && { say: saying }) })
+    await deps.publish?.({ n, stage, ...(stage === 'take' && { take: version.name }), notes: version.made.notes, words: version.words, idea: version.idea, left: missing, ...((design.told || saying || also || lacks(version)) && { say: [design.told, lacks(version), saying, also].filter(Boolean).join(' ') }) })
   }
 
   /** One call, inside the money and the time that are left. null: it was not sent, or gave no answer (`gone.cut`: it stopped at its cap). */
@@ -130,6 +146,8 @@ export async function makeDesign(deps, { design, config, routes, recent = [] }) 
       if (args && !(Array.isArray(args.words) && args.words.length) && questionOf(args.question)) return { question: questionOf(args.question) }
       const read = keep ? { words: keep, wrong: [], soft: [] } : checkWords(args?.words, design, { ownLine: config.ownLine })
       const set = checkIdeas(args?.ideas, read.words, design, { count: config.ideas })
+      // a piece that is new has no place of the model's, and the others' leave it no room
+      if (read.moved) set.ideas = set.ideas.map((one) => ({ ...one, places: new Map() }))
       if (!read.wrong.length && set.ideas.length) { if (!keep) { missing = read.left; saying = read.say ?? '' } kept = { words: read.words, ideas: chooseIdeas(set.ideas, design, { count: config.ideas }) } }
       // wrong twice: what their own words say how to put right is put right here, and checked like any other answer
       const mended = turn && !kept && read.wrong.length ? mendWords(read.words, design) : null, whole = mended && checkWords(mended, design, { ownLine: config.ownLine })
@@ -142,7 +160,7 @@ export async function makeDesign(deps, { design, config, routes, recent = [] }) 
       const doubted = turn && !kept ? [read, whole].filter((one) => one?.look).sort((a, b) => a.wrong.length - b.wrong.length)[0] : null
       if (doubted) {
         const ideas = checkIdeas(args?.ideas, doubted.words, design, { count: config.ideas }).ideas
-        if (ideas.length) { missing = doubted === whole ? [...new Set([...takenOff(read.words, whole.words, design), ...whole.left])].slice(0, 5) : doubted.left; saying = [doubted.say, letDoubtsBe(doubted, design)].filter(Boolean).join(' '); kept = { words: doubted.words, ideas: chooseIdeas(ideas, design, { count: config.ideas }).map((one) => (doubted === whole ? { ...one, places: new Map() } : one)) }; log.push({ step: 'idea', name: 'in doubt', look: doubted.look.slice(0, 3) }) }
+        if (ideas.length) { missing = doubted === whole ? [...new Set([...takenOff(read.words, whole.words, design), ...whole.left])].slice(0, 5) : doubted.left; saying = [doubted.say, letDoubtsBe(doubted, design)].filter(Boolean).join(' '); kept = { words: doubted.words, ideas: chooseIdeas(ideas, design, { count: config.ideas }).map((one) => (doubted === whole || doubted.moved ? { ...one, places: new Map() } : one)) }; log.push({ step: 'idea', name: 'in doubt', look: doubted.look.slice(0, 3) }) }
       }
       const problems = [...read.wrong, ...set.wrong, ...(turn ? [] : read.soft)]
       log.push({ step: 'idea', name: 'check', problems: problems.slice(0, 6) })
@@ -201,6 +219,7 @@ export async function makeDesign(deps, { design, config, routes, recent = [] }) 
         const draw = await deps.picture(next.made.notes, design.page)
         const bare = await deps.pixels(await draw({ width: 360, hide: [...wordIds(next.made.notes), ...frontId(next.made.notes)] }))
         crossed = onDrawing(next.made, bare, design)
+        next.crossed = crossed
         let covered = null
         if (frontId(next.made.notes).length) covered = coveredBy(await deps.pixels(await draw({ width: 540 })), await deps.pixels(await draw({ width: 540, hide: ['front'] })), next.made.set.items, design.page)
         const faults = faultsOf(next.made, { idea: version.idea, words: version.words, design, bare, covered, seen })
@@ -235,7 +254,7 @@ export async function makeDesign(deps, { design, config, routes, recent = [] }) 
   }
   const fatal = (version) => version.faults.some((fault) => fault.fatal)
   // a drawing that leaves words hard to read is not offered while there is something better to offer
-  const poor = (version) => fatal(version) || (version.drawing && !version.ours && version.faults.some(({ id }) => id === 'contrast'))
+  const poor = (version) => fatal(version) || (version.drawing && !version.ours && (version.faults.some(({ id }) => id === 'contrast') || onPage(version.made, design.page) < WHOLE))
   const png = async (version, width, frame) => {
     if (!version.draw) return null
     try { return await version.draw({ width, ...(frame && { frame }) }) } catch { return null }
@@ -320,56 +339,156 @@ export async function makeDesign(deps, { design, config, routes, recent = [] }) 
     return { seen, wrong }
   }
 
+  /** What is on show already: our shapes, the colors of the pages, and the pages by name (compose.mjs). */
+  const usedBy = (ideas) => ({ shapes: [], pages: ideas.map((idea) => idea.colors.page), layouts: ideas.map(({ layout }) => layout) })
+  /** One of ours, for an idea or in a fallen one's place, built; null when there is no other to make. used: usedBy's, on show or made. */
+  async function ourOne(from, words, used, how = {}) {
+    // (the drawing says itself what is left for the words: nothing of the page the idea was to have)
+    const { layout: _layout, room: _room, spot: _spot, zone: _zone, ...idea } = from, laid = (one) => pagesFor([one], design, words, used)[0]
+    const fits = (one) => Boolean(composeDesign({ idea: laid(one), words, design }))
+    for (let one = spareIdea(idea, design, words, used, { ...how, fits }); one; one = spareIdea(idea, design, words, used, { ...how, fits })) {
+      used.shapes.push(one.name)
+      let drawing = null
+      try { drawing = one.svg && readDrawing(one.svg, design.page) } catch (error) {
+        if (!(error instanceof DrawingRefused)) throw error
+        log.push({ step: 'draw', name: 'refused', why: `${one.name} ${error.code}` })
+        continue
+      }
+      const own = laid(one.idea)
+      used.layouts.push(own.layout)
+      const version = await build({ idea: own, words, drawing, change: {}, ours: true, shape: one.name })
+      if (!version || fatal(version)) continue
+      used.pages.push(version.idea.colors.page)
+      log.push({ step: 'draw', name: 'ours', why: one.name })
+      return version
+    }
+    return null
+  }
+
+  /** Whether somebody who knows the request would use a design as it is: 2 yes, 1 nearly, 0 no (look.mjs standing). */
+  async function judged(version) {
+    const picture = sees && await png(version, 480)
+    const answer = picture && await ask('look', 'judge', askJudge({ png: picture, design, maxTokens: config.lookTokens }), { most: SEEN_MS })
+    const found = standing(answer ? readJudge(answer) : null)
+    if (found.stands < 2 && found.why) log.push({ step: 'look', name: found.stands ? 'nearly' : 'no', why: `${subjectOf(version)}: ${found.why}` })
+    return found.stands
+  }
+
+  /** Up to six designs made and judged, and the best three that differ shown, as each is ready: the versions on show. */
+  async function offer({ words, ideas }) {
+    const used = usedBy(ideas)
+    const all = [], work = []
+    let drawing = 0
+    const shown = () => all.filter(({ taken }) => taken)
+    // (marked before it is awaited: two that are ready at once never take the same place)
+    const take = async (one) => { one.taken = true; await show(one.version, 'take') }
+    // (one that fails while another is awaited ends the run where that one is, not the server)
+    const doing = (task) => { task.catch(() => {}); work.push(task); return task }
+    const add = (version, { most = 2, landed = () => {} } = {}) => {
+      const one = { version, stands: 1 }
+      all.push(one)
+      // a yes is shown at once, while there is room beside what is still being drawn; type alone waits for the pictures
+      return doing((async () => {
+        one.stands = Math.min(await judged(version), most)
+        landed()
+        const next = shown().length < config.ideas - drawing && nextToOffer(all.filter((other) => other.version.idea.move !== 'type'), { least: 2 })
+        if (next) await take(next)
+      })())
+    }
+    const pictures = ideas.filter((idea) => idea.move !== 'type'), first = pictures[0] ?? ideas[0]
+    const theirs = pictures.map((idea) => { const key = idea.thing === null ? null : thingOf(idea); return { idea, key: key && !unwanted(design, key) ? key : null } })
+    // nothing to see after a while: the best there is by what code can measure
+    let late = null
+    const soon = new Promise((resolve) => { late = setTimeout(resolve, FIRST_MS) }).then(async () => { const one = !shown().length && nextToOffer(all); if (one) await take(one) })
+    try {
+      await progress('draw')
+      for (const { idea, key } of theirs) {
+        if (key || !canDraw(idea.picture)) continue
+        drawing += 1
+        doing((async () => {
+          const version = await drawn(idea, words)
+          const { wrong } = version && !poor(version) && sees ? await lookedAt(version, SEEN_MS) : { wrong: null }
+          const landed = () => { drawing -= 1 }
+          if (version && !poor(version) && !wrong) return add(version, { most: version.crossed ? 0 : 2, landed })
+          landed()
+          if (version && !wrong) log.push({ step: 'draw', name: 'dropped', why: [...version.faults.filter(({ fatal: ends, id }) => ends || id === 'contrast').map(({ id }) => id), ...(onPage(version.made, design.page) < WHOLE ? ['cut'] : [])].join(', ') })
+          return null
+        })())
+      }
+      for (const { idea, key } of theirs) {
+        if (!key && canDraw(idea.picture)) continue
+        // (two ideas about one thing are two pictures of it: the second is about another)
+        const version = await ourOne(idea, words, used, { keep: true, thing: key && !used.shapes.some((name) => name.startsWith(`${key}:`)) ? key : null })
+        if (version) add(version)
+      }
+      for (const idea of ideas.filter((each) => each.move === 'type').slice(0, 1)) {
+        const version = await build({ idea, words, drawing: null, change: {} })
+        if (version && !fatal(version)) add(version)
+      }
+      const more = async () => { const version = await ourOne(first, words, used); if (version) await add(version); return Boolean(version) }
+      while (all.length + drawing < CANDIDATES - 1) { const version = await ourOne(first, words, used); if (!version) break; add(version) }
+      // (a drawing that lands adds its own judging to the list)
+      for (let done = 0; done < work.length; done += 1) await work[done]
+      // what is still to fill: a yes, one more try for one, then nearly, and a no only where there is nothing else
+      while (shown().length < config.ideas) {
+        const yes = nextToOffer(all, { least: 2 })
+        if (yes) { await take(yes); continue }
+        if (all.length < CANDIDATES && !over && await more()) continue
+        const next = nextToOffer(all, { least: 1 }) ?? nextToOffer(all, { least: 1, strict: false }) ?? (await more() ? nextToOffer(all, { least: 1 }) : null) ?? nextToOffer(all) ?? nextToOffer(all, { strict: false })
+        if (!next) break
+        await take(next)
+      }
+    } finally { clearTimeout(late) }
+    soon.catch(() => {})
+    for (const one of all) one.version.stands = one.stands
+    return shown().map(({ version }) => version)
+  }
+
+  /** The model's drawing of an idea, on its page; null when it came to nothing. */
+  async function drawn(idea, words) {
+    const plan = composeDesign({ idea, words, design })
+    if (!plan) { log.push({ step: 'draw', name: 'dropped', why: 'its words did not fit' }); return null }
+    const picture = paints && routes.draw?.sees !== false ? await deps.picture(plan.notes, design.page).then((draw) => draw({ width: 480 })).catch(() => null) : null
+    const rough = await sketch({ made: plan, idea, design, png: picture, task: 'rough', maxTokens: config.roughTokens }, 'rough')
+    const version = rough && await build({ idea, words, drawing: rough.drawing, change: {} })
+    return version && { ...version, rough }
+  }
+
   /** Ideas drafted, looked at and the best of them found: { version, ready, weakest, failed: [what a stranger saw] }. */
   async function draft(thought) {
     const { words } = thought
-    const ideas = photo ? photoIdeas(thought.ideas, design, words, { count: config.ideas, asked: wantsPhoto(design) }) : thought.ideas
+    // the page each is laid out as, no two the same (compose.mjs)
+    const ideas = pagesFor(photo ? photoIdeas(thought.ideas, design, words, { count: config.ideas, asked: wantsPhoto(design) }) : thought.ideas, design, words)
     paints = words.every((word) => ideas.every((idea) => hasLetters(pairOf(idea.pair)[word.level === 'headline' ? 'head' : 'body'], word.text)))
     sees = sees && paints
     const versions = []
-    // what takes the place of one that fell out: type and shapes of our own, made here at once
-    const used = { shapes: [], pages: ideas.map((idea) => idea.colors.page) }
-    async function spare(from) {
-      used.pages = used.pages.filter((page) => page !== from.colors.page || versions.some((version) => version.idea.colors.page === page))
-      for (let one = spareIdea(from, design, words, used); one; one = spareIdea(from, design, words, used)) {
-        used.shapes.push(one.name)
-        const version = await build({ idea: one.idea, words, drawing: one.svg && readDrawing(one.svg, design.page), change: {}, ours: true })
-        if (!version || fatal(version)) continue
-        used.pages.push(one.idea.colors.page)
-        log.push({ step: 'draw', name: 'ours', why: one.name })
+    if (picks && !photo && !design.noPictures) versions.push(...await offer({ words, ideas }))
+    else {
+      const used = usedBy(ideas)
+      const quick = ideas.filter((idea) => idea.move === 'type')
+      for (const idea of quick) {
+        const version = await build({ idea, words, drawing: null, change: {} })
+        if (!version) continue
+        versions.push(version)
+        if (picks ? !fatal(version) : !best && !fatal(version)) await show(version, picks ? 'take' : 'first')
+      }
+      const rest = ideas.filter((idea) => !quick.includes(idea))
+      if (rest.length) {
+        await progress('draw')
+        const made = await Promise.all(rest.map(async (idea) => {
+          const key = idea.thing === null ? null : thingOf(idea)
+          return key && !unwanted(design, key) ? await ourOne(idea, words, used, { keep: true, thing: key }) : await drawn(idea, words)
+        }))
+        versions.push(...made.filter(Boolean))
+      }
+      // the answer held fewer ideas than were asked for, or one of type alone could not be set
+      if (picks) while (versions.filter((version) => !fatal(version)).length < config.ideas) {
+        const version = await ourOne(ideas.at(-1), words, used)
+        if (!version) break
         versions.push(version)
         await show(version, 'take')
-        return
       }
     }
-    const quick = ideas.filter((idea) => idea.move === 'type')
-    for (const idea of quick) {
-      const version = await build({ idea, words, drawing: null, change: {} })
-      if (!version) continue
-      versions.push(version)
-      if (picks ? !fatal(version) : !best && !fatal(version)) await show(version, picks ? 'take' : 'first')
-    }
-    const drawn = ideas.filter((idea) => !quick.includes(idea))
-    if (drawn.length) {
-      await progress('draw')
-      const all = await Promise.all(drawn.map(async (idea) => {
-        const plan = composeDesign({ idea, words, design })
-        if (!plan) { log.push({ step: 'draw', name: 'dropped', why: 'its words did not fit' }); if (picks) await spare(idea); return null }
-        const picture = paints && routes.draw?.sees !== false ? await deps.picture(plan.notes, design.page).then((draw) => draw({ width: 480 })).catch(() => null) : null
-        const rough = await sketch({ made: plan, idea, design, png: picture, task: 'rough', maxTokens: config.roughTokens }, 'rough')
-        const version = rough && await build({ idea, words, drawing: rough.drawing, change: {} })
-        const whole = version && { ...version, rough }
-        if (!picks) return whole
-        const { wrong } = whole && !poor(whole) && sees ? await lookedAt(whole, SEEN_MS) : { wrong: null }
-        if (whole && !poor(whole) && !wrong) { versions.push(whole); await show(whole, 'take'); return null }
-        if (whole && !wrong) log.push({ step: 'draw', name: 'dropped', why: whole.faults.filter(({ fatal: ends, id }) => ends || id === 'contrast').map(({ id }) => id).join(', ') })
-        await spare(idea)
-        return null
-      }))
-      versions.push(...all.filter(Boolean))
-    }
-    // the answer held fewer ideas than were asked for, or one of type alone could not be set
-    if (picks) while (versions.filter((version) => !fatal(version)).length < config.ideas) { const had = versions.length; await spare(ideas.at(-1)); if (versions.length === had) break }
     // one that fails the gate is never shown, also when there is no other
     const pool = versions.filter((version) => !fatal(version))
     if (!pool.length) return null
@@ -411,7 +530,7 @@ export async function makeDesign(deps, { design, config, routes, recent = [] }) 
 
   const end = (more = {}) => ({
     state: best ? 'made' : 'none', stopped: signal.aborted, question: null, version: best, idea: best?.idea.idea ?? null, ours: best?.words.find((word) => word.by === 'ours' && !best.change?.gone?.includes(word.n))?.text ?? null,
-    left: best ? missing : [], say: best ? saying : '', reason: over ?? (short ? 'money' : null), log, spent: { ...budget.spent, ms: now() - started }, ...more,
+    left: best ? missing : [], say: best ? [design.told, lacks(best), saying, also].filter(Boolean).join(' ') : '', reason: over ?? (short ? 'money' : null), log, spent: { ...budget.spent, ms: now() - started }, ...more,
   })
   try {
     await progress('idea')
@@ -453,7 +572,9 @@ export async function makeDesign(deps, { design, config, routes, recent = [] }) 
     }
 
     // rounds: the change that would help most, kept only when it is chosen both ways round
-    for (let round = 0; round < config.rounds && sees && version.draw && !over; round += 1) {
+    // (one of ours that was judged good as it is stays as they saw it)
+    const settled = version.ours && version.stands === 2
+    for (let round = 0; !settled && round < config.rounds && sees && version.draw && !over; round += 1) {
       if (ready && round > 0) break
       await progress('repair')
       const whole = await png(version, 720)
@@ -462,7 +583,8 @@ export async function makeDesign(deps, { design, config, routes, recent = [] }) 
       const close = main ? await png(version, 900, { x: main.x, y: main.y, width: main.w, height: main.h }) : null
       const known = { idea: version.idea.idea, words: version.made.set.items.map(({ n, lines }) => ({ n, text: lines.join(' ') })), colors: version.made.colors, found: [...version.faults.map(({ part, say }) => `${part}: ${say}`), ...(version.misses ?? []), ...(weakest ? [weakest] : [])].slice(0, 8) }
       const answer = await ask('look', 'repairs', askRepairs({ png: whole, close, design, known, maxTokens: config.repairTokens }))
-      const repairs = answer && readRepairs(answer)
+      // our own drawings have their place and their size already: only the words beside them may change
+      const repairs = (answer && readRepairs(answer))?.filter(({ part }) => !version.ours || !['back', 'main', 'small', 'front'].includes(part))
       if (!repairs?.length) break
       const { change, redraw, did } = carryOut(repairs, version, design)
       if (!did.length) break

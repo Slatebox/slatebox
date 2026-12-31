@@ -2,18 +2,22 @@
 // crosses an edge of color it cannot be read on, hangs off the page or came loose. And that the check itself sees each of these.
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { loadContent } from 'slateboxjs/design'
+import * as design from 'slateboxjs/design'
+import * as content from 'slateboxjs/design/content'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { act, sizeRefused, sizesRefused } from '../web/app/imports/api/common/design/act.mjs'
 import { gridOf, isPlain, stretchedTo } from '../web/app/imports/api/common/design/paint-grid.mjs'
 import { boxOf, kindOf, readPages } from '../web/app/imports/api/common/design/pages.mjs'
+import { trulyFound } from '../web/app/imports/api/common/design/letters-clear.mjs'
 import { inkOf } from '../web/app/imports/api/common/design/room.mjs'
 import { SIZES, pageChange } from '../web/app/imports/api/common/design/sizes.mjs'
+import { designMeasure, designReach } from '../web/app/server/design/words-width.mjs'
 import { starterNames } from '../web/app/imports/api/common/make/starters.mjs'
 import { KINDS, SAID, allPairs, designOn, drawnAs, placeFaults, resized } from './design-resized.mjs'
 import { pageWords } from './design-starters-still.mjs'
 import { wordFaults } from './make-pages.mjs'
 
+const { checkPage, loadContent } = design
 await loadContent()
 await pageWords()
 
@@ -119,6 +123,23 @@ test('small print stays large enough to read in a small size', async () => {
     const least = Math.min(...words.map((o) => o.fontSize)), was = Math.min(...made.pages[0].parts.filter((o) => String(o.text ?? '').trim()).map((o) => o.fontSize))
     assert.ok(least >= Math.min(8 * 0.5 * (96 / 72), was), `${id}: ${least}`)
     assert.ok(words.every((o) => inkOf(o).width > 0))
+  }
+})
+test('lines close under each other are not said to be on top of each other, and lines that are still are', async () => {
+  await loadContent()
+  const issues = (nodes, id) => { const checked = checkPage({ nodes }, id, { measure: designMeasure }), left = trulyFound(checked.issues, new Map(nodes.map(({ options }) => [options.id, options])), { design, content, measure: designMeasure, reach: designReach }), over = (list) => list.filter(({ code }) => code === 'overlap').map(({ message }) => message); return { was: over(checked.issues), now: over(left), rest: left.filter(({ code }) => code !== 'overlap').length === checked.issues.filter(({ code }) => code !== 'overlap').length } }
+  for (const [kind, name, id] of [['invitation', 'ruin-the-cloth', 'post'], ['invitation', 'reef-knot', 'post'], ['invitation', 'hat-dinosaur', 'wide']]) {
+    let seen = 0
+    for await (const { size, now } of allPairs({ kinds: [kind], only: [name] })) {
+      if (size.id !== id || !now) continue
+      const nodes = [{ options: now.options }, ...now.parts.map((options) => ({ options }))], { was, now: left, rest } = issues(nodes, now.id)
+      seen += was.length
+      assert.deepEqual(left, [], `${name} ${id}`); assert.ok(rest)
+      // the time set right on the day
+      const day = now.parts.find(({ partName }) => partName === 'Day'), onIt = nodes.map(({ options }) => ({ options: options.partName === 'Time' ? { ...options, yPos: day.yPos, xPos: day.xPos, height: day.height, textYAlign: day.textYAlign, textXAlign: day.textXAlign } : options }))
+      assert.ok(issues(onIt, now.id).now.some((message) => / on top of each other\.$/.test(message)), `${name} ${id}: two lines on each other are said`)
+    }
+    assert.ok(seen > 0, `${name} ${id}: the check alone says it`)
   }
 })
 
@@ -254,13 +275,19 @@ test('a square keeps the arrangement of its upright page: the picture stays larg
   }
   assert.deepEqual(found, [])
 })
+test('a saying that grows line by line keeps its air at the side in every size', async () => {
+  const found = []
+  for (const text of ['Never stop learning', 'Start before you are ready', 'Be kind to yourself', 'Rest is work too', 'Do small things with great love']) for await (const { was, size, now, faults } of allPairs({ kinds: ['story'], only: ['a-lot'], said: { story: [text] }, everyPage: true })) if (!now || faults.length) found.push(`${text}, ${was.name} ${size.id}: ${faults}`)
+  assert.deepEqual(found, [])
+})
 test('a bookmark is filled from its head to its foot, and picture and words are never a small block in the middle of it', async () => {
   const found = []
   for (const [kind, name] of [['invitation', 'reef-knot'], ['invitation', 'toasted'], ['invitation', 'one-more-peg'], ['flyer', 'gym-planets'], ['poster', 'gym-planets'], ['post', 'pistachio-bar'], ['story', 'pistachio-bar']]) for (const text of SAID[kind].slice(0, 2)) {
     const one = await designOn(kind, name, text), { page } = resized(one, one.pages[0], sizeOf('bookmark')), words = worded(page).map((o) => inkOf(o))
     const wide = Math.max(...words.map((ink) => ink.x + ink.width)) - Math.min(...words.map((ink) => ink.x)), head = Math.max(...worded(page).map((o) => Number(o.fontSize)))
     if (wide < page.box.width * 0.6) found.push(`${kind} ${name} “${text.slice(0, 12)}”: its words take ${(wide / page.box.width).toFixed(2)} of the width`)
-    if (worded(page).filter((o) => Number(o.fontSize) === head).length === worded(page).length) found.push(`${kind} ${name}: no line stands out`)
+    // (their whole line may be the page's only one: nothing stands out on the page it is made from either)
+    if (worded(one.pages[0]).length > 1 && worded(page).filter((o) => Number(o.fontSize) === head).length === worded(page).length) found.push(`${kind} ${name}: no line stands out`)
   }
   assert.deepEqual(found, [])
 })

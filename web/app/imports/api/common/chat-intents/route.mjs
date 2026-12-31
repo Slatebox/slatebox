@@ -8,17 +8,19 @@
 //
 // The order (the same as NativeCanvasConversation ask(), which the test checks):
 //   agentConnect agent-connect.mjs matchAgentConnect   → { kind: 'agentConnect', match: { say } } (how to connect an agent over MCP)
+//   toolBoard    tool-board.mjs matchToolBoard         → { kind: 'toolBoard', match: { message } } ("a board of my open PRs")
 //   import       import-match.mjs matchImportIntent    → { kind: 'import', match }
 //   share etc.   share-present.mjs matchSharePresent   → { kind: 'sharePresent', match }
 //   facilitation facilitation-match.mjs                → { kind: 'facilitation', match }
 //   connect, export (index.mjs matchChatIntent)        → { kind: 'intent', match }
 import { matchChatIntent, needsVendors } from './index.mjs'
 import { matchAgentConnect } from './agent-connect.mjs'
+import { matchToolBoard } from './tool-board.mjs'
 import { matchImportIntent } from './import-match.mjs'
 import { matchSharePresent } from './share-present.mjs'
 import { matchFacilitationIntent } from './facilitation-match.mjs'
 
-export const ROUTE_ORDER = Object.freeze(['agentConnect', 'import', 'sharePresent', 'facilitation', 'intent'])
+export const ROUTE_ORDER = Object.freeze(['agentConnect', 'toolBoard', 'import', 'sharePresent', 'facilitation', 'intent'])
 
 /** Whether the message might name a vendor, so the caller reads the gallery (once) before routing it. */
 export const routeNeedsVendors = (message) => needsVendors(message)
@@ -57,6 +59,8 @@ export function routeChatIntent(message, ctx = {}) {
   const here = ctx || {}
   const agent = matchAgentConnect(text, { origin: here.origin })
   if (agent) return { kind: 'agentConnect', match: agent }
+  const toolBoard = here.student ? null : matchToolBoard(text)
+  if (toolBoard) return { kind: 'toolBoard', match: toolBoard }
   const imported = routeImport(text, here)
   if (imported) return imported
   const shared = matchSharePresent(text, { rooms: Boolean(here.rooms), live: Boolean(here.live), places: here.places, solids: Boolean(here.solids), links: Boolean(here.links) })

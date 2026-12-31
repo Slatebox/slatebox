@@ -55,15 +55,15 @@ test('what changed is said by what it was and what it is, never that it was draw
 
 // ---- the agent's three ----------------------------------------------------------------------------------------------------
 
-function runner({ draws, count = 0, refuses = null }) {
-  const told = [], settled = [], misses = []
+function runner({ draws, held = true, refuses = null }) {
+  const told = [], settled = []
   let holds = 0
   const runs = createSwapRuns({
-    async metered(userId, fn) { if (refuses) throw refuses; return fn() }, holdCharges: () => { holds += 1; return true }, settleCharges: async (made) => { settled.push(made) },
-    misses: { count: async () => count, add: async (id) => { misses.push(id) } }, freeMisses: () => 3, beatMs: 2, leftMs: 60, warn: () => {},
+    async metered(userId, fn) { if (refuses) throw refuses; return fn() }, holdCharges: () => { holds += 1; return held }, settleCharges: async (made) => { settled.push(made) },
+    beatMs: 2, leftMs: 60, warn: () => {},
     async draw(asked, { signal }) { told.push(asked); const made = await draws(asked, signal); return made && { candidateId: `c${told.length}`, width: 100, height: 75, ...made } },
   })
-  return { runs, told, settled, misses, holds: () => holds, start: (more = {}) => runs.start({ id: 'r1', userId: 'u1', words: 'a double scoop cone', old: pop(40), box, ...more }) }
+  return { runs, told, settled, holds: () => holds, start: (more = {}) => runs.start({ id: 'r1', userId: 'u1', words: 'a double scoop cone', old: pop(40), box, ...more }) }
 }
 const inTurn = [cone, tub, crop]
 
@@ -82,7 +82,7 @@ test('three are drawn, each told how to differ, and shown as they come; seen is 
   assert.equal(w.told.length, 3)
   assert.equal(new Set(w.told.map(({ how }) => how)).size, 3)
   assert.ok(w.told.every(({ words, old }) => words === 'a double scoop cone' && old.svg === pop(40).svg), 'and what it must not look like')
-  assert.deepEqual([w.settled, w.misses], [[true], []])
+  assert.deepEqual(w.settled, [true])
   assert.equal(w.runs.read({ id: 'r1', userId: 'somebody else', seen: 0 }), null)
 })
 
@@ -96,7 +96,7 @@ test('a near copy of the old one, or of one already offered, is drawn once more 
   await done
   const end = copies.runs.read({ id: 'r1', userId: 'u1', seen: 0 })
   assert.deepEqual([end.state, end.reason, end.made], ['none', 'close', []])
-  assert.deepEqual([copies.settled, copies.misses], [[false], ['u1']], 'and it costs nothing')
+  assert.deepEqual(copies.settled, [false], 'and it costs nothing')
 
   const twins = runner({ draws: () => cone })
   const second = await twins.start()
@@ -122,11 +122,11 @@ test('refused before anything is drawn; canceled or left, nothing is charged', a
   assert.deepEqual(left.settled, [false], 'the page was closed')
 })
 
-test('that it did not count is said only when it did not: past a day’s free tries nobody is told so', async () => {
+test('that it did not count is said only where it would have: on somebody’s own key nobody is told so', async () => {
   const slow = (_, signal) => new Promise((resolve, reject) => { signal.addEventListener('abort', () => reject(new Error('stopped'))) })
-  for (const [count, free] of [[0, true], [3, false]]) {
-    const w = runner({ draws: slow, count }), run = await w.start()
-    assert.deepEqual([run.free, w.holds()], [free, free ? 1 : 0])
+  for (const free of [true, false]) {
+    const w = runner({ draws: slow, held: free }), run = await w.start()
+    assert.deepEqual([run.free, w.holds()], [free, 1])
     w.runs.stop({ id: 'r1', userId: 'u1' })
     await run.done
   }

@@ -26,6 +26,8 @@ import { TILE_WORDS } from '../../imports/api/common/personal-tiles.mjs'
 import { repairComponent } from '../../imports/api/common/builder-freeform.mjs'
 import { writtenIn } from '../../imports/api/common/plan-language.mjs'
 import { buildProblems } from '../personal/core.mjs'
+import { boardFor } from '../tool-boards/draft.mjs'
+import { markNothingMade } from '../metering/context.mjs'
 import { firstChangeKind } from '../../imports/api/common/growth.mjs'
 import { keywordPlan, slateNameOf } from '../../imports/api/common/first-slate.mjs'
 
@@ -34,25 +36,36 @@ const fail = (status, code, message, details) => new StartError(code, message, s
 /**
  * Drafts each board of a plan (component or grid), gates it, and keeps it as the person's private library draft.
  * Shared by a tile's build (tiles-core.mjs) and a start conversation's (this file).
+ * A board about a tool the person connected, or their own items in one, holds no made-up cards (tool-boards/draft.mjs).
  * → the library item ids, in the boards' order. `onSaved(ids)` runs after each one is kept.
  */
-export async function draftBoards({ draft, library, partMade }, { principal, user, boards, summary, facts = '', language = '', madeFor, skip = 0, fallbackTitle = 'Board', onSaved = null }) {
+export async function draftBoards({ draft, library, partMade, connectedTools = null }, { principal, user, boards, summary, facts = '', language = '', madeFor, skip = 0, fallbackTitle = 'Board', onSaved = null }) {
   const ids = []
+  let drafted = false
+  const tools = connectedTools ? await connectedTools(user._id) : []
   for (const [index, board] of boards.entries()) {
     if (index < skip) continue
-    const workshop = await draft({ userId: user._id, brief: [board.brief, writtenIn(language)].filter(Boolean).join('\n\n'), format: board.kind, tile: { summary, name: board.name, why: board.why, facts } })
-    const problems = buildProblems(workshop, board.kind, board.brief)
-    // the gate's words are written for the agent: the person reads plain ones, the detail stays in details
-    if (problems.length) throw fail(422, 'weak_draft', TILE_WORDS.weakDraft, { problems, board: index })
-    const made = board.kind === 'grid' ? workshop : repairComponent(workshop, { message: board.brief }).workshop
+    const { board: made, source } = await boardFor({
+      tools, words: [board.name, board.brief, board.why], asked: true, title: board.name,
+      async draft() {
+        drafted = true
+        const workshop = await draft({ userId: user._id, brief: [board.brief, writtenIn(language)].filter(Boolean).join('\n\n'), format: board.kind, tile: { summary, name: board.name, why: board.why, facts } })
+        const problems = buildProblems(workshop, board.kind, board.brief)
+        // the gate's words are written for the agent: the person reads plain ones, the detail stays in details
+        if (problems.length) throw fail(422, 'weak_draft', TILE_WORDS.weakDraft, { problems, board: index })
+        return board.kind === 'grid' ? workshop : repairComponent(workshop, { message: board.brief }).workshop
+      },
+    })
     // the board is called what the plan called it (what the person saw)
     const title = String(board.name || '').trim() || String(made.title || '').trim() || `${fallbackTitle} ${index + 1}`
-    const saved = await library.saveMade(principal, { workshop: { ...made, title }, title, summary: board.why, madeFor })
+    const saved = await library.saveMade(principal, { workshop: { ...made, title }, title, summary: board.why, madeFor, source })
     ids.push(saved.itemId)
     if (onSaved) await onSaved(ids)
-    // this one is theirs, whatever comes of the next (metering/context.mjs)
-    await partMade?.()
+    // this one is theirs, whatever comes of the next (metering/context.mjs); one filled from their own tool asked no agent
+    if (drafted) await partMade?.()
   }
+  // every board came from a tool: no agent was asked, so today's use goes back
+  if (!drafted) markNothingMade()
   return ids
 }
 
@@ -90,6 +103,7 @@ const drawnInstead = (board) => {
  *   run(user, fn)                    one metered build
  *   draft(input)                     workshops.js draftForTile
  *   library: { saveMade }
+ *   connectedTools?(userId) → [{ name, cardId }]     fill?(principal, { shareId })   tool-boards/core.mjs
  *   addBoard({ principal, shareId, itemId, key }) → { boardId }   add_component on this slate, beside what is there
  *   nameSlate?(shareId, { userId, was, name }) → whether the owner's slate, still called `was`, is called `name` now
  *   wait?(ms)
@@ -230,12 +244,14 @@ export function createTalkBuild(deps) {
         await release()
       }
     } else await close()
+    // a board about a tool of theirs gets its items; what the page then says beside each (options.boardSource)
+    const sources = boards.length ? (await deps.fill?.(principal, { shareId }))?.sources : null
     deps.event?.(user, 'start-built')
     // the first change on the slate (growth tick 61): once per account (the funnel keeps the first), with how long it took
     const opened = talk.openedAt instanceof Date ? talk.openedAt.getTime() : Number(talk.openedAt)
     const kind = opened > 0 ? firstChangeKind('talk', auto === true ? 'auto' : 'press', now() - opened) : null
     if (kind) deps.event?.(user, 'first-change', kind)
-    return { boards: added.length, drawBrief, ...(design && { design }), ...(missing.length && { missing }), ...(renamed === true && { name, namedFrom }) }
+    return { boards: added.length, drawBrief, ...(design && { design }), ...(missing.length && { missing }), ...(renamed === true && { name, namedFrom }), ...(sources && { sources }) }
   }
 
   /** A guest refused at Build: the job board their words name, on this slate (once), and the way on. */

@@ -315,14 +315,15 @@ test('no site is guessed from the names on a design', async () => {
 test('when the agent cannot answer, a plain design is still made from their words, and a talk about one never gets a task board', async () => {
   const { plan } = await talk().turn(FLYER_ASK)
   assert.equal(plan.boards[0].brief, `Draw a flyer: ${FLYER_ASK}`)
-  // one the agent has to read is asked for again, and is no board of tasks either
-  const w = talk()
-  await assert.rejects(w.turn('a flyer for our yard sale at yardly.com, Saturday 8 to 2, for our product launch'))
+  // Restated (a design asked for always gets its page, 2026-12-28): one the agent has to read is made from their words too when
+  // it gives no answer that can be used; before, the person was told to try again. It is no board of tasks either
+  const w = talk(), ask = 'a flyer for our yard sale at yardly.com, Saturday 8 to 2, for our product launch'
+  assert.equal((await w.turn(ask)).plan.boards[0].brief, `Draw a flyer: ${ask}`)
   assert.equal(w.asked.length, 1, 'a site they named is read by the agent')
   assert.equal(w.fallbacks.length, 0)
   // words that would open a job's board anywhere else
   const later = talk(), other = talk()
-  await assert.rejects(later.turn('it is for our product launch', { history: planned(FLYER_ASK) }))
+  assert.equal((await later.turn('it is for our product launch', { history: planned(FLYER_ASK) })).plan.boards[0].design[0], 'flyer')
   assert.equal(later.fallbacks.length, 0)
   await other.turn('it is for our product launch', { history: planned('something for Friday') })
   assert.equal(other.fallbacks.length, 1)
@@ -381,6 +382,15 @@ test('a drawing that says it correctly, in any form, is kept to the letter, draw
     const c = chat(t, { world, ...flyerOf(turns), workedOut, programs: [program(sheet(lines))] })
     const { nodes, preview } = await c.run()
     assert.deepEqual([kept(nodes), checkOf(preview), c.asked.length], [lines, words, 1], turns.join(' / '))
+  }
+})
+
+test('what they say about allergies is named above Keep when the drawing lacks it, though a wish about the look stands beside it', async (t) => {
+  const world = newWorld(t), ask = 'Bake sale on Saturday at Town Hall. The letters should be big, no nuts in anything'
+  for (const [lines, words] of [[['Bake sale', 'Saturday, Town Hall'], 'Allergies and safety: “no nuts in anything” not on it.'], [['Bake sale', 'Saturday, Town Hall', 'No nuts in anything'], null]]) {
+    const c = chat(t, { world, ...flyerOf([ask]), programs: [program(sheet(lines))] })
+    const { nodes, preview } = await c.run()
+    assert.deepEqual([kept(nodes), checkOf(preview), c.asked.length], [lines, words, 1])
   }
 })
 
@@ -792,10 +802,10 @@ test('the server draws a planned design whatever its words are, and tells the co
     'meteor/meteor': { Meteor: { methods: (all) => Object.assign(methods, all), Error: class extends Error { constructor(error, reason) { super(reason || error); this.error = error } }, settings: { public: {} }, userAsync: async () => ({ _id: 'ana' }), callAsync: async () => ({ canGenerate: true }), startup() {}, users: { updateAsync: async () => 1, findOneAsync: async () => ({ _id: 'ana' }) } } },
     'server/exec/conversation': { TurnRefused: class extends Error {}, boardDigest: () => 'same', aiQualifies: (asked) => { qualified.push(asked); return true }, sessionPrincipal: () => ({}), sessionAuthorization: () => null, createCanvasConversation: () => ({ preview: async (asked) => { previews.push(asked); return { reply: 'Done.' } } }) },
     'server/methods/ai/exec-chat': { ChatUnavailable: class extends Error {} },
-    'server/metering/context': { runAIAction: (_opts, run) => run(), markNothingMade() {} },
+    'server/metering/context': { runAIAction: (_opts, run) => run(), paidWhenWhole: (run) => run(), secondTry() {}, markNothingMade() {} },
     'server/exec/held-meteor': { held: { sealing: (_key, method) => method, find: () => null, bring: () => false, hold() {} } },
     // designs made in steps are off, as they are until an administrator opens them
-    'server/design/meteor': { startDesign: async () => null, designRuns: { kept: async () => null } },
+    'server/design/meteor': { startDesign: async () => null, servedHere: () => null, writesPages: async () => false, designPages: { layout: async () => null, save: async () => {} }, designRuns: { kept: async () => null } },
     'server/methods/ai/ai-settings': { surfaceOffFor: async () => null },
     'server/methods/creative-slates': { resolvePresentationSlate: async () => ({ canEdit: true, slateBase: slate }) },
   }
@@ -821,4 +831,11 @@ test('the server draws a planned design whatever its words are, and tells the co
     if (before === undefined) delete process.env.SLATEBOX_DESIGN
     else process.env.SLATEBOX_DESIGN = before
   }
+})
+
+test('names left small on a design are said above Keep, and names in capitals are not', () => {
+  const say = (text, style = {}) => designWarning([note('t', text, 0, 0, 100, 100, style)], designContext(designBrief(['a wedding invitation for ana and luis, september 18'], designOf('invitation')), null, NOW))
+  assert.equal(say('ana & luis, September 18'), 'I kept ana and luis small, as you typed them.')
+  assert.equal(say('Ana & Luis, September 18'), null)
+  assert.equal(say('ana & luis, september 18', { textTransform: 'uppercase' }), null)
 })

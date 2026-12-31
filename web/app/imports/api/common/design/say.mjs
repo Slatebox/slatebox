@@ -58,7 +58,9 @@ const LEAD = '(?:(?:make|create|design|draw|do|start|write|build) (?:me |us )?|(
 // board, "a birthday card" is not).
 const SURE = [
   ['invitation', '(?:[\\p{L}-]+ ){0,2}(?:invitations?|invites?)(?! only)|save[- ]the[- ]date(?: card)?'], ['flyer', '(?:[\\p{L}-]+ )?(?:fl[iy]er|leaflet)s?'], ['poster', '(?:[\\p{L}-]+ )?posters?'],
-  ['menu', '(?:(?:dinner|lunch|brunch|drinks?|cocktail|wine|dessert|coffee|bar|cafe|restaurant|wedding|tasting|food truck|kids) )?menu(?: board)?'], ['business-card', 'business cards?'], ['postcard', 'postcards?'],
+  ['newsletter', '(?:[\\p{L}-]+ )?news ?letters?|bolet[ií]n(?: informativo)?|boletim(?: informativo)?|rundbrief|gemeindebrief'],
+  // ("resume" by itself is what a person says to go on)
+  ['resume', '(?:(?:job|acting|nursing|teaching|first) )?(?:(?<=(?:an?|my|our|new|page|make|create|design|draw|write|build|me|us|need|want|like|simple|modern|job|acting|nursing|teaching|first) )resumes?|cvs?|curriculum vitae)'], ['menu', '(?:(?:dinner|lunch|brunch|drinks?|cocktail|wine|dessert|coffee|bar|cafe|restaurant|wedding|tasting|food truck|kids) )?menu(?: board)?'], ['business-card', 'business cards?'], ['postcard', 'postcards?'],
   ['certificate', '(?:[\\p{L}-]+ )?certificates?'], ['logo', 'logo(?: mark)?s?'], ['gift-card', 'gift (?:certificate|card|voucher)s?'], ['door-hanger', 'door hangers?'], ['bookmark', 'bookmarks?'],
   ['sticker', '(?:[\\p{L}-]+ )?stickers?'], ['place-card', 'place cards?'], ['badge', 'name (?:badge|tag)s?'], ['label', '(?:jar|bottle|product|candle|honey|jam|wine|gift) (?:label|tag)s?'],
   ['sign', '(?:yard|shop|door|store|welcome|parking|sale|open house|garage sale|lost (?:cat|dog)) signs?'], ['ticket', '(?:concert|raffle|event|show|theater|theatre|drink|movie|party) tickets?'],
@@ -79,11 +81,31 @@ export const kindNamed = (said) => {
     if (re(name).test(words)) return DESIGNS.find((kind) => kind.id === id)
   return null
 }
+const POLITE = /^(?:please |(?:can|could|would) you (?:please )?|help me |let['’]?s |(?:hey|hi) slatebox,? )+/i
+// a whole resume below or above a line that asks for a business card, however that is put and however long the resume is
+const RESUME_PART = /^\s*(?:(?:work|professional|relevant) )?(?:experience|employment(?: history)?|(?:work )?history|education|skills)\s*:?\s*$/imu
+function resumeCard(text) {
+  const lines = text.split('\n').map((line) => line.trim()).filter(Boolean)
+  const asks = lines.length > 5 && [lines[0], lines.at(-1)].find((line) => line.length <= 160 && /(?<!\p{L})(?:business|visiting) card(?!\p{L})/iu.test(line))
+  return Boolean(asks) && !NOT_FIRST.test(asks.replace(POLITE, '')) && (RESUME_PART.test(text) || /(?<!\p{L})(?:r[eé]sum[eé]|cv)(?!\p{L})/iu.test(asks))
+}
+// the way people type it, with what goes on it right behind: "coffee cart menu, espresso 3, cortado 3.75", "biz card for my lawn care,
+// Greg Mills, 555-0166", "apartment for rent flyer, 2 bed, $1450". Only with the prices, the phone or the numbers there
+const FOLLOWED = new RegExp(`^${LEAD}(?:an? |our |my |new )?(?:(?!(?:the|this|that|to|or|make|made)(?!\\p{L}))[\\p{L}'’&-]+ ){0,5}?(?<name>fl[iy]er|poster|menu|price list|(?:business|biz|visiting|calling) cards?|certificate(?= of (?:completion|achievement|appreciation|attendance|merit|participation|excellence)(?!\\p{L})))(?![\\p{L}'’-])(?! of (?!completion|achievement|appreciation|attendance|merit|participation|excellence))(?<rest>.*)$`, 'iu')
+const REACHED = /[\p{L}\d._%+-]+@[\p{L}\d-]+\.|(?<!\d)\d{3}[ .-]?\d{4}(?!\d)|(?<!\d)\+?\d[\d ().-]{7,}\d/u
+const PRICED = /\p{L}\)? \+?[$€£]?\d+(?:[.,]\d{1,2})?(?= ?(?:$|[,.;(]| (?:and|from|each)(?!\p{L})))/gu
+function withFacts(words) {
+  const { name, rest } = FOLLOWED.exec(words)?.groups ?? {}
+  if (!name || WORK.test(words.slice(0, words.length - rest.length)) || WORK.test(rest.split(/[,:]/)[0])) return null
+  const id = /card/i.test(name) ? REACHED.test(rest) && 'business-card' : /menu|list/i.test(name) ? (rest.match(PRICED) ?? []).length > 1 && 'menu' : /certificate/i.test(name) ? 'certificate' : /^ ?[,:]/.test(rest) && /\d/.test(rest) && (/poster/i.test(name) ? 'poster' : 'flyer'), kind = id && DESIGNS.find((one) => one.id === id)
+  return kind ? { id: kind.id, label: kind.label } : null
+}
 export function startAsk(text) {
-  const words = String(text ?? '').normalize('NFKC').replace(/\s+/g, ' ').trim().replace(/^(?:please |(?:can|could|would) you (?:please )?|help me |let['’]?s |(?:hey|hi) slatebox,? )+/i, '')
+  if (resumeCard(String(text ?? '').slice(0, 20000))) { const { id, label } = DESIGNS.find((kind) => kind.id === 'business-card'); return { id, label } }
+  const words = String(text ?? '').normalize('NFKC').replace(/\s+/g, ' ').trim().replace(POLITE, '')
   if (!words || !fitsWords(words, MESSAGE_MAX) || NOT_FIRST.test(words)) return null
   const match = START.exec(words)
-  if (!match) return null
+  if (!match) return withFacts(words)
   const at = SURE.findIndex((_, i) => match.groups[`k${i}`] !== undefined)
   const head = match[0]
   // work about designs, said before the subject or as the subject itself; a thing announced may well be a plan or a course
@@ -94,7 +116,7 @@ export function startAsk(text) {
 
 /** What an empty slate is told, read as the page that asked "what should we make?" reads it: "yard sale flyer Saturday 9 to 2", "we're getting married, Ana and Luis, June 5". Only a kind there are finished designs of. */
 export function doorAsk(text) {
-  const { kinds } = readMake(String(text ?? '')), kind = kinds.length === 1 && hasStarters(kinds[0]) ? DESIGNS.find(({ id }) => id === kinds[0]) : null
+  const { kinds } = readMake(String(text ?? '')), kind = kinds.length === 1 && (hasStarters(kinds[0]) || kinds[0] === 'newsletter') ? DESIGNS.find(({ id }) => id === kinds[0]) : null
   return kind ? { id: kind.id, label: kind.label } : null
 }
 
@@ -112,6 +134,8 @@ const escaped = (text) => String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 // (a time as it is written on the Continent: "16h", "16h30", "16 Uhr", "a las 18:00", "11:00 a 15:00")
 const CLOCK_THERE = '\\d{1,2}(?: ?(?:h|[:.]) ?\\d{2}| ?h)?(?: (?:Uhr|heures|horas))?', OWN_CLOCK = `(?:(?:um|ab|à|dès|a las|desde las|alle|dalle|às) )?${CLOCK_THERE}(?: ?(?:bis|a|à|al|-|–) ?${CLOCK_THERE})?`, ONE_CLOCK = new RegExp(`^${OWN_CLOCK}$`, 'iu')
 const say = (id, about, source, read = () => ({})) => ({ id, about, pattern: re(source), read })
+// asked about a print, the answer says what a print shop will miss
+const forPrint = (words) => (/ print/i.test(words) ? { print: true } : {})
 const SAYS = [
   say('undo', 'none', '(?:undo|go back|take it back|revert)(?: (?:that|it|this|the last (?:one|change)))?|put it back(?: (?:how|the way) it was)?'),
   // making the choice
@@ -152,10 +176,10 @@ const SAYS = [
   say('ownPhoto', 'page', `(?:use|add|put(?: in)?|place|include|upload|insert|show) (?:(?:our|my) (?:own )?(?:(?:shop|store|school|club|studio|firm|agency|church|office|restaurant|cafe|café|bakery|gym|clinic|department)(?:['’]?s)? )?|(?:our|my|the) (?:own )?(?:(?:team|company|brand|business|organi[sz]ation)(?:['’]?s)? )?)logo(?: (?:on|to|in|at|onto|for) (?:it|this|there|here|(?:the|a|this) .{2,40}))?`, () => ({ logo: true })),
   say('ownPhoto', 'page', `(?:use|add|put(?: in)?|place|include|upload|insert|show) (?:our|my|his|her|their|the) (?!words? |text )(?:[\\p{L}'’-]+ ){0,2}logo(?: (?:on|to|in|at|onto|for) (?:it|this|there|here|(?:the|a|this) .{2,40}))?`, () => ({ logo: true, file: true })),
   say('findPicture', 'page', '(?:find|look for|search for|get)(?: me| us)? (?:an? |some )?(?:picture|photo|image)s? (?:of|with|showing) (?<query>.{2,60})', ({ query }) => ({ query })),
-  say('check', 'page', '(?:is (?:it|this|this page|the page|everything) (?:ready|ok|okay|good|right|fine)(?: (?:to (?:print|send|post|share|go)|for (?:print(?:ing)?|the printer)))?|check (?:it|this|this page|the page|the design|my design|for (?:problems|mistakes))|(?:is )?(?:anything|something) wrong(?: with (?:it|this))?|does everything fit|can (?:people|you|everyone) read (?:it|everything)|will (?:it|this) print (?:well|ok|okay|right))'),
+  say('check', 'page', '(?:is (?:it|this|this page|the page|everything) (?:ready|ok|okay|good|right|fine)(?: (?:to (?:print|send|post|share|go)|for (?:print(?:ing)?|the printer)))?|check (?:it|this|this page|the page|the design|my design|for (?:problems|mistakes))|(?:is )?(?:anything|something) wrong(?: with (?:it|this))?|does everything fit|can (?:people|you|everyone) read (?:it|everything)|will (?:it|this) print (?:well|ok|okay|right))', (_, __, whole) => forPrint(whole)),
   say('print', 'page', '(?:get|make) (?:it|this|this page|the page|them) (?:ready to print|ready for (?:the printer|print(?:ing)?)|print[- ]ready)|print (?:it|this|this page|them)|a (?:print|printer[\'’]?s) file', () => ({})),
   // "print the A4", "is the poster ready to print?", "download the story"
-  say('check', 'page', '(?:is|check|look at) (?<onPage>the [^"“”]{2,30}?)(?: (?:ready|ok|okay)(?: (?:to (?:print|send|post|share|go)|for (?:print(?:ing)?|the printer)))?)?', ({ onPage }, _, whole) => (/^is /i.test(whole) && !/ (?:ready|ok|okay)(?: |$)/i.test(whole) ? null : { onPage })),
+  say('check', 'page', '(?:is|check|look at) (?<onPage>the [^"“”]{2,30}?)(?: (?:ready|ok|okay)(?: (?:to (?:print|send|post|share|go)|for (?:print(?:ing)?|the printer)))?)?', ({ onPage }, _, whole) => (/^is /i.test(whole) && !/ (?:ready|ok|okay)(?: |$)/i.test(whole) ? null : { onPage, ...forPrint(whole) })),
   say('print', 'page', 'print (?<onPage>the [^"“”]{2,30}?)|(?:get|make) (?<onPage2>the [^"“”]{2,30}?) (?:ready to print|ready for (?:the printer|print(?:ing)?)|print[- ]ready)', ({ onPage, onPage2 }) => ({ onPage: onPage ?? onPage2 })),
   say('download', 'page', '(?:download|export) (?<onPage>the [^"“”]{2,30}?)(?: (?:as|in|to) (?:an? )?(?<as>pdf|png|svg|picture|image|jpe?g|powerpoint|pptx))?', ({ onPage, as }) => ({ onPage, as: as ? (/pic|image|jpe?g/i.test(as) ? 'png' : /power/i.test(as) ? 'pptx' : as.toLowerCase()) : null })),
   say('print', 'page', '(?:print )?(?<n>two|three|four|six|eight|ten|twelve|\\d{1,2}) (?:on|to|per) (?:a|the|each|one) (?:sheet|page)', ({ n }) => ({ perSheet: NUM[n.toLowerCase()] ?? Number(n) })),

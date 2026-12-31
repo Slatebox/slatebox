@@ -80,12 +80,33 @@ const requestOf = (body) => ({
 })
 const NEW_WORDS = [['Short', (text) => text.replace(/^(?:at |in )?the /i, '').split(/[,.]/)[0].replace(/^./, (one) => one.toUpperCase())], ['Warm', (text) => `${text}, with love`], ['Plain', (text) => text.replace(/^are getting married$/i, 'say yes').replace(/^the orchard$/i, 'In the orchard')]]
 
+// A newsletter as an agent writes it, with two things in it that nobody said: how the hill looks, and a thank-you. The second reading
+// (design_check) finds them, and they leave the page.
+const NEWS = {
+  occasion: 'day',
+  words: {
+    name: '', from: '', issue: '', reach: '', reach2: '', facts: [], ask: '',
+    lead: { kicker: '', title: 'January sledding tournament', body: 'The January sledding tournament is coming up. The hill is smooth and white. Bring a sled, and bring a friend.' },
+    stories: [
+      { title: 'Take a turn', body: 'Wait for your turn, and cheer for the next one down.', thing: 'mitten' },
+      { title: 'Thank you, friends', body: 'Thank you to all who help on the hill, who push, watch, and cheer each rider on.', thing: 'heart' },
+    ],
+    dates: [],
+  },
+  thing: 'hills', lang: 'en', choices: [{ template: 'news/hillside', scene: 'slope' }, { template: 'news/parish-press', scene: 'snow' }, { template: 'news/cut-paper', scene: 'winter' }],
+}
+const INVENTED = /smooth and white|thank you/i
 export async function answerFor(body) {
   const request = requestOf(body), info = readRequest(request), user = info.text, tool = info.tool
   if (tool === 'design_ideas') {
     const asked = info.known?.request ?? /"request":\s*"((?:[^"\\]|\\.)*)"/.exec(user)?.[1] ?? user
     return { tool, args: { question: '', ...ideasFor(asked) } }
   }
+  // the words of a finished page (server/design/ready): a newsletter's are here; any other kind is made by code alone
+  if (tool === 'design_fill') return /newsletter/i.test(user) ? { tool, args: NEWS } : { text: 'The stand-in writes newsletters only.' }
+  // (the facts it is asked about stand behind the lines, and here every one is the page's own)
+  const [sentences, facts = ''] = user.split(/"facts":\s*\[/)
+  if (tool === 'design_check') return { tool, args: { facts: [...facts.matchAll(/"n":\s*(\d+)[^{}]*?"text":\s*"((?:[^"\\]|\\.)*)"/g)].map(([, n, from]) => ({ n: Number(n), from, of: 'page' })), lines: [...sentences.matchAll(/"n":\s*(\d+)[^{}]*?"(?:text|line|sentence)":\s*"((?:[^"\\]|\\.)*)"/g)].map(([, n, text]) => ({ n: Number(n), says: INVENTED.test(text) ? 'something nobody said' : '', sort: INVENTED.test(text) ? 'new' : 'anybody' })) } }
   if (tool?.startsWith('design_')) {
     const { toolCall } = await steps.ask(tool, request)
     return { tool, args: toolCall.arguments }

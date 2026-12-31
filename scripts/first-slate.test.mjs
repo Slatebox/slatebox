@@ -8,7 +8,7 @@ import { scheduleLaunch, weekdayAt } from 'slateboxjs/workshops/rules'
 import '../web/app/imports/api/common/board-chat.mjs'
 import {
   JOBS, STEP_TWO, PLAN_KEYS, BRIEF_OPENER, firstSlatePlan, firstTextPlan, resolveFirstText, hasStarted, worksOnLine, startGroup,
-  cardAnswer, keywordPlan, fallbackPlanOf, validWith,
+  cardAnswer, keywordPlan, fallbackPlanOf, validWith, textRoute,
 } from '../web/app/imports/api/common/first-slate.mjs'
 import { firstRunStarters, firstStarterWorks } from '../web/app/imports/api/common/first-slate-starters.mjs'
 import { boardSays, whatItDoes } from '../web/app/imports/api/common/board-says.mjs'
@@ -686,4 +686,10 @@ test('the tile "Our plan" opens a team\'s plan, on the page and as served; the j
   assert.equal(doorHref(makeOf('plan')), '/new?job=plan&with=team')
   assert.equal(cardAnswer('plan').with, 'school')
   for (const { id } of JOBS) if (id !== 'plan') assert.deepEqual(tileAnswer(id), cardAnswer(id))
+})
+
+test('prices, and a day with a time or a price, are words to print and never cards of a board', () => {
+  for (const text of ['Drinks: lemonade 3, iced tea 2.50, coffee 2', 'Cookie decorating class: December 12, 2 pm, the library, $5', 'ice cream menu: vanilla 3, chocolate 3.50, mango 4', 'Haircuts: kids $12, adults $20, beard trim $8', 'lunch menu: soup 8, bread 4, tea 2']) assert.equal(textRoute(text), 'talk', text)
+  // work with a date, a sum or a count in it is a board as before (three days or three times are talked through since 2026-12-28)
+  for (const text of ['Groceries: milk, eggs, bread', 'Budget: rent $1200, food $400, fun $100', 'Quarterly plan: hire 2, ship 3, fix 40', 'Launch: scope June 3, design June 10, build June 20, ship July 1', 'Sprint planning: frontend, backend, bugs, docs', 'Restaurant opening: hire staff, menu, permits, marketing']) assert.equal(textRoute(text), 'structured', text)
 })

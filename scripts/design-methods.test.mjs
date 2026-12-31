@@ -9,6 +9,7 @@ import { meteor } from './meteor-stubs.mjs'
 import { REQUESTS, standIn } from './design-steps-model.mjs'
 import { askIdeas } from '../web/app/server/design/asks.mjs'
 import { designContext } from '../web/app/server/exec/design-draft.mjs'
+import { offerDesignFonts } from '../web/app/imports/api/common/design/fonts/offer.mjs'
 import { NOW, meterWorld } from './fixtures/meter-world.mjs'
 import { DESIGN_LANDING } from '../web/app/imports/api/common/chat-words.mjs'
 import { dayKey } from '../web/app/server/metering/policy.mjs'
@@ -25,7 +26,7 @@ let answered = null // what the conversation's own agent says, where a test give
 let route = () => ({}) // what the person's own AI, or another model, changes about a part's route
 const STEP = { 'design-idea': 'idea', 'design-draw': 'draw', 'design-look': 'look' }
 meteor.mock('server/cloud-lock-meteor', { cloudOn: () => false, paymentsOn: () => false, requireCloudLicense() {} })
-meteor.mock('server/methods/ai/req', { default: async (options) => { asked.push(options); if (answered && !STEP[options.feature]) return answered; return STEP[options.feature] ? model.ask(STEP[options.feature], options, options) : { abort: true, abortMessage: 'the old way' } } })
+meteor.mock('server/methods/ai/req', { default: async (options) => { asked.push(options); if (answered && !STEP[options.feature]) return typeof answered === 'function' ? answered(options) : answered; return STEP[options.feature] ? model.ask(STEP[options.feature], options, options) : { abort: true, abortMessage: 'the old way' } } })
 meteor.mock('server/methods/ai/ai-settings', {
   resolveRequestConnection: async ({ feature }) => (off === feature ? { disabled: true, message: 'off' } : { connection: { model: 'muse-ember-1.1' }, scope: 'server', provider: 'meta', own: false, ...route(feature) }),
   hosted: true, isServerAdmin: async () => false, setAISettingsAudit() {}, surfaceOffFor: async ({ feature }) => (off === feature ? { message: 'off' } : null), auxCredential: async () => null, aiSettings: { setRouteSource() {}, setKeySource() {} }, guardedFetch: () => realFetch,
@@ -38,8 +39,9 @@ const { db, Meteor } = meteor
 globalThis.Meteor = Meteor
 test.after(() => { delete globalThis.Meteor })
 // the settings as a server that starts with them has them: its switch is published too (server/startup.js)
+// (these are the steps: a page made from a finished template is design-ready-runs.test.mjs)
 function designs(settings) {
-  Meteor.settings.design = settings
+  Meteor.settings.design = settings && { templates: false, ...settings }
   Meteor.settings.public.design = { ...Meteor.settings.public.design, on: settings?.on === true }
 }
 // the slate the start conversation left: it settled on a post, and these are its words
@@ -58,7 +60,7 @@ beforeEach(async () => {
   await db.slates.insertOne({ _id: 'd1', shareId: 'share1', userId: 'ana', orgId: null, nodes: [], options: { name: 'Mine', startTalk: SETTLED }, revision: 0 })
 })
 // (measured: 4 to 6 s alone, 11.9 s on slow cores beside other suites, where 400 looks were too few)
-const follow = async (id) => { let seen = 0, last, canvas; for (let i = 0; i < 1200; i += 1) { last = await call('canvasConversation.designProgress', 'share1', id, seen); if (last.canvas) { seen = last.n; canvas = last.canvas } if (last.state !== 'running') return { ...last, canvas }; await new Promise((r) => { setTimeout(r, 25) }) } throw new Error('it never ended') }
+const follow = async (id) => { let seen = 0, last, canvas, say; for (let i = 0; i < 1200; i += 1) { last = await call('canvasConversation.designProgress', 'share1', id, seen); if (last.canvas) { seen = last.n; canvas = last.canvas; say = last.say } if (last.state !== 'running') return { say, ...last, canvas }; await new Promise((r) => { setTimeout(r, 25) }) } throw new Error('it never ended') }
 
 test('off (as it is by default), a design is drafted the way it was', async () => {
   await assert.rejects(call('canvasConversation.preview', 'share1', REQUESTS.bakery))
@@ -73,6 +75,54 @@ test('a phone-wide screen is told to the agent, so that the drawing keeps to its
   }
   assert.match(await screen({ narrow: true }), /never in one long row/)
   assert.equal(await screen(null), undefined)
+})
+
+test('a business card out of a whole resume: the agent never reads the resume, asked for in the chat or settled at the start', async () => {
+  const text = 'business card from this:\nMaya Delgado\n12 Alder St, Portland, OR 97201\n555-0117 | maya@example.com\n\nEXPERIENCE\nStore Manager, Green Leaf Market, 2021 to present\nShift Lead, Corner Books, 2017 to 2021\n\nEDUCATION\nPortland State University, 2017'
+  for (const startTalk of [null, { drawBrief: text, design: ['business card'] }]) {
+    designs({ on: true })
+    asked.length = 0
+    await db.slates.updateOne({ _id: 'd1' }, { $set: { options: { name: 'Mine', ...(startTalk && { startTalk }) } } })
+    await assert.rejects(call('canvasConversation.preview', 'share1', text))
+    const read = JSON.stringify(asked)
+    assert.ok(asked.length && read.includes('Maya Delgado') && read.includes('Store Manager') && read.includes('555-0117'), startTalk ? 'settled' : 'typed')
+    assert.doesNotMatch(read, /Portland State|Corner Books|12 Alder/, startTalk ? 'settled' : 'typed')
+  }
+})
+
+test('a business card out of a whole resume, on a finished template: a card in any words, with nobody asked; a resume asked for beside it keeps every job', async () => {
+  // (a server with the studio on has its fonts from its start: design/fonts/offer-here.mjs)
+  offerDesignFonts()
+  const resume = 'Maya Delgado\n12 Alder St, Portland, OR 97201\n555-0117 | maya@example.com\n\nEXPERIENCE\nStore Manager, Green Leaf Market, 2021 to present\nShift Lead, Corner Books, 2017 to 2021\n\nEDUCATION\nPortland State University, 2017'
+  for (const [front, label, on, off] of [
+    ['here is my resume, make a business card', 'business card', /Store Manager/, /Green Leaf|Corner Books|Portland State|Alder|here is|business card/i],
+    ['make a business card from this resume:', 'business card', /Store Manager/, /Green Leaf|Corner Books|Portland State|Alder|this resume|business card/i],
+    ['make me a resume and a business card:', 'resume', /Green Leaf Market[^]*Corner Books[^]*Portland State University/, /business card|Job title|Employer, town/i],
+  ]) {
+    designs({ on: true, templates: true })
+    asked.length = 0
+    await db.slates.updateOne({ _id: 'd1' }, { $set: { options: { name: 'Mine' } } })
+    const { id, title } = await call('canvasConversation.preview', 'share1', `${front}\n${resume}`), last = await follow(id), words = JSON.stringify(last.canvas).match(/"text":"(?:[^"\\]|\\.)*"/g).map((one) => one.slice(8, -1)).join('\n')
+    assert.equal(title, label, `${front}: ${title}`)
+    assert.equal(asked.length, 0, `${front}: asked ${asked.map(({ feature }) => feature)}`)
+    assert.match(words, /Maya Delgado/, `${front}: ${words}`)
+    assert.match(words, on, `${front}: ${words} | ${last.say}`)
+    assert.doesNotMatch(words, off, `${front}: ${words} | ${last.say}`)
+    assert.match(last.say ?? JSON.stringify(last).slice(0, 300), label === 'resume' ? /^This is the resume\./ : /left off, like the home address, experience and education\./, `${front}: ${last.say}`)
+  }
+})
+
+test('on an empty slate only words that plainly ask for a design make one with nobody asked; what only sounds like one goes to the agent', async () => {
+  offerDesignFonts()
+  for (const [words, plainly] of [['Speisekarte für unser Restaurant', true], ['Menu pour notre crêperie', true], ['Os convites que voltaram', false], ['Open rates of our newsletters', false]]) {
+    designs({ on: true, templates: true })
+    asked.length = 0
+    // (three drafts a minute are theirs)
+    await db.users.updateOne({ _id: 'ana' }, { $unset: { workshopDraftAvailableAt: '', workshopDraftBurst: '' } })
+    const res = await call('canvasConversation.preview', 'share1', words).catch(() => null), chat = asked.filter(({ feature }) => feature === 'canvas').length
+    if (res?.run) await follow(res.id)
+    assert.deepEqual([Boolean(res?.run), chat > 0], [plainly, !plainly], words)
+  }
 })
 
 test('the steps are below the design studio\'s own switch: with that off, their own turned on starts nothing', async () => {
@@ -424,4 +474,80 @@ test('a design asked for by its name alone, by somebody with no agent: told so, 
   designs({ on: true })
   for (const message of ['a wedding invitation', 'an invitation']) await assert.rejects(call('canvasConversation.preview', 'share1', message), (error) => /^(drafting-off|ai-unavailable)$/.test(error.error) || assert.fail(`${message}: ${error.stack}`))
   assert.equal(asked.length, 0)
+})
+
+// (whose own AI it is, and which parts of the work it takes)
+const ownFor = (...features) => (feature) => (features.includes(feature) ? { own: true, scope: 'me' } : {})
+test('finished pages: a person whose own AI draws is never given a page by rule, their AI is asked; with nobody at all the page is by rule', async () => {
+  offerDesignFonts()
+  for (const words of ['Flyer for the bake sale, Friday March 5, 2 pm, Hill School gym', 'Poster for the spring concert, April 9, 7 pm, First Church', 'Garage sale sign: Saturday 8 to 2, 40 Oak Ave', 'Menu for Chez Lou: onion soup $7, steak frites $19, tarte tatin $8']) {
+    designs({ on: true, templates: true })
+    route = ownFor('canvas')
+    asked.length = 0
+    await db.users.updateOne({ _id: 'ana' }, { $unset: { workshopDraftAvailableAt: '', workshopDraftBurst: '' } })
+    // (their AI has no answer here: what counts is who was asked, and that it is their error and not a page of ours)
+    await assert.rejects(call('canvasConversation.preview', 'share1', words))
+    assert.ok(asked.length > 0 && asked.every(({ feature }) => feature === 'canvas'), `${words}: ${asked.map(({ feature }) => feature)}`)
+  }
+  // (a server whose agent is off for this step, and nobody's own AI: ours by rule, and nobody is asked)
+  const words = 'Flyer for the bake sale, Friday March 5, 2 pm, Hill School gym'
+  route = () => ({})
+  off = 'design-idea'
+  asked.length = 0
+  await db.users.updateOne({ _id: 'ana' }, { $unset: { workshopDraftAvailableAt: '', workshopDraftBurst: '' } })
+  await db.slates.updateOne({ _id: 'd1' }, { $set: { options: { name: 'Mine' } } })
+  const { id, run } = await call('canvasConversation.preview', 'share1', words)
+  assert.equal(run, true)
+  assert.equal((await follow(id)).state, 'made')
+  assert.equal(asked.length, 0)
+})
+test('finished pages: an agent that names a paper is handed to them only where somebody writes them', async () => {
+  offerDesignFonts()
+  for (const [who, set] of [['their own AI, and none for this step', () => { route = ownFor('canvas') }], ['this step turned off', () => { off = 'design-idea' }]]) {
+    designs({ on: true, templates: true })
+    route = () => ({})
+    off = null
+    set()
+    await db.slates.updateOne({ _id: 'd1' }, { $set: { options: { name: 'Mine' } } })
+    await db.users.updateOne({ _id: 'ana' }, { $unset: { workshopDraftAvailableAt: '', workshopDraftBurst: '' } })
+    asked.length = 0
+    answered = { toolCall: { name: 'exec', arguments: { intent: 'Draw', design: ['menu'], code: '' } } }
+    // (it is told to draw it itself, and is asked again; here it never does)
+    const error = await call('canvasConversation.preview', 'share1', 'something for our taco truck that lists what we sell').then((made) => assert.fail(`${who}: ${JSON.stringify(made).slice(0, 200)}`), (failed) => failed)
+    assert.ok(asked.length > 1 && asked.every(({ feature }) => feature === 'canvas'), `${who}: ${asked.map(({ feature }) => feature)}`)
+  }
+})
+test('finished pages: a change whose words hold a number of pages is made as any other, and a page asked to be more says that it is one', async () => {
+  offerDesignFonts()
+  designs({ on: true, templates: true })
+  off = 'design-idea'
+  const free = () => db.users.updateOne({ _id: 'ana' }, { $unset: { workshopDraftAvailableAt: '', workshopDraftBurst: '', pageChangeAvailableAt: '', pageChangeBurst: '' } })
+  await db.slates.updateOne({ _id: 'd1' }, { $set: { options: { name: 'Mine' } } })
+  const first = await call('canvasConversation.preview', 'share1', 'Flyer for the bake sale, Friday March 5, 2 pm, Hill School gym'), made = await follow(first.id)
+  assert.equal(made.state, 'made')
+  await call('canvasConversation.keep', 'share1', first.id, made.n)
+  const pageId = (await db.slates.findOne({ _id: 'd1' })).nodes.find(({ options }) => options.page).options.id
+  const change = async (message, text, part = 'what.0.text') => {
+    await free()
+    answered = { toolCall: { name: 'exec', arguments: { intent: 'Change', designAction: { id: 'layout', input: { parts: [{ part, text }] } }, code: 'return null' } } }
+    const { id, run } = await call('canvasConversation.preview', 'share1', message, [], null, { pageId })
+    assert.equal(run, true, message)
+    const end = await follow(id)
+    return { ...end, words: (end.canvas?.nodes ?? []).map(({ options }) => options.text).join(' ').replace(/\s+/g, ' ') }
+  }
+  for (const [message, text] of [
+    ['add: free 8-page booklet for every visitor', 'Free 8-page booklet for every visitor'], ['add a line: our 12-page menu is at the door', 'Our 12-page menu is at the door'], ['write that they bring the 2-page form', 'Bring the 2-page form'],
+    ['schreib dazu: gratis 8-seitiges Heft', 'Gratis 8-seitiges Heft'], ['schreib: gratis Heft mit 8 Seiten', 'Gratis Heft mit 8 Seiten'], ['añade: folleto gratis de 8 páginas', 'Folleto gratis de 8 páginas'], ['ajoute: brochure gratuite de 8 pages', 'Brochure gratuite de 8 pages'], ['add: double-sided posters from $5', 'Double-sided posters from $5'],
+  ]) {
+    const end = await change(message, text)
+    assert.equal(end.state, 'made', message)
+    assert.match(end.words, new RegExp(text.replace('$', '\\$').split(' ').join('[^]*'), 'i'))
+    assert.doesNotMatch(end.say ?? '', /one page|eine Seite|una sola página|une seule page/i, message)
+  }
+  // (said to the page itself: it stays one, and they are told)
+  const more = await change('make it 2 pages and add free coffee', 'Free coffee')
+  assert.equal(more.state, 'made'); assert.match(more.words, /Free coffee/); assert.match(more.say, /This is one page/)
+  const only = await change('make it two pages', '2 pm', 'time')
+  assert.deepEqual([only.state, only.canvas], ['question', undefined], JSON.stringify(only).slice(0, 300)); assert.match(only.question, /This is one page/)
+  assert.doesNotMatch((await change('add free tea', 'Free tea')).say ?? '', /one page/, 'said once, not with every change after it')
 })

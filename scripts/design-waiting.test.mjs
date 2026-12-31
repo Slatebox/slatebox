@@ -1,5 +1,8 @@
 // While designs wait to be chosen: what takes the marked one, what is done on them, and that nothing else is ever started over them
 // (ui/components/design/{talk,waiting}.mjs). The server is a stand-in with three real designs (fixtures/design-made.mjs kitchen).
+import { replyOf } from '../web/app/server/design/ready/reply.mjs'
+import { langOf } from '../web/app/imports/api/common/design/lang.mjs'
+import { awayWords, moreLike, overItems, shortWords } from '../web/app/imports/ui/components/design/choose-words.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { kitchen } from './fixtures/design-made.mjs'
@@ -76,6 +79,41 @@ test('what no rule reads is kept, and sent to the agent once the one they choose
     assert.ok(words(w.nodes()).includes('at 6 pm'))
     w.talk.close()
   }
+})
+test('a run in German is offered in German, and what is not on it too', async () => {
+  const server = kitchen('gloria'), say = 'Der Text ist von mir; Namen, Tage und Zahlen sind von dir.'; for (const take of server.takes) Object.assign(take, { say, lang: 'de', left: ['16 bis 20 Uhr'] })
+  const w = world({ server, nodes: [], host: { pageInView: () => null, now: () => NOW, made: () => null, agent: () => {} } })
+  await w.talk.take({ run: true, id: 'run1', title: 'invitation' }, { turn: 't0', message: 'Einladung zu Glorias Geburtstag' })
+  await until(() => w.state().choice?.phase === 'choose' && w.state().choice.items.length === 3)
+  w.talk.close()
+  assert.equal(w.said.t0, `Drei Möglichkeiten. Welche soll es sein? Nicht auf der Seite: 16 bis 20 Uhr. ${say}`)
+})
+test('that a name was kept as they typed it is said as they choose, and not again when it lands', async () => {
+  for (const [say, after] of [['I kept “Marrta” as you typed it.', ''], ['I wrote mom\'s. I wrote “John” where you typed “jonh”, and kept “Marrta” as you typed it.', ' I wrote mom\'s. I wrote “John” where you typed “jonh”.']]) {
+    const server = kitchen('gloria'); for (const take of server.takes) take.say = say
+    const w = world({ server, nodes: [], host: { pageInView: () => null, now: () => NOW, made: () => null, agent: () => {} } })
+    await w.talk.take({ run: true, id: 'run1', title: 'invitation' }, { turn: 't0', message: 'an invitation for moms birthday' })
+    await until(() => w.state().choice?.phase === 'choose' && w.state().choice.items.length === 3)
+    assert.equal(w.said.t0, `Three ways to do it. Which one? ${say}`)
+    assert.equal((await w.ask('the first one')).reply, `Done, and on your slate.${after} Say what to change, or press any part of it.`)
+    w.talk.close()
+  }
+})
+test('"three more" keeps what was said: a fact is on the new ones, and what waits for the agent goes along to the one they choose', async () => {
+  const server = kitchen('gloria', { runs: { run2: 'gloria' } }), call = server.call, sent = []
+  server.call = async (method, ...rest) => (method === 'designMore' ? { run: true, id: 'run2', title: 'invitation' } : call(method, ...rest))
+  const w = world({ server, nodes: [], host: { pageInView: () => null, now: () => NOW, made: () => null, agent: (said) => sent.push(said) } })
+  await w.talk.take({ run: true, id: 'run1', title: 'invitation' }, { turn: 't0', message: 'an invitation for moms birthday' })
+  await until(() => w.state().choice?.phase === 'choose')
+  await w.ask('its at 6 not 5')
+  assert.equal((await w.ask('make it feel more like the seventies')).reply, 'I will do that on the one you choose. Which one?')
+  await w.ask('three more')
+  await until(() => w.state().choice?.id === 'run2' && w.state().choice.items.length === 3 && w.state().choice.items.every(({ nodes }) => words(nodes).includes('at 6 pm')))
+  assert.deepEqual([w.nodes().length, sent], [0, []], 'nothing is on the slate, and nothing was sent')
+  assert.match((await w.ask('the first one')).reply, /^Done, and on your slate\. 5 pm is 6 pm now\. Next: “make it feel more like the seventies”\.$/)
+  assert.deepEqual(sent, ['make it feel more like the seventies'])
+  assert.ok(words(w.nodes()).includes('at 6 pm'))
+  w.talk.close()
 })
 test('one sentence is sent as it was typed, with the calendar where a day and a date do not agree; a word about them is no request', async () => {
   const w = await waiting()
@@ -171,4 +209,31 @@ test('ready-made ones that wait, when no agent could make any, answer the same w
   assert.ok((await w.ask('looks good')).reply.startsWith(`“${name}” it is. Done, and on your slate.`))
   assert.ok(words(w.nodes()).some((line) => /3 pm/.test(line)))
   w.talk.close()
+})
+
+// (the sentence to choose by, what was left out, and what the page itself says: server/design/ready/reply.mjs)
+const TOLD = {
+  en: ['a flyer for our open day', 'Three ways to do it. Which one?', 'Not on it: 16-20.', 'The wording is mine', 'Not on this one: “a”, “b”, “c” and more.', 'Here it is. Use this one?'],
+  es: ['Cartel para nuestra fiesta', 'Tres maneras de hacerlo. ¿Cuál prefieres?', 'No está en la página: 16-20.', 'El texto lo escribí yo', 'No está en esta: “a”, “b”, “c” y más.', 'Aquí está. ¿Usamos esta?'],
+  pt: ['Cartaz para nossa festa', 'Três maneiras de fazer. Qual você prefere?', 'Não está na página: 16-20.', 'O texto é meu', 'Não está nesta: “a”, “b”, “c” e mais.', 'Aqui está. Usamos esta?'],
+  fr: ['Affiche pour notre fête', 'Trois façons de faire. Laquelle ?', 'Ne figure pas sur la page : 16-20.', 'Le texte est de moi', 'Ne figure pas sur celle-ci : “a”, “b”, “c” et d’autres.', 'La voici. On prend celle-ci ?'],
+  de: ['Flyer für unser Sommerfest', 'Drei Möglichkeiten. Welche soll es sein?', 'Nicht auf der Seite: 16-20.', 'Der Text ist von mir', 'Nicht auf dieser: “a”, “b”, “c” und mehr.', 'Hier ist die Seite. Nehmen wir diese?'],
+}
+const FULL = { wrote: true, kind: { name: 'Flyer' }, family: 'event' }
+for (const [lang, [ask, choose, left, wrote, short, one]] of Object.entries(TOLD)) test(`a whole reply over designs is in one language: ${lang}`, () => {
+  assert.equal(langOf(ask), lang)
+  const page = { ours: null, left: ['16-20'], say: replyOf({ ...FULL, lang: langOf(ask) }), ...(lang !== 'en' && { lang }) }, reply = overItems([page, page, page])
+  assert.ok(reply.startsWith(`${choose} ${left} ${wrote}`), reply)
+  assert.equal(overItems([{ ...page, left: [], say: '' }]), one)
+  assert.equal(shortWords(['“a”', '“b”', '“c”', '“d”'], { lang }), short)
+  // none of the other four's sentences is in it, nor in what may stand before it
+  const all = [reply, awayWords(1, lang), awayWords(2, lang), awayWords(3, lang), moreLike('X', lang), overItems([{ ...page, ours: 'Y' }]), overItems([{ ...page, ours: 'Y' }, { ...page, ours: 'Z' }]), shortWords([], { rest: true, lang })].join(' ')
+  for (const [other, says] of Object.entries(TOLD)) if (other !== lang) for (const said of says.slice(1)) assert.ok(!all.includes(said.split(':')[0]), `${other} in ${lang}: ${said}`)
+  if (lang !== 'en') assert.doesNotMatch(all, /\b(?:the|before|more|which|yours|mine|line|rest of)\b/i)
+})
+test('a whole reply over designs in a language we do not have is in English, every sentence of it', () => {
+  const lang = 'it', page = { ours: null, left: ['16-20'], lang, say: replyOf({ ...FULL, lang }) }
+  assert.equal(overItems([page, page, page]), 'Three ways to do it. Which one? Not on it: 16-20. The wording is mine; every name, day and number is yours.')
+  assert.equal(`${awayWords(2, lang)} ${moreLike('X', lang)} ${shortWords([], { rest: true, lang })}`, 'The two before are put away. Nothing of them was on your slate. More like X. Not on this one: the rest of the resume.')
+  assert.equal(shortWords([]), null)
 })

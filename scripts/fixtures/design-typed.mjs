@@ -21,6 +21,8 @@ export function effectOf(before, after) {
 /** Per page (fixtures/design-made.mjs): [what they type, what it answers, what it changes]. Each was read and judged by itself, 2026-12-25. */
 export const TYPED = {
   gloria: [
+    ['change saturday to sat', '“Saturday” is “Sat” now.', 'Saturday, January 30 → Sat, January 30'],
+    ['it starts at 5 sharp', '5 pm is 5 pm sharp now.', 'at 5 pm → at 5 pm sharp; w4 place'],
     ['its at 1:30 actually', '5 pm is 1:30 pm now.', 'at 5 pm → at 1:30 pm; w4 place'],
     ["it's at 130 not 5", '5 pm is 1:30 pm now.', 'at 5 pm → at 1:30 pm; w4 place'],
     ['start at 6 instead', '5 pm is 6 pm now.', 'at 5 pm → at 6 pm'],
@@ -762,7 +764,7 @@ export const TYPED = {
     ['she plays cello', null, ''],
     ['she plays cello not piano', '“piano” is “cello” now.', 'An evening of piano → An evening of cello'],
     ['starts 8', '7:30 pm is 8 pm now.', 'Friday, March 5 at 7:30 pm → Friday, March 5 at 8 pm'],
-    ['starts at 8 sharp', '7:30 pm is 8 pm now.', 'Friday, March 5 at 7:30 pm → Friday, March 5 at 8 pm'],
+    ['starts at 8 sharp', '7:30 pm is 8 pm sharp now.', 'Friday, March 5 at 7:30 pm → Friday, March 5 at 8 pm sharp; w3 place'],
     ['free', '“Tickets $12 at the door” is “Free entry” now.', 'Tickets $12 at the door → Free entry'],
     ['its free now', '“Tickets $12 at the door” is “Free entry” now.', 'Tickets $12 at the door → Free entry'],
     ['$15', '“$12” is “$15” now.', 'Tickets $12 at the door → Tickets $15 at the door'],
@@ -813,8 +815,8 @@ export const TYPED = {
     ['free for kids under 12', null, ''],
     ['its sold out', 'Shall I add “Sold out”? You can say: add “Sold out”.', ''],
     ['doors open at 7', 'The page does not say when the doors open. Its time is 7:30 pm, and I left it. You can say: add “Doors at 7”, or it starts at 7.', ''],
-    ['starts at 7:30 sharp', 'It says 7:30 pm already.', ''],
-    ['7:30 pm sharp', 'It says 7:30 pm already.', ''],
+    ['starts at 7:30 sharp', '7:30 pm is 7:30 pm sharp now.', 'Friday, March 5 at 7:30 pm → Friday, March 5 at 7:30 pm sharp; w3 place'],
+    ['7:30 pm sharp', '7:30 pm is 7:30 pm sharp now.', 'Friday, March 5 at 7:30 pm → Friday, March 5 at 7:30 pm sharp; w3 place'],
     ['piano by nora lindqvist', null, ''],
     ['an evening with nora', null, ''],
     ['its a morning of piano', null, ''],

@@ -23,6 +23,8 @@ import { checkSize } from '../web/app/server/library/snapshot.mjs'
 import { snapshotList } from '../web/app/server/library/cloud-source.mjs'
 import { librarySlateContent, librarySlatesFor, seedLibrarySlates, slateEntryMeta, SLATE_PACK_PREFIX } from '../web/app/server/library/slate-pack.mjs'
 import { itemJsonLd } from '../web/app/server/seo/library-crawl.mjs'
+import { loadStarter, starterNames, startersFit, wordStarter } from '../web/app/imports/api/common/make/starters.mjs'
+import { saidOf } from '../web/app/imports/api/common/make/said.mjs'
 import { FILLS } from './design-starters-fills.mjs'
 import { PALETTES_APART, checkStarter, drawStarter, hasWords, paletteGap, paletteOf } from './design-starters-rules.mjs'
 import { hexRgb, layoutWords, pageStill, pagesOf, pixels, placeOf, versions } from './design-starters-still.mjs'
@@ -308,12 +310,13 @@ test('a search finds the designs of the kind it names: every one of them, and no
 })
 
 // ─── Somebody's own words ──────────────────────────────────────────────────────────────────────
-const byName = DESIGN_STARTERS.filter((s) => s.parts)
+// (a saying is drawn anew for every wording, which make-starters.test.mjs holds to its rules)
+const byName = DESIGN_STARTERS.filter((s) => s.parts && !s.anew)
 const wordsOf = (starter) => starter.pages.flatMap((p) => p.notes).filter((n) => String(n.text || '').trim())
 const flat = (text) => String(text).replace(/\s*\n\s*/g, ' ')
 
-test('the fourteen say what they need to be told, and each part has notes of its own on the page', () => {
-  assert.equal(byName.length, 14)
+test('the nineteen say what they need to be told, and each part has notes of its own on the page', () => {
+  assert.equal(byName.length, 19)
   assert.deepEqual(Object.keys(FILLS).sort(), byName.map((s) => s.slug).sort())
   for (const starter of byName) {
     const ids = new Set(wordsOf(starter).map((n) => n.ids[0]))
@@ -368,4 +371,17 @@ test('long names, two lines of place, and the least there is to say: every word 
       assert.equal(drawn.length, starter.pages.length)
     }
   }
+})
+
+test('the headline somebody gives stands on every design they are shown, or is named as left out, also on one it was never meant for', async () => {
+  const now = new Date('2026-12-28T18:00:00Z'), flat = (text) => String(text).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim(), lost = { offered: [], any: [] }
+  for (const [kind, words, headline] of [['poster', 'Science fair, Thursday February 11, 6 to 8 pm, Maple Hill School gym', 'science fair'], ['flyer', 'Spring sale at Fern & Fig, March 6, 10 am to 4 pm, 20% off all plants, 210 Main Street', 'spring sale'], ['flyer', 'Science fair, Thursday February 11, 6 to 8 pm, Maple Hill School gym', 'science fair'], ['post', 'Spring sale starts March 6', 'spring sale'], ['post', 'We open Saturday, March 6, at 9 am, Fern Cafe', 'we open'], ['story', 'The new menu starts Monday', 'new menu']]) {
+    const said = saidOf(words, now, kind), offered = startersFit(kind, words, now).names
+    assert.ok(offered.length > 0, words)
+    for (const name of new Set([...offered, ...starterNames(kind)])) {
+      const one = wordStarter(await loadStarter(name), kind, said), shown = flat(one.starter.pages.find(({ shape }) => shape.id === one.page).notes.map(({ text }) => text ?? '').join(' ')), named = flat(one.left.join(' '))
+      for (const word of headline.split(' ').filter((each) => each.length > 3)) if (!shown.includes(word) && !named.includes(word)) { lost.any.push(`${kind} ${name}: ${word}${one.filled ? '' : ' (example)'}`); if (offered.includes(name)) lost.offered.push(`${kind} ${name}: ${word}`) }
+    }
+  }
+  assert.deepEqual(lost, { offered: [], any: [] })
 })

@@ -68,6 +68,8 @@ test('A: every call a run may make is priced, at its cap, and the budgets cover 
   const sources = Array.from({ length: FACT_LIMITS.sources }, (_, i) => ({ id: `s${i + 1}`, kind: 'document', title: 'A page of ordinary length for a title', text: '' }))
   const factsChars = requestChars(factsRequest({ brief: '', sources, maxFacts: 40 }))
   assert.ok(factsChars <= OVERHEAD_CHARS.facts, `the fact sheet carries ${factsChars}, priced at ${OVERHEAD_CHARS.facts}`)
+  // (whether it lacks what only the person knows is asked in it too, in few words: own-facts.mjs)
+  assert.match(JSON.stringify(factsRequest({ brief: '', sources, maxFacts: 40 }).functions), /"ownFacts"/)
   assert.ok(requestChars(planRequest({ brief: '', facts: [], config })) <= OVERHEAD_CHARS.plan)
   assert.ok(requestChars(critiqueRequest({ png: Buffer.alloc(0), sectionIds: ids })) <= OVERHEAD_CHARS.critique)
   // the calls: the fact sheet and one retry, the content and one repair, a look at each of three variants

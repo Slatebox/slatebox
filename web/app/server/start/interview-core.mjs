@@ -26,10 +26,11 @@ import {
 } from '../../imports/api/common/start-interview.mjs'
 import { infographicsHere } from '../../imports/api/common/infographics/flag.mjs'
 import { designHere } from '../../imports/api/common/design/flag.mjs'
-import { DESIGN_LABELS, designOf, designNamed, designRoom, opensDesign, plainDesign } from '../../imports/api/common/design/request.mjs'
+import { DESIGN_LABELS, designNamed, designOf, designRoom, opensDesign, plainDesign } from '../../imports/api/common/design/request.mjs'
 import { fitPlanToKind, namedKindOf, planKindProblem } from '../../imports/api/common/start-kind.mjs'
-import { designPlan } from '../../imports/api/common/design/start-plan.mjs'
+import { designPlan, slidesPlan, wantedNow, wordsPlan } from '../../imports/api/common/design/start-plan.mjs'
 import { addressesWritten, onlyTheirAddresses } from '../exec/addresses.mjs'
+import { askFirst, plainAsk, readyAsk, SAMPLES } from '../design/ready/kinds.mjs'
 import { siteHostsFromTurns } from '../common/site-reader.mjs'
 import { chipFor, guessLines, nameCandidates, occasion } from '../common/site-guess.mjs'
 import { TILE_WORDS, validTileId } from '../../imports/api/common/personal-tiles.mjs'
@@ -213,6 +214,18 @@ function aboutDesign(turns) {
   const plan = turns.findLast((turn) => turn.role === 'assistant' && PLANNED.test(turn.content))
   return plan ? PLANNED_DESIGN.test(plan.content) : opensDesign(turns.find((turn) => turn.role === 'user')?.content)
 }
+/** The design a talk is about when no agent can say it, or null: what they said since the agent's latest plan names, else that plan's, else what they named before. */
+function designHeard(turns, theirs) {
+  if (!designHere()) return null
+  const at = turns.findLastIndex((turn) => turn.role === 'assistant' && PLANNED.test(turn.content))
+  if (at < 0) return wantedNow(theirs).design
+  const since = wantedNow(theirs.slice(turns.slice(0, at).filter((turn) => turn.role === 'user' && theirs.includes(turn.content)).length))
+  return since.named ? since.design : designOf(PLANNED_DESIGN.exec(turns[at].content)?.[0].slice(1, -3).split(', '))
+}
+// (a greeting and a question ask for no drawing)
+const asksForSomething = (words) => !QUESTION.test(words) && (words.match(/\p{L}/gu) ?? []).length >= (/[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.test(words) ? 6 : 16)
+const QUESTION = /[?？؟]\s*$|^\s*(?:how|what|why|when|where|who|which|is|are|does|do|explain|tell me)\b/i
+
 // The kind a talk names (a mind map, a kanban), for a plan that is no design. A first message that was plainly a design named
 // that design and nothing else.
 const kindAsked = (turns) => namedKindOf(designHere() ? turns.filter((turn) => !plainDesign(turn.content)) : turns)
@@ -362,11 +375,17 @@ export function createStartInterview(deps) {
     const turns = [...history, { role: 'user', content: words }]
     // The first message, when it is plainly a design ("make me a flyer for our bake sale"), is planned from its own words with
     // no model asked. Everything else, and every later message, is the agent's to read: its latest answer stands.
-    const first = history.length === 0 && designHere() ? plainDesign(words) : null
+    // A kind there are finished pages for (server/design/ready) is planned from its name too. When nothing says yet what it is
+    // about, one question goes first, ours and with quick answers; whatever they answer to it, the page is made.
+    // (words that only sound like a design, "open rates of our newsletters", are the agent's to read: plainAsk)
+    const opened = designHere() && deps.madeReady ? [...history, { role: 'user', content: words }][0].content : '', ask = opened && !siteHostsFromTurns([{ role: 'user', content: opened }]).length ? askFirst(opened) : null
+    const asked = ask && history.length === 2 && history[1].role === 'assistant' && history[1].content === ask.question
+    const ready = opened && (asked || (history.length === 0 && !siteHostsFromTurns(turns).length)) ? (asked ? readyAsk : plainAsk)(opened, { open: true }) : null, served = ready && deps.madeReady({ ...ready, words: turns.map(({ content }) => content).join('\n') }) ? ready : null
+    const first = served ?? (history.length === 0 && designHere() ? plainDesign(words) : null)
     // what they said, for a design's brief: every turn of theirs but the page's own "go ahead"; after "that is too long, send me
     // the final words", what they sent since
     const tooLong = START_TALK_WORDS.designLong.split('{kind}')[0]
-    const theirs = turns.slice(turns.findLastIndex((turn) => turn.role === 'assistant' && turn.content.startsWith(tooLong)) + 1).filter((turn) => turn.role === 'user' && !isGoOn(turn.content)).map((turn) => turn.content)
+    const theirs = turns.slice(turns.findLastIndex((turn) => turn.role === 'assistant' && turn.content.startsWith(tooLong)) + 1).filter((turn) => turn.role === 'user' && !isGoOn(turn.content) && turn.content !== SAMPLES).map((turn) => turn.content)
     try {
       await deps.allowed(user)
     } catch (refusal) {
@@ -386,6 +405,8 @@ export function createStartInterview(deps) {
     let told = {}
     try {
       if (rows.length) await deps.talk.readsFiles(user, input.shareId)
+      // (a file they sent says what it is about)
+      if (served && ask && !asked && !planNow && !rows.length) return { reply: ask.question, suggestions: ask.quick, siteStatus }
       if (first) return await keepPlan(designPlan(theirs, first), words.slice(0, START_LIMITS.summary))
       const turn = await deps.run(user._id, () => reading(rows, user, async (files) => {
         told = toldOf(files)
@@ -438,16 +459,22 @@ export function createStartInterview(deps) {
       }))
       deps.talk.event?.(user, 'start-site', sites)
       if (turn.kind === FALLBACK) {
-        // the agent could not answer: the job board their words name, on this slate, instead of an error
+        // the agent could not answer: a design from their own words, else the job board their words name, on this slate, else a
+        // drawing of what they said; an error only for a greeting or a question, or for a file no plan made here would hold
+        const heard = rows.length || !theirs.length ? null : designHeard(turns, theirs)
+        if (heard) return await keepPlan(designPlan(theirs, heard), theirs.join('\n').slice(0, START_LIMITS.summary))
         const plan = rows.length || aboutDesign(turns) ? null : await addFallback(user, input.shareId, turns)
-        if (!plan) throw new StartError('reply-unavailable', turn.words, 409)
-        return { fallback: 'job', plan, siteStatus }
+        if (plan) return { fallback: 'job', plan, siteStatus }
+        if (rows.length || !theirs.length || !asksForSomething(theirs.at(-1))) throw new StartError('reply-unavailable', turn.words, 409)
+        return await keepPlan(wordsPlan(theirs), theirs.join('\n').slice(0, START_LIMITS.summary))
       }
       if (turn.kind === 'ask') return { reply: turn.question, ...(turn.suggestions && { suggestions: turn.suggestions }), siteStatus, ...told }
       const design = designOfPlan(turn.plan)
       // a design keeps their words; what the agent learned on a site they named goes under them
       const read = design && sites.find((site) => site.ok)
       if (design) return await keepPlan(designPlan(theirs, design, { plan: turn.plan, site: read ? { host: read.host, says: turn.plan.boards.find((board) => board.design).brief } : null }), turn.summary)
+      // slides they asked for by number: that many pages, from their own words
+      if (designHere() && turn.plan.boards.length === 1 && turn.plan.boards[0].kind === 'slate' && wantedNow(theirs).design?.id === 'slide') return await keepPlan(slidesPlan(theirs, designOf('slide'), turn.plan), turn.summary)
       // the kind they named wins: when the agent's plan (after its retry) still builds something else, the plan is
       // made to fit (their mind map as the slate's drawing, their kanban as a component), never kept as it was
       const named = kindAsked(turns)

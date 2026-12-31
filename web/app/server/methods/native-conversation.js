@@ -42,6 +42,12 @@ import {LEFT_OUT,TALK_SENT,asksBack,isDone,isTalk} from '../../imports/api/commo
 import {draftFromFiles} from './workshops'
 import {asMeteorError,filesOfMessage,filesRefusal,messageFiles} from '../chat-files/meteor'
 import { onSlates } from '../teams/working-on.mjs'
+import {connectedTools} from '../profile/integration-hooks.mjs'
+import {describedBoard} from '../tool-boards/draft.mjs'
+import {deciding} from '../own-facts.mjs'
+import {matchToolBoard} from '../../imports/api/common/chat-intents/tool-board.mjs'
+import {fillToolBoards} from '../tool-boards/meteor'
+import {exampleSource,sourceReply} from '../../imports/api/common/tool-boards.mjs'
 
 // The slate's boards are part of what a preview was made against: a board added meanwhile (here or by a
 // teammate) moves where Keep would put this one, so it is asked again.
@@ -142,12 +148,12 @@ async function put(call,{shareId,board,id,p,lands=null}) {
           // In place of the first-run board: only while it is still as it was made (revision 0, the only board).
           if(!firstRunReplace(current,draft.workshop)) throw Object.assign(new Error('changed'),{code:'save_refused'})
           made={boardId:MAIN_BOARD,origin:slateBoards(current)[0].origin}
-          return {set:{lastNativeCanvasProposal:{id,uid:call.userId,boardId:MAIN_BOARD},'creative.model.workshop':draft.workshop,'creative.revision':1},inc:{nativeConversationRevision:1}}
+          return {set:{lastNativeCanvasProposal:{id,uid:call.userId,boardId:MAIN_BOARD},'creative.model.workshop':draft.workshop,'creative.revision':1,...(draft.source && {['options.boardSource.'+MAIN_BOARD]:draft.source})},inc:{nativeConversationRevision:1}}
         }
         made=componentPlacing(current,draft.workshop)
         // An untitled slate takes the kept board's title as its name; a name the person gave stays.
         named=boardNamesSlate(current,draft.workshop)['options.name']
-        return {set:{lastNativeCanvasProposal:{id,uid:call.userId,boardId:made.boardId,...(p.ask && {ask:p.ask}),...(lands && {landed:{...(named && {name:current.options?.name??null})}})},...made.set,...(named && {'options.name':named})},inc:{nativeConversationRevision:1}}
+        return {set:{lastNativeCanvasProposal:{id,uid:call.userId,boardId:made.boardId,...(p.ask && {ask:p.ask}),...(lands && {landed:{...(named && {name:current.options?.name??null})}})},...made.set,...(draft.source && {['options.boardSource.'+made.boardId]:draft.source}),...(named && {'options.name':named})},inc:{nativeConversationRevision:1}}
       }})
   } catch(error) {
     if(error?.full) throw new Meteor.Error('opens-new',catalogFits('retro',{hasBoard:true,many:true,boards:error.full}).reason)
@@ -160,9 +166,11 @@ async function put(call,{shareId,board,id,p,lands=null}) {
   // One more add of a catalogue board, counted on its built-in library item once per signed-in person (never fails the Keep).
   if(draft.component) await countUse({items:LibraryItems.rawCollection(),counters:LibraryCounters.rawCollection(),itemId:'builtin-'+draft.component,field:'adds',userId:call.userId,guest:Boolean((await Meteor.users.findOneAsync(call.userId,{fields:{isAnonymous:1}}))?.isAnonymous)}).catch(()=>{})
   if (board.userId!==call.userId) await rememberInvitedEdit(call.userId,board,shareId).catch(()=>{})
+  // A board about a tool of theirs gets their own items now, and says where they are from or why there are none.
+  const sources=draft.source?.from==='tool' && ((await fillToolBoards(await Meteor.users.findOneAsync({_id:call.userId}),shareId))?.sources ?? {[made.boardId]:draft.source})
   // The page takes the board live (no reload): where it sits, and the revision its saves now name.
   // `name`: the slate's new name, when the board named it (the page shows it, and its saves keep it).
-  return {kept:true,boardId:made.boardId,origin,nativeConversationRevision:(board.nativeConversationRevision??0)+1,...(named && {name:named}),...(draft.replace && {replaced:true})}
+  return {kept:true,boardId:made.boardId,origin,nativeConversationRevision:(board.nativeConversationRevision??0)+1,...(named && {name:named}),...(sources && {sources,said:sourceReply(sources[made.boardId])}),...(draft.replace && {replaced:true})}
 }
 
 // A board made for an empty slate, put on it, once: by its page, or by itself when that page is gone. → { landed } or { waits }
@@ -221,7 +229,8 @@ const landsWhenEmpty=preview=>async function previewOrLand(shareId,message,histo
     const may=await landing.may(board,call.userId,{message,beside:false})
     const answer=await preview.apply(this,may ? [...asked,true] : asked)
     const made=may && call.connection[KEY]?.id===answer.id ? call.connection[KEY] : null
-    if(!made || made.draft.mode!=='play' || left()) return {shown:answer,p:null}
+    // (one that fills itself from a tool of theirs is not as it landed a moment later, so no Undo could take it off: Keep it is)
+    if(!made || made.draft.mode!=='play' || made.draft.source?.from==='tool' || left()) return {shown:answer,p:null}
     Object.assign(made,{lands:true,alone:true,message,shown:answer,ask:name})
     comes(made)
     return {shown:{...answer,lands:true},p:made}
@@ -284,32 +293,44 @@ Meteor.methods(onSlates({
       try {return await messageFiles.open(rows,this.userId,async files=>{const made=await draftFromFiles({brief,format,files});told=files.files;return made})}
       catch(e) {throw asMeteorError(e)}
     }
-    if(freeform) {
-      // Drafted from the words when an agent may draft for this person; a refusal the pay sheet answers, or the
-      // one-draft-a-minute lock, is said as it is. Any other failure, a draft that is no board of lanes, or no
-      // agent, starts the board here instead (builderBoard): a description always makes a board.
-      let asked=null
-      if(ai && message.trim().length>=10) {
-        try {asked=await draftOf(builderBrief(message),grid ? 'grid' : 'component')}
-        catch(e) {
-          if(e?.error==='busy' || e?.details?.pay || CREDIT_REFUSALS.includes(e?.error) || /^file-/.test(e?.error)) throw e
-          // (a board started from the words alone would not hold what is in the file)
-          if(attached) throw e
-          console.warn('[nativeCanvas.preview] builder draft fell back to a starter:',e?.error || e?.message)
-        }
+    // Drafted from the words when an agent may draft for this person; a refusal the pay sheet answers, or the
+    // one-draft-a-minute lock, is said as it is. Null for any other failure, or with no agent.
+    const fromWords=async()=>{
+      if(!ai || message.trim().length<10) return null
+      try {return await draftOf(builderBrief(message),grid ? 'grid' : 'component')}
+      catch(e) {
+        if(e?.error==='busy' || e?.details?.pay || CREDIT_REFUSALS.includes(e?.error) || /^file-/.test(e?.error)) throw e
+        // (a board started from the words alone would not hold what is in the file)
+        if(attached) throw e
+        console.warn('[nativeCanvas.preview] builder draft fell back to a starter:',e?.error || e?.message)
+        return null
       }
-      let repairs
-      ;({workshop:generated,drafted,repairs}=grid ? builderBoard(asked,message,{kind:'grid'}) : builderBoard(asked,message))
+    }
+    // The one sentence that can only mean a tool's board needs no agent; any other is drafted, and the draft says whether what
+    // goes on it is something only the person knows (own-facts.mjs). Then it comes with its lanes and no made-up cards, and
+    // Keep puts their own items on it where a tool holds them (tool-boards).
+    const lanesAsked=freeform || kind==='lanes' && !literalWorkshop && !direct
+    let ofTool=lanesAsked && matchToolBoard(message) ? describedBoard({tools:await connectedTools(this.userId),message}) : null, own=null
+    if(ofTool) generated=ofTool.workshop
+    else if(freeform) {
+      // A draft that is no board of lanes, or none, starts the board here instead (builderBoard): a description
+      // always makes a board.
+      const made=await deciding(fromWords), asked=made.value
+      own=made.own
+      ofTool=own?.kind==='missing' && !grid ? describedBoard({tools:await connectedTools(this.userId),message,own,workshop:asked}) : null
+      let repairs=[]
+      if(ofTool) generated=ofTool.workshop
+      else ({workshop:generated,drafted,repairs}=grid ? builderBoard(asked,message,{kind:'grid'}) : builderBoard(asked,message))
       if(repairs.length) console.info('[nativeCanvas.preview] builder draft repaired:',repairs.join('; '))
-      if(asked && !drafted) console.warn('[nativeCanvas.preview] builder draft failed the quality gate; started from the words')
+      if(asked && !ofTool && !drafted) console.warn('[nativeCanvas.preview] builder draft failed the quality gate; started from the words')
       // A visitor who is not signed in is told signing in lets the agent draft it (builderSaid).
-      if(!drafted) guest=Boolean((await Meteor.users.findOneAsync(this.userId,{fields:{isAnonymous:1}}))?.isAnonymous)
+      if(!drafted && !ofTool) guest=Boolean((await Meteor.users.findOneAsync(this.userId,{fields:{isAnonymous:1}}))?.isAnonymous)
     }
     // A launch plan, a pipeline or a budget is read from the person's own words, never drafted.
     if(kind==='board') {
       try {generated=businessBoardFromBrief(message)} catch(e) {throw new Meteor.Error('invalid-turn',e.message)}
     }
-    if(!freeform && kind!=='board' && kind!=='component' && ai && !direct && !literalWorkshop && (attached || message.trim().length>=10 && !/[→]|->/.test(message)) && !existingDrawingRequest(board.nodes||[],message)) {
+    if(!ofTool && !freeform && kind!=='board' && kind!=='component' && ai && !direct && !literalWorkshop && (attached || message.trim().length>=10 && !/[→]|->/.test(message)) && !existingDrawingRequest(board.nodes||[],message)) {
       // what was said since the last finished piece, whole; of the two newest that are done, a line as context
       const open=history.slice(history.findLastIndex(isDone)+1)
       const tail=history.slice(-2).filter(turn=>!open.includes(turn)).map(turn=>'Earlier request: '+turn.message.slice(0,120)+'\nKept: '+turn.reply.slice(0,180))
@@ -327,13 +348,20 @@ Meteor.methods(onSlates({
       while(first>0 && lines[first-1].length+1<=left) {first-=1;left-=lines[first].length+1}
       tail.push(...(first>0 || open[0]?.cut==='long' ? [LEFT_OUT] : []),...lines.slice(first))
       const prompt=tail.length && room>40 ? tail.join('\n').slice(-room)+'\nRequest: '+message : message
-      generated=await draftOf(prompt,kind==='lanes'?'lanes':'map')
+      const made=await deciding(()=>draftOf(prompt,kind==='lanes'?'lanes':'map'))
+      generated=made.value;own=made.own
+      // steps of theirs that nobody gave are asked for, never drawn
+      if(own?.kind==='missing' && kind!=='lanes') return {id,mode:'play',format:'map',provider:'ai',reply:own.say,...(told && {files:told}),labels:[],links:0,warnings:[],calls:[]}
+      if(own?.kind==='missing') ofTool=describedBoard({tools:await connectedTools(this.userId),message,own,workshop:generated})
+      if(ofTool) generated=ofTool.workshop
     }
     let draft
-    try {draft=nativeCanvasDraft(board,message,id,generated,samples,freeform || fromFiles ? {kind:grid ? 'grid' : 'lanes'} : {})}
+    try {draft=nativeCanvasDraft(board,message,id,generated,samples,ofTool ? {kind:'lanes'} : freeform || fromFiles ? {kind:grid ? 'grid' : 'lanes'} : {})}
     catch(e){throw new Meteor.Error('invalid-turn',e.message)}
     // A new board, marked as made in the studio look: its preview is the board Keep adds (Workshop.look).
     if(draft.workshop) draft={...draft,workshop:studioBoard(draft.workshop)}
+    const source=ofTool ? ofTool.source : own?.kind==='examples' && lanesAsked && !grid ? exampleSource(draft.workshop) : null
+    if(source) draft={...draft,source}
     // A library launch plan launches on the day the request names (“… launching in March”), not on the sample's third Friday.
     if(draft.component) draft={...draft,workshop:datedLaunchPlan(draft.workshop,message)}
     // Beside the slate's boards: shown where Keep puts it (Keep places it again on the slate as it stands then).
@@ -346,7 +374,9 @@ Meteor.methods(onSlates({
       ...(kind==='board' && {said:businessBoardSaid(draft.workshop)}),
       // A described smart component: what was made, and how it behaves (its rulebook's lines: a drafted board's lane
       // limits too, which it carries as capacities, not rules).
-      ...(freeform && {said:builderSaid(draft.workshop,{drafted,guest,message}),title:draft.workshop.title,rules:rulebook().lines(draft.workshop),smart:true}),
+      ...(ofTool ? {said:`Added “${draft.workshop.title}”: ${draft.workshop.lanes.map(l=>l.label).join(', ')}.`,title:draft.workshop.title,rules:[],smart:true} : freeform && {said:builderSaid(draft.workshop,{drafted,guest,message}),title:draft.workshop.title,rules:rulebook().lines(draft.workshop),smart:true}),
+      // that its cards are examples, or that their real ones are not there: above Keep, as a drawing says it (previewCheck)
+      ...((ofTool || own && own.kind!=='not_needed') && {warnings:[{rule:'own_facts',words:ofTool?.said ?? own.say}]}),
       ...(attached && {files:told ?? rows.map(({_id,name})=>({id:_id,name,used:false,say:`I added the board as it is. To use ${name}, say what to put on it.`}))})}
   })),
   // The previewed board a page shows, handed back by it (canvasConversation.bring).
@@ -409,7 +439,7 @@ Meteor.methods(onSlates({
           if(!untouched(current) || slateBoards(current).length>1) throw Object.assign(new Error('changed'),{code:'save_refused'})
           const name=last.landed.name!==undefined && current.options?.name===slateBoards(current).find(item=>item.id===boardId).model.workshop.title ? {'options.name':last.landed.name} : {}
           const {board:_b,...others}=latest
-          return {set:{lastNativeCanvasProposal:latest.id===id ? null : others,...name,...(boardId===MAIN_BOARD ? {creative:null,'options.workshopOrigin':null} : {[`boards.${boardId}`]:null,...(emptyFirstPlace(current) && {creative:null})})},inc:{nativeConversationRevision:1}}
+          return {set:{lastNativeCanvasProposal:latest.id===id ? null : others,...name,...(boardId===MAIN_BOARD ? {creative:null,'options.workshopOrigin':null} : {[`boards.${boardId}`]:null,...(emptyFirstPlace(current) && {creative:null})}),...(current.options?.boardSource?.[boardId] && {['options.boardSource.'+boardId]:null})},inc:{nativeConversationRevision:1}}
         }})
     } catch(error) {
       if(error?.code==='save_refused') throw refuse()

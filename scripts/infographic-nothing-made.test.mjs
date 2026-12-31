@@ -1371,6 +1371,52 @@ test('a message that ends because numbers have no source gives its plan back at 
   }
 })
 
+test('an infographic of what only the person knows ends as the agent\'s own question: asked once, nothing charged, no sentence about the bill', async (t) => {
+  const flag = process.env.SLATEBOX_INFOGRAPHICS
+  process.env.SLATEBOX_INFOGRAPHICS = '1'
+  t.after(() => { if (flag === undefined) delete process.env.SLATEBOX_INFOGRAPHICS; else process.env.SLATEBOX_INFOGRAPHICS = flag })
+  const say = 'Welche Zahlen hatte euer Quartal? Schreib sie hier hinein.', code = 'return await slatebox.infographics.create({"shareId":"board","brief":"Unser Quartal in Zahlen"})'
+  for (const [who, payer] of Object.entries(PAYERS)) for (const ask of [{ message: 'Make an infographic of our quarter in numbers', code }, { message: 'Zeig unser Quartal in Zahlen, bitte', code }]) {
+    const label = `${who}, ${ask.message}`, s = await start(payer)
+    // (the first sheet was cut off for some of them: what the shorter one says holds as well)
+    let cut = ask.message.startsWith('Zeig') && payer.wallet
+    answers.record_facts = () => { if (!cut) return { facts: [], gaps: [], ownFacts: 'missing', ownFactsSay: say }; cut = null; return { abort: true, shape: true, abortMessage: 'No JSON.' } }
+    const turn = await turnOf(s, ask)
+    assert.equal(turn.error, null, label)
+    assert.deepEqual([turn.shown.reply, turn.shown.nothingMade, turn.runs], [say, true, 1], label)
+    assert.ok(!asked.includes('plan_infographic'), `${label}: nothing is planned from nothing`)
+    assert.deepEqual([charged().held, charged().bills], [0, 0], label)
+  }
+})
+
+test('an infographic drawn from the facts there are names the ones that are missing, above Keep; made-up ones are said to be; and nothing they gave is asked for', async (t) => {
+  const flag = process.env.SLATEBOX_INFOGRAPHICS
+  process.env.SLATEBOX_INFOGRAPHICS = '1'
+  t.after(() => { if (flag === undefined) delete process.env.SLATEBOX_INFOGRAPHICS; else process.env.SLATEBOX_INFOGRAPHICS = flag })
+  const lacks = 'I don\'t have your churn for the quarter. Paste it here.', made = 'These numbers are examples: put your own in their place.'
+  for (const [sheet, told] of [
+    [{ ownFacts: 'missing', ownFactsSay: lacks, gaps: ['Churn in the quarter'] }, [lacks]],
+    // (all of it is there: a sentence that asks for it again is not passed on)
+    [{ ownFacts: 'missing', ownFactsSay: 'Paste your quarter\'s numbers.', gaps: [] }, []],
+    [{ ownFacts: 'examples', ownFactsSay: made, gaps: [] }, [made]],
+    [{ ownFacts: 'not_needed', gaps: ['Oven temperature'] }, []],
+  ]) for (const ask of [{ message: 'Make an infographic about how our bakery bakes a croissant in 3 days' }, { message: 'Show how our bakery works, please', code: 'return await slatebox.infographics.create({"shareId":"board","brief":"Our bakery: day 1 mix, day 2 fold, day 3 bake"})' }]) {
+    const s = await start(PAYERS.Pro)
+    answers.record_facts = { ...FACTS, ...sheet }
+    const turn = await turnOf(s, ask)
+    assert.equal(turn.error, null, turn.error?.message)
+    assert.deepEqual(turn.shown.warnings.filter(({ rule }) => rule === 'own_facts').map(({ words }) => words), told, `${ask.message}: ${JSON.stringify(sheet)}`)
+    assert.ok(turn.shown.writes.length)
+  }
+  // an agent that makes one through the tool is told as well, also from a plan it asked for first
+  const s = await start(PAYERS.Pro)
+  answers.record_facts = { ...FACTS, ownFacts: 'missing', ownFactsSay: lacks, gaps: ['Churn in the quarter'] }
+  const planned = (await s.act('infographics.plan', { brief: 'Our bakery: day 1 mix, day 2 fold, day 3 bake', shareId: 'board' })).body
+  assert.ok(planned.warnings.includes(lacks))
+  const { body } = await s.act('infographics.create', { shareId: 'board', planId: planned.planId, mode: 'preview' })
+  assert.equal(body.says, lacks); assert.ok(body.message.includes(lacks))
+})
+
 test('a number with no source that gets its yes in the same message is shown, and its plan waits to be kept', async (t) => {
   const flag = process.env.SLATEBOX_INFOGRAPHICS
   process.env.SLATEBOX_INFOGRAPHICS = '1'

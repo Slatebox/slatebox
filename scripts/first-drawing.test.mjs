@@ -8,6 +8,7 @@ import test, { beforeEach } from 'node:test'
 import { meteor } from './meteor-stubs.mjs'
 import { REQUESTS, standIn } from './design-steps-model.mjs'
 import { courseSlateId } from '../web/app/server/learn/course-mark.mjs'
+import { offerDesignFonts } from '../web/app/imports/api/common/design/fonts/offer.mjs'
 import { boardStep } from '../web/app/imports/api/common/landed.mjs'
 import { START_STEP_LABELS, SIDE_STEPS } from '../web/app/imports/api/common/growth.mjs'
 
@@ -26,7 +27,7 @@ meteor.mock('server/methods/ai/req', { default: async (options) => {
   if (STEP[options.feature]) return model.ask(STEP[options.feature], options, options)
   await before?.()
   const next = agent.shift()
-  return next === undefined ? { abort: true, abortMessage: 'none' } : { toolCall: { name: 'exec', arguments: { intent: 'Draw it', code: next } } }
+  return next === undefined ? { abort: true, abortMessage: 'none' } : { toolCall: { name: 'exec', arguments: { intent: 'Draw it', ...(typeof next === 'string' ? { code: next } : next) } } }
 } })
 meteor.mock('server/methods/ai/ai-settings', {
   resolveRequestConnection: async () => ({ connection: { model: 'muse-ember-1.1' }, scope: 'server', provider: 'meta', own: false }),
@@ -138,6 +139,16 @@ return await slatebox.slates.applyOperations({ shareId: 'share1', expectedRevisi
   assert.equal(shown.lands, true)
   assert.ok((await at.call('canvasConversation.land', 'share1', shown.id)).landed)
   assert.deepEqual([await texts(), asked.length], [['Call the venue'], 1])
+})
+
+test('a drawing of examples lands too: that they are examples is told, no question', async () => {
+  const say = 'These are examples: put your own in their place.', code = `const slate = await slatebox.slates.get({ shareId: 'share1' })
+return await slatebox.slates.applyOperations({ shareId: 'share1', expectedRevision: slate.revision, plan: { message: 'Notes', operations: [{ kind: 'add_nodes', count: 1, shape: 'rectangle', x: 100, y: 100, text: 'Example: Call the venue' }] } })`
+  agent = [{ code, ownFacts: 'examples', ownFactsSay: say, exampleWord: 'Example' }]
+  const at = tab(), shown = await ask(at, 'Draw an example of the steps for a summer picnic')
+  assert.deepEqual([shown.lands, shown.warnings.map(({ rule, words }) => [rule, words])], [true, [['own_facts', say]]])
+  assert.ok((await at.call('canvasConversation.land', 'share1', shown.id)).landed)
+  assert.deepEqual(await texts(), ['Example: Call the venue'])
 })
 
 test('a page that does not ask for it gets what it always got', async () => {
@@ -407,7 +418,8 @@ test('somebody else cannot land it, nor what is not theirs to land', async () =>
 })
 
 test('a design made in steps lands when its page has it, and waits when something is there', async () => {
-  Meteor.settings.design = { on: true, steps: { on: 'everyone' } }
+  // (the steps: a finished page is the next test's)
+  Meteor.settings.design = { on: true, templates: false, steps: { on: 'everyone' } }
   Meteor.settings.public.design = { on: true }
   await set({ 'options.startTalk': { drawBrief: REQUESTS.bakery, design: ['post'] } })
   const at = tab(), run = await ask(at, REQUESTS.bakery)
@@ -427,7 +439,7 @@ test('a design made in steps lands when its page has it, and waits when somethin
 })
 
 test('a title typed while a design was being made survives the save and a second delivery', async () => {
-  Meteor.settings.design = { on: true, steps: { on: 'everyone' } }
+  Meteor.settings.design = { on: true, templates: false, steps: { on: 'everyone' } }
   Meteor.settings.public.design = { on: true }
   await set({ 'options.startTalk': { drawBrief: REQUESTS.bakery, design: ['post'] } })
   const at = tab(), run = await ask(at, REQUESTS.bakery)
@@ -459,6 +471,44 @@ test('a board lands, names the slate, and Undo gives the empty slate back in one
   const after = await slate()
   assert.deepEqual([after.creative, after.options.name, after.nodes], [null, 'Untitled slate', []])
   assert.equal((await askBoard(at)).lands, true, 'empty again: the next one lands too')
+})
+
+test('a finished page lands with what it was made of, so that it can be laid out again', async () => {
+  offerDesignFonts()
+  Meteor.settings.design = { on: true, templates: true }
+  Meteor.settings.public.design = { on: true }
+  const at = tab(), run = await ask(at, 'make a business card from this resume:\nMaya Delgado\n555-0117 | maya@example.com\n\nEXPERIENCE\nStore Manager, Green Leaf Market, 2021 to present')
+  assert.equal(run.run, true)
+  const end = await until(() => at.call('canvasConversation.designProgress', 'share1', run.id, 0), ({ state }) => state !== 'running')
+  assert.equal(end.state, 'made', JSON.stringify(end).slice(0, 300))
+  // (and a title typed meanwhile stays, also when it is delivered twice)
+  await set({ 'options.name': 'Approved for Saturday' })
+  const { landed } = await at.call('canvasConversation.land', 'share1', run.id, end.n)
+  assert.equal(landed.pageName, undefined)
+  assert.deepEqual((await at.call('canvasConversation.land', 'share1', run.id, end.n)).landed, landed)
+  assert.equal((await slate()).options.name, 'Approved for Saturday')
+  const page = (await slate()).nodes.find(({ options }) => options.page)
+  assert.match(JSON.stringify((await slate()).nodes), /Maya Delgado/)
+  const record = await db.designPages.findOne({ boardId: 'd1', pageId: page.options.id })
+  assert.ok(record, 'its record is there')
+})
+
+test('a board about a tool of theirs is filled as it is kept, which no Undo of a landing could take off: it waits for Keep', async () => {
+  await set({ library: { mode: 'build' } })
+  const at = tab(), shown = await askBoard(at, 'Make a board of my open PRs')
+  assert.equal(shown.warnings?.[0]?.rule, 'own_facts')
+  assert.equal(shown.lands, undefined)
+  assert.equal((await slate()).creative ?? null, null)
+  const kept = await at.call('nativeCanvas.keep', 'share1', shown.id)
+  assert.deepEqual([kept.kept, Boolean(kept.said), (await slate()).options.boardSource.main.from], [true, true, 'tool'])
+})
+
+test('a board of examples that is taken back leaves no word that its cards are examples', async () => {
+  const at = tab(), shown = await askBoard(at)
+  await at.call('nativeCanvas.land', 'share1', shown.id)
+  await set({ 'options.boardSource': { main: { from: 'examples', cards: [] } } })
+  await at.call('nativeCanvas.takeBack', 'share1', shown.id)
+  assert.deepEqual((await slate()).options.boardSource, { main: null })
 })
 
 test('a board somebody changed is not taken back, nor one they kept themselves', async () => {

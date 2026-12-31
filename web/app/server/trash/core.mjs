@@ -104,6 +104,7 @@ export function purgeSelectors(row) {
     { collection: 'designRuns', selector: { boardId: row._id } },
     // what its shared link showed (the link's own row and its files: shared-links/meteor.js, told before this)
     { collection: 'sharedLinkVersions', selector: { slateId: row._id } },
+    { collection: 'designPages', selector: { boardId: row._id } },
   ]
   if (typeof row.shareId === 'string' && row.shareId) {
     out.push({ collection: 'messages', selector: { slateShareId: row.shareId } })

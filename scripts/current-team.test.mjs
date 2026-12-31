@@ -71,7 +71,6 @@ const PLACES = [
       'web/app/imports/api/common/AuthManager.js': 'userHasClaim',
       'web/app/imports/api/common/architecture-public.mjs': 'viewerBarAnswer',
       'attestations/core.mjs': 'mayHaveAllFiles attest',
-      'design/team-logo.mjs': 'made teamOf', // (its method gives it one, checked; a slate in no team goes with its owner's, which can only say no)
       'api-token-core.mjs': 'authorizeTokenForSlate',
       'teams/invited-rows.mjs': 'isMember rows which',
       'teams/own-team.mjs': 'standing',
@@ -140,9 +139,8 @@ const PLACES = [
       'methods/canvas-conversation.js': 'ownDrawings',
       'methods/iconPacks.js': 'visiblePacks get',
       'methods/nounProject.js': 'get',
-      'methods/organizationSettings.js': 'read',
+      'methods/organizationSettings.js': 'read styleOfSlate',
       'methods/organizations.js': 'cancellationImplications getCancellationImplications get',
-      'methods/presentations.js': 'playerChrome',
       'methods/pro.js': 'nudge',
       'methods/slates.js': 'listQuery getEmbedCode',
       'methods/users.js': 'getUsers extractUserAndOrgNamesByResetToken list',
@@ -188,7 +186,7 @@ const PLACES = [
       'actions/slate-diagram-import.mjs': 'drawOnto',
       'actions/slate-mermaid-import.mjs': 'importNew',
       'actions/slate-security.mjs': 'handler',
-      'methods/presentations.js': 'onItsBackground forPlayer',
+      'methods/presentations.js': 'forPlayer',
     },
   },
   {
@@ -247,6 +245,14 @@ const PLACES = [
       'sound/facts.mjs': 'teamsOf',
       'teams/opens-meteor.js': 'inProject',
     },
+  },
+  {
+    why: 'Whose brand kit goes on a slate: the slate\'s own team decides, and the team they are in counts only for their own slate that is in no team.',
+    at: { 'teams/kit-team.mjs': 'kitTeam' },
+  },
+  {
+    why: 'Whose look a slate\'s canvas and its presentation wear: the slate\'s own team\'s, else that of the team it was made in; the team its owner is in counts last.',
+    at: { 'teams/look-team.js': 'lookTeamOf' },
   },
   {
     why: 'An open invitation is looked for in the team they are in now alone: one of another team is not found, and nothing changes.',

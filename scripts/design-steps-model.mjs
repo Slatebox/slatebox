@@ -86,7 +86,7 @@ export function readRequest(request) {
 }
 
 /**
- * The stand-in. `which`: a request of REQUESTS. overrides: { idea, seen, pick, repairs, draw } — each (info, n) → an
+ * The stand-in. `which`: a request of REQUESTS. overrides: { idea, seen, judge, pick, repairs, draw } — each (info, n) → an
  * answer, or undefined for the good one. sent: every request, in order.
  */
 export function standIn(which, overrides = {}) {
@@ -94,13 +94,14 @@ export function standIn(which, overrides = {}) {
   const count = {}
   const ask = async (step, request, options = {}) => {
     const info = { step, options, ...readRequest(request) }
-    const kind = { design_ideas: 'idea', design_seen: 'seen', design_pick: 'pick', design_repairs: 'repairs', design_same: 'same' }[info.tool] ?? 'draw'
+    const kind = { design_ideas: 'idea', design_seen: 'seen', design_pick: 'pick', design_repairs: 'repairs', design_same: 'same', design_judge: 'judge' }[info.tool] ?? 'draw'
     count[kind] = (count[kind] ?? 0) + 1
     sent.push({ kind, step, request, options, info })
     const own = await overrides[kind]?.(info, count[kind], request, options)
     if (own !== undefined) return own
     if (kind === 'idea') return call('design_ideas', { question: '', words: WORDS[which], ideas: IDEAS[which] }, 2600)
     if (kind === 'seen') return call('design_seen', { first: WORDS[which][0].text, next: WORDS[which][1]?.text ?? '', drawn: 'a clear thing', known: 'anyone', wrong: '', purpose: 'an event', hard: '', broken: '' }, 90)
+    if (kind === 'judge') return call('design_judge', { what: 'a clear thing', fits: 'yes', cut: '', crossed: '', unreadable: '', readBack: '', hang: 'yes', why: 'it is plain and right' }, 90)
     if (kind === 'same') return call('design_same', { same: 'yes' }, 20)
     if (kind === 'pick') return call('design_pick', { a_notice: 'x', a_weakest: 'the small words', b_notice: 'y', b_weakest: 'the gap', stops: 'B', made: 'B', better: await fuller(request), ready: false }, 120)
     if (kind === 'repairs') return call('design_repairs', { seen: 'The drawing could be larger.', repairs: [{ part: 'main', do: 'larger', how: 'a fifth larger', why: 'it is timid' }] }, 150)

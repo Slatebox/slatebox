@@ -1,4 +1,5 @@
 import { chromeScaleAt, chromeTagScaleAt, workshopToSlate } from 'slateboxjs/workshops/model'
+import { heldLine } from './design/held-question.mjs'
 import { freeRegions, overlaps, panelsOn, sameView, toScreen, wholeView } from './fit-clear.mjs'
 import { listWords } from './chat-words.mjs'
 import { PANE_WORDS } from './ask-pane.mjs'
@@ -445,7 +446,8 @@ const cannotShow = (draft) => Boolean(draft?.canvas?.unseen || (draft?.canvas ==
 export function previewShownLine(draft) {
   const [it, are] = several(draft) ? ['them', 'They are'] : ['it', 'It is']
   const then = `Keep ${it}, or tell me what to change.`
-  const said = asStop(draft?.change || draft?.tell || '')
+  // (what is asked about a number on the page, or was taken off it, is said beside any change)
+  const held = draft?.change && draft.change !== PANE_WORDS.undone ? heldLine(draft.tell) : '', said = [asStop(draft?.change || draft?.tell || ''), held].filter(Boolean).join(' ')
   if (cannotShow(draft)) return `${said ? `${said} ` : ''}I can’t show you this one on the slate before you keep it${draft.canvas?.unseen ? `: ${draft.canvas.unseen} notes change at once` : ''}. You can take it back afterwards. ${then}`
   if (said) return `${said} ${then}`
   // (what it does to what was there stands under it: PreviewChanges)
@@ -511,12 +513,13 @@ export function previewSaidLine(draft) {
   return /[.!?]$/.test(line) ? line : line + '.'
 }
 
-/** What to check on a drawing before keeping it: a contact or a price that is not theirs, or one the agent worked out. */
-export const previewCheck = (draft) => draft?.warnings?.find(({ rule }) => rule === 'design_check')?.words || ''
+/** What to know of a drawing before keeping it: a contact or a price that is not theirs, or one the agent worked out; that it holds examples, or places for what only they know. */
+export const previewCheck = (draft) => (draft?.warnings ?? []).filter(({ rule, words }) => words && (rule === 'design_check' || rule === 'own_facts')).map(({ words }) => words).join(' ')
 
 /** Whether the preview asks for cards after Keep: only a board of lanes that comes with none. */
 export function previewAsksForCards(draft) {
-  return draft.format === 'lanes' && !draft.component && !draft.canvas?.workshop?.cards?.length
+  // (one that lacks what only they know says itself where its cards come from)
+  return draft.format === 'lanes' && !draft.component && !draft.canvas?.workshop?.cards?.length && !draft.warnings?.some(({ rule }) => rule === 'own_facts')
 }
 
 /** What the talk remembers of a preview that is no longer its newest answer: what it was, and what was said of it. */

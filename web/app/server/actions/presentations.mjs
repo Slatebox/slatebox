@@ -317,21 +317,22 @@ function needsPlannedPoints(input) {
 }
 
 async function plannedSource(principal, input, deps) {
-  let outline = null, looks = []
+  let outline = null, looks = [], says = ''
   try {
     outline = await deps.planDeckPoints({ userId: principal.userId, topic: input.topic, brief: input.brief || '' })
   } catch (error) {
+    if (error?.error === 'needs-facts') throw problem(422, 'needs_facts', error.reason)
     // a meter refusal (the person's own answer: 402 with its pay action) or a sign-in is said as it is
     if (error?.error !== 'points-unavailable') throw error
   }
-  if (outline && typeof outline === 'object') ({ outline, looks = [] } = outline)
+  if (outline && typeof outline === 'object') ({ outline, looks = [], says = '' } = outline)
   if (typeof outline !== 'string' || !outline.trim()) throw problem(503, 'unavailable', POINTS_UNPLANNED, { details: { needed: MIN_DECK_NOTES } })
   // the person's topic (its first line, as they wrote it) is the central idea and names the slate
   const lines = input.topic.replace(/\r\n?/g, '\n').split('\n').filter((line) => line.trim())
   const head = oneLine((lines[0] || '').trim().replace(/^(?:#{1,6}|[-*+•]|\d{1,4}[.)])\s+/, '')) || DECK_TITLE
   const given = lines.slice(1).map((line) => line.trim()).filter(Boolean)
   // a point the person gave stays, first, beside the agent's
-  return { topic: head, outline: [...given.map((point) => point.replace(/^(?:[-*+•]|\d{1,4}[.)])\s+/, '')), outline].join('\n'), looks }
+  return { topic: head, outline: [...given.map((point) => point.replace(/^(?:[-*+•]|\d{1,4}[.)])\s+/, '')), outline].join('\n'), looks, ...(says && { says }) }
 }
 
 async function drawDeckSource(principal, input, { deps, mode, now }) {
@@ -357,10 +358,10 @@ async function drawDeckSource(principal, input, { deps, mode, now }) {
   const start = { options: { name, description: '', ...(drawn.mindMap && { mindMapMode: true }) }, nodes: [] }
   // (the words have to name the background: where 3D is on, the drawing sets one, and a plan may only do that when it is asked for)
   const { slate: content } = applyImportPlans(deps, start, drawn.plans, 'Create a presentation on a background of its own')
-  const counts = { notes: drawn.notes, lines: drawn.lines, ...(planned && { planned: true }) }
-  if (mode === 'preview') return { content, counts, shareId: null, url: null }
+  const counts = { notes: drawn.notes, lines: drawn.lines, ...(planned && { planned: true }) }, says = planned?.says
+  if (mode === 'preview') return { content, counts, says, shareId: null, url: null }
   const made = await createImportedSlate(principal, user, content, { deps, now, projectId: input.projectId, source: 'mermaid' })
-  return { content, counts, shareId: made.shareId, url: made.url }
+  return { content, counts, says, shareId: made.shareId, url: made.url }
 }
 
 const createInput = {
@@ -455,7 +456,7 @@ async function makeDeck(principal, input, { deps, mode, now }) {
     url: shareId ? (source?.url ?? new URL('/canvas/' + encodeURIComponent(shareId), deps.appOrigin()).href) : null,
     ...(source && { drawn: source.counts }),
     automatic: Boolean(made.automatic),
-    reason: [made.reason, unwornStyle(made), made.picturesHint].filter(Boolean).join(' '),
+    reason: [source?.says, made.reason, unwornStyle(made), made.picturesHint].filter(Boolean).join(' '),
   }
 }
 

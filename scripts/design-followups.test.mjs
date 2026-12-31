@@ -183,7 +183,7 @@ table('short sentences people say, on pages in their own words', [
 test('one piece of a line is taken out alone, and what is left of it still reads', async () => {
   const where = (w) => readPages(w.nodes()).map((page) => flat(page.parts.find((o) => /Tannery/.test(o.text ?? '')).text))
   for (const [ask, left] of [['take out the time', 'June 4 22 Tannery Row'], ['take out the date', 'from 11 22 Tannery Row'], ['it starts at 12', 'June 4, from 12 22 Tannery Row'], ['the date is June 5', 'June 5, from 11 22 Tannery Row']]) {
-    const w = await opened('first-bowls', 'First bowls Friday', 'post'), was = structuredClone(w.nodes()), out = await w.ask(ask)
+    const w = await opened('first-bowls', '', 'post'), was = structuredClone(w.nodes()), out = await w.ask(ask)
     assert.deepEqual([...new Set(where(w))], [left], `${ask} → ${out.reply}`)
     assert.match(out.reply, /The story and the wide page say so too\.$/)
     await w.talk.undo()
@@ -459,4 +459,10 @@ test('our brand, on a page that shows another team than the one open now: that i
   const w = await opened('reef-knot'), was = structuredClone(w.nodes()), talk = createDesignTalk({ ...w.host, memory: {}, kit: async () => ({ refused: said }) })
   assert.equal((await talk.answer('use our brand', { turn: 'b1' })).reply, said)
   assert.deepEqual(w.nodes(), was)
+})
+test('a drawing a visitor asks for gets one answer: the agent draws it, and nothing says it was not understood', async () => {
+  const guest = async (text) => (await opened('two-brushes')).talk.refused({ error: 'guest' }, text, { turn: 't' })
+  for (const text of ['draw two chairs under the tree', 'can you draw two chairs under the tree', 'please sketch little birds around the names', 'paint the barn behind it']) assert.equal(await guest(text), null, text)
+  // (about the page, and no drawing)
+  for (const text of ['draw attention to the date', 'draw more attention to the names']) assert.match((await guest(text))?.reply ?? '', /^I did not understand that/, text)
 })

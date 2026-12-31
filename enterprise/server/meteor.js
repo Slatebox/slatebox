@@ -43,6 +43,7 @@ import { pictureLook } from '/server/common/picture-look-meteor'
 import { setLibraryIntegrations } from '/server/library/integration-hooks.mjs'
 import { librarySync } from '/server/library/package-meteor'
 import { setProfileIntegrations } from '/server/profile/integration-hooks.mjs'
+import { setToolWork } from '/server/tool-boards/hooks.mjs'
 import { setAccountIntegrations } from '/server/integrations/account-removal.mjs'
 import { loadMasterKey } from '/server/metering/vault.mjs'
 import { makeSlateFile, pagesOfFile, runExport } from '/server/actions/slate-export.mjs'
@@ -53,6 +54,7 @@ import { createMcpFetch } from './mcp-fetch.mjs'
 import { callTool, discover } from './mcp-session.mjs'
 import { ConnectorRefused, createConnectorService, meterRefusal, profileIntegration, profileSource } from './service.mjs'
 import { createPlaceMemory } from './place-memory.mjs'
+import { readToolWork } from './tool-work.mjs'
 import { connectorSettings } from './connector-settings.mjs'
 import { createIntegrationApps } from './integration-apps.mjs'
 import { cardFor, retiredFor } from '../common/gallery.mjs'
@@ -941,6 +943,13 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
     lookAround: async (userId, ref) => {
       if (!isUnlocked() || !userId) throw new ConnectorRefused(404, 'not_found', 'That tool is not connected.')
       return service.lookAround({ kind: 'person', userId }, { ref })
+    },
+  })
+  // A board about a tool this person connected (tool-boards.mjs): its own items, read as they may read them (tool-work.mjs).
+  setToolWork({
+    read: async (principal, input) => {
+      if (!isUnlocked()) throw new ConnectorRefused(404, 'not_connected', 'That tool is not connected.')
+      return readToolWork({ readOwnTools: service.readOwnTools }, principal, input)
     },
   })
   // Keeping an action card's note approves its change: the app's suggestions.decide asks the service

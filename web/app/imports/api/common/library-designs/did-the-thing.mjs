@@ -1,6 +1,6 @@
 // A graduation, said in four short words as tall as the page, with a cap hung on them and its tassel swinging down
 // the side. The cap and the tassel are light, so words that run into them stay readable.
-import { SHAPES, brushes, circle, describe, drawing, group, oval, page, path, r1, rect, smooth, words } from './kit.mjs'
+import { SHAPES, brushes, circle, describe, drawing, group, oval, page, path, r1, rect, smooth, saysParts, words } from './kit.mjs'
 
 const C = Object.freeze({ orange: '#ff7a1f', deep: '#ee5a08', ink: '#1d0b05', pink: '#ffc4dc', rose: '#ff9ec4', white: '#fff6ea', lemon: '#ffe24d', gold: '#ffbf1f' })
 const { fill, line } = brushes(C)
@@ -85,8 +85,9 @@ function wide() {
   ]
 }
 
+const PARTS = saysParts('thing', ['who'])
 export default Object.freeze({
-  slug: 'design-did-the-thing', title: 'Graduation',
+  slug: 'design-did-the-thing', title: 'Graduation', parts: PARTS,
   summary: 'A graduation as a post, a story and a wide picture: four short words as tall as the page, the first one wearing the cap.',
   description: describe('The words are text notes, the orange page is a plain colored note, and the caps with their tassels are drawings you can move.'),
   synonyms: ['graduation', 'congratulations', 'graduate', 'school', 'degree', 'celebration'],

@@ -34,7 +34,7 @@ test('every row is whole, plain and short', () => {
   }
   for (const job of JOBS) assert.ok(makeOf(job.id), `${job.id} keeps its place in the list`)
   // every design Slatebox can draw is found here
-  for (const { id } of DESIGNS) assert.ok(makeOf(id) || id === 'ad' || id === 'announcement', id)
+  for (const { id } of DESIGNS) assert.ok(makeOf(id) || id === 'ad', id)
 })
 test('the first eight: a board, an infographic, a presentation, a course and a design together, and without designs the boards move up', () => {
   assert.deepEqual(ids(firstMakes({ on: all })), ['ship', 'infographic', 'presentation', 'course', 'invitation', 'week', 'flyer', 'lookback'])

@@ -413,7 +413,7 @@ export const NOT_ACCESS = Object.freeze([
 // commit gives its action the words. Taken from the map of 2026-12-21, section 4.
 export const WAITING = Object.freeze([
   ...['3D', 'STL', 'STEP file', 'DXF', 'CNC', 'laser cut', 'extrude this logo', '3D print', 'make a bracket I can cut', 'real size in millimeters', 'GLB', 'CAD'].map((q) => [q, ['solids.check', 'solids.export', 'solids.picture']]),
-  ...['poster', 'flyer', 'Instagram post', 'make a poster', 'a story for social media', 'banner', 'invitation', 'business card', 'resize for LinkedIn', 'JPEG'].map((q) => [q, ['designs.starters', 'designs.start', 'designs.check', 'designs.export', 'designs.resize']]),
+  ...['poster', 'flyer', 'Instagram post', 'make a poster', 'a story for social media', 'banner', 'invitation', 'business card', 'resize for LinkedIn', 'JPEG', 'newsletter', 'newsletter template', 'show me your newsletters', 'resume', 'resume template', 'show me your business cards'].map((q) => [q, ['designs.starters', 'designs.start', 'designs.check', 'designs.export', 'designs.resize']]),
   ...['find a photo', 'stock photo', 'picture of a mountain', 'background image', 'public domain'].map((q) => [q, ['pictures.search', 'slates.addPicture']]),
   ...['mug', 't-shirt', 'photo book', 'print this', 'print PDF', 'sticker', 'order a mug', 'open it in Figma'].map((q) => [q, ['make.options', 'make.check', 'make.file', 'make.prepare']]),
   ...['present in 3D', 'lift the boxes off the slide'].map((q) => [q, ['presentations.setLift']]),

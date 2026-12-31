@@ -31,7 +31,10 @@ async function world({ overrides, config = {}, pages = true, chooseMs } = {}) {
   const w = await meterWorld({ person: { included: false }, address: '203.0.113.9' })
   const rows = createMemoryCollection('designRuns')
   const store = createRunStore(rows)
-  const model = standIn('bakery', overrides)
+  // (a drawing of the model's takes its while, as a real one does: ours are there before it)
+  let landed
+  const first = new Promise((r) => { landed = r })
+  const model = standIn('bakery', { ...overrides, draw: async (...call) => { await Promise.race([first, new Promise((r) => { setTimeout(r, 3000).unref() })]); return overrides?.draw?.(...call) } })
   let n = 0
   const runs = createDesignRuns({ store, metered: (opts, fn) => runAIAction({ feature: 'design', kind: 'ai', ...opts }, fn), holdCharges, settleCharges, pages: () => pages, chooseMs,
     ask: async (step, request, options) => {
@@ -45,7 +48,7 @@ async function world({ overrides, config = {}, pages = true, chooseMs } = {}) {
     const id = `take${String(made).padStart(13, letters)}`, message = REQUESTS.bakery
     const { done } = await runs.start({ id, userId: 'u1', boardId: 'b1', shareId: 's1', message, design: designContext(kindIn(message), message, BOARD, new Date('2026-12-21')), config: designConfig({ design: { steps: config } }, null, () => {}), routes: ROUTES, choose: true, ...more })
     const states = []
-    const watched = watchDesign({ everyMs: 4, chooseMs: 4, shareId: 's1', id, onState: (state) => states.push(state), call: async (method, ...args) => (method.endsWith('designProgress') ? runs.read({ id: args[1], userId: 'u1', seen: args[2] }) : runs.stop({ id, userId: 'u1' })) })
+    const watched = watchDesign({ everyMs: 4, chooseMs: 4, shareId: 's1', id, onState: (state) => { states.push(state); if (state.takes?.length) landed() }, call: async (method, ...args) => (method.endsWith('designProgress') ? runs.read({ id: args[1], userId: 'u1', seen: args[2] }) : runs.stop({ id, userId: 'u1' })) })
     return { id, done, watched, states }
   }
   return { w, rows, runs, model, start }
@@ -67,11 +70,12 @@ test('each design is shown as it lands, side by side; a stranger says what each 
   assert.equal(now.takes.length, 3)
   assert.deepEqual(now.takes.map(({ n }) => n), [1, 2, 3])
   assert.equal(new Set(now.takes.map(({ name }) => name)).size, 3)
-  assert.equal(now.takes[0].name, 'Big letters', 'the one of type alone needs no drawing, so it is there first')
+  assert.equal(now.takes[0].name, 'Bread', 'one of our own drawings needs no call, so it is there first')
   const boxes = now.takes.map(({ canvas }) => canvas.design)
   assert.ok(boxes[1].x > boxes[0].x + boxes[0].width && boxes[2].x > boxes[1].x + boxes[1].width && boxes[0].y === boxes[1].y)
   assert.equal(new Set(now.takes.flatMap(({ canvas }) => canvas.nodes.map((node) => node.options.id))).size, now.takes.flatMap(({ canvas }) => canvas.nodes).length, 'no two share a note')
   assert.equal(model.count.seen, 2, 'the two that are drawn')
+  assert.ok(model.count.judge >= 3 && model.count.judge <= 6, 'each that is offered was looked at beside the request')
   assert.ok(!model.count.pick)
   await runs.stop({ id, userId: 'u1' })
   await done; await watched.done
@@ -197,4 +201,16 @@ test('an account that is deleted takes its designs with it, and one being made s
   await done
   assert.deepEqual((await rows.find({}).toArray()).map(({ _id }) => _id).sort(), ['other', 'unmade:u10:2026-12-23'])
   assert.equal(await runs.read({ id, userId: 'u1', seen: 0 }), null)
+})
+
+test('the free changes to a presentation are counted for each person, and anew each day', async () => {
+  let at = Date.UTC(2026, 11, 23, 23, 50)
+  const store = createRunStore(createMemoryCollection(), { now: () => at }), counts = async () => [await store.unmade('u1'), await store.unmade('u10')]
+  for (let i = 0; i < 5; i += 1) await store.addUnmade('u1')
+  await store.addUnmade('u10')
+  assert.deepEqual(await counts(), [5, 1])
+  at += 20 * 60_000
+  assert.deepEqual(await counts(), [0, 0], 'the next day')
+  await store.addUnmade('u1')
+  assert.deepEqual(await counts(), [1, 0])
 })

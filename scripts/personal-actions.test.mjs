@@ -65,7 +65,15 @@ async function makeWorld(t, { tools = { owner: [{ name: "Linear", cardId: "linea
     generateShareId: async () => "fy" + (++share),
     newId: () => "slate-fy" + (++id),
   });
-  world.deps.toolBoards = createToolBoards({ saveCore: world.deps.saveCore, resolveSlateForUser: async (shareId, userId) => ({ slate: world.slate(shareId), canEdit: world.slate(shareId)?.userId === userId }) });
+  // what the person's own tool answers a board (enterprise/server/tool-work.mjs): stand.work, or its refusal
+  const reads = [];
+  world.deps.toolBoards = createToolBoards({
+    saveCore: world.deps.saveCore, now: () => 1_800_000_000_000,
+    resolveSlateForUser: async (shareId, userId) => { const slate = world.slate(shareId); return slate ? { slate, canEdit: slate.userId === userId || (slate.editors || []).includes(userId) } : null; },
+    connectedTools: async (userId) => tools[userId] || [],
+    async readItems(principal, input) { reads.push({ userId: principal.userId, ...input }); if (stand.workError) throw Object.assign(new Error("no"), { code: stand.workError }); return stand.work ?? { items: [], total: 0, partial: false, scopes: [], scopeKind: null }; },
+    mayRead: async () => (stand.guest ? 'guest' : !stand.student), alone: async () => !stand.shared,
+  });
   world.deps.personal = createPersonalIdeas({
     ideas,
     loadUser: world.deps.loadUser,
@@ -98,7 +106,7 @@ async function makeWorld(t, { tools = { owner: [{ name: "Linear", cardId: "linea
   const person = (userId) => principalFromUser(world.users.docs.find((user) => user._id === userId), API_TOKEN_SCOPES);
   const run = (principal, action, input = {}) => world.registry.run(principal, action, input).then((result) => result.body);
   const facts = async (userId, list) => { for (const [kind, text] of list) await profile.store.add(userId, { kind, text }); };
-  return { world, profile, ideas, sent, drafted, answers, locks, stand, as, person, run, facts };
+  return { world, profile, ideas, sent, drafted, answers, locks, stand, reads, as, person, run, facts };
 }
 const PM = [["role", "Product manager"], ["team", "Six designers on the mobile app"], ["routine", "Plans sprints in Linear every Monday"], ["work", "Triages the bug queue every morning"]];
 
@@ -537,4 +545,141 @@ test("the line's words: how many, a quiet hint only while it is closed, and what
   const line = app("imports/ui/components/personal/ForYouLine.jsx");
   assert.match(line, /aria-expanded=\{open\}/);
   assert.match(line, /\{open && \(line \|\| fresh\) && \(/, "closed, the section is not there, so it asks for nothing");
+});
+
+// ---- the same board with the tool's real items (stand-in: enterprise/server/tool-work.mjs has its own test) ----
+const pull = (id, title, lane, extra = {}) => ({ id: id.repeat(12), url: `https://github.com/northwind/ledger/pull/${extra.n ?? 1}`, title, where: `ledger#${extra.n ?? 1}`, by: "mira-w", on: "2026-12-20T10:00:00Z", lane, ...extra });
+const WORK = { items: [pull("a", "Post interest on the last business day", "approved", { n: 412 }), pull("b", "Round half to even", "review", { n: 415, by: "tomasz", asked: true })], total: 14, partial: false,
+  scopeKind: "owner", scopes: [{ key: "northwind", label: "northwind", count: 2 }, { key: "mira-w", label: "mira-w", count: 1 }] };
+const cardsOf = (w, shareId) => w.world.slate(shareId).creative.model.workshop.cards.map((card) => [card.label, card.laneId]);
+
+async function builtPrs(t, stand = {}) {
+  const w = await makeWorld(t, { tools: { owner: [GITHUB] } });
+  Object.assign(w.stand, { board: INVENTED, work: WORK }, stand);
+  const [idea] = await ideasOf(w, [PRS, IDEAS[1], IDEAS[2]]);
+  const { shareId } = await w.as("owner")("personal.ideas.build", { ideaId: idea.id });
+  return { ...w, shareId, source: () => w.world.slate(shareId).options.boardSource.main, boards: w.world.deps.toolBoards, me: w.person("owner") };
+}
+
+test("Build it fills the board with their own pull requests, each with its link, and says how many more there are", async (t) => {
+  const w = await builtPrs(t);
+  assert.deepEqual(cardsOf(w, w.shareId), [["Post interest on the last business day · ledger#412 · mira-w · Dec 20", "approved"], ["Review: Round half to even · ledger#415 · tomasz · Dec 20", "review"]]);
+  assert.equal(w.world.slate(w.shareId).creative.model.workshop.cards[0].asNote.link.data, "https://github.com/northwind/ledger/pull/412");
+  assert.equal(sourceWords(w.source()).text, "2 pull requests from your GitHub, and 12 more on GitHub.");
+  assert.equal(w.drafted.length, 0);
+  // the library draft they may share keeps the lanes alone: no title of theirs is in it
+  const [item] = await w.world.library.items.find({ authorId: "owner" }).toArray();
+  assert.doesNotMatch(JSON.stringify(item), /interest|northwind/);
+});
+
+test("a read that failed says so and keeps the cards of the last one; none is said only when the tool answered none", async (t) => {
+  const w = await builtPrs(t, { workError: "unavailable" });
+  assert.deepEqual([cardsOf(w, w.shareId), w.source().state, sourceWords(w.source()).text], [[], "failed", "Slatebox could not read your GitHub just now, so this board is empty."]);
+  w.stand.workError = null;
+  assert.equal((await w.boards.read(w.me, { shareId: w.shareId })).source.state, "filled");
+  for (const [code, state] of [["needs_sign_in", "sign_in"], ["not_connected", "connect"], ["not_allowed", "not_allowed"], ["tools_changed", "not_allowed"], ["busy", "failed"]]) {
+    w.stand.workError = code;
+    const { source } = await w.boards.read(w.me, { shareId: w.shareId });
+    assert.equal(source.state, state, code);
+    assert.match(sourceWords(source).text, /its cards are from an earlier look/);
+    assert.equal(cardsOf(w, w.shareId).length, 2);
+  }
+  Object.assign(w.stand, { workError: null, work: null });
+  const { source } = await w.boards.read(w.me, { shareId: w.shareId });
+  assert.deepEqual([source.state, cardsOf(w, w.shareId)], ["none", []]);
+  assert.match(sourceWords(source).text, /^You have no open pull requests on GitHub/);
+});
+
+test("the one question: a name that was shown reads only that, everything is chosen before, another name is refused", async (t) => {
+  const w = await builtPrs(t);
+  assert.equal(w.source().scope, null);
+  await w.boards.read(w.me, { shareId: w.shareId, scope: "northwind" });
+  assert.deepEqual([w.reads.at(-1).scope, w.source().scope, w.source().scopes.length], ["northwind", "northwind", 2]);
+  await w.boards.read(w.me, { shareId: w.shareId });
+  assert.equal(w.reads.at(-1).scope, "northwind", "read again keeps what they chose");
+  await w.boards.read(w.me, { shareId: w.shareId, scope: null });
+  assert.equal(w.source().scope, null);
+  const before = w.reads.length;
+  await assert.rejects(w.boards.read(w.me, { shareId: w.shareId, scope: "somebody-else" }), (error) => error.code === "invalid_request");
+  assert.equal(w.reads.length, before);
+});
+
+test("kept up to date: said on the slate, kept by a failed read and by another choice, and taken off without reading", async (t) => {
+  const w = await builtPrs(t);
+  assert.equal("keep" in w.source(), false);
+  await w.boards.read(w.me, { shareId: w.shareId, keep: true });
+  assert.equal(w.source().keep, true);
+  w.stand.workError = "unavailable";
+  await w.boards.read(w.me, { shareId: w.shareId });
+  assert.deepEqual([w.source().keep, w.source().state], [true, "failed"]);
+  w.stand.workError = null;
+  await w.boards.read(w.me, { shareId: w.shareId, scope: "northwind" });
+  assert.equal(w.source().keep, true);
+  const before = w.reads.length;
+  const { source } = await w.boards.read(w.me, { shareId: w.shareId, keep: false });
+  assert.deepEqual(["keep" in source, source.state, w.reads.length], [false, "filled", before]);
+  await assert.rejects(w.boards.read(w.person("other"), { shareId: w.shareId, keep: false }), (error) => error.code === "not_found");
+});
+
+test("a guest's board opens with its lanes, reads nothing and says to sign up", async (t) => {
+  const w = await builtPrs(t);
+  w.stand.guest = true;
+  const before = w.reads.length;
+  const { source } = await w.boards.read(w.me, { shareId: w.shareId });
+  assert.deepEqual([source.state, sourceWords(source).act, w.reads.length], ["sign_up", "signup", before]);
+  assert.match(sourceWords(source).text, /^Sign up, and you can connect your GitHub/);
+});
+
+test("whose board it is: nobody else reads into it, and no tool is read for a class or a student", async (t) => {
+  const w = await builtPrs(t);
+  w.world.slate(w.shareId).editors = ["other"];
+  const before = w.reads.length;
+  await assert.rejects(w.boards.read(w.person("other"), { shareId: w.shareId }), (error) => error.code === "not_found");
+  w.stand.student = true;
+  await assert.rejects(w.boards.read(w.me, { shareId: w.shareId }), (error) => error.code === "not_here");
+  assert.match((await w.boards.make(w.me, { shareId: w.shareId, message: "a board of my open PRs" })).reply, /No tool is read on a class/);
+  assert.equal(w.reads.length, before);
+});
+
+// the idea about no tool (one that names a tool nobody connected is not offered, so its place in the list moves)
+const general = (ideas) => ideas.find((idea) => idea.title === IDEAS[1].title).id;
+
+test("Ask Slatebox, \"a board of my open PRs\": the board lands on this slate, filled, and says private titles are on it", async (t) => {
+  const w = await makeWorld(t, { tools: { owner: [GITHUB] } });
+  w.stand.work = WORK;
+  const ideas = await ideasOf(w, IDEAS);
+  const { shareId } = await w.as("owner")("personal.ideas.build", { ideaId: general(ideas) });
+  const boards = w.world.deps.toolBoards, me = w.person("owner");
+  const made = await boards.make(me, { shareId, message: "Make a board of my open PRs" });
+  assert.match(made.reply, /2 pull requests from your GitHub, and 12 more on GitHub\. Titles can come from private repositories/);
+  const [boardId] = Object.entries(made.sources).find(([, source]) => source?.from === "tool");
+  assert.notEqual(boardId, "main");
+  assert.equal(w.world.slate(shareId).options.boardSource[boardId].state, "filled");
+  // the slate had its name; one still untitled takes the board's, and the page is told
+  assert.equal(made.named, undefined);
+  // asked again: the board that is there is read again, no second one
+  assert.match((await boards.make(me, { shareId, message: "a board of my open PRs" })).reply, /here already/);
+  assert.equal(Object.values(w.world.slate(shareId).options.boardSource).filter((source) => source?.from === "tool").length, 1);
+  // not connected: the same board, empty, with Connect
+  const v = await makeWorld(t, { tools: { owner: [] } });
+  v.stand.workError = "not_connected";
+  const other = await ideasOf(v, IDEAS.map((idea) => ({ ...idea, tools: [] })));
+  const slate = await v.as("owner")("personal.ideas.build", { ideaId: general(other) });
+  assert.match((await v.world.deps.toolBoards.make(v.person("owner"), { shareId: slate.shareId, message: "a board of my open PRs" })).reply, /GitHub is not connected, so this board is empty/);
+});
+
+test("on a slate others can open, nothing of theirs is put there before they press it; an editor of somebody's slate is told", async (t) => {
+  const w = await makeWorld(t, { tools: { owner: [GITHUB], other: [GITHUB] } });
+  Object.assign(w.stand, { work: WORK, shared: true });
+  const ideas = await ideasOf(w, IDEAS);
+  const { shareId } = await w.as("owner")("personal.ideas.build", { ideaId: general(ideas) });
+  const boards = w.world.deps.toolBoards;
+  const made = await boards.make(w.person("owner"), { shareId, message: "a board of my open PRs" });
+  assert.equal(w.reads.length, 0);
+  assert.match(made.reply, /Others can open this slate, so Slatebox has not put your pull requests on it/);
+  const [boardId] = Object.entries(made.sources).find(([, source]) => source?.from === "tool");
+  assert.equal((await boards.read(w.person("owner"), { shareId, boardId })).source.state, "filled");
+  w.world.slate(shareId).editors = ["other"];
+  assert.match((await boards.make(w.person("other"), { shareId, message: "a board of my open PRs" })).reply, /only on a slate of your own/);
+  assert.equal(w.reads.length, 1);
 });

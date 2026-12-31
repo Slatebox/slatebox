@@ -71,7 +71,7 @@ export const STAYS_BEHIND = Object.freeze({
   workshopRooms: 'made again from the slate', learnSessions: 'a group exercise, by the account that took part', learnAssignments: 'a class gives its assignments to who is in it', courseRatings: 'one rating for a course: the account from before gives its own',
   audit: 'the log', auditEvents: 'the log', teamInvitations: 'the team\'s', teamJoinRequests: 'the team\'s', githubInstallations: 'no student has any',
   slateWalkthroughAudio: 'named by its walkthrough, which comes along', slateSounds: 'goes with its slate, which comes along', slateSoundUses: 'a count for a day', 'files.files': 'a file a slate that came along shows is kept (upload-removal.js)', linkPhotos: 'says who added a photo',
-  designRuns: 'a design under way: the slate it is for comes along', libraryVersions: 'says who made a version; its item comes along', libraryEvents: 'a record of what was done',
+  designRuns: 'a design under way: the slate it is for comes along', designPages: 'what a page on a slate that comes along was made of', libraryVersions: 'says who made a version; its item comes along', libraryEvents: 'a record of what was done',
   learnMovedResults: 'scores a team brought from its old server; no student account came with one',
   learnCertificateMoves: 'the closed account\'s own move; its certificates come along as they are, a moved one still moved',
   issuedCredentials: 'its certificate comes along', courseReports: 'a report, for whoever reviews it', courseSuggestions: 'an outline, made again when asked for', learnMailOptOuts: 'by address, and a student has none',

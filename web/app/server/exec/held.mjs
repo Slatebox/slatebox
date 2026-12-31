@@ -13,8 +13,8 @@ export const WAITS_MS = 24 * 60 * 60_000
 export const SEAL_MOST = 1_500_000
 const OPEN_MOST = 24 * 1024 * 1024, IV = 12, TAG = 16
 
-/** secret() → the text every server of this app shares (common/presence-secret.mjs). */
-export function createHeld({ secret, now = Date.now }) {
+/** secret() → the text every server of this app shares (common/presence-secret.mjs). orFree(fn): fn, and what was charged in it comes back when it throws (metering/context.mjs shownOrFree). */
+export function createHeld({ secret, now = Date.now, orFree = (fn) => fn() }) {
   const keyFor = () => createHmac('sha256', String(secret())).update('a preview that waits for Keep').digest()
   const whose = (key, { uid, boardId }) => Buffer.from(JSON.stringify([key, uid, boardId]))
 
@@ -53,7 +53,7 @@ export function createHeld({ secret, now = Date.now }) {
       return true
     } catch { return false }
   }
-  /** A method whose answer shows a preview, that preview sealed in it. */
-  const sealing = (key, run) => async function sealedAnswer(...args) { return sealed(this.connection, key, await run.apply(this, args)) }
+  /** A method whose answer shows a preview, that preview sealed in it. One that ends in an error showed nothing, and costs nothing (orFree). */
+  const sealing = (key, run) => async function sealedAnswer(...args) { return orFree(async () => sealed(this.connection, key, await run.apply(this, args))) }
   return { hold, find, sealed, bring, sealing }
 }

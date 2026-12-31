@@ -63,7 +63,7 @@ test('a page that is named is the one, then the one selected, then the one in vi
   assert.equal(about(chosen), of('A4')); assert.match(chosen.reply, /^This is the A4\./)
   // nothing selected, nothing named
   const seen = await w.ask('is it ready to print?')
-  assert.equal(about(seen), of('Poster')); assert.match(seen.reply, /^I took the poster, 18 x 24 in, the page in view\. For another one, say “check the (?:A4|Letter)”\.$/)
+  assert.equal(about(seen), of('Poster')); assert.match(seen.reply, /^I took the poster, 18 x 24 in, the page in view\. Bleed and cut lines are not here yet, so tell your printer it has none\. For another one, say “check the (?:A4|Letter)”\.$/)
   // the view on empty canvas: a page made for paper of the design, and no question
   see.page = null
   const none = await w.ask('print it')
@@ -190,4 +190,18 @@ for (const kind of KINDS) test(`“make the words bigger”, on every ready-made
   }
   assert.ok(grew > 0)
   assert.deepEqual(problems, [])
+})
+test('asked about a print, the answer says there is no bleed; asked anything else, or of a size for a screen, it does not', async () => {
+  const NONE = /Bleed and cut lines are not here yet, so tell your printer it has none\./
+  const { w, pages } = await open('flyer', 'unzipped'), paper = [pages[0].id]
+  for (const text of ['is it ready to print?', 'will it print well?', 'is the letter ready to print?', 'get it ready to print', 'print it']) assert.equal((await w.ask(text, paper)).reply.match(new RegExp(NONE, 'g'))?.length, 1, text)
+  for (const text of ['is it ready to post?', 'check it', 'does everything fit', 'download it']) assert.doesNotMatch((await w.ask(text, paper)).reply, NONE, text)
+  await w.ask('a post and a story of this'); await w.ask('keep it')
+  const post = readPages(w.nodes()).find((page) => page.name === 'Post')
+  assert.doesNotMatch((await w.ask('is the post ready to print?', [post.id])).reply, NONE)
+})
+test('the reply over found pictures does not say whose they are: nobody knows before they are found', async () => {
+  const { w } = await open('flyer', 'unzipped')
+  const { reply, attach } = await w.ask('find a picture of an orchard')
+  assert.equal(attach.intent.card, 'pictures'); assert.equal(reply, 'Choose a picture.')
 })

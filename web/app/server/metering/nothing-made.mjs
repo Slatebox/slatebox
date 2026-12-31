@@ -78,6 +78,24 @@ export async function takeLoss(io, { userId, costMicros, now }) {
   await io.inc(`global:${dayKey(now)}`, { givenBackMicros: costMicros })
 }
 
+/**
+ * Before Slatebox does a paid request's thing once more inside it, its charges still waiting (context.mjs secondTry): what the try costs is
+ * Slatebox's, so it is asked for and counted on the person's day, by the limits of a second try above. costMicros: what the first one took,
+ * for what this one will; tryCost puts it right once that is known. → whether it may begin
+ */
+export async function takeTry(io, { userId, costMicros, now }) {
+  const most = [{ sum: { givenBack: 1 }, max: SECOND_TRIES_PER_DAY - 1 }, { sum: { givenBackMicros: 1 }, max: SECOND_TRY_MICROS_PER_DAY - costMicros }]
+  if (!await io.incIf('counters', `user:${userId}:${dayKey(now)}`, { givenBack: 1, givenBackMicros: costMicros }, most, now)) return false
+  await io.inc(`global:${dayKey(now)}`, { givenBackMicros: costMicros })
+  return true
+}
+/** A try that was counted with costMicros took moreMicros more than that (or less). */
+export async function tryCost(io, { userId, moreMicros, now }) {
+  if (!moreMicros) return
+  await io.inc(`user:${userId}:${dayKey(now)}`, { givenBackMicros: moreMicros })
+  await io.inc(`global:${dayKey(now)}`, { givenBackMicros: moreMicros })
+}
+
 const paidFor = (one) => Boolean(one && PAID.has(one.route) && one.refs?.length)
 
 // What was paid becomes Slatebox's cost, µ$. counted: this slate is among the person's day already. trying: only so that Slatebox may

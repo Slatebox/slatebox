@@ -93,6 +93,7 @@ export default defineAction({
       operations: { type: 'array', items: { type: 'object' }, description: 'mode preview: the operations it would place.' },
       cost: costOutput,
       leftOut: { type: 'string', description: 'What was left out so the page fits on one page, in plain words ("Left out: ... Ask for a second page to include them."). Tell the person. Absent when nothing was.' },
+      says: { type: 'string', description: 'Which of the person\'s own facts are missing on it, or that what is on it is made up, in their language. Tell the person. Absent when neither is so.' },
       message: { type: 'string' },
     },
     required: ['ok', 'mode', 'shareId', 'outcome', 'notes', 'message'],
@@ -129,7 +130,7 @@ export default defineAction({
     let cost = null
     // what a board still hides (plan.mjs readersSlate), and what fitting the page into one plan left out (pipeline.mjs): said with the result, never silently
     let hidden = []
-    let leftOut = ''
+    let leftOut = '', says = ''
     let ofClassSlate = null
     if (input.planId !== undefined) {
       const kept = await service.plans.get(principal.userId, input.planId)
@@ -137,6 +138,7 @@ export default defineAction({
       ;({ content, variants, prompts } = kept)
       ofClassSlate = kept.ofClassSlate ?? null
       leftOut = typeof kept.leftOut === 'string' ? kept.leftOut : ''
+      says = typeof kept.says === 'string' ? kept.says : ''
       frame ??= kept.frame
     } else if (input.content !== undefined) {
       content = input.content
@@ -151,6 +153,7 @@ export default defineAction({
       cost = planned.cost
       hidden = planned.hidden
       leftOut = typeof planned.plan.leftOut === 'string' ? planned.plan.leftOut : ''
+      says = planned.plan.says ?? ''
       variants = planned.plan.variants.map(({ variantId, styleId, layout, fixes }) => ({ variantId, styleId, layout, fixes }))
     }
     made.planId = planId
@@ -184,7 +187,7 @@ export default defineAction({
     const said = landed.body.outcome === 'suggested'
       ? `Suggested "${content.title}" on the slate (${notes} notes) for people to keep or discard.`
       : landed.body.outcome === 'preview' ? `"${content.title}" would place ${notes} notes.` : `Made "${content.title}" (${notes} notes).`
-    const told = [said, leftOut, ...hidden.map((words) => `${words}, so this was made without ${/^1 note /.test(words) ? 'it' : 'them'}.`)].filter(Boolean).join(' ')
+    const told = [said, leftOut, says, ...hidden.map((words) => `${words}, so this was made without ${/^1 note /.test(words) ? 'it' : 'them'}.`)].filter(Boolean).join(' ')
     const charged = ctx.mode === 'preview' ? await shownWords(service, planId) : ''
     return {
       status: landed.status,
@@ -193,7 +196,7 @@ export default defineAction({
         title: content.title, variant: { variantId: picked.variantId, ...look }, notes, planId,
         // the other looks of the plan, so a person can compare them and use another (the conversation's picker)
         ...(planId && variants.length > 1 && { looks: variants.map(({ variantId, styleId, layout, fixes }) => ({ variantId, styleId, layout, fixes: fixes || [] })) }),
-        ...(landed.body.suggestions && { suggestions: landed.body.suggestions }), ...(ctx.mode === 'preview' && { operations }), ...(cost && { cost }), ...(leftOut && { leftOut }), message: told + (charged && ` ${charged}`),
+        ...(landed.body.suggestions && { suggestions: landed.body.suggestions }), ...(ctx.mode === 'preview' && { operations }), ...(cost && { cost }), ...(says && { says }), ...(leftOut && { leftOut }), message: told + (charged && ` ${charged}`),
       },
     }
   }),

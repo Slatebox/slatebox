@@ -68,12 +68,18 @@ const CALLED = [
   [/when it starts, or the only time\?/, '(?:when )?(?:it )?(?:starts?|the start)', '(?:the )?only (?:time|one)'],
   [/^Does it still end at /, '(?:yes|yeah|yep|it does|same end)(?: it does)?', '(?:no|nope|nah)(?:[, ]+(?:it (?:doesn[\'’]?t|ends later)|later))?'],
 ].map(([asks, first, second]) => [asks, one(first), one(second)])
+// "5 am or 5 pm?": "pm", "5 pm", "in the evening". "At night" is 9 pm and 1 am; "noon" answers only where 12 was asked about, beside any
+// other hour it is another time.
+const HALF = one('(?:(?:it[\'’]?s|it is|make it|at) )*(?:(?<clock>\\d{1,2}(?::\\d{2})?) ?)?(?:(?<am>a\\.?m|(?:in )?(?:the )?morning)|(?<pm>p\\.?m|(?:in )?(?:the )?(?:afternoon|evening))|(?<night>(?:at )?night)|(?<twelve>midnight|noon))\\.?')
 /**
  * What is said right after a question that offered what to say: { say } the one they mean, { none } neither, { which } a yes to a
  * question with two answers. Null when it is something else, which is read as it always is.
  */
 export function answersIt(words, { ask, choices }) {
   const two = choices.length === 2 ? CALLED.find(([asks]) => asks.test(ask)) : null
+  const [, asked] = choices.length === 2 ? /^(?:(\d{1,2}(?::\d{2})?) am or \1 pm|Midnight or noon)\?/.exec(ask) ?? [null, null] : [null, null], half = asked !== null ? HALF.exec(words)?.groups : null
+  const hour = Number.parseInt(asked ?? '12', 10)
+  if (half && (!half.clock || half.clock === (asked ?? '12')) && (!half.twelve || hour === 12)) return { say: choices[half.am || half.twelve === 'midnight' || (half.night && (hour === 12 || hour < 5)) ? 0 : 1] }
   for (const [i, how] of (two?.slice(1) ?? []).entries()) if (how.test(words)) return { say: choices[i] }
   if (NOT_IT.test(words)) return { none: true }
   if (choices.length > 1 && FIRST.test(words)) return { say: choices[0] }

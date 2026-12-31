@@ -8,6 +8,7 @@ import { refusing } from '../personal/meteor'
 import { createComponentDrafts, COMPONENT_DRAFT_WORDS } from './component-draft.mjs'
 import { Slates } from '../../imports/api/common/models'
 import { learn } from '../learn/meteor'
+import { connectedTools } from '../profile/integration-hooks.mjs'
 
 const WORDS = { 'sign-in': COMPONENT_DRAFT_WORDS.guest, guest: COMPONENT_DRAFT_WORDS.guest }
 
@@ -24,6 +25,8 @@ export function createAppComponentDrafts(shared) {
       if (!slate) throw Object.assign(new Error('The new slate could not be found.'), { status: 500, code: 'draft_failed' })
       await learn.keys.set(slate._id, boardId, keys, { by: userId })
     },
+    connectedTools: (userId) => connectedTools(userId),
+    fill: (principal, input) => shared.toolBoards.fill(principal, input),
     library: {
       canBuildDrafted: (principal) => shared.library.canBuildDrafted(principal),
       buildDrafted: (principal, input) => shared.library.buildDrafted(principal, input),

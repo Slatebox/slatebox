@@ -196,6 +196,7 @@ const PRESSES = {
   'designDrawings.run': [pane, { id: `lib:${FOX}`, visibility: 'team' }, SHARED_FOX, { here: true }],
   'canvasConversation.preview': [say, 'share my fox drawing with my team', SHARED_FOX, { here: true }],
   // (which logo it reads: scripts/design-team-logo-call.test.mjs)
+  'canvasConversation.teamKit': [beside('canvasConversation.teamKit'), 'sharesheet', null, { here: true }],
   'canvasConversation.teamLogo': [beside('canvasConversation.teamLogo'), 'sharesheet', null, { here: true }],
   'team.fromSlate': [beside('team.fromSlate'), { shareId: 'sharesheet', team: true, project: false }, () => count('teamInvitations', { userId: 'di', orgId: 'A' }), { here: true }],
   'team.export': [beside('team.export'), {}, () => count('teamTransferTickets', { kind: 'export', orgId: 'A' })],

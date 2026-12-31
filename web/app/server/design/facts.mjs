@@ -5,7 +5,8 @@
 // words beside it. A value on the page is turned round only when three things hold: the words beside it there are not the
 // ones beside it in the request, it has words of its own there, and those words have another value of the same sort. So a
 // value set alone, or one the request says little about, is never called wrong. Pure.
-import { daysMeant, monthsIn, surelyDays, weekdaysIn, weekdaysNamed } from './given.mjs'
+import { datesAsked } from '../../imports/api/common/design/request.mjs'
+import { daysMeant, letterDays, monthsIn, surelyDays, weekdaysIn, weekdaysNamed } from './given.mjs'
 import { isEnglish } from './when-said.mjs'
 
 const plain = (text) => String(text ?? '').normalize('NFKD').replace(/\p{M}+/gu, '').toLowerCase().replace(/[’‘`´]/g, "'")
@@ -37,9 +38,19 @@ const YEAR = /(\d{1,2}(?:st|nd|rd|th)?),\s+(?=(?:19|20)\d\d\b)/g
 // the size of the page is not a fact on it
 const SIZES = /\d+(?:\.\d+)?\s*(?:"|in(?:ch(?:es)?)?|cm|mm)?\s*[x×]\s*\d+(?:\.\d+)?/gi
 
+// "April Rose turns 5", "Mei-Ling", "for June": a month is one beside a number, behind a word that says when, or in a row of months. By itself it is a name
+const WHEN_BEFORE = /(?:\d(?:st|nd|rd|th|\.)?\s+(?:of\s+|de\s+|do\s+)?|(?:^|[^\p{L}])(?:in|im|en|em|since|until|till|til|by|before|after|through|thru|during|from|this|next|last|every|each|early|mid|late|end of|start of|month of|seit|bis|ab|ende|anfang|mitte|desde|hasta|ate|depuis|jusqu'en|fin)[\s-]+)$/u
+const aMonth = (said, from, word) => {
+  const before = said.slice(Math.max(0, from - 14), from), after = said.slice(from + word.length, from + word.length + 14)
+  if (/^-\p{L}/u.test(after) && !monthsIn(after.slice(1).split(/[^\p{L}]/u)[0]).size) return false
+  return WHEN_BEFORE.test(before) || /^\.?,?\s+(?:the\s+)?\d/u.test(after) || monthsIn((/^\s*(?:-|–|to|and|&|\/|,|or|y|e|et|und|bis|a)\s*(\p{L}+)/u.exec(after) ?? [])[1] ?? '').size > 0 || monthsIn((/(\p{L}+)\s*(?:-|–|to|and|&|\/|,|or|y|e|et|und|bis|a)\s*$/u.exec(before) ?? [])[1] ?? '').size > 0
+}
+// "Lindenweg 8", "Calle Mayor 12": the number behind the name of a street is part of that name, and no value of what comes next
+const STREET_THEN = /(?:(?<!\p{L})\p{L}{2,}(?:weg|strasse|str|gasse|allee|platz|ring|damm|ufer|straat|laan)\.?|(?<!\p{L})(?:calle|avenida|avda|plaza|paseo|rua|travessa|via|viale|piazza)(?: \p{L}+){1,4}),? ?$/u
 /** The stretches of a text, each a list of { word } and { value, sort: day | month | phone | time | date | money | share | any }. */
 function stretches(text) {
-  const said = plain(text).replace(SIZES, ' ').replace(YEAR, '$1 ')
+  // ("olive oil cake 11 / poached quince, bay cream 12": a slash behind a price ends the dish)
+  const said = plain(text).replace(SIZES, ' ').replace(YEAR, '$1 ').replace(/(\d)\s+\/\s+(?=\p{L})/gu, '$1; ')
   const out = [[]]
   let comma = false
   for (const match of said.matchAll(TOKENS)) {
@@ -50,14 +61,15 @@ function stretches(text) {
     if (word) {
       // ("may" is a word of its own, and the month beside a day: "may 8, 2pm")
       const dated = /^(?:may|march|mar)$/.test(word) && (/^\s+\d{1,2}(?![\d:])/.test(after) || /\d(?:st|nd|rd|th)?\s+(?:of\s+)?$/.test(said.slice(Math.max(0, match.index - 9), match.index)))
-      const [day] = weekdaysIn(word), month = dated ? (word === 'may' ? 4 : 2) : [...monthsIn(word)][0]
+      const [day] = weekdaysIn(word), month = dated ? (word === 'may' ? 4 : 2) : aMonth(said, match.index, word) ? [...monthsIn(word)][0] : undefined
       if (day !== undefined && word !== 'sun' && word !== 'mon') last.push({ value: `day${day}`, sort: 'day', said: word })
       else if (month !== undefined) last.push({ value: `month${month}`, sort: 'month', said: word })
       // ("kids eat free tuesday, adults 12": free is a price)
-      else if (word === 'free' && !/(?:gluten|sugar|dairy|smoke|nut|meat|fat|feel|hands|duty|pet|care)[- ]$/.test(said.slice(0, match.index))) last.push({ value: 'free', sort: 'money', free: true, said: word })
+      else if (word === 'free' && !/(?:gluten|sugar|dairy|smoke|nut|meat|fat|feel|hands|duty|pet|care)[- ]$/.test(said.slice(0, match.index))) last.push({ value: 'free', sort: 'money', free: true, said: word, next: /^\s+(\p{L}{3,})/u.exec(said.slice(match.index + whole.length))?.[1] })
       else last.push({ word, said: word })
       continue
     }
+    if (digits && /^\d{1,4}$/.test(digits) && STREET_THEN.test(said.slice(Math.max(0, match.index - 60), match.index)) && !/^(?: ?(?:uhr|h|am|pm|€|\$|euro)\b|[:.]\d| ?[€$])/.test(after)) { last.push({ word: digits, said: digits }); continue }
     const value = number(phone ?? digits)
     let sort = 'any'
     if (phone) sort = 'phone'
@@ -125,6 +137,8 @@ function swaps(text, given) {
     if (!at.words.length) continue
     const theirs = given.filter((each) => each.value === at.value)
     if (!theirs.length) continue
+    // ("free guitar lessons" after "a flyer for free guitar lessons": the free thing itself is named)
+    if (at.free && at.next && theirs.some((each) => each.next && same(each.next, at.next))) continue
     if (at.of && theirs.some((each) => each.of && same(each.of, at.of))) continue
     const its = at.of && theirs.every((each) => each.of) && given.find((each) => each.value !== at.value && each.of && same(each.of, at.of))
     if (its) { wrong.set(at.value, { said: theirs[0].said, own: theirs[0].of, here: at.of, other: its.said }); continue }
@@ -211,7 +225,8 @@ export function turnedRound(pieces, said) {
     }
     // "7 / 4.50 / 3.25" apart from the dishes: nothing says which is which
     const words = plain(text).match(/\p{L}+/gu)?.filter((word) => !SMALL.has(word)) ?? []
-    const alone = list && !words.length && stretches(text).flat().find((each) => priced.some((other) => other.value === each.value))
+    // (a price of a thousand and more is of a house or a car, not of a thing on a list)
+    const alone = list && !words.length && stretches(text).flat().find((each) => !(each.sort === 'money' && Number(each.value) > 999) && priced.some((other) => other.value === each.value))
     if (alone) wrong.push(`${show(text)} stands apart from what it is the price of: put each price in the same piece as its thing`)
   }
   return [...new Set(wrong)]
@@ -222,31 +237,30 @@ const WEEK = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 
 const NEEDED = /\b(?:need|want|due|ready|print\w*|send|finish\w*)\b[^,.;\n]{0,24}\b(?:by|before|for|on)\s+$/i
 /** Weekdays of theirs that are nowhere on the page, by name: not one whose date is there, or one a "Mon to Fri" spans. dates: [{ weekday, day }]. */
 export function daysLeftOut(pieces, said, dates = []) {
-  const page = pieces.join('\n')
-  const on = isEnglish(String(said ?? '')) ? new Set([...weekdaysIn(page), ...surelyDays(page).short.map(({ day }) => day)]) : daysMeant(page)
-  const numbers = new Set((page.match(/\d+/g) ?? []).map(Number))
-  const { words: text, short } = surelyDays(said)
+  const page = pieces.join('\n'), on = isEnglish(String(said ?? '')) ? new Set([...weekdaysIn(page), ...surelyDays(page).short.map(({ day }) => day)]) : daysMeant(page), numbers = new Set((page.match(/\d+/g) ?? []).map(Number)), { words: text, short } = surelyDays(said)
   if (WHOLE_WEEK.test(page)) return []
   // "Fri to Sun" has the Saturday in it
   for (const [, from, to] of page.matchAll(/(\p{L}{3,9})\s*(?:-|–|to|thru|through|until|til+)\s*(\p{L}{3,9})/giu)) {
     const [a] = weekdaysIn(`every ${from}`), [b] = weekdaysIn(`every ${to}`)
     if (a !== undefined && b !== undefined) for (let i = a; i !== b; i = (i + 1) % 7) on.add(i)
   }
-  const adjacentDate = /^s?[\s,.]*(?:the\s+|(?!(?:ore|alle|dalle|from|starting|vanaf|desde|depuis)\s)\p{L}{3,9}\.?\s+)?(\d{1,2})(?![\d:])(?!\s*(?:am|pm|-|–|to|(?:a|à|às|até|bis|tot|alle)\s?\d|(?:h|hrs|uhr|uur|noon|midnight|horas|heures|o['’]clock)(?!\p{L})))/iu
-  const mentions = [...weekdaysNamed(text), ...short]
-  const out = []
+  const out = [], lettered = letterDays(text).flatMap(({ days }) => days), named = [...weekdaysNamed(text), ...short], onPage = (day) => day !== undefined && numbers.has(Number(day))
   for (const [i, name] of WEEK.entries()) {
     if (on.has(i) || dates.some((date) => date.weekday === i && numbers.has(date.day))) continue
-    const omitted = mentions.some(({ word, index, day }) => {
-      if (day !== i) return false
-      if (NEEDED.test(text.slice(0, index))) return false
-      // A date printed next to the day can stand in for it, but a missing date cannot.
-      const date = adjacentDate.exec(text.slice(index + word.length))?.[1]
-      return date === undefined || !numbers.has(Number(date))
-    })
-    if (omitted) out.push(name)
+    const at = named.filter(({ day }) => day === i)
+    // (beside a day of the month that is on the page: "sat may 2". One that is not there stands in for nothing)
+    if (lettered.includes(i) || at.some(({ word, index }) => !NEEDED.test(text.slice(0, index)) && !onPage(/^s?[\s,.]*(?:the\s+|(?!(?:ore|alle|dalle|from|starting|vanaf|desde|depuis)\s)\p{L}{3,9}\.?\s+)?(\d{1,2})(?![\d:])(?!\s*(?:am|pm|-|–|to|(?:a|à|às|até|bis|tot|alle)\s?\d|(?:h|hrs|uhr|uur|noon|midnight|horas|heures|o['’]clock)(?!\p{L})))/iu.exec(text.slice(index + word.length))?.[1]))) out.push(name)
   }
   return out
+}
+
+// (an hour or a price that holds the number of the day: "5 pm", "a las 5 de la tarde" and "5 dollars" are no June 5)
+const DAY_HOUR = "(?:[:.]\\d\\d)? ?(?:(?:-|–|to|bis|a|à) ?\\d{1,2}(?:[:.]\\d\\d)? ?)?(?:[ap]\\.? ?m\\b|uhr|h(?!\\p{L})|hrs|horas|heures|o['’]clock|€|dollars?|euros?|bucks|d[ea] (?:la )?(?:tarde|mañana|manhã|noche|noite))"
+const AT_HOUR = '(?<!(?<!\\p{L})(?:at|um|a las|às|à) )'
+/** Dates of theirs that are nowhere on the page, as they wrote them: not as a date, nor their day as a number of its own. dates: [{ said, month, day }]. */
+export function datesLeftOut(pieces, said, dates = []) {
+  const page = pieces.join('\n'), text = String(said ?? ''), on = datesAsked(page)
+  return dates.filter(({ month, day }) => !on.some((one) => one.day === day && one.month === month) && !new RegExp(`(?<![\\d:]|[$€£] ?)${AT_HOUR}0?${day}(?!\\d|:\\d|${DAY_HOUR})`, 'iu').test(page)).filter((date) => !NEEDED.test(text.slice(0, Math.max(0, text.indexOf(date.said))))).map((date) => date.said)
 }
 
 const FREE = /(?<![\p{L}-])(?:free (?:entry|entrance|admission|parking|delivery|shipping|coffee|food|drinks?|snacks|lunch|pizza|wi-?fi|samples?|lessons?|class(?:es)?|trial|event)|(?:entry|entrance|admission|parking|delivery|event) (?:is )?free|(?<=^|[,;.!\n]\s*)(?:it'?s |all )?free(?=\s*(?:$|[,;.!\n])))(?![\p{L}-])/iu
@@ -260,7 +274,7 @@ export function wordsLeftOut(pieces, said) {
 }
 
 // What a reader must know that begins with a "no". A "no" about the job ("no pictures", "not too funny") is not one.
-const NOTICE = /\b(?:allowed|permitted|need(?:ed)?|necessary|required|refunds?|returns?|exchanges?|cash|cards?|cost|charge|fee|free|smoking|dogs?|pets?|animals|kids|children|parking|alcohol|food|drinks?|glass|experience|reservations?|bookings?|tickets?|appointments?|walk[- ]?ins?|phones?|cameras?|strollers?|deliver\w*|entry|admission|open|hiring)\b/i
+const NOTICE = /\b(?:allowed|permitted|need(?:ed)?|necessary|required|refunds?|returns?|exchanges?|cash|cards?|cost|charge|fee|free|smoking|dogs?|pets?|animals|kids|children|parking|alcohol|food|drinks?|glass|experience|reservations?|bookings?|tickets?|appointments?|walk[- ]?ins?|phones?|cameras?|strollers?|deliver\w*|entry|admission|open|hiring|gifts?|presents?)\b/i
 const JOB = /\b(?:pictures?|photos?|images?|drawings?|illustrations?|graphics?|borders?|fonts?|text|words|colou?rs?|emojis?|clip ?art|logos?|background|make|use|put|include|add|want|look)\b/i
 /** Their notices that begin with a "no" and are nowhere on the page, as they wrote them. */
 export function noticesLeftOut(pieces, said) {
@@ -268,7 +282,8 @@ export function noticesLeftOut(pieces, said) {
   const original = String(said ?? '').split(/[;,\n()]|[.!?](?=\s|$)|:(?=\s+\p{L})/u).map((part) => part.trim()).filter(Boolean)
   return original.filter((part) => {
     const [read] = clauses(part)
-    if (!read?.nots.length || !NOTICE.test(part) || JOB.test(part)) return false
+    // ("open day at Fire Station No. 5": a number, and nothing is forbidden)
+    if (!read?.nots.length || !NOTICE.test(part) || JOB.test(part) || /(?<!\p{L})no$/iu.test(part)) return false
     return !page.some((here) => here.no && read.nots.some((head) => all(head, here.words)))
   }).map((part) => part.replace(/\s+/g, ' ').slice(0, 80))
 }

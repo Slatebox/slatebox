@@ -1,6 +1,7 @@
 // What Ask Slatebox says when something is kept, in sentences a person would say: "Added a retro:
 // Went well, Change and Try, up to three cards each." rather than a log line ("Added Retro · Went
 // well holds 3. Change holds 3."). Pure, so the words are tested (scripts/first-minute.test.mjs).
+import { heldLine } from './design/held-question.mjs'
 
 import replyLanguage from './reply-language.mjs'
 import { agentOutWords, SAYS_OUT } from './agent-out-words.mjs'
@@ -149,7 +150,12 @@ export function besideReply(draft, { board = '' } = {}) {
  * The reply kept in the conversation for a preview that was kept. `addSay` is the library entry's
  * own add message ("Add a retro"), when the catalogue is to hand: it names the board as people say it.
  */
-export function keptReply(draft, { addSay = null } = {}) {
+export function keptReply(draft, more = {}) {
+  // (a question about a number on the page is not over with Keep)
+  const said = keptSaid(draft, more), held = heldLine(draft.tell)
+  return held && !said.includes(held) ? `${said} ${held}` : said
+}
+function keptSaid(draft, { addSay = null } = {}) {
   if (draft.format === 'design') return `Added the ${draft.title || 'design'}. Every word and shape on it can be changed.`
   // a change of what was there is said by what changed (what-changed.mjs), never as if notes had been drawn
   if (draft.what?.length && !draft.repaints && !draft.said && !draft.canvas?.nodes?.length && (!draft.drawing || draft.drawing.change)) return `Done. ${draft.what.join(' ')}${draft.tell ? ` ${stop(draft.tell)}` : ''}`
@@ -195,6 +201,7 @@ const SAYS_COST = /\b(?:not charged|weren't charged|nothing was charged|didn't u
 function whyNoChange(error, { builder = false, design = null } = {}) {
   // no answer came, and the cause is ours (reason out, with the sentence as its message): said the same whatever was asked for
   if (error?.reason === 'out') return SAYS_OUT.test(error.message ?? '') ? error.message : agentOutWords()
+  if (error?.reason === 'slow') return `${design ? `The ${design}` : 'That'} took longer than I wait for, so I stopped. Your words are still here: try again, or ask for a little less at once.`
   // a flyer, a menu, a card: what happened and what to do, with nothing about programs, plans or models
   if (design) return `I couldn't finish the ${design} this time. Your words are still here: try again, or tell me in one line what it must say.`
   if (error?.reason === 'placeholder') return 'I came up with only placeholder notes for that, so nothing was added. Tell me what the notes should say, for example "web app, API, database, queue and workers".'
@@ -244,13 +251,24 @@ function draftProblem(error) {
 const DESIGN_STEPS = { idea: 'Finding an idea…', draw: 'Trying a few ideas…', look: 'Looking at them side by side…', finish: 'Finishing the best one…', repair: 'Looking once more…' }
 export const designStepWords = (step, { shown = false } = {}) => `${DESIGN_STEPS[step] ?? 'Finishing…'}${shown ? ' You can keep this one now.' : ''}`
 
-/** What the person is told about a design's words: the line written for them, and what of theirs is not on it. */
-export const designWordNotes = ({ ours = null, left = [], say = '' } = {}) => [
-  ...(ours ? [`I wrote one line for you: “${ours}”`] : []),
-  ...(left?.length ? [`Not on it, from what you gave: ${left.join('; ')}. Add it after you keep this, or ask again.`] : []),
-  // (what was put right in their words: "I wrote mom's and January.")
-  ...(say ? [say] : []),
-]
+// (French has a space before its colon)
+const NOT_ON_IT = {
+  en: ['Not on it', 'from what you gave', 'Add it after you keep this, or ask again.'], es: ['No está en la página', 'de lo que me diste', 'Añádelo después de conservarla o pídelo otra vez.'], pt: ['Não está na página', 'do que você me deu', 'Adicione depois de guardá-la ou peça de novo.'],
+  fr: ['Ne figure pas sur la page ', 'parmi ce que vous avez donné ', 'Ajoutez-le après l’avoir gardée ou redemandez.'], de: ['Nicht auf der Seite', 'von dem, was du geschrieben hast', 'Füge es nach dem Behalten hinzu oder frag noch einmal.'],
+}
+/** What of theirs is not on a design, in the language they asked in: "Not on it: Dana Reyes; No dogs allowed." */
+export const notOnIt = (left, lang = 'en') => `${(NOT_ON_IT[lang] ?? NOT_ON_IT.en)[0]}: ${left.join('; ')}.`
+
+/** What the person is told about a design's words: the line written for them, and what of theirs is not on it. landed: it is on the slate, no Keep is ahead. */
+export const designWordNotes = ({ ours = null, left = [], lang = 'en', say = '' } = {}, { landed = false } = {}) => {
+  const [missing, given, add] = NOT_ON_IT[lang] ?? NOT_ON_IT.en
+  return [
+    ...(ours ? [`I wrote one line for you: “${ours}”`] : []),
+    ...(left?.length ? [landed ? notOnIt(left, lang) : `${missing.trim()}, ${given}: ${left.join('; ')}. ${add}`] : []),
+    // (what was put right in their words: "I wrote mom's and January.")
+    ...(say ? [say] : []),
+  ]
+}
 
 /** Kept a second time while the first Keep is still saving. */
 export const DESIGN_LANDING = 'That design is being put on the slate now. Give it a moment.'

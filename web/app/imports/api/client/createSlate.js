@@ -122,12 +122,15 @@ async function createSlate(
   let defaultPreset = null
   const fonts = {}
 
-  if (!offline && Meteor.user() && Meteor.user().orgId) {
+  // A stored slate is shown in the style of its own team, whichever one this person has open (server: styleOfSlate); a new one starts on
+  // that of the open team. Somebody in no team asks only where the slate has no background of its own.
+  const ofSlate = !isNew && newSlate.shareId ? { slate: newSlate.shareId } : {}
+  if (!offline && (Meteor.user()?.orgId || (ofSlate.slate && !newSlate.options?.containerStyle))) {
     // The team's one slate style: the brand kit's default preset (the newest one not removed).
     try {
       const matchingSettings = await callForTeam(
         CONSTANTS.methods.organizationSettings.getByQuery,
-        { ...DEFAULT_PRESET_QUERY }
+        { ...DEFAULT_PRESET_QUERY, ...ofSlate }
       )
       defaultPreset = teamStyle(matchingSettings)
     } catch (error) {
@@ -141,7 +144,7 @@ async function createSlate(
       try {
         const typography = await callForTeam(
           CONSTANTS.methods.organizationSettings.getByQuery,
-          { type: 'typography' }
+          { type: 'typography', ...ofSlate }
         )
         ;(typography ?? []).forEach((setting) => {
           if (setting?.value?.name && setting.value.value) fonts[setting.value.name] = setting.value.value

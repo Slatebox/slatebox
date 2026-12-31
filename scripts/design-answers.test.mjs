@@ -36,8 +36,8 @@ test('days, months and slips are right on every one, lines begin with a capital,
     }
   }
   const [first, second] = ALL.filter(({ id }) => id === 'o01').map((each) => read(each))
-  assert.deepEqual(first.words.map(({ text }) => text), ["My mom's 70th birthday", 'Gloria. No gifts please she means it.', 'Saturday January 30', 'At 5pm', 'Our house 418 Larch Street'])
-  assert.deepEqual(second.words.map(({ text }) => text), ['Gloria', "My mom's 70th birthday", 'Saturday January 30 at 5pm', 'Our house 418 Larch Street', 'No gifts please she means it'])
+  assert.deepEqual(first.words.map(({ text }) => text), ["My mom's 70th birthday", 'Gloria. No gifts please', 'Saturday January 30', 'At 5pm', 'Our house 418 Larch Street'])
+  assert.deepEqual(second.words.map(({ text }) => text), ['Gloria', "My mom's 70th birthday", 'Saturday January 30 at 5pm', 'Our house 418 Larch Street', 'No gifts please'], '"she means it" is said to us (asides.mjs)')
   assert.equal(first.say, "I wrote mom's, Saturday and January.")
 })
 

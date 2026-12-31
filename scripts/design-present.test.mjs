@@ -411,16 +411,16 @@ test('the bar: one page has nothing to play, no Next and no counter; two pages a
   }
 })
 
-test('Publish names a photo place that is empty, once for a press, and publishes all the same', async () => {
+test('Publish names a photo place that is empty, once for the same state, and publishes all the same', async () => {
   const drawn = await finished('business-card', 'long-leash'), page = await present(photoOn(drawn, 'Back', 'photo'))
   try {
     await page.publish()
     assert.equal(page.sent().length, 0, 'nothing yet')
-    assert.match(page.find('[data-empty-photo="publish"]').textContent, /The photo place on “Back” is still empty\.Visitors see a plain area there\./)
-    await page.press('[data-empty-photo-anyway]')
+    assert.match(page.find('[data-unfinished="publish"]').textContent, /The photo place on “Back” is still empty\.Visitors see a plain area there\./)
+    await page.press('[data-unfinished-anyway]')
     assert.equal(page.sent().length, 1, 'published')
     await settle(30) // (the dialog has closed)
-    absent(document, '[data-empty-photo]', 'not asked again for the same press')
+    absent(document, '[data-unfinished]', 'not asked again')
   } finally { await page.close() }
 })
 
@@ -429,8 +429,8 @@ test('"Go to it" closes the presentation and selects the place on the canvas; no
   const page = await present(photoOn(await finished('invitation', 'reef-knot'), 'Invitation', 'photo'))
   try {
     await page.publish()
-    assert.match(page.find('[data-empty-photo="publish"]').textContent, /^The photo place is still empty\./)
-    await page.press('[data-empty-photo-go]')
+    assert.match(page.find('[data-unfinished="publish"]').textContent, /^The photo place is still empty\./)
+    await page.press('[data-unfinished-go]')
     assert.deepEqual([page.open(), page.picked, page.sent().length], [false, ['photo'], 0])
   } finally { await page.close() }
 })
@@ -443,7 +443,7 @@ test('a design without a photo place is published without a word', async () => {
     try {
       assert.deepEqual(page.pages(), slate === post ? ['Post'] : ['Post', 'Wide'], 'a size with a place of its own is a page again')
       await page.publish()
-      if (slate === post) { absent(document, '[data-empty-photo]'); assert.equal(page.sent().length, 1) } else assert.match(page.find('[data-empty-photo]').textContent, /on “Wide”/)
+      if (slate === post) { absent(document, '[data-unfinished]'); assert.equal(page.sent().length, 1) } else assert.match(page.find('[data-unfinished]').textContent, /on “Wide”/)
     } finally { await page.close() }
   }
 })
@@ -460,51 +460,57 @@ test('the words: which page, several places, and a place that has its photo', as
   assert.equal(said([pageOf('Page 1', place('a', { image: '/files/a.jpg' }))]), '')
 })
 
-test('Download names the same place in the same words, once for a press, and goes there or downloads anyway', async () => {
-  const { useEmptyPhotoLine } = await import(`${ui}design/EmptyPhotoLine.jsx`)
+test('Download names the same place in the same words, once for the same state, and goes there or downloads anyway', async () => {
+  const { useUnfinishedLine } = await import(`${ui}design/UnfinishedLine.jsx`)
   const slate = photoOn(await finished('business-card', 'long-leash'), 'Back', 'photo'), picked = [], done = []
   const one = (id) => slate.nodes.find(({ options }) => options.id === id), engine = { getNode: one, selectNodes: (nodes) => picked.push(...nodes.map(({ options }) => options.id)) }
-  const Panel = ({ pages }) => { const empty = useEmptyPhotoLine(engine); return React.createElement('div', null, React.createElement('button', { id: 'go', onClick: () => empty.ask(pages, () => done.push('file')) }), empty.line) }
-  const host = document.getElementById('host'), root = createRoot(host), press = async (selector) => { await act(async () => { host.querySelector(selector).click() }) }
+  const Panel = ({ pages }) => { const empty = useUnfinishedLine(engine); return React.createElement('div', null, React.createElement('button', { id: 'go', onClick: () => empty.ask(pages, () => done.push('file')) }), empty.line) }
+  const host = document.getElementById('host'), root = createRoot(host), press = async (selector) => { await act(async () => { host.querySelector(selector).click() }); await settle() }
   const show = (pages) => act(async () => { root.render(React.createElement(Panel, { pages })) })
   try {
     await show(pagesOn(slate))
     await press('#go')
-    assert.match(host.querySelector('[data-empty-photo="download"]').textContent, /^The photo place on “Back” is still empty\. The file has a plain area there\./)
+    assert.match(host.querySelector('[data-unfinished="download"]').textContent, /^The photo place on “Back” is still empty\. The file has a plain area there\./)
     assert.deepEqual(done, [])
-    await press('[data-empty-photo-anyway]')
+    await press('[data-unfinished-anyway]')
     assert.deepEqual(done, ['file'])
-    absent(host, '[data-empty-photo]')
-    await press('#go'); await press('[data-empty-photo-go]')
-    assert.deepEqual([picked, done], [['photo'], ['file']])
+    absent(host, '[data-unfinished]')
+    await press('#go')
+    assert.deepEqual(done, ['file', 'file'], 'they said so once: the same page is not asked about again')
+    // another place on it is another state
+    const more = pagesOn(slate).map((page) => ({ ...page, parts: page.parts.map((part) => (part.id === 'photo' ? { ...part, id: 'photo2' } : part)) }))
+    slate.nodes.push({ options: { id: 'photo2' } })
+    await show(more)
+    await press('#go'); await press('[data-unfinished-go]')
+    assert.deepEqual([picked, done], [['photo2'], ['file', 'file']])
     await show([pageCalled(slate, 'Front')])
     await press('#go')
-    assert.deepEqual(done, ['file', 'file'], 'a page without a place: at once')
+    assert.deepEqual(done, ['file', 'file', 'file'], 'a page without a place: at once')
   } finally { await act(async () => root.unmount()) }
 })
 
 test('the card a sentence ends in, and the page bar, ask the same before they download, and the check beside them does not say it too', async () => {
   const { DesignFileCard, DesignCheckCard } = await import(`${ui}design/PageCards.jsx`), { default: PageFindings } = await import(`${ui}design/PageFindings.jsx`)
-  const slate = photoOn(await finished('business-card', 'long-leash'), 'Back', 'photo'), page = pageCalled(slate, 'Back'), one = (id) => slate.nodes.find(({ options }) => options.id === id)
+  const slate = photoOn(await finished('business-card', 'long-leash'), 'Back', 'photo3'), page = pageCalled(slate, 'Back'), one = (id) => slate.nodes.find(({ options }) => options.id === id)
   window.slate = { options: slate.options, nodes: { allNodes: slate.nodes }, getAllNodes: () => slate.nodes, getNode: one }
   const host = document.getElementById('host'), show = async (element) => { const root = createRoot(host); await act(async () => { root.render(element) }); await settle(8); return () => act(async () => root.unmount()) }
   const empties = () => host.textContent.match(/empty/g)?.length ?? 0
   let close = await show(React.createElement(DesignCheckCard, { intent: { args: { page: page.id } } }))
   assert.equal(empties(), 1, 'the check says it')
   await close()
-  close = await show(React.createElement(PageFindings, { slate: window.slate, pageId: page.id, photos: false }))
+  close = await show(React.createElement(PageFindings, { slate: window.slate, pageId: page.id, rest: false }))
   assert.deepEqual([empties(), /nothing wrong/i.test(host.textContent)], [0, false], 'and nobody says that all is well')
   await close()
   close = await show(React.createElement(DesignFileCard, { intent: { args: { page: page.id } } }))
   try {
     assert.equal(empties(), 0)
-    await act(async () => { host.querySelector('[data-design-download]').click() })
+    await act(async () => { host.querySelector('[data-design-download]').click() }); await settle()
     assert.equal(empties(), 1)
-    assert.ok(host.querySelector('[data-empty-photo-anyway]'))
+    assert.ok(host.querySelector('[data-unfinished-anyway]'))
   } finally { await close(); delete window.slate }
   const bar = readFileSync(new URL(`${ui}design/PageBar.jsx`, import.meta.url), 'utf8')
-  assert.equal(bar.match(/empty\.ask\(pages, /g).length, 2, 'Send and Download')
-  assert.match(bar, /quiet photos=\{false\}/)
+  assert.equal(bar.match(/unfinished\.ask\(pages, /g).length, 2, 'Send and Download')
+  assert.match(bar, /quiet rest=\{false\}/)
 })
 
 test('More: the four share buttons stand in one row of four, and the window over the whole bar', async () => {

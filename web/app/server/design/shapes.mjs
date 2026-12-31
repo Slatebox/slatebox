@@ -1,11 +1,17 @@
-// Designs of type and shapes that code draws itself. When a drawing falls out (cut off, refused, nobody knows what it is), one of
-// these takes its place at once, so there are still three to choose from: its own page color and type, a drawing of ours, and
-// the words in the room the drawing leaves (`zone`, the page's margins in hundredths). Each is written the way the model
-// writes one, with colors by name, and goes through the same reading and measuring. Pure.
+// Designs with a drawing code sets itself: one of our own things (things/), a pattern, or a plain shape. An idea about a thing we
+// have gets ours at once, and so does the place of a drawing that fell out (cut off, refused, nobody knows what it is), so there are
+// always three to choose from: each with its own page color and type, and the words in the room the drawing leaves (`zone`, the
+// page's margins in hundredths). Each is written the way the model writes one, with colors by name, and goes through the
+// same reading and measuring. Pure.
 import { along, seeded, smooth, taper } from '../../imports/api/common/design/lines.mjs'
-import { contrast, distance, readable, shade } from './color.mjs'
-import { safeOf } from './idea.mjs'
+import { contrast, distance, hslOf, shade } from './color.mjs'
+import { safeOf, withTheirColors } from './idea.mjs'
 import { PAIRS } from './pairs.mjs'
+import { THINGS } from './things/index.mjs'
+import { lettersFor, painted } from './things/paint.mjs'
+import { PATTERNS } from './things/patterns.mjs'
+import { QUIET, thingsFor, unwanted } from './things/pick.mjs'
+import { notChristmas, stage, waysFor } from './things/stage.mjs'
 
 const f = (n) => Math.round(n * 10) / 10
 const circle = (x, y, r, fill, more = '') => `<circle cx="${f(x)}" cy="${f(y)}" r="${f(r)}" fill="${fill}"${more}/>`
@@ -84,41 +90,71 @@ function stem({ width: W, height: H }) {
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value))
 const DRAWN = Object.freeze({ paper, hills, awning, rings, frame, stem })
-const QUIET = /\b(?:memor(?:y|ial)|funeral|condolences?|sympathy|celebration of life|rest in peace|vigil|obituary|remember(?:ing|ance)?|en memoria|funérailles|trauer\w*)\b/i
-const FORMAL = /\b(?:wedding|marriage|married|anniversary|engagement|baptism|christening|gala|recital|boda|mariage|hochzeit|nozze|casamento)\b/i
-const SHOP = /\b(?:sale|off|shop|store|bakery|caf[eé]|market|menu|open(?:ing)?|closed|pizza|coffee|deli|restaurant|boutique|bar|oferta|tienda)\b/i
-/** Ours for this request, the one that fits it best first. */
+const FORMAL = /\b(?:wedding|marriage|married|anniversary|engagement|baptism|christening|gala|recital|boda|mariage|hochzeit|nozze|casamento|bauti[sz]o|batizado|bapt[eê]me|taufe)\b/i
+/** A place with an awning over its door. "Open", "sale" and "bar" alone are said of much else ("Center first, then open"). */
+const SHOP = /\b(?:shops?|stores?|bakery|caf[eé]|coffee (?:shop|cart|bar|house)|market|deli|pizzeria|taquer[ií]a|boutique|grocer\w*|florist|butcher|ice cream|gelateria|(?:food|farm|coffee|flower|fruit|taco) (?:stall|stand|cart|truck)|tienda|mercado|panader[ií]a|cafeter[ií]a|padaria|loja|boulangerie|march[eé]|magasin|b[aä]ckerei|laden)\b/i
+const PARTY = /\b(?:birthday|party|celebrat\w+|congratulations|hooray|fiesta|cumplea[nñ]os|festa|f[eê]te|geburtstag|new year|carnival|carnaval|parade|festival|kermes)\b/i
+const CHILDREN = /\b(?:kids?|child(?:ren)?|toddlers?|preschool|kindergarten|elementary|playgroup|story ?time|babysit\w*|summer camp|ni[nñ]os|crian[cç]as|enfants|kinder)\b/i
+const EVENING = /\b(?:movie|night|evening|moody|album|vespers?|dessert|bedtime|stargaz\w*|noche|noite|nuit|nacht|gig|jazz)\b/i
+const LOST = /\b(?:lost|missing|stolen|perdid[oa]|desaparecid[oa]|perdue?|vermisst|entlaufen)\b/i
+const WATER = /\b(?:tides?|harbou?r|sea|ocean|beach|swim\w*|pool|sail\w*|boats?|surf\w*|lake|river|playa|mar|mer|meer|strand|praia)\b/i
+/** Ours without a thing for this request, the one that fits it best first. */
 export function shapesFor(design) {
   const { width, height } = design.page, words = design.words ?? '', thin = width / height > 2.2 || width / height < 0.45
-  const list = QUIET.test(words) ? ['stem', 'hills', 'frame'] : FORMAL.test(words) ? ['frame', 'stem', 'hills', 'rings'] : SHOP.test(words) ? ['awning', 'paper', 'rings', 'hills'] : ['paper', 'rings', 'hills', 'awning']
-  return thin ? list.filter((name) => !['hills', 'stem'].includes(name)).concat('rings', 'paper').filter((name, i, all) => all.indexOf(name) === i) : list
+  const wet = WATER.test(words) ? ['tide'] : []
+  const list = QUIET.test(words) ? ['leaves', 'stem', ...wet, 'hills', 'frame'] : FORMAL.test(words) ? ['frame', 'leaves', 'stem', 'scales', 'hills'] : SHOP.test(words) ? ['awning', 'paper', 'arcs', 'scales', 'rings']
+    : CHILDREN.test(words) && !PARTY.test(words) ? ['blocks', 'paper', 'party', 'arcs'] : PARTY.test(words) ? ['party', 'paper', 'blocks', 'rings'] : [...wet, ...(EVENING.test(words) ? ['night'] : []), 'paper', 'arcs', 'scales', 'rings', 'hills']
+  return thin ? list.filter((name) => !['hills', 'stem', 'tide', 'night'].includes(name)).concat('rings', 'paper').filter((name, i, all) => all.indexOf(name) === i) : list
 }
 const seedOf = (text) => [...String(text)].reduce((sum, letter) => (sum * 31 + letter.codePointAt(0)) >>> 0, 7) || 1
+const manyOf = (words) => words.length > 6 || words.reduce((sum, { text }) => sum + text.length, 0) > 190
+/** A drawing's room, never less than the page's own margins. */
+const roomOf = (design, zone) => Object.fromEntries(Object.entries(safeOf(design)).map(([side, least]) => [side, Math.max(least, zone[side] ?? 0)]))
 
-/** One of ours on this page: { svg, zone, align } */
-export function ourDrawing(name, design, words) {
-  const { page } = design, safe = safeOf(design)
-  const one = DRAWN[name](page, { many: words.length > 6 || words.reduce((sum, { text }) => sum + text.length, 0) > 190, seed: seedOf(design.words) })
-  return { svg: drawn(page, one.says, one.marks), align: one.align ?? 'left', zone: Object.fromEntries(Object.entries(safe).map(([side, least]) => [side, Math.max(least, one.zone[side] ?? 0)])) }
+/** One of our shapes or patterns on this page: { svg, zone, align } */
+export function ourDrawing(name, design, words, colors) {
+  const { page } = design, more = { many: manyOf(words), seed: seedOf(design.words) }
+  const one = PATTERNS[name] ? PATTERNS[name](page.width, page.height, { ...more, next: seeded(more.seed) }) : DRAWN[name](page, more)
+  return { svg: drawn(page, one.says, PATTERNS[name] ? painted(one, lettersFor(colors, 'page', { hue: { tide: 205, night: 46, leaves: 125 }[name] ?? null })) : one.marks), align: one.align ?? 'left', zone: roomOf(design, one.zone) }
 }
 
-/** An idea's colors on a page of another color than any in `used`: one of its own, or a deep or a light one of them. */
+const INKS = ['#fff6e6', '#ffffff', '#111111']
+const inkFor = (colors, page) => [colors.words, colors.page].find((hex) => contrast(hex, page) >= 7) ?? [colors.words, colors.page, ...INKS].sort((a, b) => contrast(b, page) - contrast(a, page))[0]
+/** An idea's colors on a page of another color than any in `used`: one of its own, or a deep one of them, and never a middling one that no words stand out on (mustard, slate blue) while there is another. */
 export function otherColors(colors, used) {
-  const far = (hex) => used.every((page) => distance(page, hex) >= 60)
-  const page = ['page', 'second', 'main', 'loud', 'words'].flatMap((slot) => [colors[slot], shade(colors[slot], 'dark')]).find(far) ?? shade(shade(colors.main, 'dark'), 'dark')
+  const far = (hex) => used.every((page) => distance(page, hex) >= 60), clear = (hex) => contrast(inkFor(colors, hex), hex) >= 6
+  const slots = ['page', 'second', 'main', 'loud', 'words'], deep = (hex) => shade(hex, 'dark')
+  const pages = [...slots.map((slot) => colors[slot]), ...slots.map((slot) => deep(colors[slot])), ...slots.map((slot) => deep(deep(colors[slot]))), INKS[0]].filter(far)
+  const page = pages.find(clear) ?? pages[0] ?? shade(shade(colors.main, 'dark'), 'dark')
   if (page === colors.page) return colors
-  const words = [colors.words, colors.page, '#ffffff', '#111111'].find((hex) => contrast(hex, page) >= 5) ?? readable(colors.words, page, 4.6) ?? '#ffffff'
+  const words = inkFor(colors, page)
   const rest = [...new Set([colors.main, colors.second, colors.loud, colors.page, colors.words])].filter((hex) => distance(hex, page) >= 90 && contrast(hex, page) >= 1.6)
   const at = (i) => rest[i % Math.max(1, rest.length)] ?? words
   return { page, words, main: at(0), second: at(1), loud: at(2) }
 }
+/** The same colors where small words read at a glance: a middling page goes deeper, unless it is theirs. */
+export function clearColors(colors, design) {
+  if (contrast(colors.words, colors.page) >= 6 || design.colors?.length) return colors
+  const page = contrast(inkFor(colors, colors.page), colors.page) >= 6 ? colors.page : shade(colors.page, 'dark')
+  return { ...colors, page, words: inkFor(colors, page) }
+}
+
+// Two of our things that belong beside each other, where one alone would be thin.
+const FRIENDS = { cake: ['balloon', 'gift'], pawn: ['knight'], knight: ['pawn'], cup: ['croissant', 'teapot'], pencil: ['apple'], apple: ['pencil', 'book'], boot: ['tent', 'mitten'], couch: ['plant', 'lamp'], plant: ['cactus'], cactus: ['plant'], lamp: ['couch', 'mug'], record: ['mug', 'lamp'], flask: ['atom', 'bulb'], atom: ['flask'], taco: ['corn', 'orange'], tamal: ['corn', 'flowers'], clapper: ['popcorn'], popcorn: ['ticket'], fork: ['spoon'], rings: ['dove', 'heart'], dove: ['sprig'], candle: ['sprig'], shoe: ['medal'], coat: ['mitten', 'boot'], tag: ['bag'], balloons: ['gift', 'cake'], book: ['cup'], books: ['cup'], basket: ['apple', 'bread'], bread: ['whisk', 'croissant'], whisk: ['bread', 'cupcake'], hammer: ['wrench'], scissors: ['comb'], duck: ['star'], moon: ['star'], boat: ['lighthouse'], wave: ['sun'], guitar: ['note'], piano: ['note'], note: ['trumpet', 'piano'], laptop: ['clock', 'bulb'],  bus: ['pine'], tent: ['pine'], campfire: ['tent'], pan: ['orange'], pear: ['cake'], wheel: ['bowl'], phone: ['envelope'], snowflake: ['mitten'] }
+/** What stands beside a thing here: one they named themselves, or one that goes with it, never one they don't want. */
+function friendOf(key, design, asked) {
+  const goes = FRIENDS[key] ?? []
+  return goes.find((one) => asked.includes(one)) ?? goes.find((one) => !unwanted(design, one)) ?? null
+}
 
 /**
- * The idea that takes a fallen one's place: { idea, svg } (svg: null for type alone), or null when every one of ours is on show.
- * from: the fallen idea, or any other when the answer held too few; used: { shapes, pages } on show already.
+ * A design with one of our drawings, for an idea or in a fallen one's place: { name, svg, idea } (svg: null for type alone), or null when
+ * every one of ours is on show. from: the idea whose type and colors it takes; keep: whether its page color is its own (an idea
+ * drawn by us), or is another than those in use. used: { shapes, pages } on show already. thing: the one the idea is of. fits: whether
+ * the words can be set in the room that is left.
  */
-export function spareIdea(from, design, words, { shapes = [], pages = [] } = {}) {
-  const colors = otherColors(from.colors, pages), base = { ...from, colors, picture: '', touch: '', empty: '', places: new Map(), art: { left: 0, top: 0, width: 100, height: 100, off: [] } }
+export function spareIdea(from, design, words, { shapes = [], pages = [] } = {}, { thing = null, keep = false, fits = () => true } = {}) {
+  const colors = notChristmas(keep ? clearColors(from.colors, design) : otherColors(from.colors, pages), design), base = { ...from, colors, picture: '', touch: '', empty: '', places: new Map(), art: { left: 0, top: 0, width: 100, height: 100, off: [] } }
   if (design.noPictures) {
     if (shapes.length >= 2) return null
     // another voice for the same words, set from the middle
@@ -126,8 +162,36 @@ export function spareIdea(from, design, words, { shapes = [], pages = [] } = {})
     const pair = fit[(Math.max(0, fit.findIndex(({ id }) => id === from.pair)) + (fit === PAIRS ? 3 : 1) + shapes.length) % fit.length].id
     return { name: `type-${shapes.length}`, svg: null, idea: { ...base, move: 'type', pair, idea: 'Their words, set another way.', align: shapes.length ? 'left' : 'center' } }
   }
-  const name = shapesFor(design).find((each) => !shapes.includes(each))
-  if (!name) return null
-  const { svg, zone, align } = ourDrawing(name, design, words)
-  return { name, svg, idea: { ...base, move: 'edges', idea: 'Their words with shapes cut from color.', zone, align } }
+  const quiet = QUIET.test(design.words ?? ''), asked = thingsFor(design), dressed = withTheirColors({ ...base, move: 'edges' }, design).colors
+  const seen = (key) => shapes.filter((name) => name.startsWith(`${key}:`)), ways = shapes.map((name) => name.split(':')[1])
+  // the thing the idea is of; then those the request is about, no thing twice before each has been there once and never more than twice
+  const things = [...new Set([...(thing ? [thing] : []), ...asked, ...(LOST.test(design.words ?? '') ? [] : asked.slice(0, 2).flatMap((key) => FRIENDS[key] ?? []))])].filter((key) => !unwanted(design, key))
+  const byTurn = thing ? things : [...things].sort((a, b) => seen(a).length - seen(b).length)
+  const patterns = shapes.filter((name) => !name.includes(':')).length
+  // after two things, one pattern, if it is needed at all; none on a page about something lost, where it says nothing
+  const lone = !thing && things.length && shapes.length > 1 && !patterns && !LOST.test(design.words ?? '')
+  const shaped = () => {
+    for (const name of shapesFor(design)) {
+      if (shapes.includes(name) || (name === 'night' && contrast('#ffffff', dressed.page) < 5)) continue
+      const { svg, zone, align } = ourDrawing(name, design, words, dressed)
+      const idea = { ...base, move: 'edges', idea: 'Their words with shapes cut from color.', zone, align }
+      if (fits(idea)) return { name, svg, idea }
+    }
+    return null
+  }
+  if (lone) { const one = shaped(); if (one) return one }
+  for (const key of byTurn) {
+    if (seen(key).length > 1) continue
+    // (a yellow duck needs a page that is not yellow)
+    const hides = !design.colors?.length && THINGS[key].hue !== null && hslOf(dressed.page).s > 0.4 && Math.abs(hslOf(dressed.page).h - THINGS[key].hue) < 22 && hslOf(dressed.page).l > 0.3
+    const colors = hides ? notChristmas(otherColors(dressed, [...pages, dressed.page]), design) : dressed
+    const all = waysFor(design.page, key, words, { many: from.move === 'many' }), fresh = all.filter((way) => !ways.includes(way))
+    for (const way of [...fresh, ...all.filter((one) => ways.includes(one) && !shapes.includes(`${key}:${one}`))]) for (const less of [1, 0.8, 0.62]) {
+      const made = stage(way, key, design.page, colors, words, { friend: friendOf(key, design, asked), quiet, less })
+      if (!made) break
+      const idea = { ...base, colors: hides ? colors : base.colors, move: 'edges', idea: from.thing && key === thing ? from.idea : `Their words with ${made.says.toLowerCase()}.`, zone: roomOf(design, made.zone), align: made.align }
+      if (fits(idea)) return { name: `${key}:${way}`, svg: made.svg, idea }
+    }
+  }
+  return shaped()
 }

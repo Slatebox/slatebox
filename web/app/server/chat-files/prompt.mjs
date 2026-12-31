@@ -20,7 +20,7 @@ const lengthOf = ({ text, table }) => (table ? tableChars(table) : text?.length 
 /**
  * read: attachments.mjs readAttachments → { parts, words, files }.
  *   parts: content parts for the turn's user message ([] with no files), the big ones base64 (held-file.mjs).
- *   words: the same words alone, for a request that takes text only. seen: the names of those only the agent can read (a picture,
+ *   words: the same words alone, for a request that takes text only. own: what the files say, and not a word of ours. seen: the names of those only the agent can read (a picture,
  *   a PDF). brief: the same without the rule for texts to be drawn, when it is the whole of every file and short enough for a design
  *   made in steps, else ''.
  *   files: what the answer says of each: { id, name, used, say? }.
@@ -28,12 +28,13 @@ const lengthOf = ({ text, table }) => (table ? tableChars(table) : text?.length 
  * the agent can place the picture itself ("use this logo") and never has to draw it again.
  */
 export function filesForAgent(read, { chars = FILE_CHARS, addressOf = () => null } = {}) {
-  if (!read.length) return { parts: [], words: '', brief: '', seen: [], files: [] }
+  if (!read.length) return { parts: [], words: '', own: '', brief: '', seen: [], files: [] }
   const shares = evenly(read.map(lengthOf), chars)
   let pages = 0
   let bytes = 0
   const media = []
   const said = []
+  const texts = []
   const places = []
   const files = read.map((file, i) => {
     const left = [...(file.left ?? [])]
@@ -66,6 +67,7 @@ export function filesForAgent(read, { chars = FILE_CHARS, addressOf = () => null
     else {
       const cut = file.table ? tableText(file.table, shares[i]) : cutText(file.text, shares[i])
       holds = cut.text
+      texts.push(cut.text)
       left.push(...cut.left)
     }
     said.push(wrapData(file.name.replace(/["<>\n]/g, ' '), `${holds}${left.length ? `\n(Not read: ${listed(left)}.)` : ''}`))
@@ -75,5 +77,5 @@ export function filesForAgent(read, { chars = FILE_CHARS, addressOf = () => null
   const wordsWith = (rules) => [[FILES_INTRO, ...rules].join(' '), ...said, ...(places.length ? [`${PICTURES_AS_THEY_ARE}\n${places.join('\n')}`] : [])].join('\n\n')
   const words = wordsWith(written ? [TEXT_AS_IT_STANDS] : [])
   const short = media.length ? '' : wordsWith([])
-  return { parts: [{ type: 'text', text: words }, ...media], words, brief: short.length <= BRIEF_CHARS ? short : '', seen: read.filter((file, i) => (file.picture || file.document) && files[i].used).map(({ name }) => name), files }
+  return { parts: [{ type: 'text', text: words }, ...media], words, own: texts.join('\n\n'), brief: short.length <= BRIEF_CHARS ? short : '', seen: read.filter((file, i) => (file.picture || file.document) && files[i].used).map(({ name }) => name), files }
 }

@@ -5,7 +5,10 @@ import { distance, hexOf, hslOf } from './color.mjs'
 import { pairList } from './pairs.mjs'
 import { dateLine } from '../../imports/api/common/design/request.mjs'
 import { readsAs } from './given.mjs'
+import { asidesOf } from './asides.mjs'
+import { greetingTold } from './sayings.mjs'
 import { spellingOf } from './spelling.mjs'
+import { thingList } from './things/index.mjs'
 
 export const MOVES = Object.freeze(['inside', 'swap', 'close', 'many', 'split', 'edges', 'path', 'type'])
 export const SLOTS = Object.freeze(['page', 'words', 'main', 'second', 'loud'])
@@ -20,10 +23,13 @@ const oneOf = (values, description) => ({ type: 'string', enum: [...values], ...
 // Every key required, nothing extra allowed, and no counts: some providers refuse a schema that has them.
 export const IDEA_SCHEMA = object({
   question: string('one short question, or empty'),
+  // (sorted out first, so that it is not on the page by habit; only their words decide what is missed: words.mjs)
+  notes: list(string(), 'what they wrote for you and not for the reader'),
   words: list(object({ n: { type: 'integer' }, text: string(), by: oneOf(['them', 'ours']), level: oneOf(['headline', 'second', 'small']) })),
   ideas: list(object({
     move: oneOf(MOVES),
     idea: string('one sentence'),
+    thing: string('the one from ourThings it shows, by that name; empty when none is right, and for type'),
     picture: string('what is drawn, its view and its size; empty for type'),
     touch: string('where words and picture meet'),
     empty: string('the part left empty'),
@@ -44,12 +50,15 @@ export function safeOf(design) {
 
 /** What the idea step is told beside its instructions. recent: the person's last ideas, a line each. */
 export function ideaRequest(design, { count, ownLine, recent = [], examples = [] }) {
-  const { repairs, doubts } = spellingOf(design)
+  const { repairs, doubts } = spellingOf(design), notes = asidesOf(design), greeting = greetingTold(design)
   return {
     request: design.words,
     // code puts these right whatever comes back (words.mjs); told, the model neither works around them nor mends the rest
     ...(repairs.length && { spelling: repairs.map(({ from, to }) => ({ typed: from, write: to })) }),
     ...(doubts.length && { twoReadings: doubts }),
+    // what code keeps off the page, and what it puts on one that does not say it (asides.mjs, sayings.mjs): told, there is nothing to put right
+    ...(notes.length && { notForThePage: notes.map(({ said }) => said) }),
+    ...(greeting && { greeting }),
     kind: design.label,
     page: { width: design.page.width, height: design.page.height, size: design.page.said, keepWordsClear: safeOf(design) },
     ideas: design.noPictures ? `${count}, all of type alone` : count > 1 ? `${count}, one of them type` : '1',
@@ -63,6 +72,8 @@ export function ideaRequest(design, { count, ownLine, recent = [], examples = []
     ...(design.photoPlace && { photoPlace: true }),
     ...((design.only || !ownLine) && { onlyTheirWords: true }),
     typePairs: pairList(),
+    // drawn already, and set on the page by code: what an idea names from here costs no drawing and can't come out wrong
+    ...(!design.noPictures && !design.photoPlace && { ourThings: thingList() }),
     ...(design.like && { moreLikeThis: `${design.like} Keep what it is about; each idea says it in its own way.` }),
     ...(recent.length && { doNotRepeat: recent.slice(0, 5) }),
     ...(examples.length && { examples: 'The pictures show how finished we want it. Make something that looks like none of them.', recipes: examples.map(({ recipe }) => recipe) }),
@@ -83,7 +94,7 @@ function readIdea(raw, words, design) {
   const colors = Object.fromEntries(SLOTS.map((slot) => [slot, hexOf(raw.colors?.[slot])]))
   if (!colors.page || !colors.words) return null
   for (const slot of SLOTS) colors[slot] ??= colors.words
-  const type = raw.move === 'type' || design.noPictures || !String(raw.picture ?? '').trim()
+  const type = raw.move === 'type' || design.noPictures || !(String(raw.picture ?? '').trim() || String(raw.thing ?? '').trim())
   const places = new Map()
   for (const place of Array.isArray(raw.places) ? raw.places : []) {
     if (!words.some((w) => w.n === place?.n) || places.has(place.n)) continue
@@ -91,7 +102,8 @@ function readIdea(raw, words, design) {
   }
   const line = (text, most) => String(text ?? '').replace(/[\s{}<>]+/g, ' ').trim().slice(0, most)
   return {
-    move: type ? 'type' : raw.move, idea: line(raw.idea, 300), picture: type ? '' : line(raw.picture, 500), touch: line(raw.touch, 300), empty: line(raw.empty, 160),
+    // (thing: null in an answer from before there was a list to choose from)
+    move: type ? 'type' : raw.move, idea: line(raw.idea, 300), thing: type || raw.thing === undefined ? null : line(raw.thing, 60), picture: type ? '' : line(raw.picture, 500) || line(raw.thing, 60), touch: line(raw.touch, 300), empty: line(raw.empty, 160),
     colors, pair: String(raw.type ?? ''),
     art: { ...box(raw.art, { spill: 15 }), off: [...new Set((Array.isArray(raw.art?.off) ? raw.art.off : []).filter((side) => SIDES.includes(side)))] },
     places,

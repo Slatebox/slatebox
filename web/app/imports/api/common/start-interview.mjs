@@ -291,6 +291,16 @@ export const START_WORDS = Object.freeze({
   revise: 'Change anything? Say it here, or build it.',
 })
 
+/** How long a wait in the start conversation says its first line. */
+export const START_TALK_LONG_MS = 20000
+
+/** What the talk says once its boards are on the slate, by their names. */
+export function builtWords(plan, count) {
+  const names = (plan?.boards ?? []).filter((board) => board.kind === 'component' || board.kind === 'grid').slice(0, count).map((board) => String(board.name ?? '').trim()).filter(Boolean)
+  const what = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)} are` : names.length ? `${names[0]} is` : 'It is'
+  return START_TALK_WORDS.built.replace('{what}', () => what)
+}
+
 /**
  * The start conversation's status lines (a slate opened from the person's own words on /new, talked through in Ask
  * Slatebox before anything is built). Written by Slatebox, never by the model. FIRST_RUN_GREETING is not used there.
@@ -317,6 +327,11 @@ export const START_TALK_WORDS = Object.freeze({
   drawFailed: 'The drawing didn’t come out. Ask again?',
   needsAccount: 'Make an account to talk it through with the agent.',
   building: 'Building your slate…',
+  // a wait past START_TALK_LONG_MS: what is so then, never the first line for minutes
+  thinkingLong: 'Still thinking. This can take up to a minute; you can add to it meanwhile, or press Stop.',
+  buildingLong: 'Still building. A bigger one can take a minute or two, and it lands here by itself.',
+  // the boards are on the slate: said once, so nobody has to find out by looking
+  built: '{what} on your slate now. Tell me here what to change.',
   drawing: 'Drawing your slate…',
   drawingWithout: 'Drawing your slate… I couldn’t make this part: {names}. Ask for it here once the drawing is there.',
   buildSave: 'Save your account to keep tailoring it.',

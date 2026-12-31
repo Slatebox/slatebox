@@ -1,0 +1,8 @@
+import { ES, LABELS } from '../event/over-the-hill.cases.mjs'
+const S = (text) => ({ text, sample: true })
+const plan = { scene: 'ridge', labels: LABELS, host: 'Northgate Outdoor', title: 'The next five years', line: 'Where we go from here, and how we get there together', who: 'Amara Okafor, director', day: 'January 14, 2027' }
+const es = { scene: 'sea', labels: ES, host: 'Cooperativa de Pescadores de San Blas', title: 'Cuidar el mar que nos da de comer', line: 'Lo que aprendimos en doce temporadas y lo que vamos a cambiar', who: 'Ximena Hernández Villaseñor', day: '8 de mayo de 2027' }
+const farm = { scene: 'fields', labels: LABELS, title: 'Harvest', who: 'Hollis Farm', day: 'Fall 2026' }
+const city = { scene: 'city', labels: LABELS, host: 'Office of the Mayor', title: 'A river everyone can walk to', line: 'The plan for eleven new parks between the bridge and the harbor', who: 'City council, second reading', day: 'March 3' }
+const desert = { scene: 'desert', labels: LABELS, title: 'Living with less water', line: 'Science class, grade 8', who: 'Ms. Whitfield' }
+export const CASES = { plan: { content: plan }, es: { content: es, pair: 'gloock' }, farm: { content: farm }, city: { content: city }, desert: { content: desert }, least: { content: { labels: LABELS, title: 'A plan for the year' }, theme: 'violet' }, square: { content: plan, size: 'square' }, letter: { content: city, size: 'letter' }, seasquare: { content: es, size: 'square' }, pale: { content: farm, theme: { main: '#cfe3ee', accent: '#f4c6cf', sun: '#fff2b8', paper: '#ffffff' } }, dark: { content: es, theme: { main: '#101820', accent: '#5b2333', sun: '#a9713a', paper: '#f8f5ee' } } }

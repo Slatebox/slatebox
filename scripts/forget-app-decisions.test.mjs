@@ -53,6 +53,7 @@ const USES = {
   'web/app/server/actions/brand.mjs': 'asks whether the page itself calls',
   'web/app/server/actions/comments.mjs': 'agentTasks',
   'web/app/server/actions/component-add-op.mjs': 'slateOperationRuns',
+  'web/app/server/actions/designs.mjs': 'asks whether there is one',
   'web/app/server/actions/ideas.mjs': 'agentTasks',
   'web/app/server/actions/learn-certificate-move.mjs': 'asks whether there is one',
   'web/app/server/actions/media.mjs': 'counts per person, in memory',

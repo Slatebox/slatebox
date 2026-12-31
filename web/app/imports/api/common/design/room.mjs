@@ -1,7 +1,7 @@
 // Where one more line of words has room on a page, in the page's own column: under its last line, with the lines after it moved down,
 // the lines above moved up or all of them set a little closer, and never on other words, on a picture or at the page's edge. Pure.
 //
-//   lineOn(page, text, { by, side })  → { box, size, like, moves: [[note, { y, x?, width?, height?, fontSize? }]] } or null: no room
+//   lineOn(page, text, { by, side })  → { box, size, like, moves: [[note, { y, x?, width?, height?, fontSize? }]], headline? } or null: no room
 //   overlaps(page)                    → how many of its words stand on other words or off the page
 import { contrast } from '../note-style.mjs'
 import { UNKNOWN, linesThrough, paintsAt } from './behind.mjs'
@@ -16,13 +16,24 @@ const widths = new Map()
 const widthOf = (letter) => { let wide = widths.get(letter); if (wide === undefined) { wide = WIDTHS.find(([kind]) => kind.test(letter))?.[1] ?? 0.56; if (widths.size > 4000) widths.clear(); widths.set(letter, wide) } return wide }
 const saidIn = (o, line) => (o.textTransform === 'uppercase' ? line.toUpperCase() : line)
 const sumOf = (said, from = 0) => { let sum = from; for (const letter of said) sum += widthOf(letter); return sum }
-const spanOf = (o, sum, length) => (sum * (FACES[o.fontFamily] ?? 1) * (Number(o.fontWeight) >= 600 ? 1.06 : 1) + (Number(o.letterSpacing) || 0) * length) * (Number(o.fontSize) || 14)
+// (Fraunces is as wide at 800 as others are at 900)
+const spanOf = (o, sum, length) => (sum * (FACES[o.fontFamily] ?? 1) * (Number(o.fontWeight) >= (o.fontFamily === 'Fraunces' ? 800 : 900) ? 1.12 : Number(o.fontWeight) >= 600 ? 1.06 : 1) + (Number(o.letterSpacing) || 0) * length) * (Number(o.fontSize) || 14)
 const wideOf = (o, line) => { const said = saidIn(o, line); return spanOf(o, sumOf(said), said.length) }
 const widest = (o, rows) => rows.reduce((most, row) => Math.max(most, wideOf(o, row)), -Infinity)
 const turned = (o) => Boolean(o.rotate?.rotationAngle || o.rotationAngle)
 const filled = (o) => !['', 'transparent', 'none'].includes(String(o.backgroundColor ?? '').toLowerCase())
 /** The lines words take in a width. (Widths are near, not exact: words that nearly fit do.) */
 const linesOf = (o, width) => laidOf(o, width).rows
+// (the same with true widths, where there are fonts: they are nobody else's lines, so none is kept)
+function truly(o, width, wide) {
+  const rows = []
+  for (const line of String(o.text).split('\n')) {
+    let now = ''
+    for (const word of line.split(' ')) { const next = now ? `${now} ${word}` : word; if (now && wide(o, next) > width) { rows.push(now); now = word } else now = next }
+    rows.push(now)
+  }
+  return { rows, wide: Math.max(...rows.map((row) => wide(o, row))) }
+}
 // (asked again and again for the same words while a place is looked for: the last ones are kept)
 const laid = new Map()
 function laidOf(o, width) {
@@ -46,12 +57,33 @@ function brokenOf(o, width) {
   }
   return rows
 }
+// (what is said in one breath: a month and its day, an hour and its half of the day, a sum, two sides of a dash)
+const TOGETHER = /(?:\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? \d+\S*|\d \S*(?:am|pm|a\.m|p\.m|uhr)\b\S*|[$€£] \d\S*|\d\)? \d\S*|\b(?:room|suite|unit|no\.|apt\.?|apartment) \S*\d\S*|\S+ [–-] \S+)$/i
+/** Whether words of two lines leave one short word alone on the second. */
+const leaves = (o, rows) => rows.length === 2 && !/\n/.test(o.text) && !/ /.test(rows[1]) && rows[0].split(' ').length > 2 && wideOf(o, rows[1]) < wideOf(o, rows[0]) * 0.4
+/**
+ * A narrower width for words that would leave one short word alone on their second line, so that both lines are of about one length: the
+ * words stay as they are, and it is two lines still. The same width when none is left alone, or when no break is sure enough.
+ */
+export function evenWidth(o, width) {
+  // (how wide letters are is near, not exact: what is left alone when they are a little wider counts, but words that may stand on one line do)
+  if (linesOf(o, width).length !== 2 || ![0.88, 0.91, 0.95, 1].some((near) => leaves(o, linesOf(o, width * near)))) return width
+  const words = String(o.text).split(' ')
+  let best = null
+  for (let i = 1; i < words.length - 1; i += 1) {
+    if (TOGETHER.test(words.slice(0, i + 1).join(' ')) || /^(?:a|an|the|of|to|at|in|on|for|and|or|&|by|with|from)$/i.test(words[i - 1])) continue
+    const first = words.slice(0, i).join(' '), most = Math.max(wideOf(o, first), wideOf(o, words.slice(i).join(' '))), next = wideOf(o, `${first} ${words[i]}`)
+    if (next > most * 1.12 && next / most > (best?.sure ?? 0) && Math.sqrt(most * next) < width) best = { sure: next / most, width: Math.sqrt(most * next) }
+  }
+  return best ? best.width : width
+}
 const highOf = (o) => (Number(o.fontSize) || 14) * (Number(o.lineHeight) || 1.3)
-/** Where the letters of a piece are. */
-export function inkOf(o, box = boxOf(o)) {
+/** Where the letters of a piece are. wide: (piece, line) → its true width, where there are fonts to measure with. */
+export function inkOf(o, box = boxOf(o), wide = null) {
   if (turned(o) || filled(o)) return box
-  const inset = Number(o.textBox?.x) || 0, room = box.width * (1 - 2 * inset) - 14, { rows, wide } = laidOf(o, Math.max(room, 1)), size = Number(o.fontSize) || 14
-  const width = Math.min(box.width, wide)
+  const inset = Number(o.textBox?.x) || 0, room = box.width * (1 - 2 * inset) - 14, size = Number(o.fontSize) || 14
+  const { rows, wide: most } = wide ? truly(o, Math.max(room, 1), wide) : laidOf(o, Math.max(room, 1))
+  const width = Math.min(box.width, most)
   const from = box.width * inset + 7, x = (Number(o.textOffset?.x) || 0) + (o.textXAlign === 'left' ? box.x + from : o.textXAlign === 'right' ? box.x + box.width - from - width : box.x + (box.width - width) / 2)
   // as a page sets them (slateboxjs design/content.ts): lines of one height, from 5 px under the top, to 5 px over the foot, or in the middle
   const more = (rows.length - 1) * highOf(o), all = more + highOf(o), part = Number(o.textBox?.h) ? { y: box.y + box.height * (Number(o.textBox.y) || 0), height: box.height * Number(o.textBox.h) } : box
@@ -305,10 +337,49 @@ export function lastLine(page) {
   return from.filter((o) => low - feet.get(o) < (Number(o.fontSize) || 14) * 0.3).sort((a, b) => inkOf(a).x - inkOf(b).x)[0] ?? null
 }
 
+// (a headline this much larger than the next words has size to give, and leads clearly down to this much)
+const FAR = 2, LEADS = 1.6
 /** What is said when other lines gave way. */
+export const HEADLINE_GAVE = ' I made the headline smaller to make room.'
 export const roomSaid = (smaller) => (smaller ? ' I set the other lines a little smaller and closer to make room.' : ' I moved the other lines a little to make room.')
 /** Where the line goes: with clear air about every line first, then as near a picture as words can still be read. */
-export const lineOn = (page, text, how = {}) => (how.by ? null : inBand(page, text)) ?? setIn(page, text, how, 0.8) ?? setIn(page, text, how, 0.25)
+/**
+ * The place found, as wide as its words are drawn: two rows of about one length, and words that only just fit on one row (their letters are a
+ * little wider than reckoned) with that much more, so that their last word does not fall onto a row of its own. All else is settled by now.
+ */
+function settled(spot, text) {
+  if (!spot?.like || /\n/.test(text)) return spot
+  const { box, like, size } = spot, o = { ...like, text, fontSize: size }, whole = wideOf(o, text), room = box.width - 14
+  const width = round((whole <= room + 4 ? Math.max(room, whole * 1.06) : evenWidth(o, room)) + 14), align = like.textXAlign
+  return { ...spot, box: { ...box, width, x: round(align === 'left' ? box.x : align === 'right' ? box.x + box.width - width : box.x + (box.width - width) / 2) } }
+}
+export const lineOn = (page, text, how = {}) => settled((how.by ? null : inBand(page, text)) ?? setIn(page, text, how, 0.8) ?? setIn(page, text, how, 0.25) ?? (how.by ? null : underHeadline(page, text)), text)
+/**
+ * No room as the page is: its headline, when it is far larger than everything else, gives up size, by no more than the new line needs
+ * and never so much that it leads no more. Its letters keep their place at the top, the new line stands between them and the line that came
+ * after them, in that one's letters, and nothing else moves.
+ */
+function underHeadline(page, text) {
+  const words = page.parts.filter((o) => wordsOf(o)).sort((a, b) => (Number(b.fontSize) || 14) - (Number(a.fontSize) || 14)), [head, next] = words
+  if (!next || head.isLocked) return null
+  const size = Number(head.fontSize) || 14, floor = Math.max((Number(next.fontSize) || 14) * LEADS, size * 0.6), set = setterOf(head), was = inkOf(head)
+  if (!set || size < (Number(next.fontSize) || 14) * FAR) return null
+  const [by] = words.filter((o) => o !== head && !turned(o) && !filled(o) && inkOf(o).y > was.y + was.height * 0.9 && across(inkOf(o), was)).sort((a, b) => inkOf(a).y - inkOf(b).y)
+  if (!by) return null
+  // (in the size of the line it stands over, with air under the headline, first; closer and a little smaller when that is all there is)
+  // (and more of it under a last line with a letter that reaches down, a g or a y)
+  const like = Number(by.fontSize) || 14, tail = head.textTransform !== 'uppercase' && /[gjpqy]/.test(linesOf(head, was.width).at(-1)) ? 0.1 : 0
+  for (const [air, sizes] of [[0.6, [1]], [0.3, undefined]]) for (let to = Math.floor(size * 0.97); to >= floor; to = Math.floor(to * 0.97)) {
+    const scale = to / size, now = set(scale), x = head.textXAlign === 'left' ? was.x : head.textXAlign === 'right' ? was.x + was.width - now.width : was.x + (was.width - now.width) / 2, box = now.at(x, was.y)
+    const changes = { fontSize: to, ...Object.fromEntries(Object.entries(box).map(([key, value]) => [key, round(value)])), ...(head.textOffset && { textOffset: { x: round((Number(head.textOffset.x) || 0) * scale), y: round((Number(head.textOffset.y) || 0) * scale) } }) }
+    const small = { ...head, ...changes }, spot = setIn({ ...page, parts: page.parts.map((o) => (o === head ? small : o)) }, text, { by, side: 'above', still: true, ...(sizes && { sizes }) }, 0.25)
+    if (!spot) continue
+    const line = { ...spot.like, text, fontSize: spot.size, textYAlign: 'middle', textOffset: undefined, textBox: undefined }, room = spot.box.width - 14
+    // (how wide letters are is near, not exact: a line that only just fits may be drawn as two)
+    if (linesOf(line, room).length === linesOf(line, room * 0.86).length && inkOf(line, spot.box).y - was.y - now.height >= like * air + to * tail) return { ...spot, moves: [[head, changes]], headline: true }
+  }
+  return null
+}
 /** A band across the page that is there for facts and has none yet: the line in the middle of what is free of it, in a color that reads on it. */
 function inBand(page, text) {
   const { box: paper } = page, words = page.parts.filter((o) => wordsOf(o)), by = lastLine(page)
@@ -327,7 +398,7 @@ function inBand(page, text) {
 }
 // (a page that says one thing, large: another line is no second headline)
 const alone = (page, by) => Boolean(by) && /^(?:title|what)$/i.test(by.partName ?? '') && page.parts.every((o) => o === by || kindOf(o) !== 'words')
-function setIn(page, text, { by = lastLine(page), side = 'under', sizes = alone(page, by) ? [0.42, 0.36, 0.3] : [1, 0.93, 0.86] }, air) {
+function setIn(page, text, { by = lastLine(page), side = 'under', sizes = alone(page, by) ? [0.42, 0.36, 0.3] : [1, 0.93, 0.86], still = false }, air) {
   const { box: paper } = page, safe = safeOf(page)
   if (!by) {
     const size = round(paper.width / 24), like = { text, fontSize: size, textXAlign: 'middle' }, height = size * 1.7
@@ -387,6 +458,7 @@ function setIn(page, text, { by = lastLine(page), side = 'under', sizes = alone(
     if (!spot) continue
     const need = spot.ink.height + gap, next = under.length ? inkOf(under[0]).y - own.y - own.height : Infinity
     if (clear(spot.ink) && next >= need + gap * 0.6) return done(spot, size0 * s)
+    if (still) continue
     const down = under.length ? pushed(under, need) : null
     if (down && clear(spot.ink, down)) return done(spot, size0 * s, move(down, need))
     // the lines above go up, by what is missing
@@ -403,7 +475,7 @@ function setIn(page, text, { by = lastLine(page), side = 'under', sizes = alone(
   // (the lines that stand together: not one over the picture above them)
   const lines = column.filter((o) => (Number(o.fontSize) || 14) <= size0 * 1.3), apart = lines.map((o, i) => i > 0 && inkOf(o).y - inkOf(lines[i - 1]).y - inkOf(lines[i - 1]).height > size0 * 1.7), own0 = lines.indexOf(by)
   const block = lines.filter((o, i) => own0 >= 0 && !apart.slice(Math.min(i, own0) + 1, Math.max(i, own0) + 1).some(Boolean)), at = block.indexOf(by)
-  if (at >= 0 && block.every((o) => !o.isLocked)) for (const s of [0.94, 0.88, 0.82]) {
+  if (!still && at >= 0 && block.every((o) => !o.isLocked)) for (const s of [0.94, 0.88, 0.82]) {
     const inks = block.map((o) => inkOf(o)), top = inks[0].y, foot = inks.at(-1).y + inks.at(-1).height
     if (Math.min(...block.map((o) => (Number(o.fontSize) || 14) * s)) < Math.min(paper.width, paper.height) * 0.0155) break
     const spot = placed(size0 * s, 0)

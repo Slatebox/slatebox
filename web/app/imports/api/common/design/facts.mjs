@@ -50,12 +50,29 @@ const written = ({ hour, minutes, named }, half = null, like = '') => named ?? `
 const asSaid = (said, like = '') => { const clock = clockOf(said); return clock && (/^\d/.test(said.trim()) && !/ (?:in the|at) |o['’]clock/i.test(said) ? said.trim().replace(/(\d) ?([ap]\.?m)/i, /\d[ap]/i.test(like) ? '$1$2' : '$1 $2') : written(clock, clock.half, like)) }
 const wordOf = (hour) => WORDED[hour - 1]
 const FAR = 5 * 60 // further than this from the time it had, "11" may be either half of the day
+/** The page's own half would put it in the night: "5" of a page that says 10 am, "10" of one that says 5 pm. */
+const unlikely = (at, old) => at < 7 * 60 && old >= 7 * 60 && old - at >= 120 || at >= 22 * 60 && at - old >= FAR
+// what is on in one half of the day alone, and at which hours that is sure
+const evening = (hour) => (hour >= 4 && hour < 12 ? 'p' : null)
+const HALVES = [
+  [/breakfasts?|sunrise|dawn|mornings?/, (hour) => (hour >= 4 && hour < 12 ? 'a' : null)],
+  [/brunch(?:es)?/, (hour) => (hour >= 9 && hour < 12 ? 'a' : hour === 12 || hour < 4 ? 'p' : null)],
+  [/lunch(?:es|eon)?/, (hour) => (hour === 11 ? 'a' : hour === 12 || hour < 4 ? 'p' : null)],
+  [/afternoons?/, (hour) => (hour === 12 || hour < 7 ? 'p' : null)],
+  [/dinners?|suppers?|evenings?|tonight|nights?|sunset|happy hour|doors(?= (?:at|open)|:)/, evening],
+].map(([words, half]) => [new RegExp(`(?<!\\p{L})(?:${words.source})(?!\\p{L})`, 'iu'), half])
+/** Which half of the day words say an hour is in ("tonight", "Pancake breakfast"): 'a', 'p', or null when they do not say, or say both. */
+export function halfOf(text, said) {
+  const hour = clockOf(said)?.hour, found = new Set(hour ? HALVES.filter(([words]) => words.test(String(text ?? ''))).map(([, half]) => half(hour)) : [])
+  return found.size === 1 ? [...found][0] : null
+}
 
 /**
  * Another start, another end, or both, for a time as it stands. was: "6 to 8 pm", said: { from?, to? } → { text } or { ask, choices }.
- * What was not said stays: "it starts at 7" on "6 to 8 pm" is "7 to 8 pm".
+ * What was not said stays: "it starts at 7" on "6 to 8 pm" is "7 to 8 pm". An hour without am or pm has the page's own, but never
+ * one that puts it in the night: then what they said (`said.half`) or the page (`around`: its words) tells which, or it is asked, once.
  */
-export function timeAnew(was, said) {
+export function timeAnew(was, said, around = '') {
   const [now] = timesIn(was, true)
   if (!now) return null
   const from = clockOf(now.from), to = now.to ? clockOf(now.to) : null
@@ -67,7 +84,14 @@ export function timeAnew(was, said) {
   const late = to?.half ?? null, early = from.half ?? (to && !from.wide ? (late && minuteOf(from, late) <= minuteOf(to, late) ? late : null) : null)
   const wide = from.wide || to?.wide
   let half = clock.half
-  const which = (a, b) => { const named = [a, b].map((as) => (clock.hour === 12 && !clock.minutes ? (as === 'p' ? 'noon' : 'midnight') : written(clock, as))); return { ask: `${capital(named[0])} or ${named[1]}? It says ${was} now.`, choices: named.map((one_) => `it ${end ? 'ends' : 'starts'} at ${one_}`) } }
+  // ("5 pm" for "10 am to 12 pm": it would end before it starts, so it is as long as it was)
+  const moved = (as) => {
+    const [start, old, last] = [minuteOf(clock, as), minuteOf(from, early), to ? minuteOf(to, late) : NaN], stop = start + last - old
+    if (end || said.sharp || !(last > old) || start < last) return null
+    const [one, two] = [start, stop].map((at) => ({ hour: Math.floor(at / 60) % 12 || 12, minutes: at % 60 ? String(at % 60).padStart(2, '0') : '', half: Math.floor(at / 60) % 24 < 12 ? 'a' : 'p' }))
+    return `it is ${written(one, one.half === two.half ? null : one.half)} to ${written(two, two.half)}`
+  }
+  const which = (a, b) => { const named = [a, b].map((as) => (clock.hour === 12 && !clock.minutes ? (as === 'p' ? 'noon' : 'midnight') : written(clock, as))); return { ask: `${capital(named[0])} or ${named[1]}? It says ${was} now.`, choices: named.map((one_, i) => moved([a, b][i]) ?? `it ${end ? 'ends' : 'starts'} at ${one_}${said.sharp ? ` ${said.sharp}` : ''}`), which: true } }
   if (!half && !clock.wide && clock.hour <= 12 && (early || late || wide)) {
     if (end) {
       // the first time that hour comes round after it starts
@@ -77,8 +101,9 @@ export function timeAnew(was, said) {
     } else {
       const old = minuteOf(from, early), far = ['a', 'p'].map((as) => [as, Math.abs(minuteOf(clock, as) - old)]).sort((a, b) => a[1] - b[1])
       const [[near, by]] = far, own = wide ? near : early
-      if (Number.isNaN(old) ? !late : near !== own || by > FAR) return which('a', 'p')
-      half = Number.isNaN(old) ? late : near
+      const open = Number.isNaN(old) ? !late : near !== own || by > FAR || unlikely(minuteOf(clock, own), old)
+      half = said.half ?? (open ? halfOf(around, said.from) : Number.isNaN(old) ? late : near)
+      if (!half) return which('a', 'p')
     }
   }
   const start = end ? { ...from, half: early } : { ...clock, half }, stop = end ? { ...clock, half } : to && { ...to, half: late }
@@ -102,6 +127,12 @@ export function timeAnew(was, said) {
   if (start.half && start.half === stop.half && !start.named && !stop.named && !(from.half && !from.named && to)) return { text: `${written(start)}${sep}${written(stop, stop.half, was)}` }
   return { text: `${written(start, start.half, was)}${sep}${written(stop, stop.half, was)}` }
 }
+
+/** "5 sharp", "5 pm on the dot": how they said it, or null. Not what they say it is not ("5, not 5 sharp"). */
+const onTheDot = (text) => /(?:\d|[ap]\.?m\.?|o['’]?clock|noon|midnight) (?<how>sharp|on the dot)(?!\p{L})/iu.exec(String(text ?? '').split(/(?<!\p{L})(?:not|instead of)(?!\p{L})/iu)[0])?.groups.how.toLowerCase() ?? null
+
+/** Which half of the day the sentence itself says: "it's at 5 tonight", "dinner is at 6". */
+const saysHalf = (text, clock) => { const half = halfOf(String(text ?? '').split(/(?<!\p{L})(?:not|instead of)(?!\p{L})/iu)[0], clock); return half && { half } }
 
 /** The times in a text: [{ index, text, from, to, sep }]. alone: nothing before it has to say that a number is one. */
 export function timesIn(text, alone = false) {
@@ -333,7 +364,7 @@ export function readFacts(said, now = new Date()) {
       const sure = Boolean(time.zone) || /noon|midnight|\d[:.]\d\d|past|quarter|o['’]clock|m\.?$|morning|afternoon|evening|night/iu.test(time.text)
       if (others.length || !(told || sure || loose)) return null
       const ends = /^(?:end|finish|clos|is over|are over|wrap)/.test(way ?? '') || /(?:^| )(?:until|till)\s*$/iu.test(lead) || /^(?:goes|lasts?|runs?)/.test(way ?? '') && /(?:until|till|to)\s*$/iu.test(lead)
-      out.time = { ...(time.to ? { from: time.from, to: time.to } : ends ? { to: time.from } : { from: time.from }), ...(time.zone && { zone: time.zone }), ...(whose(of) && { of: whose(of) }), ...((way || /^(?:at|from)/iu.test(lead) && !(of && /^at/i.test(lead))) && !time.to && { side: true }) }
+      out.time = { ...(time.to ? { from: time.from, to: time.to } : ends ? { to: time.from } : { from: time.from }), ...(time.zone && { zone: time.zone }), ...(whose(of) && { of: whose(of) }), ...((way || /^(?:at|from)/iu.test(lead) && !(of && /^at/i.test(lead))) && !time.to && { side: true }), ...(onTheDot(text) && { sharp: onTheDot(text) }), ...(!time.to && !ends && !clockOf(time.from)?.half && saysHalf(text, time.from)) }
       words = trimmed(`${lead.replace(/(?:^| )(?:at|from|until|till|by)\s*$/iu, ' ')} ${words.slice(time.index + time.text.length)}`.replace(/\s+/g, ' '))
       // ("three", and nothing else: only when a time is what the page is without)
       if (loose && !told && !sure) out.loose = true
@@ -367,8 +398,11 @@ export function timesOn(page) {
   const maybe = (o) => !isReply(o) && !/^(?:price|dish)(?: \d+)?$/i.test(o.partName ?? '') && (partIs(o, 'time|hours') || !/^\s*\d+(?:[.,]\d+)?\s*$/.test(o.text))
   return worded(page).filter(maybe).flatMap((o) => timesIn(lineOf(o), partIs(o, 'time|hours')).map((time) => ({ ...time, o, part: PART_OF_IT.test(String(o.text).slice(0, time.index)) }))).sort((a, b) => partIs(b.o, 'time|hours') - partIs(a.o, 'time|hours') || sizeOf(b.o) - sizeOf(a.o))
 }
-/** Every day on a page, but for the one to reply by. */
-export const daysOn = (page) => worded(page).filter((o) => !isReply(o)).flatMap((o) => daysIn(lineOf(o)).map((day) => ({ ...day, o }))).sort((a, b) => partIs(b.o, 'day|date') - partIs(a.o, 'day|date') || Boolean(a.only) - Boolean(b.only) || sizeOf(b.o) - sizeOf(a.o))
+// ("Six Sunday buns", "our Friday quiz": the weekday says which buns. "Sunday at 4", "Friday night" and "Fridays from 6" are when)
+const WHEN = /^\s+(?!(?:at|from|to|until|till?|through|thru|and|or|mornings?|afternoons?|evenings?|nights?|noon|midnight|only|in|on|by|is|are|we|you|with|for|the|this|next|after|before|starts?|starting|doors)(?!\p{L}))\p{Ll}/u
+const isWhich = ({ o, index, text, only }) => Boolean(only) && !partIs(o, 'day|date') && WHEN.test(lineOf(o).slice(index + text.length))
+/** Every day on a page, but for the one to reply by. dated: without a weekday that only says which one something is, whose place no date takes. */
+export const daysOn = (page, { dated = false } = {}) => worded(page).filter((o) => !isReply(o)).flatMap((o) => daysIn(lineOf(o)).map((day) => ({ ...day, o }))).filter((day) => !dated || !isWhich(day)).sort((a, b) => partIs(b.o, 'day|date') - partIs(a.o, 'day|date') || Boolean(a.only) - Boolean(b.only) || sizeOf(b.o) - sizeOf(a.o))
 /** The one meant of several: the part that is named for it, else the only one, else the one written larger. */
 export function meantOf(found, names) {
   if (!found.length) return null

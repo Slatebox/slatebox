@@ -1,0 +1,13 @@
+const S = (text) => ({ text, sample: true }), labels = {}
+export const CASES = {
+  bake: { ask: 'flyer for our church bake sale Saturday at 10', content: { labels, scene: 'bake', host: S('Your church’s name'), title: 'Bake Sale', line: 'Pies, loaves and whatever Grandma brings', day: 'Saturday', time: '10 am', place: S('Name of the place'), act: 'Come early, the pies go first' } },
+  yard: { content: { labels, scene: 'sale', title: 'Yard Sale', line: 'Forty years of good stuff has to go', day: 'Saturday, June 5', time: '8 am to 2 pm', place: '31 Birch Road', what: ['Lamps and chairs', 'Two bicycles', 'Records, mostly jazz', 'Kitchen things', 'Books by the box', 'Tools that still work'].map((text) => ({ text })), act: 'Cash or a good story', reach: '555-0148' } },
+  spanish: { size: 'a4', pair: 'slab', content: { labels, scene: 'fair', host: 'Asociación de Vecinos', title: 'Gran feria del barrio', line: 'Tres días de música, comida y juegos para toda la familia', day: '14 de marzo', time: 'de 11 a 22 h', place: 'Plaza de Santa Lucía', what: ['Noria y carrusel', 'Tacos y elotes', 'Banda municipal', 'Rifa a las 20 h', 'Taller de cometas', 'Concurso de pasteles', 'Juegos de antes', 'Fuegos artificiales'].map((text) => ({ text })), price: 'Entrada libre', reach: 'feriasantalucia.example' } },
+  long: { theme: 'green', content: { labels, scene: 'fair', host: 'Parent-Teacher Association of Theodore Roosevelt Elementary School', title: 'Roosevelt Elementary Autumn Harvest Festival', line: 'An afternoon of games, music and very good chili, and every dollar goes to the new library', day: 'Saturday, October 23', time: 'noon to 5 pm', place: 'School field, rain or shine', address: '1400 North Prospect Avenue', what: ['Chili cook-off', 'Dunk the principal', 'Pumpkin painting', 'Sack races', 'Book swap', 'Face painting', 'Cake walk', 'Tractor rides', 'Raffle at 4', 'Jazz band'].map((text) => ({ text })), price: 'Tickets 50 cents each', act: 'Volunteers eat free', reach: 'rooseveltpta.example' } },
+  post: { size: 'post', content: { labels, scene: 'market', title: 'Harvest Market', line: 'Apples, cider, bread and music', day: 'Sunday, October 3', time: '9 to 1', place: 'Mill Road Green', host: 'Friends of Mill Road' } },
+  story: { size: 'story', content: { labels, scene: 'fair', title: 'The fair is back', line: 'Wheel, music, corn on the cob', day: 'June 11 to 13', place: 'County grounds', act: 'Kids under 6 free' } },
+}
+// a person's own two or three colors, a pale set and a dark one
+const first = Object.values(CASES)
+CASES.theirPale = { ...first[1], theme: { main: '#f2c4cf', accent: '#8ccfc4', sun: '#fdeeb0' } }
+CASES.theirDark = { ...first[0], ask: undefined, theme: { main: '#2a1a4a', accent: '#6a1b3a', sun: '#3a5a2a' } }

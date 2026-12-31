@@ -91,6 +91,8 @@ const meterRefusal = (error, estimate = null) => error instanceof Meteor.Error &
  */
 function unmade(error, action) {
   const payer = { route: action?.route, inside: Boolean(action?.within) }
+  // (a question for what only the person knows, in their own language: nothing about the bill is put behind it)
+  if (error?.code === 'needs_facts') return error
   if (error instanceof InfographicError) error.message = nothingMadeWords(error.message, { ...payer, outOfMoney: error.code === OVER_BUDGET, again: error.status >= 500 })
   else if (error instanceof Object && action?.bill) error.unmade = payer
   return error

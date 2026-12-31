@@ -28,13 +28,19 @@ export const TRY_MICROS = 200_000
  * freePicturesMicros, freePicturesMicrosPerAddress: on the free agent requests a picture nobody got takes nothing of the person's own day.
  * What it cost is counted apart, shown nowhere as used, and past so much in a day only new pictures stop. A network address is often a
  * school or an office, so it has more. Nobody who pays is held by it, and no refund depends on it.
+ * freeDesignsMicros: a design that came to nothing (design/runs.mjs, and the drawings of the Swap panel) is never charged, the sixtieth of a day
+ * no more than the first. Past so much of one person's in a day only new designs stop, and only for who has neither a plan nor a balance.
+ * freeDesignsMicrosPerAddress: the same for all guests of one network address together, because a new guest starts at nothing. It holds guests
+ * alone: whoever has an account is never stopped by what others on their network do.
  */
-export const DEFAULT_NOTHING_MADE = Object.freeze({ freePreviews: false, perPerson: 5, perAddress: 5, perPayer: 20, failuresInARow: 6, canceledInARow: 10, pauseMinutes: 10, freePicturesMicros: 600_000, freePicturesMicrosPerAddress: 2_000_000 })
+export const DEFAULT_NOTHING_MADE = Object.freeze({ freePreviews: false, perPerson: 5, perAddress: 5, perPayer: 20, failuresInARow: 6, canceledInARow: 10, pauseMinutes: 10, freePicturesMicros: 600_000, freePicturesMicrosPerAddress: 2_000_000, freeDesignsMicros: 1_000_000, freeDesignsMicrosPerAddress: 5_000_000 })
 const MOST = 1000
 const MOST_MICROS = 1_000_000_000
 const MEANS = {
   freePicturesMicros: 'what pictures one person got nothing of may cost a day on the free agent requests before new ones are paused, in micro-dollars',
   freePicturesMicrosPerAddress: 'the same for everybody behind one network address',
+  freeDesignsMicros: 'what designs that came to nothing may cost a day for one person who pays nothing before new ones are paused, in micro-dollars',
+  freeDesignsMicrosPerAddress: 'the same for all guests behind one network address',
   failuresInARow: 'how many infographics in a row may fail before the person waits a little',
   canceledInARow: 'how many infographic previews in a row may be canceled before the person waits a little',
   pauseMinutes: 'how many minutes they wait then',
@@ -74,6 +80,9 @@ export const tooManyWords = () => `Too many of your requests to the agent today 
 /** What a person reads whose free pictures are paused for the day (freePicturesMicros), or whose network's are. */
 export const picturesPausedWords = ({ network = false } = {}) => (network ? "Several pictures from your network didn't work out today, so new free ones are paused until tomorrow. You weren't charged for them."
   : "Pictures didn't work out several times today, so new ones are paused until tomorrow. You weren't charged for them.")
+/** What a person who pays nothing reads when their designs of the day that came to nothing cost that much (freeDesignsMicros; meter-core.mjs start). network: a guest, when those of all guests on their network did. */
+export const designsPausedWords = ({ network = false } = {}) => (network ? "Designs for guests on your network didn't work out several times today, so new ones for guests go on tomorrow. Nobody was charged for them. Sign in and you can go on now."
+  : "Designs didn't work out several times today, so new ones go on tomorrow. You weren't charged for them.")
 export const TOO_MANY_CODE = 'nothing-made-limit'
 /**
  * What one person's requests that make nothing may cost Slatebox in a day at the very most: what came to nothing so far, and all

@@ -111,8 +111,8 @@ test("a guest's day counts each question once, and not the one that was refused"
 
 const FAIR = { title: 'School fair', summary: 'A fair', blurb: 'A fair for the school', icon: 'plan', boards: [{ kind: 'slate', name: 'Fair', brief: 'Draw the school fair', why: 'It shows the fair' }] }
 test('a question answered once Build it is pressed changes nothing of the plan that is built', async () => {
-  // Stop, then Build it: the answer nobody waits for any more is still on its way, a plan or none at all (then no board of its own comes either)
-  for (const [n, who, answer, says] of [[4, 'dan', (one) => one.plan(FAIR), 'plan'], [5, 'eve', (one) => one.none(), 'reply-unavailable']]) {
+  // Stop, then Build it: the answer nobody waits for any more is still on its way, a plan or none at all (then what comes is one from their own words, and no board of its own either)
+  for (const [n, who, answer, says] of [[4, 'dan', (one) => one.plan(FAIR), 'plan'], [5, 'eve', (one) => one.none(), 'plan']]) {
     asked.length = 0
     const drawn = { title: 'Launch', boards: [{ kind: 'slate', name: 'Map', brief: 'the launch' }] }
     await talkSlate(who, n, { plan: drawn })

@@ -14,6 +14,7 @@ import { enterpriseSlots } from './enterprise-slots.mjs'
 import { freePicturesHere } from '../../ui/components/stylebar/useOutsideSearch'
 import { liveCanOpen } from './chatActions'
 import { sharedLinksHere } from '../common/shared-links/flag.mjs'
+import { askToolBoard } from './toolBoardAsk.js'
 import { chatCard } from '../../ui/components/chat-cards/import-cards.jsx'
 
 /**
@@ -43,6 +44,7 @@ export function createIntentRouter({ shareId }) {
     },
     async answer(routed, { typed = true, session, context }) {
       if (routed.kind === 'agentConnect') return { reply: routed.match.say, attach: null }
+      if (routed.kind === 'toolBoard') return { reply: await askToolBoard({ shareId, message: routed.match.message }), attach: null }
       if (routed.kind === 'import') {
         const picked = routed.match
         if (!picked.card) return { reply: picked.say, attach: null }

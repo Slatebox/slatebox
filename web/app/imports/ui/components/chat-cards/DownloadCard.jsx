@@ -47,12 +47,25 @@ const drawnFor = (format, shareId, kinds) => downloadCall(format, shareId, kinds
 // Each choice its own chip: joined ones look broken where they wrap onto a second line.
 const chips = { flexWrap: 'wrap', gap: 0.5, '& .MuiToggleButtonGroup-grouped': { m: 0, px: 1, py: 0.25, border: 1, borderColor: 'divider', borderRadius: 1, textTransform: 'none' } }
 
+/** What a design on this slate still holds in place of something: said with the file, never asked. */
+async function unfinishedHere() {
+  const slate = window.slate
+  if (!slate) return ''
+  try {
+    const [{ readPages }, { unfinishedOn, unfinishedSeen, unfinishedWords }] = await Promise.all([import('../../../api/common/design/pages.mjs'), import('../../../api/common/design/unfinished.mjs')])
+    const pages = readPages(((slate.v2 ?? slate).getAllNodes?.() ?? []).map(({ options }) => ({ options }))).filter(({ real }) => real), left = unfinishedOn(pages)
+    return left ? `${unfinishedWords(left, { alone: pages.length < 2 })} ${unfinishedSeen(left, 'file')}` : ''
+  } catch { return '' }
+}
+/** What was made, with that. A file of some notes only says nothing of the rest of the slate. */
+const withUnfinished = async (made, format, kinds) => (made?.fileName && !(kinds.selected && comesIn(format, 'selected')) ? { ...made, unfinished: await unfinishedHere() } : made)
+
 export default function DownloadCard({ shareId, format: first = null, asked = null }) {
   const slate = useAtomValue(currentSlate)
   const [format, setFormat] = useState(first || 'pdf')
   const [kinds, setKinds] = useState(() => ({ editable: Boolean(asked?.editable), clear: Boolean(asked?.clear), selected: Boolean(asked?.selected), paper: asked?.paper || null, whole: asked?.whole === true }))
   const [busy, setBusy] = useState(false)
-  const [done, setDone] = useState(null) // { fileName, url?, notes? } | { copied: words, notes? } | { said: words }
+  const [done, setDone] = useState(null) // { fileName, url?, notes?, unfinished? } | { copied: words, notes? } | { said: words }
   const [error, setError] = useState('')
   const [guest, setGuest] = useState(null) // refused to a guest: { again, wanted }, what runs once they have saved, if they still want it
   const { waiting, coming } = usePhotoWait()
@@ -88,7 +101,7 @@ export default function DownloadCard({ shareId, format: first = null, asked = nu
     const draw = drawnFor(format, shareId, kinds)
     if (draw) {
       const { default: drawnDownload } = await import('./drawnDownload.js')
-      return drawnDownload(draw, { engine: engineNow(), shareId, name: slate?.options?.name, wait: waiting() })
+      return withUnfinished(await drawnDownload(draw, { engine: engineNow(), shareId, name: slate?.options?.name, wait: waiting() }), format, kinds)
     }
     const call = downloadCall(format, shareId, kinds)
     const file = await Meteor.callAsync(call.action, call.input)
@@ -102,7 +115,7 @@ export default function DownloadCard({ shareId, format: first = null, asked = nu
     a.remove()
     markOwnUse(shareId)
     const editable = format === 'pptx' && kinds.editable
-    return { fileName: file.fileName, url: file.url, notes: [...(editable ? EDITABLE_PPTX : []), ...(file.warnings || [])] }
+    return withUnfinished({ fileName: file.fileName, url: file.url, notes: [...(editable ? EDITABLE_PPTX : []), ...(file.warnings || [])] }, format, kinds)
   }, format === 'pptx' && !kinds.editable ? NO_DECK : null, true)
   const copyMermaid = run(async () => {
     const out = await Meteor.callAsync('slates.exportMermaid', { shareId })
@@ -149,7 +162,7 @@ export default function DownloadCard({ shareId, format: first = null, asked = nu
         {done?.said && <Typography variant="body2" role="status" data-download-said="">{done.said}</Typography>}
         {done?.fileName && (
           <Typography variant="body2" role="status" data-download-done="">
-            Downloaded {done.fileName}.{done.url && <> <a href={done.url} target="_blank" rel="noopener noreferrer">Open it again</a> (for 15 minutes).</>}
+            Downloaded {done.fileName}.{done.url && <> <a href={done.url} target="_blank" rel="noopener noreferrer">Open it again</a> (for 15 minutes).</>}{done.unfinished && <><br />{done.unfinished}</>}
           </Typography>
         )}
         {done?.copied && <Typography variant="body2" role="status" data-download-copied="">{done.copied}</Typography>}

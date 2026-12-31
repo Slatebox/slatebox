@@ -9,19 +9,20 @@
 //   → { run: { kind, … } }                         a design drawn again, or a choice between three
 //   → { agent: { does } }                          words or a drawing somebody has to think of
 //   → { card, props }, { need }, { ask, choices }, { say }   a card, the brand kit or the team's logo, a question, or an answer with nothing changed
+import { notOurs } from '../brand-apply.mjs'
 import { contrast } from '../note-style.mjs'
 import { designDrawingOf } from '../design-art/brief.mjs'
 import { findFonts, fontNamed, goesWith } from './fonts/find.mjs'
 import { asLight, colorsOf, lightOf, lighter, paletteNamed, readableStill, repaint, threePalettes } from './palettes.mjs'
 import { cutTo, fadedSides, fadedTo, unfaded } from './behind.mjs'
 import { boxFor, insideBox, keepsSides, lying, mirrored, photoShape, reshaped, shapeOn, shapeValue, turnOf, turnedPart } from './photo-shapes.mjs'
-import { boxOf, isLogo, kindOf, optionsOf, readPages, setOf, sizesOf, spoken, sizeWords, stampPage, thingsSaid, wordAt, wordsOf } from './pages.mjs'
+import { LINES, PATTERN, boxOf, isLogo, kindOf, optionsOf, readPages, setOf, sizesOf, spoken, sizeWords, stampPage, thingsSaid, wordAt, wordsOf } from './pages.mjs'
 import { differing } from './differ.mjs'
 import { PANEL, VEIL, linesOn, partsChanged, pieceOf, sizeMark, sizesRenamed } from './piece.mjs'
-import { refit } from './refit.mjs'
+import { refit, sameShape } from './refit.mjs'
 import { CONTACT, bareContacts, dayFirst, isDayFirst, pieceOn, capital, daysIn, daysOn, meantOf, pairOn, partIs, placeInside, placeOn, readFacts, isSite, replyAnew, replyOn, replyTo, same, sameKind, timeAnew, timesIn, timesOn } from './facts.mjs'
 import { gridOf, isPlain, stretchedTo } from './paint-grid.mjs'
-import { ON_A_PLATE, inkOf as lettersOf, lineOn, logosOn, lostIn, readsStill, roomSaid, safeOf, foldsOf, groundUnder, setterOf } from './room.mjs'
+import { HEADLINE_GAVE, ON_A_PLATE, inkOf as lettersOf, lineOn, logosOn, lostIn, readsStill, roomSaid, safeOf, foldsOf, groundUnder, setterOf } from './room.mjs'
 import { photosPlan } from '../photos/photos.mjs'
 import { alone } from './alone.mjs'
 import { writtenLike } from './heard.mjs'
@@ -116,9 +117,13 @@ const cutAt = ({ grid, ink }, panel) => grid && panel && { ...(grid.ends.right &
  */
 function* resizing(page, size, at, newId, ids = (id) => id, group = page.options.groupId, { whether = false } = {}) {
   const of = (list) => list.map((o) => partOf(o, page, size.page.unit !== 'px'))
+  // (bands, patterns and lines of ours are no picture to stand beside the words. Where there is one, the words may go another way, and the dots of their rows are left out)
+  const drawn = page.parts.some((o) => ['drawing', 'photo'].includes(kindOf(o)) && ![PATTERN, LINES].includes(o.partName)), ours = page.parts.some((o) => [PATTERN, LINES].includes(o.partName))
+  const dots = drawn && !sameShape(page.box, size) ? page.parts.filter((o) => o.partName === LINES && !o.isLocked) : []
+  if (dots.length) page = { ...page, parts: page.parts.filter((o) => !dots.includes(o)) } // eslint-disable-line no-param-reassign
   // (a panel made for the shape it had is made again for this one, or goes along as what it is)
   const old = page.parts.filter((o) => o.partName === PANEL && !o.isLocked), rest = page.parts.filter((o) => !old.includes(o))
-  const by = { paper: page.options.fillGradient ? null : page.options.backgroundColor, least: leastOn(size) }
+  const by = { paper: page.options.fillGradient ? null : page.options.backgroundColor, least: leastOn(size), split: drawn || !ours }
   // (a design that stood on its panel as a card is that card's page; a picture cut at its panel's edge is cut there still)
   const was = old[0] && boxOf(old[0]), card = was && rest.length > 0 && rest.every((o) => { const b = boxOf(o); return b.x >= was.x - 2 && b.y >= was.y - 2 && b.x + b.width <= was.x + was.width + 2 && b.y + b.height <= was.y + was.height + 2 })
   const from = card ? was : { ...page.box }
@@ -185,14 +190,14 @@ function* resizing(page, size, at, newId, ids = (id) => id, group = page.options
         if (kindOf(o) === 'photo' && !isLogo(o)) { const crop = coverCrop(o, box), shape = reshaped(o, box); if (crop) changes.design = { crop }; if (shape) changes.shape = shape }
         return update([ids(box.id)], changes)
       }),
-      ...((anew && old.length) || left.length ? [{ kind: 'delete_nodes', target: { ids: [...(anew ? old : []), ...left].map((o) => ids(o.id)) } }] : []),
+      ...((anew && old.length) || left.length || dots.length ? [{ kind: 'delete_nodes', target: { ids: [...(anew ? old : []), ...left, ...dots].map((o) => ids(o.id)) } }] : []),
     ],
   }
 }
 const resizeOps = (...asked) => { const steps = resizing(...asked); for (;;) { const { done, value } = steps.next(); if (done) return value } }
-const asPage = ({ width, height, said = '' }) => (/px$/.test(said) ? { unit: 'px', w: Math.round(width), h: Math.round(height) } : /^A\d/.test(said) || /mm$/.test(said) ? { unit: 'mm', w: Math.round((width * 25.4) / 96), h: Math.round((height * 25.4) / 96) } : { unit: 'in', w: round(width / 96, 3), h: round(height / 96, 3) })
+export const asPage = ({ width, height, said = '' }) => (/px$/.test(said) ? { unit: 'px', w: Math.round(width), h: Math.round(height) } : /^A\d/.test(said) || /mm$/.test(said) ? { unit: 'mm', w: Math.round((width * 25.4) / 96), h: Math.round((height * 25.4) / 96) } : { unit: 'in', w: round(width / 96, 3), h: round(height / 96, 3) })
 const UNIT = { px: 1, in: 96, mm: 96 / 25.4 }
-const inBox = (page) => ({ width: page.w * UNIT[page.unit], height: page.h * UNIT[page.unit], page })
+export const inBox = (page) => ({ width: page.w * UNIT[page.unit], height: page.h * UNIT[page.unit], page })
 
 /** The part of a photo that fills a frame without squashing it, about the middle it shows now, turned and mirrored as it is. */
 export function coverCrop(o, frame, closer = 1) {
@@ -332,7 +337,7 @@ const FACT = { day: 'day|date', time: 'time|hours', place: 'place|venue|location
 const CALLED = { day: 'date', time: 'time', place: 'place', reply: 'reply line' }
 /** The one place on a page a fact stands, as { o, index, text }, { several }, or null. */
 function factOn(page, kind, said) {
-  if (kind === 'day') return meantOf(daysOn(page), FACT.day)
+  if (kind === 'day') return meantOf(daysOn(page, { dated: said?.full }), FACT.day)
   if (kind === 'place') return placeOn(page)
   if (kind === 'reply') return replyOn(page, said?.contact, said?.own)
   const times = timesOn(page), { of } = said
@@ -351,14 +356,25 @@ function ordered(line, said, was) {
   if (/\d/.test(was) && /\p{L}{3}/u.test(was) && !daysIn(was).length) { const year = said.year ?? /(?<!\d)20\d\d(?!\d)/.exec(was)?.[0], bare = `${said.bare}${year ? `, ${year}` : ''}`; return ['day', 'of'].includes(said.order) ? dayFirst(bare) : bare }
   return said.order === 'day' || said.order !== 'month' && (isDayFirst(was) || said.order === 'of' && !daysIn(was).length) ? dayFirst(line) : line
 }
-function factAnew(kind, said, found, now) {
+/** What to say for another start: with am or pm where "it starts at 5" would only be asked again. */
+function startsAt(was, clock, said, around) {
+  const open = timeAnew(was, { from: clock }, around)
+  if (!open?.which) return [`it starts at ${clock}`]
+  return said.half ? [`it starts at ${clock} ${said.half}m`] : open.choices
+}
+function factAnew(kind, said, found, now, around = '') {
   const was = found.text
   if (kind === 'time') {
     if (said.of && !said.to && found.to && !said.from) return null
     // (another time for a start and an end both: which of them is not ours to say)
-    if (found.to && said.from && !said.to && !said.side) return { ask: `It says ${was}. Is ${said.from} when it starts, or the only time?`, choices: [`it starts at ${said.from}`, `change “${was}” to “${said.from}”`] }
-    const out = timeAnew(was, said)
-    return out?.text ? { next: `${out.text}${said.zone ?? timesIn(was, true)[0]?.zone ?? ''}` } : out ?? { ask: 'What time is that?' }
+    if (found.to && said.from && !said.to && !said.side) return { ask: `It says ${was}. Is ${said.from} when it starts, or the only time?`, choices: [...startsAt(was, said.from, said, around), `change “${was}” to “${said.from}”`] }
+    const out = timeAnew(was, said, around)
+    // ("at 5 sharp", of a line that has no such word yet)
+    const sharp = said.sharp && !/^\s*(?:sharp|on the dot)(?!\p{L})/iu.test(String(found.o.text).slice(found.index + was.length)) ? ` ${said.sharp}` : ''
+    // (said of the start alone, of a time that has an end: behind the start)
+    const [first] = sharp && found.to && !said.to && out?.text ? timesIn(out.text, true) : []
+    if (first?.to) return { next: `${out.text.replace(first.from, () => `${first.from}${sharp}`)}${said.zone ?? timesIn(was, true)[0]?.zone ?? ''}` }
+    return out?.text ? { next: `${out.text}${said.zone ?? timesIn(was, true)[0]?.zone ?? ''}${sharp}` } : out ?? { ask: 'What time is that?' }
   }
   if (kind === 'day') {
     if (said.which) return { ask: `It says ${was}. ${said.line} of which month?`, choices: said.which.map((one) => `change the date to ${one}`) }
@@ -392,9 +408,10 @@ const oneLine = (text) => String(text).replace(/,?\s*\n\s*/g, (gap) => (gap.star
 const kindOfBreak = (text) => (/\n\d/.test(text) ? ', ' : ' ')
 const plainly = (kind, text) => (kind === 'time' || kind === 'day' ? oneLine(text) : quoted(oneLine(text)))
 /** The words a fact is put on a page with, where it had none. */
+const A_DAY = /^(?:sun|mon|tues?|wed|thu(?:rs?)?|fri|sat|(?:sun|mon|tues|wednes|thurs|fri|satur)days?)\.?$/i
 const factWords = {
   day: (said, page) => ordered(`${said.line}${said.year ? `, ${said.year}` : ''}`, said, page?.parts.map((o) => (partIs(o, FACT.day) ? wordsOf(o) : '')).join(' ') ?? ''),
-  time: (said) => (said.from ? [said.from, said.to].filter(Boolean).join(' to ').replace(/^(\d{1,2}(?::\d\d)?|(?:half past |quarter past |quarter to )?(?!noon|midnight)\p{L}+(?: thirty| fifteen)?(?: o['’]clock)?)$/iu, 'at $1') + (said.zone ?? '') : null), // (in their own words; a 7 on its own line says nothing: "at 7")
+  time: (said) => (said.from ? [said.from, said.to].filter(Boolean).join(' to ').replace(/^(\d{1,2}(?::\d\d)?|(?:half past |quarter past |quarter to )?(?!noon|midnight)\p{L}+(?: thirty| fifteen)?(?: o['’]clock)?)$/iu, 'at $1') + (said.zone ?? '') + (said.sharp ? ` ${said.sharp}` : '') : null), // (in their own words; a 7 on its own line says nothing: "at 7")
   place: (said) => said.text,
   reply: (said, page) => said.text ?? (said.own || page && bareContacts(page) ? said.contact : null) ?? `${replyTo(said.contact)}${said.by ? ` ${said.by}` : ''}`,
 }
@@ -433,12 +450,12 @@ function factsOn({ facts, page, pages, slots, newId, on = null, now = new Date()
     if (!asked) continue
     // ("1pm till late", and now "2 to 6": the late goes with it)
     const whole = (one) => { const more = kind === 'time' && asked.to && one?.text && !one.several && LATE.exec(String(one.o.text).slice(one.index + one.text.length))?.[0]; return more ? { ...one, text: one.text + more, comma: /^\s+\d/.test(String(one.o.text).slice(one.index + one.text.length + more.length)) } : one }
-    const found = whole(factOn(at(page), kind, asked))
+    const found = whole(factOn(at(page), kind, asked)), around = kind === 'time' ? at(page).parts.map((o) => o.text ?? '').join('\n') : ''
     // a fact as another size of this page says it, in the place the design has for it
-    const own = (mate) => { const one = kind === 'day' ? meantOf(daysOn(at(mate)), FACT.day) : kind === 'time' ? meantOf(timesOn(at(mate)), FACT.time) : kind === 'place' ? placeOn(at(mate)) : replyOn(at(mate), asked.contact, asked.own); return one?.o && !one.several && partIs(one.o, FACT[kind]) ? one : null }
+    const own = (mate) => { const one = kind === 'day' ? meantOf(daysOn(at(mate), { dated: asked.full }), FACT.day) : kind === 'time' ? meantOf(timesOn(at(mate)), FACT.time) : kind === 'place' ? placeOn(at(mate)) : replyOn(at(mate), asked.contact, asked.own); return one?.o && !one.several && partIs(one.o, FACT[kind]) ? one : null }
     if (found?.other) {
       const { of } = asked, clock = clockWords(asked.from ?? asked.to) ?? asked.from ?? asked.to
-      return { ask: `The page does not say when ${of === 'doors' ? 'the doors open' : `${/^(?:dinner|lunch|brunch|breakfast)$/.test(of) ? '' : 'the '}${of} ${/s$/.test(of) ? 'are' : 'is'}`}. Its time is ${found.other.text}, and I left it.`, choices: [`add “${Cap(of)} at ${clock}”`, `it starts at ${clock}`] }
+      return { ask: `The page does not say when ${of === 'doors' ? 'the doors open' : `${/^(?:dinner|lunch|brunch|breakfast)$/.test(of) ? '' : 'the '}${of} ${/s$/.test(of) ? 'are' : 'is'}`}. Its time is ${found.other.text}, and I left it.`, choices: [`add “${Cap(of)} at ${clock}”`, ...startsAt(found.other.text, clock, asked, around)] }
     }
     // ("saturday 9-2" where a line says the hours of several days: which of them it is about is theirs to say, word for word)
     if (kind === 'day' && !asked.full && found && !found.several) {
@@ -465,7 +482,7 @@ function factsOn({ facts, page, pages, slots, newId, on = null, now = new Date()
       continue
     }
     if (found.o.isLocked) return LOCKED
-    const out = factAnew(kind, asked, found, now)
+    const out = factAnew(kind, asked, found, now, around)
     if (!out?.next) return out ?? { ask: 'What time is that?' }
     if (same(out.next) === same(found.text) || kind === 'time' && sameClock(out.next) === sameClock(found.text)) {
       // (changed on this page by hand before: a size of it that still says the old one is told now)
@@ -480,7 +497,7 @@ function factsOn({ facts, page, pages, slots, newId, on = null, now = new Date()
     if (kind === 'place') for (const [o, text, mate] of doorNumber(mates, found.text, out.next)) { texts.set(o.id, text); if (mate !== page) names.add(mate.name) }
     // the same words elsewhere on it, and on the pages that go with it
     for (const mate of mates) {
-      const seen = kind === 'time' ? timesOn(at(mate)).map(whole) : kind === 'day' ? daysOn(at(mate)) : mate === page ? [] : [kind === 'place' ? placeOn(at(mate)) : replyOn(at(mate), asked.contact, asked.own)].filter((one) => one && !one.several)
+      const seen = kind === 'time' ? timesOn(at(mate)).map(whole) : kind === 'day' ? daysOn(at(mate), { dated: asked.full }) : mate === page ? [] : [kind === 'place' ? placeOn(at(mate)) : replyOn(at(mate), asked.contact, asked.own)].filter((one) => one && !one.several)
       const there = seen.filter((one) => !(mate === page && one.o.id === found.o.id))
       for (const one of there.filter(({ text }) => same(text) === same(found.text))) { if (one.o.isLocked) { other.push('What is locked stayed as it was.'); continue } put(one, `${out.next}${one.comma ? ',' : ''}`); if (mate !== page) names.add(mate.name) }
       const differs = mate !== page && !there.some(({ text }) => same(text) === same(found.text)) && there.find(({ o }) => partIs(o, FACT[kind]))
@@ -534,6 +551,7 @@ function linesFor(missing, { ops, told, first, page, pages, mates, texts, newId 
 function addedLine(text, { page, pages, newId, by = null, side = 'under', only = false }) {
   const mates = only ? [] : sizesOf(pages, page)
   const ops = [], notes = [], on = [], full = [], moved = []
+  let gave = false
   for (const one of [page, ...mates]) {
     const beside = by && one !== page ? one.parts.find((o) => kindOf(o) === 'words' && same(o.text) === same(by.text)) : by
     const spot = lineOn(one, text, { ...(beside && { by: beside }), side })
@@ -542,11 +560,12 @@ function addedLine(text, { page, pages, newId, by = null, side = 'under', only =
     ops.push(...stampPage(one), ...spot.moves.map(([o, changes]) => update([o.id], changes)), { kind: 'add_nodes', count: 1, ids: [id], shape: 'rectangle', text, ...spot.box, style: {
       backgroundColor: 'transparent', borderWidth: 0, foregroundColor: like ? inkOf(like) : colors.ink, fontSize: spot.size, ...(like?.fontFamily && { fontFamily: like.fontFamily }), ...(like?.fontWeight && { fontWeight: like.fontWeight }), ...(like?.lineHeight && /\n/.test(text) && { lineHeight: like.lineHeight }), textXAlign: like?.textXAlign ?? 'middle', textYAlign: 'middle', ...(one.options.groupId && { groupId: one.options.groupId }), design: { page: one.id, part: 'Words' } } })
     notes.push(id)
-    if (spot.moves.length) moved.push(spot.moves.some(([, changes]) => changes.fontSize))
+    if (spot.headline) gave = true
+    else if (spot.moves.length) moved.push(spot.moves.some(([, changes]) => changes.fontSize))
     if (one !== page) on.push(one.name)
   }
   const pagesSaid = (names) => { const list = [...new Set(names.map(spoken))]; return list.length > 2 ? 'other pages' : list.join(' and the ') }, many = (names) => new Set(names.map(spoken)).size > 1
-  return { ops, notes, say: `${on.length ? ` The ${pagesSaid(on)} ${many(on) ? 'have' : 'has'} it too.` : ''}${full.length ? ` There is no room for it on the ${pagesSaid(full)}.` : ''}${moved.length ? roomSaid(moved.some(Boolean)) : ''}` }
+  return { ops, notes, say: `${on.length ? ` The ${pagesSaid(on)} ${many(on) ? 'have' : 'has'} it too.` : ''}${full.length ? ` There is no room for it on the ${pagesSaid(full)}.` : ''}${moved.length ? roomSaid(moved.some(Boolean)) : ''}${gave ? HEADLINE_GAVE : ''}` }
 }
 
 /** "Salad 8" on a menu: one more dish under the last, its price where the prices stand, on each of its sizes. Null when it is no dish. */
@@ -562,7 +581,7 @@ function dishOn(text, mates, newId) {
     if (step <= 0 || next.some((ink) => ink.y + ink.height > page.box.y + page.box.height * 0.95 || taken.some((other) => meets(other, ink)))) return { say: `The list has no room for ${quoted(`${capital(name)} ${price}`)}, so I left it off. Take a dish out, and say it again.` }
     const sign = /^\s*([$€£] ?)/.exec(last.price.text)?.[1] ?? '', ids = [newId(), newId()]
     ops.push(...stampPage(page), { kind: 'duplicate_nodes', target: { ids: [last.dish.id, last.price.id] }, offset: { x: 0, y: round(step) }, ids },
-      update([ids[0]], { text: capital(name), design: { page: page.id, part: `Dish ${last.n + 1}` } }), update([ids[1]], { text: /^\d/.test(price) ? `${sign}${price}` : price, design: { page: page.id, part: `Price ${last.n + 1}` } }))
+      update([ids[0]], { text: capital(name), design: { page: page.id, part: `Dish ${last.n + 1}`, slot: null } }), update([ids[1]], { text: /^\d/.test(price) ? `${sign}${price}` : price, design: { page: page.id, part: `Price ${last.n + 1}`, slot: null } }))
     notes.push(ids[0])
   }
   const others = [...new Set(mates.slice(1).map(({ name: called }) => spoken(called)))]
@@ -718,6 +737,8 @@ const ACTS = {
     if (input.facts) return factsOn({ facts: input.facts, page, pages, slots, newId, on: input.page, now })
     const [on] = notes
     if (!on) return { say: 'Which words?' }
+    // ("change saturday to sat": a day has its capital, however it was typed)
+    if (input.from && input.to && A_DAY.test(input.from) && A_DAY.test(input.to)) input = { ...input, to: capital(input.to) }
     if (on.isLocked) return LOCKED
     if (input.whole) {
       if (notes.length > 1) return { ask: `Those are ${notes.length} pieces: ${listed(notes.slice(0, 3).map((o) => quoted(wordsOf(o))), 'and')}. Say it of one of them.`, choices: [`change “${wordsOf(on).slice(0, 40)}” to “${input.to.slice(0, 40)}”`] }
@@ -737,13 +758,15 @@ const ACTS = {
     // one date for another: the weekday beside it is the new one's
     const [day] = input.word ? [] : daysIn(input.from), next = day && !day.only && same(day.text) === same(input.from) ? readFacts(input.to, now) : null
     if (next?.day?.full && Object.keys(next).length === 1 && daysIn(on.text).some(({ text }) => wordAt(text, input.from) >= 0 && !(/\d ?,/.test(text) && same(text) !== same(input.from)) && same(meantOf(daysOn(page), 'day|date')?.text) === same(text))) return factsOn({ facts: { day: next.day }, page, pages, slots, newId, now })
-    const at = input.word ? (alone(input.from, 'u').exec(on.text) ?? alone(input.from, 'iu').exec(on.text))?.index ?? -1 : wordAt(on.text, input.from)
+    const hit = input.word ? alone(input.from, 'u').exec(on.text) ?? alone(input.from, 'iu').exec(on.text) : null, at = input.word ? hit?.index ?? -1 : wordAt(on.text, input.from)
     if (at < 0) return { say: `I do not see ${quoted(input.from)} there.` }
     if (input.word && same(input.from) === same(input.to)) return { say: `It says ${quoted(input.to)} already.` }
     if (input.word) {
-      const was = String(on.text).slice(at, at + input.from.length), to = /^\p{Lu}/u.test(was) ? capital(writtenLike(was, input.to)) : input.to, text = String(on.text).slice(0, at) + to + String(on.text).slice(at + input.from.length)
+      const [was] = hit, said = /^\p{Lu}/u.test(was) ? capital(writtenLike(oneLine(was), input.to)) : input.to, breaks = was.match(/\s+/g) ?? [], words = said.split(/\s+/)
+      // (a line that breaks between the words breaks there still, where there are as many of them)
+      const to = breaks.length && words.length === breaks.length + 1 ? words.map((word, i) => word + (breaks[i] ?? '')).join('') : said, text = String(on.text).slice(0, at) + to + String(on.text).slice(at + was.length)
       const too = alsoOn(pages, page, { was: on.text, text, from: input.from, to })
-      return { ops: [saying(on, text, page), ...too.ops], notes: [on.id], say: `${quoted(String(on.text).slice(at, at + input.from.length))} is ${quoted(to)} now.${too.say}${wrongDay(text, now)}` }
+      return { ops: [saying(on, text, page), ...too.ops], notes: [on.id], say: `${quoted(oneLine(was))} is ${quoted(oneLine(to))} now.${too.say}${wrongDay(text, now)}` }
     }
     // the same words wherever they stand: on this page, and on the ones that go with it
     const old = String(on.text).slice(at, at + input.from.length), ops = [], names = [], changed = []
@@ -860,6 +883,7 @@ const ACTS = {
   },
   brand({ input, page, pages, kit }) {
     if (!kit) return { need: 'brand' }
+    if (kit.notOurs) return { say: `${notOurs('brand')} Say its colors instead, like “make it dark blue and white”.` }
     if (!kit.hasKit || !kit.style) return { ask: 'I do not have your brand yet. Give me your website and I will read it, or go on without.', choices: ['Go on without'], need: 'website' }
     const { style } = kit, all = input.all ? pages : [page], ops = []
     for (const one of all) {
@@ -1088,7 +1112,7 @@ const ACTS = {
   },
 
   // chose: which page nobody named was taken, for the reply to say (say.mjs handedOver)
-  check: ({ input, page }) => ({ card: 'check', chose: input.chose, props: { page: page.id } }),
+  check: ({ input, page }) => ({ card: 'check', chose: input.chose, props: { page: page.id, ...(input.print && { print: true }) } }),
   download: ({ input, page }) => ({ card: 'download', chose: input.chose, props: { page: page.id, ...(input.as && { format: input.as }) } }),
   print: ({ input, page }) => ({ card: 'download', chose: input.chose, props: { page: page.id, format: 'pdf', print: true, ...(input.perSheet && { perSheet: input.perSheet }) } }),
   share: ({ input }) => ({ card: 'share', props: { ...(input.anyone && { anyone: true }) } }),

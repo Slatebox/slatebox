@@ -63,9 +63,22 @@ for (const which of Object.keys(REQUESTS)) {
     assert.ok(result.spent.micros <= DEFAULTS.ceilingMicros && result.spent.micros > 0)
     // the words are the letters of a font, on notes of their own, each of which can be changed
     const words = shown.at(-1).notes.filter((note) => note.text)
-    assert.deepEqual(words.map((note) => note.text.replace(/\s+/g, ' ')).sort(), answers.WORDS[which].map((word) => word.text).sort())
+    assert.deepEqual(words.map((note) => note.text.replace(/\s+/g, ' ')).sort(), [...answers.WORDS[which].map((word) => word.text), ...(which === 'wedding' ? ["We're getting married"] : [])].sort(), 'their words, and on an invitation with nothing but names what it is to')
   })
 }
+
+test('a piece code added has no place of the model\'s, so code lays that page out', async () => {
+  const { shown } = await make('wedding')
+  const words = shown[0].notes.filter((note) => note.text)
+  assert.ok(words.some(({ text }) => text === "We're getting married"))
+  // (the model gave a place to four: 12 and 10 hundredths down for the names, 66 for the day. Code's own page for names and a day is
+  // set from the middle inside a frame, all five the same way, and the piece code added stands between the names and the day)
+  assert.deepEqual([...new Set(words.map(({ style }) => style.textXAlign))], ['middle'])
+  assert.ok(shown[0].notes.some(({ ids }) => ids[0] === 'mark1'), 'the frame is code\'s own')
+  const [names, added, day] = ['Elena', "We're", 'September'].map((start) => words.find(({ text }) => text.startsWith(start)))
+  assert.ok(names.y + names.height <= added.y + 4 && added.y + added.height <= day.y + 30, 'in the order they are read')
+  assert.ok(day.y < 0.62 * shown[0].notes[0].height, 'not where the model had put the day')
+})
 
 test('the drawing is asked for round words that are set already, in the page\'s own coordinates, and never sees more than it needs', async () => {
   const { model } = await make('bakery')
@@ -258,7 +271,7 @@ for (const [kind, set] of Object.entries({ broken: drawings, hostile })) {
     for (const [name, svg] of Object.entries(set)) {
       const { result, shown, model } = await make('bakery', { overrides: { draw: () => model0.words(svg) } })
       assert.equal(result.state, 'made', name)
-      shown.forEach((version) => { whole(version, 'bakery'); assert.ok(!version.notes.some((note) => note.style?.artwork), name) })
+      shown.forEach((version) => { whole(version, 'bakery'); const drawn = version.notes.filter((note) => note.style?.artwork); assert.ok(drawn.every((note) => /^(?:mark|line)\d+$/.test(note.ids[0])), name); assert.doesNotMatch(JSON.stringify(drawn.map((note) => note.style.artwork)), /script|onload|href|bad\.example|image|foreignObject|ENTITY|<text|NaN|9000/i, name) }) // (bands and patterns of ours are no drawing of the model's: compose.mjs)
       assert.equal(model.count.draw, 4, `${name}: two ideas, twice each`)
       assert.equal(model.sent.filter(({ kind: k, info }) => k === 'draw' && /can.t be used/.test(info.text)).length, 2, name)
     }
@@ -492,24 +505,30 @@ test('a design that is kept has its words where its preview had them', async (t)
   assert.ok(compared > 10)
 })
 
-test('words that run from the page onto the drawing can be read on both: the drawing gives way, no more than it takes', async () => {
+test('a headline that runs from the page onto the drawing can be read on both: the drawing gives way, no more than it takes; small words on it are not offered', async () => {
   const said = 'A flyer: Yard sale, Feb 6 and 7, 8 am to 2 pm, 77 Quail Run Rd, Bend. Cash only', design = designContext(kindIn(said), said, null, new Date('2026-12-23T12:00:00Z')), shown = []
-  const words = [['headline', 'Yard sale'], ['second', 'Feb 6 and 7'], ['small', '8 am to 2 pm'], ['small', '77 Quail Run Rd, Bend'], ['small', 'Cash only']].map(([level, text], i) => ({ n: i + 1, text, by: 'them', level }))
-  const colors = { page: '#14264a', words: '#f7efdc', main: '#eda31d', second: '#0b1730', loud: '#ff6b4a' }
-  const ideas = ['main', 'main', 'main'].map((on) => ({ move: 'close', idea: 'One sentence.', picture: 'a sun', touch: '', empty: '', type: 'soft-serif', colors, art: { left: 20, top: 25, width: 95, height: 55, off: ['right'] }, places: words.map(({ n }) => ({ n, left: 15, top: 21 + n * 9, width: 60, height: 8, align: 'left', on })) }))
-  const usage = { inputTokens: 1, outputTokens: 1, totalTokens: 2 }, route = { own: true, price: null, sees: true }
-  const model = standIn('swap', {
-    idea: () => ({ toolCall: { name: 'design_ideas', arguments: { question: '', words, ideas } }, message: { content: '' }, usage }),
-    draw: (info) => { const [, , w, h] = info.known.viewBox.split(' ').map(Number); return { message: { content: `\`\`\`svg\n<svg viewBox="0 0 ${w} ${h}"><title>x</title><g id="main"><circle cx="${w * 0.75}" cy="${h * 0.52}" r="${w * 0.42}" fill="main"/></g></svg>\n\`\`\`` }, usage } },
-  })
-  await makeDesign({ ask: model.ask, picture: pictureOf, pixels: pixelsOf, choose: async () => null, publish: (version) => { shown.push(version) } }, { design, config: designConfig(), routes: { idea: route, draw: route, look: route } })
-  // (the third is one of ours, its drawing clear of the words: shapes.mjs)
-  const drawn = shown.filter(({ notes, take }) => take.name !== 'Stripes' && notes.some(({ style }) => style.artwork))
-  assert.ok(drawn.some(({ notes }) => { const art = notes.find(({ style }) => style.artwork), head = notes.find(({ style }) => style.role === 'title'); return art.x < head.x + head.width * 0.9 && art.y < head.y + head.height / 2 }), 'a headline runs onto its drawing')
-  for (const { notes } of drawn) {
-    const main = notes.find(({ style }) => style.artwork).style.artwork.tokens.main, head = notes.find(({ style }) => style.role === 'title').style.foregroundColor
-    assert.ok(contrast(head, colors.page) >= 3 && contrast(head, main) >= 3, `${head} on ${colors.page} and ${main}`)
-    assert.ok(contrast(main, colors.page) > 1.3, `the drawing is still there: ${main}`)
+  // where the small lines stand, and the drawing: clear of each other, or one across the other
+  for (const [down, step, cx, cy, size, offered] of [[62, 7, 0.85, 0.3, 0.32, true], [21, 9, 0.75, 0.52, 0.42, false]]) {
+    shown.length = 0
+    const words = [['headline', 'Yard sale'], ['second', 'Feb 6 and 7'], ['small', '8 am to 2 pm'], ['small', '77 Quail Run Rd, Bend'], ['small', 'Cash only']].map(([level, text], i) => ({ n: i + 1, text, by: 'them', level }))
+    const colors = { page: '#14264a', words: '#f7efdc', main: '#eda31d', second: '#0b1730', loud: '#ff6b4a' }
+    const ideas = ['main', 'main', 'main'].map((on) => ({ move: 'close', idea: 'One sentence.', picture: 'a sun', touch: '', empty: '', type: 'soft-serif', colors, art: { left: 20, top: 25, width: 95, height: 55, off: ['right'] }, places: words.map(({ n }) => ({ n, left: 15, top: n === 1 ? 30 : down + n * step, width: 60, height: 8, align: 'left', on })) }))
+    const usage = { inputTokens: 1, outputTokens: 1, totalTokens: 2 }, route = { own: true, price: null, sees: true }
+    const model = standIn('swap', {
+      idea: () => ({ toolCall: { name: 'design_ideas', arguments: { question: '', words, ideas } }, message: { content: '' }, usage }),
+      draw: (info) => { const [, , w, h] = info.known.viewBox.split(' ').map(Number); return { message: { content: `\`\`\`svg\n<svg viewBox="0 0 ${w} ${h}"><title>x</title><g id="main"><circle cx="${w * cx}" cy="${h * cy}" r="${w * size}" fill="main"/></g></svg>\n\`\`\`` }, usage } },
+    })
+    await makeDesign({ ask: model.ask, picture: pictureOf, pixels: pixelsOf, choose: async () => null, publish: (version) => { shown.push(version) } }, { design, config: designConfig(), routes: { idea: route, draw: route, look: route } })
+    // (the others are ours, on pages of other colors, their drawings clear of the words: things/stage.mjs)
+    const drawn = shown.filter(({ notes }) => notes[0].style.backgroundColor === colors.page && notes.some(({ style }) => style.artwork))
+    assert.equal(shown.length, 3)
+    if (!offered) { assert.equal(drawn.length, 0, 'small words lie across it'); continue }
+    assert.ok(drawn.some(({ notes }) => { const art = notes.find(({ style }) => style.artwork), head = notes.find(({ style }) => style.role === 'title'); return art.x < head.x + head.width * 0.9 && art.y < head.y + head.height / 2 }), 'a headline runs onto its drawing')
+    for (const { notes } of drawn) {
+      const main = notes.find(({ style }) => style.artwork).style.artwork.tokens.main, head = notes.find(({ style }) => style.role === 'title').style.foregroundColor
+      assert.ok(contrast(head, colors.page) >= 3 && contrast(head, main) >= 3, `${head} on ${colors.page} and ${main}`)
+      assert.ok(contrast(main, colors.page) > 1.3, `the drawing is still there: ${main}`)
+    }
   }
 })
 

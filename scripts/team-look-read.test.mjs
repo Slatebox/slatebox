@@ -132,7 +132,7 @@ test('the look asked for by a page that shows another team than the one open now
 test('a page names the team it shows wherever it asks for the kit', () => {
   const root = new URL('../web/app/imports/', import.meta.url), found = []
   for (const file of readdirSync(root, { recursive: true }).filter((name) => /\.(js|jsx|mjs)$/.test(name))) {
-    for (const [line] of readFileSync(new URL(file, root), 'utf8').matchAll(/^.*(?:callAsync|callForTeam)\(.*$/gm)) if (/'brand\.(?:get|apply)'/.test(line)) found.push([file.replaceAll('\\', '/'), /callForTeam\((?:'brand\.get'|actionId)/.test(line)])
+    for (const [line] of readFileSync(new URL(file, root), 'utf8').matchAll(/^.*(?:callAsync|callForTeam)\(.*$/gm)) if (/'brand\.(?:get|apply)'|'canvasConversation\.teamKit'/.test(line)) found.push([file.replaceAll('\\', '/'), /callForTeam\((?:'brand\.get'|actionId)|teamKit', shareId, \{ teamId: pageTeam\(\) \}/.test(line)])
   }
   assert.deepEqual(found.sort(), [['api/client/chatFacilitation.js', true], ['ui/components/design/useDesignTalk.jsx', true]])
   const asks = []

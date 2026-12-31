@@ -1,7 +1,8 @@
 // The changes to a page of a design that the agent may ask for by name instead of writing notes: the rows of the same table a
 // bar and a small sentence use (imports/api/common/design/actions.mjs). Offered in the conversation's own exec call, and only
 // when a page is in view and designs are on, so everything else is sent as it always was. The agent only says which change
-// and on what; the page that asked works it out and puts it on the slate, by the same call as a press. Pure.
+// and on what; the page that asked works it out and puts it on the slate, by the same call as a press. A page that was made
+// from a template takes one more, which the server does (layout: design/ready/edit.mjs). Pure.
 import { DESIGN_ACTIONS, runDesignAction } from '../../imports/api/common/design/actions.mjs'
 import { sizeAsked } from '../../imports/api/common/design/request.mjs'
 import { oneSize } from '../../imports/api/common/design/sizes-said.mjs'
@@ -70,7 +71,7 @@ export function comesToNothing(action, nodes) {
 export const picturesFor = (action) => (action?.id === 'findPicture' ? action.input.query : action?.id === 'swap' ? action.input.other : null) ?? null
 
 /** What a page in view lets the agent ask for: { place, tool(tool), read(args) }, or null when no page is there. does: the one row a sentence already chose. */
-export function createDesignActions({ board, pageId = null, selection = null, does = null, can = {} } = {}) {
+export function createDesignActions({ board, pageId = null, selection = null, does = null, can = {}, layout = null } = {}) {
   const pages = readPages(board?.nodes)
   const chosen = selection?.kind === 'notes' ? (board?.nodes ?? []).find((node) => node?.options?.id === selection.ids?.[0])?.options : null
   const page = pageFor(pages, chosen) ?? pages.find(({ id }) => id === pageId)
@@ -81,14 +82,15 @@ export function createDesignActions({ board, pageId = null, selection = null, do
   if (!rows.length) return null
   return {
     page,
-    place: { page: facts, how: `This page is a design. When the request is one of these changes to it, answer with designAction and the code "return null": the change is then made exactly, and nothing else moves. target: the ids it is about. ${does ? 'It is this one:' : 'Only for a request that is wholly one of them; anything else is made with code as usual, on this page, keeping every fact on it. A request for two or more things is one piece of code that does all of them, and the answer names each: done, or that it is not and why.'}\n${rows.map(({ id, says }) => `${id} (${says[0]}): ${TAKES[id].say}`).join('\n')}` },
-    tool: (tool) => ({ ...tool, parameters: { ...tool.parameters, properties: { ...tool.parameters.properties, designAction: { type: 'object', description: 'One of the changes to the page in view, by name. See page.', properties: { id: { type: 'string', enum: rows.map(({ id }) => id) }, target: { type: 'array', items: { type: 'string' }, maxItems: 40 }, input: { type: 'object' } }, required: ['id', 'target', 'input'] } } } }),
+    place: { page: facts, ...(layout && { layout: layout.place }), how: `This page is a design. When the request is one of these changes to it, answer with designAction and the code "return null": the change is then made exactly, and nothing else moves. target: the ids it is about. ${does ? 'It is this one:' : 'Only for a request that is wholly one of them; anything else is made with code as usual, on this page, keeping every fact on it. A request for two or more things is one piece of code that does all of them, and the answer names each: done, or that it is not and why.'}\n${rows.map(({ id, says }) => `${id} (${says[0]}): ${TAKES[id].say}`).join('\n')}${layout ? `\nlayout (${layout.says}): ${layout.say}` : ''}` },
+    tool: (tool) => ({ ...tool, parameters: { ...tool.parameters, properties: { ...tool.parameters.properties, designAction: { type: 'object', description: 'One of the changes to the page in view, by name. See page.', properties: { id: { type: 'string', enum: [...rows.map(({ id }) => id), ...(layout ? ['layout'] : [])] }, target: { type: 'array', items: { type: 'string' }, maxItems: 40 }, input: { type: 'object' } }, required: ['id', 'target', 'input'] } } } }),
     /** The change it named, with nothing in it that is not on the page or not known: { id, input, target } or null. */
     read(said) {
+      if (layout && said?.id === 'layout') { const again = layout.read(said.input?.parts); return again && { id: 'layout', again } }
       const row = rows.find(({ id }) => id === said?.id)
       if (!row) return null
       const input = Object.fromEntries(Object.entries(TAKES[row.id].read).map(([key, read]) => [key, read(said.input?.[key])]).filter(([, value]) => value !== undefined))
-      if (row.id === 'size' && input.size) { const size = sizeAsked(input.size); delete input.size; if (size) Object.assign(input, { width: size.width, height: size.height, said: size.said }) }
+      if (row.id === 'size' && input.size) { const size = sizeAsked(input.size); delete input.size; if (size) { const again = layout?.sized(size); if (again) return { id: 'layout', again }; Object.assign(input, { width: size.width, height: size.height, said: size.said }) } }
       if (row.id === 'sizes') input.once = true
       if (row.id === 'words' && input.text) { input.to = input.text; input.whole = true }
       if (NEEDS[row.id] && !NEEDS[row.id].some((key) => input[key] !== undefined)) return null

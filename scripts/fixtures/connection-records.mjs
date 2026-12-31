@@ -82,7 +82,7 @@ export const HOLDS_NONE = Object.freeze(`
   teamJoinRequests teamTransferTickets tipCampaignSettings tipFeatureCatalog togetherCards transcripts unicornFodder unlinkedSubscriptions uploadRemovals
   userPersonalities users vantaAccounts vantaDeliveries videoHelpGuideLikes videoHelpGuides voiceSessions voiceTickets
   walletLedger wallets workshopRooms
-  chatFiles designRuns drawingPlaces endedSessions files.chunks learnCertificateMoves linkPhotos ltiFirstLaunches
+  chatFiles designPages designRuns drawingPlaces endedSessions files.chunks learnCertificateMoves linkPhotos ltiFirstLaunches
   openedSlateChanges photoLinkCounts photoLinks pictureAnswers rosterDeletedAccounts rosterKeptCourses
   sharedLinkVersions slatesOpened slateSoundParts slateSounds slateSoundTracks slateSoundUses teamRemovals
 `.trim().split(/\s+/))

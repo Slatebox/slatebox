@@ -76,7 +76,7 @@ test('the canvas and the card take the background from the one function', () => 
 
   const snap = read('imports/ui/components/SnapSlate.jsx')
   assert.match(snap, /shownContainerStyle\(stored, team\)/)
-  assert.match(snap, /teamSlateStyle\(\)/)
+  assert.match(snap, /teamSlateStyle\(slate\)/)
   // No white put under a slate that has no background of its own.
   assert.doesNotMatch(snap, /containerStyle: \{ backgroundColor: '#ffffff', \.\.\.copy\.options\?\.containerStyle \}/)
   // Light or dark is judged on the background the card is drawn on.

@@ -16,6 +16,7 @@
 // No Meteor, no model.
 import { dateLine, designNamed, designOf, DESIGNS, DESIGN_LABELS } from '../../imports/api/common/design/request.mjs'
 import { inventedLines } from './invented.mjs'
+import { besideClaims } from './safety.mjs'
 import { daysAt, ENGLISH_DAYS } from './when-said.mjs'
 
 const wordsOf = (node) => String(node?.options?.text ?? '').trim()
@@ -42,7 +43,7 @@ const MONTHS = [
 const MONTH_OF = Object.freeze(Object.fromEntries(MONTHS.flatMap((names, i) => names.map((name) => [name, i]))))
 const WEEKDAYS = [
   ['sunday', 'sun', 'domingo', 'dimanche', 'sonntag', 'domenica', 'zondag', 'niedziela'], ['monday', 'mon', 'lunes', 'segunda-feira', 'lundi', 'montag', 'lunedì', 'maandag', 'poniedziałek'],
-  ['tuesday', 'tues', 'tue', 'martes', 'terça-feira', 'mardi', 'dienstag', 'martedì', 'dinsdag', 'wtorek'], ['wednesday', 'wed', 'miércoles', 'quarta-feira', 'mercredi', 'mittwoch', 'mercoledì', 'woensdag', 'środa'],
+  ['tuesday', 'tues', 'tue', 'martes', 'terça-feira', 'terca-feira', 'mardi', 'dienstag', 'martedì', 'dinsdag', 'wtorek'], ['wednesday', 'wed', 'miércoles', 'miercoles', 'quarta-feira', 'mercredi', 'mittwoch', 'mitwoch', 'mercoledì', 'woensdag', 'środa'],
   ['thursday', 'thurs', 'thu', 'jueves', 'quinta-feira', 'jeudi', 'donnerstag', 'giovedì', 'donderdag', 'czwartek'], ['friday', 'fri', 'viernes', 'sexta-feira', 'vendredi', 'freitag', 'venerdì', 'vrijdag', 'piątek'],
   ['saturday', 'sat', 'sábado', 'sabado', 'samedi', 'samstag', 'sonnabend', 'sabato', 'zaterdag', 'sobota'],
 ]
@@ -50,12 +51,18 @@ const DAY_OF = Object.freeze(Object.fromEntries(WEEKDAYS.flatMap((names, i) => n
 const alternatives = (names) => [...names].sort((a, b) => b.length - a.length).join('|')
 const DAY_WORDS = alternatives(Object.keys(DAY_OF))
 const MONTH_WORDS = alternatives(Object.keys(MONTH_OF))
-// Keep both ends of "Mon-Fri", but leave compounds like "sun-dried" alone.
-const WEEKDAY = new RegExp(`(?<![\\p{L}])(${DAY_WORDS})s?(?!\\p{L}|-(?!(?:${DAY_WORDS})s?(?!\\p{L})))`, 'giu')
+// ("Mon-Fri" names two days, "sun-dried" none)
+const WEEKDAY = new RegExp(`(?<![\\p{L}])(${DAY_WORDS})s?(?!\\p{L}|-(?!(?:${DAY_WORDS})s?(?!\\p{L})|\\d))`, 'giu')
 
-/** Misspelled weekdays count as the day they mean: "saterday", "wensday". One letter added, missing or changed. */
-function nearWeekday(word) {
-  if (word.length < 6) return null
+// (words and names of their own, a letter away from a day: a hot fudge sundae is no Sunday)
+const NO_DAY = new Set(['sundry', 'sundae', 'sunray', 'sunway', 'sundar', 'fridas'])
+/** Misspelled weekdays count as the day they mean: "saterday", "thrusday", "wendsdays". One letter added, missing or changed, or two that changed places; Wednesday with any of its letters mixed up. */
+export function nearWeekday(spelled) {
+  const word = spelled.replace(/(?<=day)s$/, '')
+  if (word.length < 6 || NO_DAY.has(word)) return null
+  if (/^we[dnes]{2,6}day$/.test(word)) return 3
+  const swapped = WEEKDAYS.findIndex(([name]) => name.length === word.length && [...name].some((letter, i) => letter !== word[i] && `${name.slice(0, i)}${name[i + 1] ?? ''}${letter}${name.slice(i + 2)}` === word))
+  if (swapped >= 0) return swapped
   const near = (a, b) => {
     if (Math.abs(a.length - b.length) > 1) return false
     let i = 0; let j = 0; let edits = 0
@@ -79,50 +86,58 @@ function aSunday(words, at) {
   if (/(?:^|[^\p{L}])(?:the|in|full|of|no|some|and)\s+$/iu.test(before) && !/(?:^|[^\p{L}])(?:mon|tue|tues|wed|thu|thur|thurs|fri|sat|(?:mon|tues|wednes|thurs|fri|satur)days?)\s+and\s+$/iu.test(before)) return false
   return /^\.?\s*(?:\d|$|[,;)!?\n]|noon|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\p{L}*\s+\d)/iu.test(after) || /^\.?\s*(?:[-–—/&+]|and|or|to|thru|through)\s*(?:mon|tue|wed|thu|fri|sat)/iu.test(after)
     || /(?:^|[^\p{L}])(?:mon|tue|tues|wed|thu|thur|thurs|fri|sat|(?:mon|tues|wednes|thurs|fri|satur)days?)\.?\s*(?:[-–—/&+,]|and|or|to|thru|through)\s*$/iu.test(before) || /(?:^|[^\p{L}])(?:every|this|next|on)\s+$/iu.test(before)
+    // ("Sat 9-2, closed Sun.")
+    || (/(?:^|[^\p{L}])(?:closed|open)\s+$/iu.test(before) && /^\.?(?:\s*$|\s+\p{Lu}|\s*[-–—(/])/u.test(after))
 }
-/** Name, number and offset together so that a date or deadline applies to its own weekday. */
+// "m/w/f", "mwf", "t/th", "m-f": the days as people write them on a class list. Two letters alone may be anything (m/f, m/w), so there are
+// three, or one of them is "th" or "tu". Not "s/m/l", and not the "m/w/d" of a job
+const LETTER = { m: 1, t: 2, tu: 2, w: 3, th: 4, f: 5, sa: 6, su: 0 }, EDGE = "(?<![\\p{L}\\p{N}./@&'’-])", END = "(?![\\p{L}\\p{N}@'’]|\\s?[/&+]\\s?\\p{L}|[-.]\\p{L})"
+const LETTERED = new RegExp(`${EDGE}(?:(?<list>(?:m|tu?|w|th|f|sa|su)(?:(?:\\s?[/&+,]\\s?|\\s?,?\\s(?:and|&)\\s)(?:tu|th?|w|f|sa|su))+)|(?<run>mt?wt?h?f|mtwth|tu?th)|m\\s?[-–]\\s?(?<to>f|th|sa|su))${END}`, 'giu')
+/** The days written as letters: [{ index, text, days }], as numbers. */
+export function letterDays(text) {
+  const out = []
+  for (const match of String(text ?? '').matchAll(LETTERED)) {
+    const { list, run, to } = match.groups, letters = to ? ['m', to.toLowerCase()] : (list ?? run).toLowerCase().replace(/\band\b/g, '').match(/th|tu|sa|su|[mtwf]/g)
+    const days = []
+    for (const letter of letters) { const day = letter === 't' && days.at(-1) >= 2 ? 4 : LETTER[letter]; days.push(day) }
+    const rising = days.every((day, i) => !i || (day || 7) > (days[i - 1] || 7))
+    if (rising && (to || run || days.length > 2 || letters.some((letter) => letter === 'th' || letter === 'tu'))) out.push({ index: match.index, text: match[0], days })
+  }
+  return out
+}
+/** Each weekday named in some words with its place, [{ word, day, index }], so that a date or a deadline is that of its own day. */
 export function weekdaysNamed(text) {
   const words = String(text ?? '').normalize('NFC')
-  const found = []
-  Array.from(words.matchAll(WEEKDAY)).forEach(({ 0: word, 1: name, index }) => {
-    const key = name.toLowerCase()
-    if (key !== 'sun' || aSunday(words, index)) found.push({ word, day: DAY_OF[key], index })
-  })
-  Array.from(words.matchAll(/[\p{L}\p{N}]+/gu)).forEach(({ 0: word, index }) => {
-    const key = word.toLowerCase()
-    if (DAY_OF[key] !== undefined) return
-    const day = nearWeekday(key)
+  const found = [...words.matchAll(WEEKDAY)].filter(({ 1: name, index }) => name.toLowerCase() !== 'sun' || aSunday(words, index)).map(({ 0: word, 1: name, index }) => ({ word, day: DAY_OF[name.toLowerCase()], index }))
+  for (const { 0: word, index } of words.matchAll(/[\p{L}\p{N}]+/gu)) {
+    const day = found.some((one) => one.index <= index && index < one.index + one.word.length) ? null : nearWeekday(word.toLowerCase())
     if (day !== null) found.push({ word, day, index })
-  })
+  }
   return found
 }
 /** The weekdays named in some words, by number (0 is Sunday). */
 export function weekdaysIn(text) {
-  return new Set(weekdaysNamed(text).map(({ day }) => day))
+  const words = String(text ?? '')
+  const days = new Set([...words.matchAll(WEEKDAY)].filter((match) => match[1].toLowerCase() !== 'sun' || aSunday(words, match.index + match[0].toLowerCase().indexOf('sun'))).map((match) => DAY_OF[match[1].toLowerCase()]))
+  for (const word of tokensOf(words)) {
+    const day = DAY_OF[word] === undefined ? nearWeekday(word) : null
+    if (day !== null) days.add(day)
+  }
+  for (const { days: written } of letterDays(words)) for (const day of written) days.add(day)
+  return days
 }
-function without(text, found) {
-  if (!found.length) return text
-  const parts = []
-  let start = 0
-  found.forEach(({ index, word }) => {
-    parts.push(text.slice(start, index), '_'.repeat(word.length))
-    start = index + word.length
-  })
-  return parts.join('') + text.slice(start)
-}
+const without = (text, found) => found.reduce((words, { index, word }) => words.slice(0, index) + '_'.repeat(word.length) + words.slice(index + word.length), text)
 // (weekdaysIn reads the English names wherever they stand; the short names of the other languages come on top)
-const shortDays = (found, sure) => found.filter(({ word, is }) => (sure ? is === 'day' : is !== 'no') && !ENGLISH_DAYS.has(word.toLowerCase()))
+const added = (found, sure) => found.filter(({ word, is }) => (sure ? is === 'day' : is !== 'no') && !ENGLISH_DAYS.has(word.toLowerCase()))
 /** Some words with what is no day there blanked out (only a French "mon"), and the short names of the other languages that surely are days. */
 export function surelyDays(text) {
-  const words = String(text ?? '').normalize('NFC')
-  const found = daysAt(words)
-  return { words: without(words, found.filter(({ word, is }) => ENGLISH_DAYS.has(word.toLowerCase()) && is !== 'day')), short: shortDays(found, true) }
+  const words = String(text ?? '').normalize('NFC'), found = daysAt(words)
+  return { words: without(words, found.filter(({ word, is }) => ENGLISH_DAYS.has(word.toLowerCase()) && is !== 'day')), short: added(found, true) }
 }
 /** The days some words may mean, by number: all that weekdaysIn reads but a French "mon" ("chez mon frère"), and the short names of the other languages. */
 export function daysMeant(text) {
-  const words = String(text ?? '').normalize('NFC')
-  const found = daysAt(words)
-  return new Set([...weekdaysIn(without(words, found.filter(({ word, is }) => ENGLISH_DAYS.has(word.toLowerCase()) && is === 'no'))), ...found.some(({ word, is }) => word.toLowerCase() === 'mon' && is === 'maybe') ? [1] : [], ...shortDays(found, false).map(({ day }) => day)])
+  const words = String(text ?? '').normalize('NFC'), found = daysAt(words)
+  return new Set([...weekdaysIn(without(words, found.filter(({ word, is }) => ENGLISH_DAYS.has(word.toLowerCase()) && is === 'no'))), ...found.some(({ word, is }) => word.toLowerCase() === 'mon' && is === 'maybe') ? [1] : [], ...added(found, false).map(({ day }) => day)])
 }
 export const monthsIn = (text) => new Set(tokensOf(text).map((word) => (word === 'may' || word === 'mars' || word === 'mar' ? null : MONTH_OF[word])).filter((month) => Number.isInteger(month)))
 
@@ -216,7 +231,7 @@ export function designFaults(nodes, design) {
   if (missing.length) wrong.push(`it leaves out ${missing.slice(0, 6).join(', ')}, which they gave (a price, a time, a date or a phone number)`)
   if (extra.length) wrong.push(`it says ${extra.slice(0, 6).join(', ')}, which they never gave`)
   // own: a line the design steps wrote for them on purpose and point out (design/words.mjs); every other rule holds for it
-  const added = drawnNotes.filter((text) => !design.own?.includes(text)).flatMap((text) => inventedLines(text, design))
+  const added = drawnNotes.filter((text) => !design.own?.includes(text)).flatMap((text) => inventedLines(besideClaims(text, said), design))
   if (added.length) wrong.push(`it adds words they never gave (${quote(added.slice(0, 5))}): leave them out`)
   // ("Free parking" for "parking free")
   const turned = (words) => { const [one, two, more] = plain(words).split(' '); return Boolean(two) && !more && plain(said).split(/[,;.\n]/).some((part) => ` ${part.trim()} `.includes(` ${two} ${one} `)) }
@@ -242,18 +257,16 @@ export function designProblem(nodes, design) {
 
 /** The weekdays on a drawing that they neither gave nor could be worked out from a date they gave. */
 function wrongDays(texts, design) {
-  const said = `${design.words}\n${design.known ?? ''}`
-  const given = daysMeant(said)
-  const theirs = new Set(tokensOf(said))
+  const said = `${design.words}\n${design.known ?? ''}`, given = daysMeant(said), theirs = new Set(tokensOf(said))
   const right = new Set(design.dates.map((date) => date.weekday))
   const out = new Set()
   for (const text of texts) for (const match of text.matchAll(WEEKDAY)) {
     const sun = /^sun$/i.test(match[1])
     if (sun && !aSunday(text, match.index + match[0].toLowerCase().indexOf('sun'))) continue // the sun, not a Sunday
-    // The original word can stay on the design even when it is not a day.
-    const verbatim = !sun && match[1].length < 6 && theirs.has(match[1].toLowerCase())
+    // ("Mon anniversaire" is no Monday: a short name of theirs is their own word, whatever it means)
+    if (!sun && match[1].length < 6 && theirs.has(match[1].toLowerCase())) continue
     const [day] = sun ? [0] : weekdaysIn(match[0])
-    if (!verbatim && day !== undefined && !given.has(day) && !right.has(day)) out.add(match[0])
+    if (day !== undefined && !given.has(day) && !right.has(day)) out.add(match[0])
   }
   return [...out]
 }

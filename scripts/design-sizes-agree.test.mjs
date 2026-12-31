@@ -128,6 +128,6 @@ test('where a page is handed on, each line has both wordings to choose from, and
   const source = (path) => readFileSync(`${app}/imports/ui/${path}`, 'utf8')
   assert.match(source('components/design/PageBar.jsx'), /<SizesDiffer slate=\{slate\} pageId=\{page\.id\} \/>/)
   assert.equal(source('components/design/PageCards.jsx').match(/<Found /g).length, 2)
-  assert.match(source('pages/Canvas.jsx'), /pkg\.type === 'onNodeTextChanged' && pkg\.data\?\.id && designHere\(\)\) wordsChanged\(pkg\.data\)/)
+  assert.match(source('pages/Canvas.jsx'), /pkg\.type === 'onNodeTextChanged' && pkg\.data\?\.id && designHere\(\)\) \{ wordsChanged\(pkg\.data\); typedPrice\(slate\.current, pkg\.data\) \}/)
   assert.match(source('components/photos/PhotoLayer.jsx'), /designHere\(\) && <SizesCard slate=\{slate\} place=\{place\} \/>/)
 })

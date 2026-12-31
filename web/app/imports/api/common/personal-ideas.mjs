@@ -238,13 +238,13 @@ export function ideaSummary(idea) {
   return first.length <= IDEA_LIMITS.why ? first : `${first.slice(0, IDEA_LIMITS.why - 1).replace(/\s+\S*$/, '')}…`
 }
 
-/** What the Build it button and its progress say for an idea. */
-export function buildingWords(idea) {
+/** What the Build it button and its progress say for an idea. reads: what one about a tool reads there (tool-boards.mjs readsLine). */
+export function buildingWords(idea, reads = null) {
   const what = IDEA_KIND_LABELS[idea?.kind]?.toLowerCase() || 'board'
   return {
     button: `Build it: ${idea?.title || ''}`.trim(),
     // the name while it builds, matching the button's visible "Building…"
     building: `Building… ${idea?.title || ''}`.trim(),
-    progress: `Building your ${what}. The agent drafts it from your words, then it opens on a new private slate…`,
+    progress: reads?.startsWith('Reads ') ? `${reads.replace(/^Reads/, 'Reading')}. The board opens on a new private slate…` : `Building your ${what}. The agent drafts it from your words, then it opens on a new private slate…`,
   }
 }

@@ -1,0 +1,16 @@
+// The language a design is asked for in, decided in one place: the finished pages (server/design/ready), what is said of them, and the
+// words on their cards in the browser. Pure.
+import { tongueOf } from '../make/read.mjs'
+import { LANGS } from './samples.mjs'
+
+export const plain = (text) => String(text ?? '').normalize('NFKD').replace(/\p{M}+/gu, '').toLowerCase().replace(/ß/g, 'ss').replace(/[’‘`´]/g, "'").replace(/[^\p{L}\p{N}'.,;:!?()\n&-]+/gu, ' ').replace(/ +/g, ' ').trim()
+export const LANG_WORDS = { en: 'the and for our your with is we to of at on from a an in by my you are have has it be', es: 'el la los las para con un una nuestra nuestro del y en es somos por', pt: 'o os para com um uma nossa nosso minha minhas meu meus do da e em é não você cardápio cartaz cartão convite folheto', fr: 'le la les pour avec un une notre nos du et est nous des à', de: 'der die das für mit eine unser unsere und ist wir am im zum' }
+/** The language of some words among ours, or null when it is another one. */
+export function langOf(text) {
+  const other = tongueOf(text)?.id
+  if (other && !LANGS.includes(other)) return null
+  // (an address is no word of any language: "info@studio.com" is not the Portuguese "com")
+  const all = plain(String(text ?? '').replace(/\S*[@.](?=[\p{L}\d])\S*/gu, ' ')).match(/\p{L}+/gu) ?? [], count = (lang) => { const list = new Set(LANG_WORDS[lang].split(' ').map(plain)); return all.filter((word) => list.has(word)).length }
+  const best = LANGS.map((lang) => [lang, count(lang) + (lang === other ? 3 : 0)]).sort((a, b) => b[1] - a[1])[0]
+  return best[1] > 0 ? best[0] : 'en'
+}

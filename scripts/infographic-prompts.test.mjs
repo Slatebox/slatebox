@@ -38,7 +38,7 @@ test('the three surfaces: bindable, following planning, the vision part and the 
 
 test('the prompts: in the registry, versioned, lowercase prose, the contract\'s ids', () => {
   const ours = prompts.list.filter((p) => Object.values(SURFACES).includes(p.surface))
-  assert.deepEqual(ours.map((p) => p.id).sort(), ['images.accent.hero', 'infographic.critique', 'infographic.edit', 'infographic.edit.request', 'infographic.facts', 'infographic.plan', 'infographic.plan.facts', 'infographic.retry', 'infographic.sources', 'tool.critique_infographic', 'tool.edit_infographic', 'tool.plan_infographic', 'tool.record_facts'])
+  assert.deepEqual(ours.map((p) => p.id).sort(), ['images.accent.hero', 'infographic.critique', 'infographic.edit', 'infographic.edit.request', 'infographic.facts', 'infographic.plan', 'infographic.plan.facts', 'infographic.retry', 'infographic.sources', 'own.facts.sheet', 'own.facts.sheet.say', 'tool.critique_infographic', 'tool.edit_infographic', 'tool.plan_infographic', 'tool.record_facts'])
   for (const id of [CONTRACT_PROMPTS.facts, CONTRACT_PROMPTS.plan, CONTRACT_PROMPTS.critique, CONTRACT_PROMPTS.heroRaster]) assert.ok(PROMPT_IDS.includes(id), id)
   for (const p of ours) {
     assert.deepEqual(capsPlaceholders(p.body), [], p.id)

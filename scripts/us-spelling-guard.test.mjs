@@ -26,6 +26,7 @@ const WORD = new RegExp(`(?<![A-Za-z0-9_$/-])(?:${FORBIDDEN.join('|')})(?![A-Za-
 
 // Words that stay: proper names, quoted legal terms, and words a person may type that Slatebox reads.
 export const ALLOW = [
+  { file: /server\/design\/ready\/wishes\.mjs$/, word: /^utilise$/, why: 'the French verb in a pattern that reads what people ask for in French ("utilisez nos couleurs"); nobody is shown it' },
   { file: /learn\/library-courses\/security-awareness/, word: /^Centre$/, why: "the UK's National Cyber Security Centre (a proper name)" },
   { file: /library-decks\/p2-passkeys\.mjs$/, word: /^(Centre|Licence)$/, why: "the deck's attribution: National Cyber Security Centre (UK) and the Open Government Licence v3.0 (proper names)" },
   { file: /learn\/library-courses\/ai-literacy-at-work(\.script)?\.mjs$/, word: /^analyse$/, why: 'a check phrase quoted word for word from the EU AI Act, Annex III ("to analyse and filter job applications"): source re-verification matches the law text' },
@@ -38,6 +39,10 @@ export const ALLOW = [
   { file: /pictures\/safety-words\.mjs$/, word: /^colour$/, why: 'a label a collection may give a satellite picture ("false colour"), compared with, never shown' },
   { file: /chat-intents\/facilitation\.mjs$/, word: /^grey$/, why: 'color words a person may type ("light grey") read as gray' },
   { file: /api\/common\/drawing-words\.mjs$/, word: /^(grey|colourful)$/, why: 'words a person may type for how a picture looks ("draw a grey blobfish"), never shown' },
+  { file: /server\/design\/asides\.mjs$/, word: /^(neighbours|favourite)$/, why: 'words a person may type of the people they know ("my favourite neighbours"), never shown' },
+  { file: /server\/design\/ready\/polish\.mjs$/, word: /^neighbourhood$/, why: 'a word a newsletter of theirs may have in its name, never shown' },
+  { file: /server\/design\/ready\/kinds-list\.mjs$/, word: /^(programme|visualisation|catalogue)$/, why: 'French: what a person writing in French calls a page ("programme de concert"), never shown' },
+  { file: /common\/make\/resume-card\.mjs$/, word: /^(grey|colou?r(ful|s)?)$/, why: 'how a person may ask for the look of a card ("in grey", "a colourful one"): read, never shown' },
 ]
 
 // Where the copy lives (tests, fixtures, generated files and vendored code are not copy).

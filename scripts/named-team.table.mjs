@@ -24,7 +24,7 @@ export const NAMED = Object.freeze({
   },
   // scripts/named-team.test.mjs
   rights: {
-    ai: 'check update', apiTokens: 'create', canvasConversation: 'preview teamLogo', designDrawings: 'run', iconPacks: 'update', keys: 'remove save', library: 'setAudience', ltiPlatforms: 'makeLink save', oauth: 'decide deviceDecide',
+    ai: 'check update', apiTokens: 'create', canvasConversation: 'preview teamKit teamLogo', designDrawings: 'run', iconPacks: 'update', keys: 'remove save', library: 'setAudience', ltiPlatforms: 'makeLink save', oauth: 'decide deviceDecide',
     organizationSettings: 'deletePreset save', selfhost: 'startMove upgradeCheckout', shapes: 'save update', team: 'export fromSlate',
     teamScim: 'createToken mapGroup revokeToken setRecipient',
     teamSso: 'addDomain checkDomain removeConnection removeDomain saveConnection setPolicy tryConnection',
@@ -61,8 +61,8 @@ export const OTHERS = Object.freeze([
   {
     why: 'It names the slate, project, recipe, meeting, class, course or other thing it changes. The right comes from that thing, which stays in its team.',
     methods: {
-      agentBoardMoves: 'undo', agentTasks: 'create update', agents: 'control', architecture: 'drill', attestations: 'restoreSecurity', boardSource: 'examples', boards: 'delete putBack', brand: 'apply',
-      canvasConversation: 'designMore designPick designProgress designStop discard keep land leave pickDrawing redraw shown unrevise', cards: 'bind sync', chatActions: 'run',
+      agentBoardMoves: 'undo', agentTasks: 'create update', agents: 'control', architecture: 'drill', attestations: 'restoreSecurity', boardSource: 'examples make read', boards: 'delete putBack', brand: 'apply',
+      canvasConversation: 'designMore designPick designProgress designSize designStop discard keep land leave pickDrawing redraw shown unrevise', cards: 'bind sync', chatActions: 'run',
       classes: 'addStudents cards cardsPrinted cardsSafe closeMoved copyForward end removeStudent rotateCode sameAfterAll sameStudent setGroupWork',
       classroom: 'importClass notesArrive post sendGrades', collaborators: 'init', comments: 'add remove removeForDeletedNote resolve saveOwn start',
       connectors: 'approve call connect decline disconnect setActing',

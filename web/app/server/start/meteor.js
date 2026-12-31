@@ -32,6 +32,8 @@ import { START_WORDS, StartError } from '../../imports/api/common/start-intervie
 import { TILE_WORDS } from '../../imports/api/common/personal-tiles.mjs'
 import { TILE_RATE_LIMITS } from '../actions/start-tiles.mjs'
 import { createStartInterview } from './interview-core.mjs'
+import { servedHere } from '../design/meteor'
+import { designContext } from '../exec/design-draft.mjs'
 import { createPersonalTiles } from './tiles-core.mjs'
 import { createTalkBuild } from './talk-build.mjs'
 import { onTerminate, ROLLOUT } from '../shutdown.mjs'
@@ -101,6 +103,7 @@ export function createAppStartTiles(shared) {
     draft: refusing((input) => draftForTile(input), DRAFT_WORDS),
     partMade,
     library: { saveMade: (principal, input) => shared.library.saveMade(principal, input) },
+    connectedTools: (userId) => connectedTools(userId),
     open: ({ principal, itemIds, name, key }) => openBoardsOnNewSlate({ deps: shared, principal, itemIds, name, key }),
     // /new shows the start page to a person who keeps tiles (first-slate-route.mjs): how many, on their account
     marker: (userId, count) => Meteor.users.updateAsync({ _id: userId }, count > 0 ? { $set: { 'profile.startTiles': count } } : { $unset: { 'profile.startTiles': true } }),
@@ -204,6 +207,8 @@ function createAppTalkBuild(shared) {
     draft: refusing((input) => draftForTile(input), DRAFT_WORDS),
     partMade,
     library: { saveMade: (principal, input) => shared.library.saveMade(principal, input) },
+    connectedTools: (userId) => connectedTools(userId),
+    fill: (principal, input) => shared.toolBoards.fill(principal, input),
     // add_component on this slate, as an agent's would: placed beside everything already there
     async addBoard({ principal, shareId, itemId, key }) {
       const slate = (await shared.resolveSlateForUser(shareId, principal.userId))?.slate
@@ -248,6 +253,8 @@ const interview = createStartInterview({
     },
     open: messageFiles.open,
   },
+  // whether this design is made from a finished page (server/design/ready): then its name alone is enough to begin
+  madeReady: (design) => Boolean(servedHere(designContext(design, design.words))),
   siteReader,
   // slate mode: write access to the slate, and the plan kept on it (never taken back from the page)
   talk: {

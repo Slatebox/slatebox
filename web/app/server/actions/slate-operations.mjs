@@ -48,6 +48,7 @@ import { answerKeysOf } from '../learn/split.mjs'
 import { splitAnswerKeys } from '../../imports/api/common/learn/quiz.mjs'
 import { designHere } from '../../imports/api/common/design/flag.mjs'
 import { PHOTOS_OFF } from './studio-gate.mjs'
+import { withTheirPrices } from '../../imports/api/common/design/price.mjs'
 import { withWholeLook } from '../../imports/api/common/design-art/look.mjs'
 import { MAIN_BOARD, slateAsBoard } from '../../imports/api/common/slate-boards.mjs'
 import { plansOf } from '../../imports/api/common/infographics/compile.mjs'
@@ -223,7 +224,7 @@ function applyPlanTo(deps, target, plan, userMessage, requireMatches, { unset = 
   try {
     const named = (op) => deps.applySlateOperationPlanToJSON(target, { message: 'Which notes?', operations: [op] }, { requireMatches: false }).report?.updated ?? []
     // An untouched sticky note made an icon looks as when a person picks one (an undo writes back what was, a Keep what was suggested).
-    const seen = asWas ? plan : withIconLooks(target?.nodes, plan, { named })
+    const seen = asWas ? plan : withIconLooks(target?.nodes, unset ? plan : withTheirPrices(target?.nodes, plan), { named })
     const whole = !unset && designHere() ? withWholeLook(target?.nodes, seen, { named }) : seen
     // A save refuses an operation that matched nothing (409 no_match); a preview reports it.
     const settings = { ...(asWas || ownPage ? {} : noteLeast()), userMessage, requireMatches }
@@ -539,7 +540,7 @@ export const SETTINGS_NEED_DIRECT =
  * be, and filed for people to keep or discard. Nothing is saved; the pointer goes to each ghost.
  */
 export async function suggestToCanvas(principal, input, ctx, who) {
-  const { deps, resource: slate } = ctx
+  const { deps, resource: slate, ownPage = false } = ctx
   const { plan, userMessage = '', expectedRevision } = input
   if (expectedRevision === undefined)
     throw problem(400, 'invalid_request', EXPECTED_REVISION_REQUIRED, { details: { field: 'expectedRevision' } })
@@ -552,7 +553,7 @@ export async function suggestToCanvas(principal, input, ctx, who) {
   const base = withOwnGhosts(slate, own)
   let applied
   try {
-    applied = applyOrRefuseDeleted((target) => applyPlanTo(deps, target, plan, userMessage, true), base, slate, plan, expectedRevision)
+    applied = applyOrRefuseDeleted((target) => applyPlanTo(deps, target, plan, userMessage, true, { ownPage }), base, slate, plan, expectedRevision)
     const checked = await deps.saveCore.check({ current: slate, set: { nodes: applied.slate.nodes, ...(settingOps.length && { 'options.space3d': applied.slate.options?.space3d ?? null }) }, expectedRevision })
     refuseLeftOut(checked?.refused, base, applied.slate)
   } catch (error) {

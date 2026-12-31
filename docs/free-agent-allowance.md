@@ -60,6 +60,8 @@ Each is kept with one conditional database update, so requests at the same momen
 | How long they wait, from the last failure or cancel | 10 minutes | `metering.nothingMade.pauseMinutes` |
 | What pictures a person on the free allowance got nothing of may cost Slatebox a day before new ones are paused | $0.60 | `metering.nothingMade.freePicturesMicros` (micro-dollars) |
 | The same for everyone on the free allowance behind one network address | $2.00 | `metering.nothingMade.freePicturesMicrosPerAddress` |
+| What designs that came to nothing may cost Slatebox a day for one person with neither a plan nor a balance before new ones are paused | $1.00 | `metering.nothingMade.freeDesignsMicros` |
+| The same for all guests behind one network address together; nobody with an account is held by it | $5.00 | `metering.nothingMade.freeDesignsMicrosPerAddress` |
 | What failed and canceled infographics of one person who pays may cost Slatebox a day | $2 | fixed (`unmade-limit.mjs PAYER_MICROS`) |
 | What everybody's failed and canceled infographics may cost Slatebox a day, half the ceiling for failed attempts | $5 | `metering.absorbed.dailyMicros` |
 | What all other requests of one person who pays may cost Slatebox a day when they made nothing, before no more of them start | $2 | fixed (`unmade-limit.mjs PAYER_MICROS`) |
@@ -253,11 +255,11 @@ Deploy settings (`settings.json`, checked at start; a wrong value stops the serv
     "guestMicrosPerAddressPerDay": 2000000, "personMicrosPerDay": 600000,
     "guestCloudMicrosPerDay": 7000000, "cloudMicrosPerDay": 20000000
   },
-  "nothingMade": { "freePreviews": false, "perPerson": 5, "perAddress": 5, "perPayer": 20, "failuresInARow": 6, "canceledInARow": 10, "pauseMinutes": 10, "freePicturesMicros": 600000, "freePicturesMicrosPerAddress": 2000000 }
+  "nothingMade": { "freePreviews": false, "perPerson": 5, "perAddress": 5, "perPayer": 20, "failuresInARow": 6, "canceledInARow": 10, "pauseMinutes": 10, "freePicturesMicros": 600000, "freePicturesMicrosPerAddress": 2000000, "freeDesignsMicros": 1000000, "freeDesignsMicrosPerAddress": 5000000 }
 }
 ```
 
-`nothingMade` is set here only (`freePreviews` is true or false, the others are whole numbers, 1 to 1000, the two in micro-dollars up to 1000000000), and the page below does not change it.
+`nothingMade` is set here only (`freePreviews` is true or false, the others are whole numbers, 1 to 1000, the four in micro-dollars up to 1000000000), and the page below does not change it.
 
 **Admin → AI control → Free agent allowance** (shown only where the meter runs) changes any of them without
 a deploy; what is saved there wins over the deploy settings, and "Reset to the deploy settings" removes it.
@@ -318,7 +320,10 @@ nobody's failures decide for others. A picture service that answers with an erro
 takes nothing of the person's own day, neither a request nor money, but the day everybody shares knows its cost. So it is counted apart
 (`lostMicros`, `metering/when-made.mjs`), shown nowhere as used and never charged. Before it starts, what it may cost is taken there in
 one step, for the person and for their network address. Past `freePicturesMicros` or `freePicturesMicrosPerAddress` only new free
-pictures stop until the next day. Nobody who pays or uses their own key is held by it, and no refund depends on it. A design keeps
-its own number of free misses a day for each person (`design/README.md freeMisses`). What the free agent requests
+pictures stop until the next day. Nobody who pays or uses their own key is held by it, and no refund depends on it. A design that
+came to nothing is never charged either (`design/README.md`). What those of one person cost is counted beside it (`designsMicros`), and
+past `freeDesignsMicros`, one dollar a day, only new designs stop until the next, and only for who has neither a plan nor a balance.
+Guests of one network address share `freeDesignsMicrosPerAddress`, five dollars a day, because a new guest starts at nothing; signing in
+leaves that behind, and no account is held by what others on its network do. What the free agent requests
 spent stays on the person's day either way, which bounds asks that keep failing. A new place that asks a model has to be entered in
 `scripts/whole-requests.test.mjs`, which says for each of them what happens when it makes nothing.

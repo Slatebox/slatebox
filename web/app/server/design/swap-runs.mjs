@@ -4,8 +4,8 @@
 //
 // A new drawing that looks almost like the old one, or like one already offered, is drawn once more and then left out: it is
 // never offered. Money as for a design made in steps (runs.mjs): nothing is charged until the page has been given a drawing
-// to look at, so a press that was refused, canceled before that, or came to nothing costs the person nothing, up to
-// `freeMisses` of those a day. Pure: the model, the meter, the count and the clock come in as deps.
+// to look at, so a press that was refused, canceled before that, or came to nothing costs the person nothing,
+// however many there were. Pure: the model, the meter and the clock come in as deps.
 import { SWAP_TAKES, swapHow } from '../../imports/api/common/design/swap.mjs'
 import { tooAlike } from '../../imports/api/common/design/alike.mjs'
 
@@ -19,7 +19,7 @@ const KEEP_MS = 5 * 60_000
 class NothingMade extends Error {}
 
 /**
- * deps: { metered(userId, fn), holdCharges(), settleCharges(made), misses: { count(userId), add(userId) }, freeMisses(),
+ * deps: { metered(userId, fn), holdCharges(), settleCharges(made),
  *   draw({ ...asked, how, n, again }, { signal }) → a candidate { candidateId, title, svg, tokens?, fit?, width, height }, now?, beatMs?, leftMs?, warn? }
  */
 export function createSwapRuns(deps) {
@@ -43,9 +43,7 @@ export function createSwapRuns(deps) {
   async function work(run, asked, begun) {
     const { userId } = run
     let settled = false
-    const free = await deps.misses.count(userId).then((count) => count < deps.freeMisses(), () => false)
-    const held = free && deps.holdCharges()
-    run.free = Boolean(held)
+    run.free = Boolean(deps.holdCharges())
     begun()
     const settle = async (made) => { if (!settled) { settled = true; await deps.settleCharges(made) } }
     run.settle = settle
@@ -74,7 +72,6 @@ export function createSwapRuns(deps) {
         run.state = 'none'
         run.reason ??= 'stopped'
         await settle(false)
-        if (held) await deps.misses.add(userId).catch(() => {})
       }
       run.endedAt = now()
     }

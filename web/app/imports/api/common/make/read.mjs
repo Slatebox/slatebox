@@ -33,6 +33,13 @@ const BEFORE_LOOSE = /(?:^|(?<!\p{L})(?:an?|one|two|three|some|new|social|\d+|ou
 const TO_POST = /^\s*(?:for|on|to)\s+(?:(?:our|my|the)\s+)?(?:insta(?:gram)?|ig|facebook|fb|linkedin|whatsapp|tiktok|threads|socials?|social media)(?!\p{L})/iu
 // "Harbor Cafe menu. Soup $6, pie $4": two prices after it say that it is one
 const PRICED = /(?:[$€£]\s?\d|\d\s?[$€£])[\s\S]*?\p{L}[\s\S]*?(?:[$€£]\s?\d|\d\s?[$€£])/u
+// "ice cream menu for Scoop Dreams": what is on it says which menu; and three things with a number each are a price list without a sign
+const FOOD = /(?<!\p{L})(?:ice[ -]?cream|gelato|coffee|caf[eé]|tea|juice|cocktail|drinks?|beer|wine|bar|restaurant|diner|food(?: \p{L}+)?|taco|burrito|pizza|pasta|burger|sandwich|soup|salad|sushi|ramen|bbq|bakery|cake|donut|cookie|snack|catering|take-?out|breakfast|weekend|specials?)\s*$/iu
+const LISTED = /(?:\p{L}[\p{L}\d'’ -]* \d{0,3}(?:[.,]\d{2})?(?=\s*(?:[,.;\n]|$))[^\d\n]*?){3}/u
+// "add a cover slide, agenda and summary to the deck" is about the talk, not a slide by itself
+const OF_A_DECK = /(?<!\p{L})(?:add|change|replace|remove|update|fix|edit|move|check|review|redo|swap)(?!\p{L})[^.!?\n]*$/iu
+// "ig story: we are out of oysters": the network says that it is one
+const NETWORK = /(?<!\p{L})(?:ig|insta(?:gram)?|fb|facebook|whatsapp|snapchat|tiktok)\s*$/iu
 const OTHER_WORK = /(?<!\p{L})(?:שלח(?:תי|נו)?|לשלוח|أرسل\p{L}*|send|sent|sending|track|tracking|plan|planning|review|reviewing|schedule|organi[sz]e|collect|sort|count|approve|discuss|distribute|compare|update|fix|manage|who|how|why|user|customer|job|success|back|support|process|run|open|close|assign|feature|epic|about|for|of|to|into|from|on|with|at)(?!\p{L})/iu
 // ("a back to school night flyer", "an open mic poster": these words are part of what it is for)
 const PART_OF_IT = /(?<!\p{L})(?:back[ -]to[ -]school|open (?:house|day|mic|studio|night|evening|doors)|job fair|support group|(?:run|running) club|(?:fun|color|charity|\d+k) run|meet the \p{L}+|(?:end|start) of (?:the )?(?:year|term|season|school)|welcome back|celebration of life)(?!\p{L})/giu
@@ -51,7 +58,7 @@ function kindsIn(text) {
     const design = row.group === 'designs'
     const named = !onlyTalks(words, before, after) && !(NOT_THIS[words] ?? NOT_THIS[row.id])?.test(after) && (!design || (follows(after, words) && !(words === 'invite' && /^\s*(?:for|to)\s+(?:review|comment)/i.test(after))))
     const posts = ['post', 'story', 'ad'].includes(words) && TO_POST.test(after)
-    const asked = !design || ((!LOOSE.has(words) || BEFORE_LOOSE.test(before) || posts || (words === 'menu' && PRICED.test(after))) && !OTHER_WORK.test(before.split(posts ? /[.!?\n;,:]/ : /[.!?\n;]/).at(-1).replace(PART_OF_IT, ' ')))
+    const asked = !design || !(/ slide$/.test(words) && OF_A_DECK.test(before)) && ((!LOOSE.has(words) || BEFORE_LOOSE.test(before) || posts || (words === 'story' && NETWORK.test(before)) || (words === 'menu' && (PRICED.test(after) || FOOD.test(before) || LISTED.test(after)))) && !OTHER_WORK.test(before.split(posts ? /[.!?\n;,:]/ : /[.!?\n;]/).at(-1).replace(PART_OF_IT, ' ')))
     return { row, start, end, named, asked, design }
   })
   const first = found.find(({ named, asked }) => named && asked)
@@ -106,6 +113,9 @@ function saysWho(text, kinds, day) {
   return /\p{L}{2,}/u.test(rest)
 }
 
+// "a newsletter for my church": whose it is, and nothing of what is in it. ("for our neighborhood, the new dog park opened" says it)
+const ONLY_WHOSE = /^\s*(?:(?!newsletters?|bolet|rundbrief|gemeindebrief)[\p{L}’']+\s+){0,6}(?:newsletters?|news letter|bolet[ií][nm]|rundbrief|gemeindebrief)\s+(?:for|from|of|para|de|pour|für)\s+(?:(?!about|with|on|sobre|con|mit|über)[\p{L}\d'’&-]+\s*){1,5}[.!]?\s*$/iu
+
 const inUnits = ({ width, height, said }) => {
   const unit = /px$/.test(said) ? 'px' : /mm$/.test(said) ? 'mm' : 'in', per = { px: 1, in: 96, mm: 96 / 25.4 }[unit]
   const [w, h] = [width, height].map((n) => Math.round((n / per) * 100) / 100)
@@ -134,6 +144,7 @@ export function readMake(text, { tag = null, now = new Date() } = {}) {
   return {
     kinds: kinds.map(({ id }) => id), size: isDesign ? size?.id ?? null : null, page: isDesign ? page : null, day,
     who: saysWho(words, itself, day),
+    ...(first?.id === 'newsletter' && !eventful(words) && ONLY_WHOSE.test(words) && { noStory: true }),
     // a date in letters this does not read (Hebrew, Arabic) is there all the same: nobody is asked for it again
     ...(!day && /[\u0590-\u06ff]/.test(words) && /\d/.test(words) && { dated: true }),
     brand: /(?<!\p{L})(?:our|my|the company['’]?s?) (?:brand|logo|colou?rs|style)(?!\p{L})/iu.test(words),
@@ -178,6 +189,7 @@ function announced(words, now) {
 export function gap(row, read) {
   if (!row || row.opens === 'job' || row.opens === 'empty' || read.ofThis) return null
   if (row.needs.includes('who') && !read.who) return { need: 'who', question: row.ask, skip: row.group === 'designs' ? ['Show me designs first'] : [] }
+  if (read.noStory) return { need: 'story', question: 'What is the big story this time?', skip: ['Start with samples', 'Show me designs first'] }
   if (row.needs.includes('day') && !read.day && !read.dated && !read.dayless) return { need: 'day', question: read.noDay ? `There is no ${read.noDay}. When is it?` : 'When is it?', skip: [DOOR.noDate, 'Show me designs first'] }
   return null
 }

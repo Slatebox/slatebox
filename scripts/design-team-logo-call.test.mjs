@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import test, { beforeEach } from 'node:test'
 import sharp from 'sharp'
+import { offerDesignFonts } from '../web/app/imports/api/common/design/fonts/offer.mjs'
 import { meteor } from './meteor-stubs.mjs'
 import { mulberry32 } from './seeded.mjs'
 
@@ -19,6 +20,10 @@ meteor.mock('server/common/fileStore', {
   readStoredObject: async (key, most) => { read.push([key, most]); return file }, readStoredFile: async () => null, readDatabaseFile: async () => null,
   newUploadKey: (userId, ext) => `u_${userId}_1.${ext}`, storeFile: async ({ key }) => { stored.push(key); return `https://files.example/${key}` },
   storeSharedFile: async () => null, storeExport: async () => null, storeImage: async () => null, deleteStoredFile: async () => {}, storedFileCdn: () => null, listUploadsOf: async () => [], listUploadFolder: async () => [], listPreviews: async () => [],
+})
+// (nobody's agent is here: a page is made by rule, and what is tried is whose logo comes on it)
+meteor.mock('server/methods/ai/ai-settings', {
+  resolveRequestConnection: async () => null, hosted: true, isServerAdmin: async () => false, setAISettingsAudit() {}, surfaceOffFor: async () => null, auxCredential: async () => null, aiSettings: { setRouteSource() {}, setKeySource() {} }, guardedFetch: async () => null,
 })
 await import('../web/app/server/methods/canvas-conversation.js')
 const { db, Meteor } = meteor
@@ -70,14 +75,31 @@ test('in another team by the time the kit is read, they get no logo, and never t
 test('the slate\'s own team decides: of the other team of whoever asks, or shared by somebody of one, it gets none, and no file is read', async () => {
   await slate('d7', { orgId: 'other' })
   await slate('d8', { orgId: 'acme' })
-  assert.deepEqual(await logo('ana', 'share7'), { otherTeam: true })
-  assert.deepEqual(await logo('ana', 'share7', { teamId: 'acme', plate: true }), { otherTeam: true })
+  assert.deepEqual(await logo('ana', 'share7'), { notOurs: true })
+  assert.deepEqual(await logo('ana', 'share7', { teamId: 'acme', plate: true }), { notOurs: true })
   assert.deepEqual([read, stored], [[], []])
   assert.equal((await logo('ana', 'share8')).name, 'acme.png')
-  // she goes to the other team, and the page she had open loads again there
-  await db.users.updateOne({ _id: 'ana' }, { $set: { orgId: 'other' } })
-  assert.deepEqual(await logo('ana', 'share8', { teamId: 'other' }), { otherTeam: true })
+  // a full member of both: she goes to the other team, the page she had open loads again there, and its slate still has the logo of its own team
+  const both = [{ orgId: 'acme', via: 'invite', joinedAt: new Date(0) }, { orgId: 'other', via: 'invite', joinedAt: new Date(0) }]
+  await db.users.updateOne({ _id: 'ana' }, { $set: { orgId: 'other', teams: both } })
+  assert.equal((await logo('ana', 'share8', { teamId: 'other' })).name, 'acme.png')
   assert.equal((await logo('ana', 'share7', { teamId: 'other' })).name, 'theirs.png')
+})
+test('"use our brand" asks for the kit of the slate\'s own team in the same way', async () => {
+  const kit = (userId, shareId, teamId = TEAMS[userId]) => meteor.call('canvasConversation.teamKit', { userId }, shareId, { teamId })
+  for (const [orgId, value] of [['acme', '#112233'], ['other', '#445566']]) await db.organizationSettings.insertOne({ _id: `c${orgId}`, orgId, type: 'color', value: { name: 'Ink', value, role: 'primary' } })
+  await slate('d7', { orgId: 'other' })
+  await slate('d8', { orgId: 'acme' })
+  const said = async (...args) => { const { teamId, hasKit, colors, notOurs = false } = await kit(...args); return [teamId, hasKit, colors[0]?.value ?? null, notOurs] }
+  assert.deepEqual(await said('ana', 'share8'), ['acme', true, '#112233', false])
+  assert.deepEqual(await said('ana', 'share1'), ['acme', true, '#112233', false])
+  assert.deepEqual(await said('ana', 'share7'), [null, false, null, true])
+  await db.users.updateOne({ _id: 'ana' }, { $set: { orgId: 'other', teams: ['acme', 'other'].map((orgId) => ({ orgId, via: 'invite', joinedAt: new Date(0) })) } })
+  assert.deepEqual(await said('ana', 'share8', 'other'), ['acme', true, '#112233', false])
+  assert.deepEqual(await said('ana', 'share7', 'other'), ['other', true, '#445566', false])
+  await assert.rejects(kit('ana', 'share8', 'acme'), { error: 'team_switched' })
+  await assert.rejects(kit('ben', 'share8'))
+  assert.match(readFileSync('imports/ui/components/design/useDesignTalk.jsx', 'utf8'), /callAsync\('canvasConversation\.teamKit', shareId, \{ teamId: pageTeam\(\) \}\)/)
 })
 test('the page names the team it shows, beside how it wants the logo', () => {
   assert.match(readFileSync('imports/ui/components/design/useDesignTalk.jsx', 'utf8'), /callAsync\('canvasConversation\.teamLogo', shareId, \{ \.\.\.how, teamId: pageTeam\(\) \}\)/)
@@ -129,4 +151,57 @@ test('none goes on a slate that belongs to a class', async () => {
   await slate('d4', { options: { name: 'Class', classCopy: true, classId: 'c1' }, classId: 'c1', classCopy: true })
   assert.equal(await logo('ana', 'share4'), null)
   assert.deepEqual(read, [])
+})
+
+// ---- in the design itself, by itself, every way one starts
+const FAIR = 'Flyer for the bake sale, Friday March 5, 2 pm, Hill School gym, with our logo'
+async function follow(userId, share, id) {
+  for (let i = 0; i < 1200; i += 1) {
+    const last = await meteor.call('canvasConversation.designProgress', { userId }, share, id, 0)
+    if (last.state !== 'running') return JSON.stringify(last)
+    await new Promise((go) => { setTimeout(go, 25) })
+  }
+  throw new Error('it never ended')
+}
+const again = (userId) => db.users.updateOne({ _id: userId }, { $unset: { workshopDraftAvailableAt: '', workshopDraftBurst: '' } })
+async function ask(userId, share, team) {
+  offerDesignFonts(); meteor.methods.set('workshops.account', async () => ({ canGenerate: true }))
+  const { id, run } = await meteor.call('canvasConversation.preview', { userId }, share, FAIR, [], null, { choose: true }, { teamId: team })
+  assert.ok(run)
+  return { id, got: await follow(userId, share, id) }
+}
+async function more(userId, share, id, page) {
+  await again(userId)
+  const { id: next } = await meteor.call('canvasConversation.designMore', { userId }, share, id, null, page)
+  return follow(userId, share, next)
+}
+const OURS = /u_ana_1/, SAYS = /Your team’s logo is on it \(“acme\.png”/, NOT_YET = /Your logo is not on it yet/
+test('the first design and "more" have the logo of the team the page shows; in another team between the two, there is none of either', async () => {
+  const { id, got } = await ask('ana', 'share1', 'acme')
+  assert.match(got, OURS); assert.match(got, SAYS)
+  assert.match(await more('ana', 'share1', id, { teamId: 'acme' }), OURS)
+  await db.users.updateOne({ _id: 'ana' }, { $set: { orgId: 'other' } })
+  read.length = 0
+  for (const page of [{ teamId: 'acme' }, null, {}]) {
+    const next = await more('ana', 'share1', id, page)
+    assert.doesNotMatch(next, OURS); assert.doesNotMatch(next, /theirs\.png|logo is on it/); assert.match(next, NOT_YET)
+  }
+  assert.deepEqual(read, [])
+})
+test('in a design too: none on a slate of another team, and none for who is in the team by a class alone', async () => {
+  await slate('d5', { orgId: 'other' })
+  await db.users.insertOne({ _id: 'pupil', orgId: 'acme', isAnonymous: false, emails: [], teams: [{ orgId: 'acme', via: 'roster', role: 'student' }] })
+  await slate('d6', { userId: 'pupil', orgId: 'acme' })
+  for (const [who, share] of [['ana', 'share5'], ['pupil', 'share6']]) { const { got } = await ask(who, share, 'acme'); assert.doesNotMatch(got, /\.example\/u_/, who); assert.match(got, NOT_YET, who) }
+  assert.deepEqual([read, stored], [[], []])
+})
+test('each way a design starts names the team, or is one that never asks for a logo', () => {
+  const server = readFileSync('server/methods/canvas-conversation.js', 'utf8'), calls = [...server.matchAll(/startDesign\(\{[^\n]*/g)].map(([line]) => line), without = calls.filter((line) => !/teamId: shownTeam\(page\)/.test(line))
+  assert.equal(calls.length, 6)
+  // (a page being changed, by a message or by an answer about what is on it, and the same one in another size: what stands on it stays as it is)
+  assert.equal(without.length, 3); assert.ok(without.some((line) => /againOf\(board, message, history, made\), answered: true/.test(line))); assert.ok(without.some((line) => /sizedAs\(again\.record/.test(line)) && without.some((line) => /message, design, choose/.test(line)))
+  assert.match(readFileSync('server/actions/designs.mjs', 'utf8'), /deps\.teamLogo\(\{[^}]*teamId: \(principal\.tokenId \? principal\.teamId : ctx\.teamId\) \?\? null/)
+  assert.match(readFileSync('imports/ui/components/make/putReady.mjs', 'utf8'), /callForTeam\('designs\.start'/)
+  assert.match(readFileSync('imports/ui/components/design/talk.mjs', 'utf8'), /'canvasConversation\.designMore', [^\n]*\{ teamId: host\.team\?\.\(\) \}\)/)
+  assert.match(readFileSync('imports/ui/components/design/useDesignTalk.jsx', 'utf8'), /\n +team: pageTeam,/)
 })

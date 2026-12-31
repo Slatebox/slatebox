@@ -2,6 +2,7 @@
 // board's) and for the server methods that take it. By size, not by count: a flyer told in ten short messages is told whole.
 import { ON_THE_SLATE } from './chat-words.mjs'
 import { PAST_CLAIM } from './preview-words.mjs'
+import { ALLOW, WISH } from './design/held-words.mjs'
 import { MESSAGE_MAX, fitsWords, lengthOf } from './words-limit.mjs'
 
 /** Turns kept and shown on this device, and the newest ones that always go along. */
@@ -25,6 +26,16 @@ export const isDone = ({ reply } = {}) => typeof reply === 'string' && !asksBack
 const sizeOf = (turns) => turns.reduce((sum, { message, reply }) => sum + lengthOf(message) + lengthOf(reply), 0)
 const short = (text, most) => (text.length > most ? `${text.slice(0, most - 1).trimEnd()}…` : text)
 
+// ("do not print my number" holds for the whole talk, also when the turn that says it stays behind: the wish goes along alone, with the
+// numbers and addresses it may mean, which design/held-back.mjs reads)
+const WISH_ROOM = 1500, FIGURES = /@|\d(?:[\s().\-/]{0,3}\d){5}/
+function wishesOf(turns) {
+  if (!turns.some(({ message }) => WISH.test(message))) return null
+  const said = turns.flatMap(({ message }) => String(message).match(/(?:[^.!?;,\n]|[.,](?=\S))+(?:[.!?;,\n]+\s*|$)/gu) ?? []).filter((one) => one.length < 300 && (WISH.test(one) || ALLOW.test(one) || FIGURES.test(one))).map((one) => one.trim().replace(/[,;]$/, '.'))
+  while (said.join(' ').length > WISH_ROOM) said.shift()
+  return said.some((one) => WISH.test(one)) ? { message: said.join(' '), reply: 'I keep that in mind.' } : null
+}
+
 /**
  * The turns ({ message, reply, files? }, oldest first) that go along: everything since the last finished piece, and never fewer than
  * the six newest. A wish from before that piece is done, so it is not brought up again, and the agent is told that there was more (`cut: 'done'`). When they are too long, the agent's earlier
@@ -39,6 +50,8 @@ export function talkSent(talk, { lost = false, room = TALK_ROOM } = {}) {
   const whole = sent.length
   while (sent.length > 1 && sizeOf(sent) > room) sent = sent.slice(1)
   const cut = sent.length < whole || (missing && from === 0) ? 'long' : from > 0 ? 'done' : null
+  const wishes = cut && wishesOf(turns.slice(0, turns.length - sent.length))
+  if (wishes && sent.length < TALK_KEPT && (sent.length < TALK_SENT || sizeOf([wishes, ...sent]) <= room)) sent = [wishes, ...sent]
   if (sent.length && cut) sent = [{ ...sent[0], cut }, ...sent.slice(1)]
   return sent
 }

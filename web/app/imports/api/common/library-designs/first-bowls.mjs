@@ -1,6 +1,6 @@
 // A small shop's opening: a noodle bar. The noodles are lifted right up the page; the bowl's side is where the
 // address goes.
-import { SHAPES, badge, brushes, circle, describe, drawing, group, oval, page, path, polar, r1, seeded, smooth, words } from './kit.mjs'
+import { SHAPES, badge, brushes, circle, describe, drawing, group, oval, page, path, polar, r1, seeded, smooth, saysParts, words } from './kit.mjs'
 
 const C = Object.freeze({
   yellow: '#ffc229', sun: '#ffd666', navy: '#1c2458', night: '#131a42', cream: '#fff4da', noodle: '#ffe7a3', edge: '#cf7a14',
@@ -187,8 +187,9 @@ function wide() {
   ]
 }
 
+const PARTS = saysParts('opens', ['where'], ['shop', 'offer'])
 export default Object.freeze({
-  slug: 'design-first-bowls', title: 'Noodle shop opening',
+  slug: 'design-first-bowls', title: 'Noodle shop opening', parts: PARTS,
   summary: 'A small shop’s first day as a post, a story and a wide picture: noodles lifted right up the page.',
   description: describe('The words are text notes, the yellow page and the red sticker are plain colored notes, and the bowl, the noodles and the circle behind them are drawings you can move.'),
   synonyms: ['grand opening', 'restaurant', 'food', 'cafe', 'shop opening', 'offer', 'story'],

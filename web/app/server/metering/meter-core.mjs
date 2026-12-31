@@ -14,11 +14,11 @@ import { DEFAULT_AGENT_ALLOWANCE, SMALL_REQUEST_MICROS, agentAddressKey, countAg
 import { DEFAULT_ABSORBED, absorbedCapReached } from './absorbed.mjs'
 import { rowsOf } from './open-charges.mjs'
 import { REFUND_WAITS_MS } from './refunds.mjs'
-import { giveBackDrawing, giveBackTry, givenBackMost, takeLoss } from './nothing-made.mjs'
+import { giveBackDrawing, giveBackTry, givenBackMost, takeLoss, takeTry, tryCost } from './nothing-made.mjs'
 import { billTerms } from './when-made.mjs'
 import { heldByPlans } from './waiting-plans.mjs'
 import { costOf, triesOf } from './context.mjs'
-import { DEFAULT_NOTHING_MADE, LIMIT_CODE, PAYER_MICROS, TOO_MANY_CODE, tooManyWords, LOSS_MOST_MICROS, MANY_RUNNING_CODE, manyRunningWords } from './unmade-limit.mjs'
+import { DEFAULT_NOTHING_MADE, designsPausedWords, LIMIT_CODE, PAYER_MICROS, TOO_MANY_CODE, tooManyWords, LOSS_MOST_MICROS, MANY_RUNNING_CODE, manyRunningWords } from './unmade-limit.mjs'
 
 const defaultError = (code, message) => Object.assign(new Error(message), { error: code, reason: message })
 
@@ -102,8 +102,20 @@ export function createMeter({ enabled, io, settings: loadSettings, decide, crede
       // makeError may be async: meteor.js adds the pay sheet's action for who was refused (refusal-pay.mjs)
       // allowance 'used-up': a free allowance ran out (limit: agent requests or personal, policy.mjs), so the refusal offers the next step
       // (free pictures are paused, and they have nothing else that pays: that is what they read)
-      if (!decision.ok && opts.freePaused) throw await makeError(LIMIT_CODE, opts.freePaused, { userId })
+      if (!decision.ok && opts.freePaused) throw await makeError(opts.designs ? TOO_MANY_CODE : LIMIT_CODE, opts.freePaused, { userId })
       if (!decision.ok) throw await makeError(decision.code, decision.message, { userId, ...(decision.allowance === 'used-up' && { allowance: 'used-up', limit: decision.limit }) })
+      // a design that came to nothing is never charged: past what they may cost in a day (unmade-limit.mjs freeDesignsMicros) no new one
+      // starts for who pays nothing; a balance goes on, and a count that can't be read stops nobody
+      const brakes = opts.designs === true && (decision.route === 'allowance' || (decision.route === 'free' && decision.pro !== true))
+      const lostKey = `user:${userId}:unmade:${dayKey(now())}`
+      // (all guests of one place together too, as a new guest starts at nothing; an account is never held by what others there do)
+      const lostPlace = brakes && decision.allowance?.tier === 'guest' && address && !isProxyAddress(address) ? await Promise.resolve(placeOf(address, now())).catch(() => null) : null
+      const lostMost = settings.nothingMade ?? DEFAULT_NOTHING_MADE, lostOn = async (key) => (await Promise.resolve(io.get('counters', key)).catch(() => null))?.designsMicros || 0
+      const mine = brakes && await lostOn(lostKey) >= lostMost.freeDesignsMicros
+      if (mine || (lostPlace && await lostOn(`address:unmade:${lostPlace}:${dayKey(now())}`) >= lostMost.freeDesignsMicrosPerAddress)) {
+        if (decision.route === 'allowance') return meter.start({ ...opts, allowanceTaken: 'person', freePaused: designsPausedWords({ network: !mine }) })
+        if (!((await io.get('wallets', `user:${userId}`))?.balanceMicros > 0)) throw await makeError(TOO_MANY_CODE, designsPausedWords(), { userId })
+      }
       // what makes nothing is never charged, so past the day's limit of a person's own nothing more of the kind starts
       const mayLose = (decision.route === 'free' || decision.route === 'balance') && (opts.allOrNothing === true || opts.untilShown === true)
       if (mayLose && ((await io.get('counters', `user:${userId}:${dayKey(now())}`))?.givenBackMicros || 0) >= PAYER_MICROS) throw await makeError(TOO_MANY_CODE, tooManyWords(), { userId })
@@ -119,6 +131,7 @@ export function createMeter({ enabled, io, settings: loadSettings, decide, crede
         // the most it may ever hold, however often it asks for more (raise)
         ...(Number.isFinite(opts.mostMicros) && { mostMicros: opts.mostMicros }),
         countsAsDraft: opts.countsAsDraft !== false, hold: null, finished: false,
+        ...(brakes && { brakes, lostPlace }),
         // the team this request may be paid by, whatever it calls inside (paying-team.mjs)
         ...(paidTeam && { paidTeam }),
       }
@@ -285,6 +298,8 @@ export function createMeter({ enabled, io, settings: loadSettings, decide, crede
       const open = paid && !action.bill && entry.sure !== true && io.closeCharges && (entry.open || action.whole || action.untilShown) ? entry.open ?? { by: action.actionId, what: action.makes ?? null } : null
       let out
       if (absorbed) action.bill?.unanswered()
+      // it is over and came to nothing (context.mjs settleCharges): what the brake above adds up
+      const lost = absorbed && action.brakes && action.unpaid
       if (action.bill && !absorbed) {
         // added up on its bill; nobody is charged until it is known whether something was made
         const { event, amounts } = meterEvent(use)
@@ -296,6 +311,9 @@ export function createMeter({ enabled, io, settings: loadSettings, decide, crede
       if (out.duplicate) return { costMicros: 0, absorbed }
       if (open) (open.list ?? (action.opened ??= [])).push({ ref: entry.ref, rows: rowsOf({ route, payerType: action.payer.type, payerId: action.payer.id, month: monthKey(at), day: dayKey(at) }, action.hold?.keys) })
       await onSpend({ costMicros, route, kind, now: at })
+      if (lost && costMicros > 0) for (const whose of [`user:${action.userId}:unmade`, action.lostPlace && `address:unmade:${action.lostPlace}`].filter(Boolean)) {
+        await io.inc(`${whose}:${dayKey(at)}`, { designsMicros: costMicros }).catch((error) => console.error('[meter] a design that came to nothing could not be counted', error.message))
+      }
       if (!absorbed && !action.bill) (action.refs ??= []).push({ ref: entry.ref, costMicros })
       return { costMicros, absorbed }
     },
@@ -366,6 +384,9 @@ export function createMeter({ enabled, io, settings: loadSettings, decide, crede
     },
     // A request that made nothing, its charges still waiting (context.mjs allOrNothing): Slatebox takes its cost over.
     takeLoss: (action, costMicros) => takeLoss(io, { userId: action.userId, costMicros, now: now() }),
+    // A second try inside a request whose charges wait (context.mjs secondTry): whether it may begin, and what it took after all.
+    takeTry: (action, costMicros) => takeTry(io, { userId: action.userId, costMicros, now: now() }),
+    tryCost: (action, moreMicros) => tryCost(io, { userId: action.userId, moreMicros, now: now() }),
     // Before Slatebox asks once more by itself: the first try goes back (nothing-made.mjs). → whether it may ask.
     async giveBackTry(action) {
       const settings = await loadSettings()

@@ -9,7 +9,7 @@ import { previewIsEmpty } from '../../imports/api/common/conversation-preview.mj
 // What only draws on the slate it was asked on. Anything else a program may do (invite, share, comment) is for the person to press.
 const DRAWS = new Set(['slates.applyOperations', 'infographics.create', 'presence.plan', 'presence.step'])
 // What is only told beside a drawing; any other warning is a question, and Keep is its answer.
-const TOLD = new Set(['design_check', 'said_left', 'words_lost'])
+const TOLD = new Set(['design_check', 'own_facts', 'said_left', 'words_lost'])
 
 const boardsOf = (slate) => slateBoards(slate).map(({ id, revision }) => ({ id, revision: revision ?? 0 }))
 

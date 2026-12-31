@@ -18,8 +18,8 @@ import useNewest from './useNewest.mjs'
 const numbered = (name) => String(name ?? '').replace(/ (\d+)$/, '\u00a0$1')
 const round = { borderRadius: 5, textTransform: 'none', minHeight: 36, px: 2, '@media (pointer: coarse)': { minHeight: 44 } }
 
-export default function TakesCard({ choice, last, busy, phone, onPick, onMore, onDrop, onUndo, onOthers, onSlide, onLook }) {
-  return choice ? <Choice key={`${choice.turn} ${choice.source}`} {...{ choice, busy, phone, onPick, onMore, onDrop, onLook }} /> : <Done {...{ last, busy, phone, onUndo, onOthers, onSlide }} />
+export default function TakesCard({ choice, last, busy, phone, onPick, onMore, onDrop, onUndo, onOthers, onSlide, onLook, onFill }) {
+  return choice ? <Choice key={`${choice.turn} ${choice.source}`} {...{ choice, busy, phone, onPick, onMore, onDrop, onLook }} /> : <Done {...{ last, busy, phone, onUndo, onOthers, onSlide, onFill }} />
 }
 
 function Choice({ choice, busy, phone, onPick, onMore, onDrop, onLook }) {
@@ -68,12 +68,17 @@ function Choice({ choice, busy, phone, onPick, onMore, onDrop, onLook }) {
   </Box>
 }
 
-function Done({ last, busy, phone, onUndo, onOthers, onSlide }) {
-  const { slider, undo, others } = last, card = useNewest()
+function Done({ last, busy, phone, onUndo, onOthers, onSlide, onFill }) {
+  const { slider, undo, others, fill = [] } = last, card = useNewest()
   if (!undo && !others) return null
   const back = undo ? <Button variant="outlined" size="small" startIcon={<UndoIcon />} sx={{ ...round, px: 1.5, flex: 'none' }} disabled={busy} onClick={onUndo} data-design-undo="">Undo</Button> : null
   const count = others?.items.length ?? 0
   return <Box ref={card} data-design-done="" sx={{ display: 'grid', gap: 1, gridTemplateColumns: 'minmax(0, 1fr)' }}>
+    {/* what is still a stand-in: one press goes to it, to type over */}
+    {undo && fill.length > 0 && <Box role="group" aria-label="Still yours to fill in" sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75 }}>
+      {fill.map(({ id, label }) => <Button key={id} size="small" variant="outlined" disabled={busy} onClick={() => onFill(id)} data-design-fill={id} aria-label={`Go to “${label}”`}
+        sx={{ borderRadius: 5, px: 1.25, py: 0.25, minHeight: 32, fontWeight: 400, textTransform: 'none', color: 'text.primary', borderColor: 'divider', '@media (pointer: coarse)': { minHeight: 44 } }}>{label}</Button>)}
+    </Box>}
     {slider && <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}><ChangeSlider slider={slider} disabled={busy} onChange={onSlide} />{phone && back}</Box>}
     {(!(slider && phone) || count > 0) && <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
       {!(slider && phone) && back}

@@ -2,8 +2,8 @@
 // server that makes it marks its row every couple of seconds, the page that waits marks it when it asks, and the best
 // version so far is on it whole. A row goes after half an hour (indexes/designs.mjs). One a person: a new one stops the one before.
 //
-// Beside the rows, a count a day of runs that made nothing (`unmade:<user>:<day>`), which cost the person nothing up to
-// config.freeMisses. Pure: the raw MongoDB collection (or scripts/fakes/mongo-memory.mjs) and a clock come in.
+// Beside the rows, a count a day of changes to a presentation that changed nothing (`unmade:<user>:<day>`), which cost the person nothing
+// up to config.freeMisses (meteor.js freeTries). A design that made nothing is not among them: it is never charged. Pure: the raw MongoDB collection (or scripts/fakes/mongo-memory.mjs) and a clock come in.
 
 export const KEEP_MS = 30 * 60_000
 /** A row nobody marked for this long has lost its server: what it has is all there will be. */
@@ -36,10 +36,12 @@ export function createRunStore(rows, { now = Date.now } = {}) {
     },
     step: (id, step) => rows.updateOne({ _id: id, state: 'running' }, { $set: { step, beatAt: at() } }),
     /** A better version takes the last one's place. Not after Stop, and not on one already kept: what they have is what it was. */
-    async show(id, { n, stage, notes, words, ours, left, say, idea, take = null }) {
-      const { matchedCount } = await rows.updateOne({ _id: id, state: 'running', stop: { $ne: true }, kept: { $exists: false } }, { $set: { n, stage, idea: idea ?? null, [`versions.${n}`]: { notes, words, ours: ours ?? null, left: left ?? [], ...(say && { say }), ...(take && { take }) }, ...(take && { [`takes.${n}`]: idea ?? '' }), beatAt: at(), ...(n === 1 && { firstAt: at() }) } })
+    async show(id, { n, stage, notes, words, ours, left, lang = null, say, idea, take = null, ready = null, also = null, change = null }) {
+      const { matchedCount } = await rows.updateOne({ _id: id, state: 'running', stop: { $ne: true }, kept: { $exists: false } }, { $set: { n, stage, idea: idea ?? null, [`versions.${n}`]: { notes, words, ours: ours ?? null, left: left ?? [], ...(lang && lang !== 'en' && { lang }), ...(say && { say }), ...(take && { take }), ...(ready && { ready }), ...(also && { also }), ...(change && { change }) }, ...(take && { [`takes.${n}`]: idea ?? '' }), beatAt: at(), ...(n === 1 && { firstAt: at() }) } })
       return matchedCount > 0
     },
+    /** The words of a page made from a template, for three more of it without asking anybody again. */
+    remember: (id, words) => rows.updateOne({ _id: id }, { $set: { words } }),
     end: (id, { state, reason = null, question = null, spent = null, log = [] }) =>
       rows.updateOne({ _id: id, state: GOING }, { $set: { state, reason, question, spent, log: log.slice(-80), endedAt: at() } }),
     /** The person's own row, marked as read. fields: a projection. */
@@ -71,6 +73,11 @@ export function createRunStore(rows, { now = Date.now } = {}) {
       if (!GOING.$in.includes(row.state)) return row.state
       if (now() - row.beatAt.getTime() <= QUIET_MS) return row.state
       return row.n ? 'made' : 'none'
+    },
+    /** (once: the second time it is a request like any other) */
+    async unfit(id, userId) {
+      const { matchedCount } = await rows.updateOne({ _id: id, userId, reason: 'unfit' }, { $set: { reason: 'failed' } })
+      return matchedCount === 1
     },
     async stop(id, userId) {
       const { matchedCount } = await rows.updateOne({ _id: id, userId, state: GOING }, { $set: { stop: true } })
@@ -104,6 +111,10 @@ export function createRunStore(rows, { now = Date.now } = {}) {
     async recent(userId, limit = 5) {
       const list = await rows.find({ userId, idea: { $gt: '' } }, { sort: { createdAt: -1 }, limit, projection: { idea: 1, takes: 1 } }).toArray()
       return list.flatMap((row) => (row.takes ? Object.values(row.takes) : [row.idea])).filter(Boolean).slice(0, 9)
+    },
+    /** What they asked for here and were given a design of, kept or not. */
+    async given(userId, boardId) {
+      return (await rows.find({ userId, boardId, sent: { $gt: 0 } }, { sort: { createdAt: -1 }, limit: 12, projection: { message: 1 } }).toArray()).map(({ message }) => message).filter(Boolean)
     },
     /** Their account is deleted: what they asked for goes now, not when it would have run out. A run still going stops at its next mark. */
     async forget(userId) {

@@ -227,6 +227,7 @@ import NewerSlate from '../components/NewerSlate'
 import AddTools from '../components/stylebar/AddTools'
 import { designHere } from '../../api/common/photos/flag.mjs'
 import { cutOutHere } from '../../api/common/design/parts.mjs'
+import { typedPrice } from '../../api/common/design/price.mjs'
 import { loadPhotoLayer, wordsChanged } from '../components/photos/photoBus'
 import { loadNotesClipboard } from '../components/clipboard/clipboardBus'
 import AskAboutNote from '../components/stylebar/AskAboutNote'
@@ -619,6 +620,13 @@ export default function Canvas() {
     // nothing more to draw (its notes come as runs, SlateOperationListener): the revision its saves name moves
     holdRevision(drawingState.revision)
   }, [awaitingOwn, drawingState?.revision, drawingState?.holdsBoard])
+  // A board made on this page from a tool the person connected: drawn in place, and what is said beside it.
+  const sourcesHere = (boardSource) => setNativeBoard(board => board && { ...board, options: { ...board.options, boardSource } })
+  useEffect(() => {
+    const made = ({ detail }) => { if (detail?.shareId !== id) return; setAwaitingOwn(true); sourcesHere(detail.sources); takeBoardName(detail.named) }
+    window.addEventListener('slatebox:board-sources', made)
+    return () => window.removeEventListener('slatebox:board-sources', made)
+  }, [id])
   const [guestEditLink, setGuestEditLink] = React.useState(null)
   const [keepOffer, setKeepOffer] = React.useState(null)
   // the line someone reads on opening a slate shared with them (canvas-welcome.mjs): { key, line }, never a dialog
@@ -1083,7 +1091,7 @@ export default function Canvas() {
         }
         solidFeed.current?.heard(pkg)
         undoTalk.heard(pkg)
-        if (pkg.type === 'onNodeTextChanged' && pkg.data?.id && designHere()) wordsChanged(pkg.data)
+        if (pkg.type === 'onNodeTextChanged' && pkg.data?.id && designHere()) { wordsChanged(pkg.data); typedPrice(slate.current, pkg.data) }
 
         if (!asEmbed && pkg.type && !viewEvents.has(pkg.type)) editsOf(id).mine(pkg)
         if (pkg.type && !viewEvents.has(pkg.type)) drewChange(slate.current, pkg, true)
@@ -2397,6 +2405,7 @@ export default function Canvas() {
       // (its words are the plan's, never shown as something the person said)
       setStartDraw({ shareId: id, text: out.drawBrief, quiet: true, nonce: Date.now() })
     }
+    if (out?.sources) sourcesHere(out.sources)
   }
   // The further boards: one hook each, in fixed slots (a slate holds up to 8 boards).
   const checkOn = (slot) => (checkBoard !== 'main' && boardIds[slot] === checkBoard ? checkTaking : furtherChecks[slot - 1]).check
@@ -2531,7 +2540,7 @@ export default function Canvas() {
     // (its board was gone a moment before the page heard why, and a board that can't be read is view-only: the slate is theirs to change again)
     accessLevel.current.isReadOnly = Boolean(grantedReadOnly.current || accessLevel.current.isCommentOnly)
     drawing.nativeConversationRevision = nativeConversationRevision
-    setNativeBoard(board => board && { ...board, creative: null, nativeConversationRevision, boardIds: [], options: { ...board.options, workshopOrigin: null } })
+    setNativeBoard(board => board && { ...board, creative: null, nativeConversationRevision, boardIds: [], options: { ...board.options, workshopOrigin: null, boardSource: null } })
     setCreativeKind(null)
     takeBoardName(name || 'Untitled slate')
   }

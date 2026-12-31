@@ -30,6 +30,18 @@ export function drawingWrong(seen, same = null) {
   return seen.wrong && !NOTHING.test(seen.wrong) ? `it is drawn wrong: ${seen.wrong.slice(0, 80)}` : null
 }
 
+/**
+ * How a design stands with somebody who would have to use it: 2 as it is, 1 nearly, 0 no; and why, for the log. A thing off the subject
+ * is a no whatever else was said; so is one cut past telling, or words something runs through. Nobody asked, or no answer: 1.
+ */
+export function standing(judged) {
+  if (!judged) return { stands: 1, why: '' }
+  const said = (key) => Boolean(judged[key]) && !NOTHING.test(judged[key])
+  if (!judged.fits) return { stands: 0, why: `off the subject: ${judged.why || judged.what}`.slice(0, 100) }
+  const bad = ['cut', 'crossed'].find(said), weak = ['unreadable', 'readBack'].find(said), at = { yes: 2, nearly: 1, no: 0 }[judged.hang]
+  return { stands: bad ? 0 : weak ? Math.min(1, at) : at, why: bad || weak ? `${bad ?? weak}: ${judged[bad ?? weak]}`.slice(0, 100) : judged.why.slice(0, 100) }
+}
+
 /** A stranger's answer against the design: { misses: [sentences], failed }. No answer is no miss. */
 export function strangerSays(seen, { words, idea }) {
   if (!seen) return { misses: [], failed: false }

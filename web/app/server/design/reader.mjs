@@ -12,6 +12,7 @@
 //   cutShort(text, design)         the one of them a piece is, without its "I", or null
 //   recast(text, design, page)     the words a piece may have beside theirs, or null: it isn't one of these written anew
 //   halfSaid(text, design, page)   the one of them a piece turns into something else: "Phones for older people"
+//   tellsOfUs(text, design)       whether a line says what they do: "Teaching older people to use their phones"
 //   unsaid(page, design)           the ones that are nowhere on the page
 //   toReader(texts, design)        "Her name is Gloria" → "Gloria"
 //
@@ -22,7 +23,7 @@ import { WORD, fold } from './spelling.mjs'
 const set = (words) => new Set(words.trim().split(/\s+/))
 // what a verb of theirs may be called on the page. Nothing here says how good, how much or for whom
 const STANDS = Object.freeze({
-  teach: 'lesson lessons', coach: 'coaching', tutor: 'tutoring', train: 'training', fix: 'repair repairs', repair: 'repairs', sell: 'sale', need: 'needed wanted', want: 'wanted', seek: 'wanted', 'look for': 'wanted needed',
+  teach: 'lesson lessons class classes', coach: 'coaching', tutor: 'tutoring', train: 'training', fix: 'repair repairs', repair: 'repairs', sell: 'sale', need: 'needed wanted', want: 'wanted', seek: 'wanted', 'look for': 'wanted needed',
   clean: 'cleaning', walk: 'walking', sit: 'sitting', bake: 'baking', cook: 'cooking', paint: 'painting', cut: 'cutting cuts', groom: 'grooming', tune: 'tuning', translate: 'translation translations', photograph: 'photography', design: 'design', build: 'building', plan: 'planning', cater: 'catering', deliver: 'delivery', rent: 'rental rentals', install: 'installation', mow: 'mowing', sew: 'sewing', knit: 'knitting', restore: 'restoration', collect: 'collecting',
 })
 const VERB_OF = Object.freeze(Object.fromEntries([...Object.keys(STANDS)].flatMap((verb) => [[verb, verb], [`${verb}s`, verb], [`${verb}es`, verb], [`${verb}ing`, verb], [`${verb.replace(/e$/, '')}ing`, verb]])))
@@ -84,6 +85,12 @@ export function cutShort(text, design) {
     return line
   }
   return null
+}
+
+/** "Teaching older people to use their phones", for "I teach …": what they do, and not yet what there is for the reader. */
+export function tellsOfUs(text, design) {
+  const [one, two] = wordsIn(text)
+  return Boolean(two) && ownLines(design).some((line) => /^(?:i|we)\b/.test(line.who) && STANDS[line.verb] && two === line.first && /ing$/.test(one) && verbForms(line.verb).includes(one))
 }
 
 const shown = (line, words) => words.some((word) => [...verbForms(line.verb), ...(STANDS[line.verb] ?? '').split(' ')].includes(stem(word)) || STANDS[line.verb]?.split(' ').includes(word))

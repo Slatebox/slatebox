@@ -14,6 +14,7 @@ const side = { type: 'string', enum: ['A', 'B'] }
 export const TOOLS = Object.freeze({
   idea: { name: 'design_ideas', parameters: IDEA_SCHEMA },
   seen: { name: 'design_seen', parameters: object({ first: string, next: string, drawn: string, known: { type: 'string', enum: ['anyone', 'some', 'nobody', 'nothing'] }, wrong: string, purpose: string, hard: string, broken: string }) },
+  judge: { name: 'design_judge', parameters: object({ what: string, fits: { type: 'string', enum: ['yes', 'no'] }, cut: string, crossed: string, unreadable: string, readBack: string, hang: { type: 'string', enum: ['yes', 'nearly', 'no'] }, why: string }) },
   same: { name: 'design_same', parameters: object({ same: { type: 'string', enum: ['yes', 'no'] } }) },
   pick: { name: 'design_pick', parameters: object({ a_notice: string, a_weakest: string, b_notice: string, b_weakest: string, stops: side, made: side, better: side, ready: { type: 'boolean' } }) },
   repairs: {
@@ -66,6 +67,8 @@ export function askDrawing({ made, idea, design, known = pageKnown(made, idea, d
 
 /** One picture, and nothing said about it. */
 export const askStranger = ({ png, maxTokens }, render = promptText) => ({ system: render('design.stranger'), prompts: [user(image(png))], ...strict(TOOLS.seen, render), maxTokens })
+/** One picture beside what was asked for: whether it can be used as it is. */
+export const askJudge = ({ png, design, maxTokens }, render = promptText) => ({ system: render('design.judge'), prompts: [user(text(render('design.look.request', { known: json({ request: design.words, kind: design.label }) })), image(png))], ...strict(TOOLS.judge, render), maxTokens })
 /** Whether what a stranger saw is what was to be drawn: two short descriptions, no picture. */
 export const askSame = ({ meant, seen, maxTokens }, render = promptText) => ({ system: render('design.same'), prompts: [user(text(render('design.look.request', { known: json({ meant, seen }) })))], ...strict(TOOLS.same, render), maxTokens })
 /** Two pictures and the request. */
@@ -92,6 +95,11 @@ const short = (value, most = 200) => String(value ?? '').replace(/[\s<>{}]+/g, '
 export function readSeen(response) {
   const args = toolArgs(response, 'first')
   return args && Object.fromEntries(['first', 'next', 'drawn', 'known', 'wrong', 'purpose', 'hard', 'broken'].map((key) => [key, short(args[key])]))
+}
+export function readJudge(response) {
+  const args = toolArgs(response, 'hang')
+  if (!args || !['yes', 'nearly', 'no'].includes(args.hang)) return null
+  return { fits: args.fits !== 'no', hang: args.hang, ...Object.fromEntries(['what', 'cut', 'crossed', 'unreadable', 'readBack', 'why'].map((key) => [key, short(args[key])])) }
 }
 /** true, false, or null when there is no answer to read. */
 export function readSame(response) {

@@ -95,6 +95,24 @@ test('sizes, colors, exact words and dates are read as they were given', () => {
   assert.deepEqual([frameAsked('an infographic as an Instagram story'), frameAsked('an infographic on an A4 page'), frameAsked('an infographic that tells our story')], ['story', 'a4', null])
 })
 
+test('a color in front of what is asked for is the color of it, and so is one at the end of a line', () => {
+  const said = (text) => colorsAsked(text).asked.map((c) => c.said)
+  for (const [text, want] of [
+    ['make a green flyer for our bake sale on June 5', ['green']], ['a red poster for the Fall Fair, Oct 3', ['red']], ['Green flyer for the bake sale', ['green']],
+    ['make a navy business card for Ana Ruiz, plumber', ['navy']], ['here is my resume, make a navy and gold business card', ['navy', 'gold']],
+    ['can you design me a simple dark blue invitation for our wedding', ['dark blue']], ['I need some purple stickers for the club', ['purple']],
+    ['make a pink birthday invitation for Mia', ['pink']], ['make a flyer in green\nBake sale, June 5', ['green']], ['make a business card in navy and gold\nMaya Delgado\nNurse', ['navy', 'gold']],
+    ['make a business card from this resume. make it green\nMaya Delgado', ['green']],
+    ['We need a red poster for the fair', ['red']], ['hi, a red poster for the fair', ['red']], ['I would like a gold invitation', ['gold']], ['can you make a flyer in red\nBake sale', ['red']], ['a business card in navy\nMaya Delgado', ['navy']], ['We want to make a red poster', ['red']],
+  ]) assert.deepEqual(said(text), want, text)
+  // what is sold, lost or shown on it, a name, and a color of something else
+  for (const text of ['make a flyer for a lost blue badge', 'make a flyer: we sell red stickers', 'a flyer about the green card office', 'make a cream label', 'make a Rose invitation',
+    'make a rose poster', 'make a flyer for Green Valley School', 'make a Red Cross poster', 'make a flyer for the Blue Door\nMain Street 4', 'a poster for our red wine evening', 'House red\nHouse white\nBeer',
+    'We design blue logos for small shops. Make a business card', 'we make red banners. a flyer for our open day', 'I love the red poster in the hall, make a flyer for the bake sale', 'We want to thank whoever found the blue badge, make a poster', 'make a poster: the red flyer was wrong',
+    'make a resume\nMaya Delgado\nPrinted flyers in red\nLed a team', 'make a flyer for the match\nOur team plays in red\nSaturday 3 pm', 'make a resume\nGraphic Design in red\n2019', 'make a resume\nCreate banners in red\n2019',
+    'a menu: Salsa verde\nGuacamole', 'make a flyer for my yellow Labrador\nCall 555 0134', 'make a flyer, no green\nBake sale']) assert.deepEqual(said(text), [], text)
+})
+
 test('the brief is everything they said, in order, never a retelling', () => {
   for (const { id, ask, kind } of DESIGNS) {
     const brief = drawBriefOf(designPlan([ask], designOf(labelOf(kind))))
@@ -127,6 +145,10 @@ test('what the agent plans as something else stays that, whatever design its wor
   }
 })
 
+test('a color that begins a sentence behind a name or a month is a color, and a surname is none', () => {
+  for (const [words, wanted] of [['a flyer for our bake sale at Town Hall. Blue background', ['blue']], ['a flyer for our bake sale at Town Hall\nBlue background', ['blue']], ['a flyer for our bake sale on May 9 at Oak Street School. Blue and gold please', ['blue', 'gold']], ['a flyer for our bake sale in May. Blue background', ['blue']],
+    ['a flyer for our bake sale at 12 Main St. Blue background', ['blue']], ['a flyer for our open house at 5 Old Oak Dr. Green background', ['green']], ['a flyer for Ana. Navy and white', ['navy', 'white']], ['un volante para la feria en Madrid. Azul y blanco', ['azul', 'blanco']], ['a card for Mr. Brown, Friday', []], ['a card for Tom White, Friday', []], ['a card for J. Black, Friday', []], ['a card for Dr. Green, dentist', []], ['Dear Dr. Green, thank you', []], ['a card for Mary-Ann White', []], ['a card for St. Brown, Friday', []], ['a card for Prof. White, Friday', []], ['a card for Rev. Green, Friday', []], ['eine Karte für Hr. Brown, Freitag', []], ['the show at 8 P.M. Blue background', ['blue']], ['our fair by Ana B. Blue background', ['blue']], ['a flyer by Ana Ruiz\nGold letters', ['gold']], ['a flyer for the Blue Door', []]]) assert.deepEqual(colorsAsked(words, { roughly: true }).asked.map(({ said }) => said.toLowerCase()), wanted, words)
+})
 test('a street, a surname and a person with a title are not looked up as sites; a company still is', () => {
   for (const text of ['make something for the sale at 114 Alder st', 'the page for Ana Ruiz and Tom Okafor', 'a note to thank Ms Albright', 'we meet at Grace Hall']) assert.deepEqual(nameCandidates(text), [], text)
   assert.ok(nameCandidates('explain how the company k12 works').length)
@@ -270,6 +292,28 @@ test('a flyer without the phone number they gave is drawn again, and what is kep
   assert.match(JSON.stringify(c.asked[1].prompts), /leaves out 555-0133/)
   await c.conversation.keep({ principal: c.principal, writes: preview.writes, execId: preview.execId })
   assert.ok(c.world.slate('demo').nodes.some((n) => n.options.text === 'Call 555-0133'))
+})
+
+test('a number they asked to keep off, in a message before: a page that prints it is drawn again, and without it the second time', async (t) => {
+  const call = add('x', 'Call (612) 555-0133', 540, 900, 400, 60), history = [{ message: 'My number is 555-0133', reply: 'What day is it?' }, { message: 'Do not print my number', reply: 'It stays off.' }]
+  const ask = (c) => c.conversation.preview({ principal: c.principal, shareId: 'demo', board: structuredClone(c.world.slate('demo')), message: ASK, history, design: ['flyer'], id: 'C'.repeat(17), useAI: true, model: c.model })
+  for (const again of [[], [call]]) {
+    const c = chat(t, program(flyer([call])), program(flyer(again))), preview = await ask(c)
+    assert.deepEqual(c.rejected, ['keptOff']); assert.equal(c.asked.length, 2)
+    assert.match(JSON.stringify(c.asked[0].prompts), /Do not print my number/)
+    assert.match(JSON.stringify(preview.writes), /Yard sale/); assert.doesNotMatch(JSON.stringify(preview.writes), /555-0133/)
+    assert.match(preview.tell, /Kept off the page, as you asked: “555-0133”/)
+  }
+})
+
+test('a design the agent names is handed on where finished pages make it, and what it drew itself is put aside', async (t) => {
+  const c = chat(t), named = [], model = async () => ({ toolCall: { name: 'exec', arguments: { intent: 'Draw', design: ['flyer'], code: program(flyer()) } }, rejected: async () => {} })
+  const ask = (handed) => c.conversation.preview({ principal: c.principal, shareId: 'demo', board: structuredClone(c.world.slate('demo')), message: 'something to hang up in the window for our yard sale, Saturday 8 to 2, 114 Alder St', id: 'B'.repeat(17), useAI: true, model, handed })
+  const had = c.world.slate('demo').nodes.length
+  assert.deepEqual(await ask((design) => { named.push(design.labels); return true }), { handed: ['flyer'] })
+  assert.deepEqual(named, [['flyer']])
+  assert.equal(c.world.slate('demo').nodes.length, had, 'nothing of it is on the slate')
+  assert.ok((await ask(() => false)).canvas.design, 'where they do not, the page is the agent\u2019s own')
 })
 
 test('a flyer with a photo is kept as a page of a design, and the photo goes where its place was left', async (t) => {

@@ -243,7 +243,7 @@ const CONSTANTS = {
       },
     },
     // the card beside a board Slatebox made: where its cards come from (server/tool-boards)
-    boardSource: { examples: 'boardSource.examples' },
+    boardSource: { examples: 'boardSource.examples', read: 'boardSource.read', make: 'boardSource.make' },
     // The start page (/new): its use-case interview's turns (server/start/meteor.js), and the tiles it makes (start.tiles.*)
     start: {
       interview: { turn: 'start.interview.turn' },

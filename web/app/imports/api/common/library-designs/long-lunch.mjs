@@ -1,6 +1,6 @@
 // A birthday: a long lunch seen from above. The words are served on the plate, and the table is set around them. Every
 // dish is a note of its own, so the wine can go when the party is a child's.
-import { SHAPES, brushes, circle, describe, drawing, group, oval, page, path, polar, r1, rect, seeded, smooth, words } from './kit.mjs'
+import { SHAPES, brushes, circle, describe, drawing, group, oval, page, path, polar, r1, rect, seeded, smooth, saysParts, words } from './kit.mjs'
 
 const C = Object.freeze({
   cloth: '#fbf7ec', green: '#4f9a6a', white: '#fffdf6', rim: '#e3d6ba', cobalt: '#1f4fa3', ink: '#17304f', lemon: '#ffd23c', pith: '#fff0a8', peel: '#f0a91c',
@@ -216,8 +216,9 @@ function wide() {
   ]
 }
 
+const PARTS = saysParts('bea', ['lunch'], ['day'])
 export default Object.freeze({
-  slug: 'design-long-lunch', title: 'Birthday lunch',
+  slug: 'design-long-lunch', title: 'Birthday lunch', parts: PARTS,
   summary: 'A birthday as a post, a story and a wide picture: the words on a plate, the table set around them.',
   description: describe('The words are text notes on the plate, and the cloth, the plate and every dish are drawings of their own, so the same table can carry another name and another day, with or without the wine.'),
   synonyms: ['birthday', 'party', 'lunch', 'dinner', 'anniversary', 'celebration', 'story'],

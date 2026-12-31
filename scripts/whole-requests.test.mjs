@@ -1,6 +1,7 @@
 // A request that is whole or nothing (web/app/server/metering/context.mjs allOrNothing), with the real meter on an in-memory
 // store: made, it is charged once; not made, it costs its person nothing, whoever pays, and the words say so. Then every place
 // that asks a model on the meter, by file: a new one has to say here what happens when it makes nothing.
+import { DEFAULT_ABSORBED } from '../web/app/server/metering/absorbed.mjs'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import test, { afterEach } from 'node:test'
@@ -12,7 +13,7 @@ import { AGENT_FIELD, DEFAULT_AGENT_ALLOWANCE, giveBackAgentHold } from '../web/
 import { lineShare } from '../web/app/server/metering/absorbed.mjs'
 import {
   absorbedCapReached,
-  chargeMade, chargeProviderCall, chargedNothing, drewNothing, freeWords, giveBackRequest, giveBackSearches, installMeter, markEmptyDrawing, markNothingMade, partMade, runAIAction, runSearches, showsAnswer, workShown,
+  chargeMade, chargeProviderCall, chargedNothing, drewNothing, freeWords, giveBackRequest, giveBackSearches, installMeter, markEmptyDrawing, markNothingMade, paidWhenWhole, partMade, runAIAction, runSearches, secondTry, showsAnswer, workShown,
 } from '../web/app/server/metering/context.mjs'
 import { RunStopped } from '../enterprise/server/recipes/runner.mjs'
 import { chatUnavailableWords } from '../web/app/imports/api/common/chat-words.mjs'
@@ -536,6 +537,57 @@ const KINDS = {
   made: (call) => /whenMade/.test(call), held: (call) => /feature: 'design'|SWAP_TAKES \* actionCeilingMicros/.test(call), drawing: (call) => /\(options/.test(call),
   result: (call) => /imageSearch|imageGeneration/.test(call), ours: (call) => /planPaid/.test(call), admin: (call) => /admin\.test/.test(call),
 }
+
+test('what makes designs and their drawings tells the meter so: what came to nothing brakes the next (metering/unmade-limit.mjs freeDesignsMicros)', () => {
+  assert.match(code('web/app/server/design/meteor.js'), /metered: \(opts, fn\) => runAIAction\(\{[^}]*designs: true/)
+  assert.match(code('web/app/server/methods/design-swap.js'), /metered: \(userId, fn\) => runAIAction\(\{[^}]*designs: true/)
+})
+
+test('a question for what only the person knows costs nothing, and no sentence about the bill is put behind it', async () => {
+  const w = await onBalance(), reply = 'Welche Aufgaben sind es? Schreib sie hier hinein.'
+  assert.deepEqual(await whole(async () => { await spend(9_000); markNothingMade({ asks: true }); return { reply, nothingMade: true } }), { reply, nothingMade: true })
+  assert.deepEqual([paid(w), slateboxs(w)], [0, 9_000])
+})
+
+test('a design in a whole request: the second try is Slatebox\'s own, and one with a page missing costs nothing', async () => {
+  const w = await onBalance()
+  const design = (short) => whole(() => paidWhenWhole(async () => { await spend(20_000); assert.equal(await secondTry(), true); await spend(30_000); return { short, tell: 'Page 2 is missing.' } }))
+  assert.deepEqual(await design(true), { short: true, tell: 'Page 2 is missing.', free: true })
+  assert.deepEqual([paid(w), slateboxs(w)], [0, 50_000], 'nothing charged, and counted once as ours')
+  assert.deepEqual([day(w).givenBack, day(w).givenBackMicros], [1, 50_000], 'and once on their day')
+  const before = slateboxs(w)
+  assert.equal((await design(false)).free, undefined)
+  const first = [...w.events.values()].reduce((sum, event) => sum + event.chargeMicros, 0)
+  assert.ok(first >= 20_000 && first < 30_000, 'the first try, once')
+  assert.deepEqual([paid(w), slateboxs(w) - before], [first, 30_000])
+  assert.deepEqual([day(w).givenBack, day(w).givenBackMicros], [2, 80_000], 'what the second try took, not what the first did')
+  assert.equal(w.wallet().heldMicros || 0, 0)
+})
+
+test('a second try is asked for first: past twenty or $1 of theirs in a day, or everybody\'s ceiling, what there is stands, and is paid once', async () => {
+  const round = async (w, first, second) => {
+    const before = paid(w)
+    let may = null
+    await whole(() => paidWhenWhole(async () => { await spend(first); may = await secondTry(); assert.equal(await secondTry(), may, 'asked twice, counted once'); if (may) await spend(second); return { tell: 'Here it is.' } }), { estimateMicros: 25_000, ceilingMicros: 400_000 })
+    return { may, paid: paid(w) - before }
+  }
+  const many = await onBalance()
+  let tries = 0
+  for (let i = 0; i < 40; i++) { const one = await round(many, 5_000, 5_000); if (one.may) tries += 1; assert.ok(one.paid >= 5_000 && one.paid < 10_000, 'one drawing each') }
+  assert.deepEqual([tries, slateboxs(many), day(many).givenBack, day(many).givenBackMicros], [20, 100_000, 20, 100_000])
+  const dear = await onBalance()
+  tries = 0
+  for (let i = 0; i < 14; i++) if ((await round(dear, 120_000, 100_000)).may) tries += 1
+  assert.ok(tries >= 8 && tries <= 10, String(tries))
+  assert.ok(day(dear).givenBackMicros <= 1_000_000)
+  // everybody's ceiling of the day
+  const full = await onBalance()
+  full.stores.counters.set(`global:${dayKey(NOW)}`, { absorbedMicros: DEFAULT_ABSORBED.dailyMicros })
+  assert.equal((await round(full, 5_000, 5_000)).may, false)
+  // on their own key it goes on as any repair does, and nothing of ours is counted
+  await runAIAction({ feature: 'workshop', allOrNothing: true }, async (action) => { action.route = 'byok'; assert.equal(await secondTry(), true) })
+  assert.equal(day(full).givenBack ?? 0, 0)
+})
 
 test('every place that asks a model on the meter says what happens when it makes nothing', () => {
   const found = {}

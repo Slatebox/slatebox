@@ -89,7 +89,7 @@ export function saidOfWords(before, after) {
 /**
  * The counted request of a refinement (runAIAction allOrNothing: one that fails costs the person nothing, and what one costs is
  * charged for good only once the presentation is saved). An answer that changes nothing is an answer all the same, and counts; the
- * day has a few that don't (design/meteor.js freeTries, one count for everything somebody has made).
+ * day has a few that don't (design/meteor.js freeTries).
  * deps: { nothingMade() (markNothingMade), tries() → { count(userId), add(userId), most() } }
  */
 export const freeWhenNothingMade = (counted, userId, { nothingMade, tries }) => (fn) => counted(async () => {

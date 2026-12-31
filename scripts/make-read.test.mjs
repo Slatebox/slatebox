@@ -94,3 +94,13 @@ test('to talk is no presentation, a talk is', () => {
   for (const text of ['a talk to the board about hiring', 'a short talk to parents', 'my talk with slides on bees', 'talk about tide pools'])
     assert.equal(first(text), 'presentation', text)
 })
+test('a colon and a comma list is a thing to print when what it lists says so, and work when it does not', () => {
+  const kind = (text) => readMake(text, { now }).kinds[0] ?? null
+  for (const [text, want] of [
+    ['ice cream menu: vanilla 3, chocolate 3.50, mango 4', 'menu'], ['taco menu, al pastor 4, carnitas 4, horchata 3', 'menu'], ['ig story: we are out of oysters tonight, clams instead', 'story'],
+    ['a cover slide for my deck', 'cover'], ['make me a title slide: Tides, by Ana Ruiz, May 2', 'cover'], ['title slide for my talk "Bees"', 'cover'],
+    // and these stay what they were
+    ['menu redesign: research, wireframes, copy, test', null], ['update the menu: photos, prices, allergens', null], ['a menu of options for onboarding', null], ['user story: login, logout, reset', null], ['story map: signup, onboarding, billing', null],
+    ['add a cover slide, agenda and summary to the deck', 'presentation'], ['change the title slide of my deck', 'presentation'], ['Slide deck review: cover slide, agenda, charts', 'presentation'], ['cover letter tips: tone, length, format', null],
+  ]) assert.equal(kind(text), want, text)
+})

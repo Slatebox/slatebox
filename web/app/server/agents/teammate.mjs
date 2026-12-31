@@ -130,7 +130,7 @@ const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 export function heldSummary(preview) {
   const parts = []
   if (preview.removed?.length) parts.push(`remove ${plural(preview.removed.length, 'note', 'notes')} (${preview.removed.map((r) => `"${String(r.text).slice(0, 40)}"`).join(', ')})`)
-  const rules = [...new Set((preview.warnings || []).map((w) => w.rule))].filter((rule) => rule !== 'removes')
+  const rules = [...new Set((preview.warnings || []).map((w) => w.rule))].filter((rule) => rule !== 'removes' && rule !== 'own_facts')
   if (rules.length) parts.push(`go ahead past ${rules.join(', ')}`)
   return parts.join(' and ') || 'make this change'
 }
@@ -140,6 +140,9 @@ export function doneSummary(preview) {
   const parts = [...(preview.labels || [])]
   if (preview.links) parts.push(`Connects ${plural(preview.links, 'line', 'lines')}`)
   for (const change of preview.changes || []) parts.push(`Rewrites "${String(change.before).slice(0, 30)}"`)
+  // a page left out is said by name, in the words of the chat, and never cut off
+  const pages = preview.pagesSaid ? preview.pagesSaid.slice(0, 390) : ''
+  if (pages) return [pages, parts.join('; ').slice(0, Math.max(0, 399 - pages.length))].filter(Boolean).join(' ')
   return parts.length ? parts.join('; ').slice(0, 400) : 'Done; nothing on the slate needed to change.'
 }
 
@@ -269,7 +272,9 @@ export function createTeammate({
         outcome = 'done'
         return done
       }
-      if (preview.removed?.length || preview.warnings?.length) {
+      // that it drew examples, or left places for what only they know, is told and needs no yes (own-facts.mjs)
+      const told = preview.warnings?.find((warning) => warning.rule === 'own_facts')?.words
+      if (preview.removed?.length || preview.warnings?.some((warning) => warning.rule !== 'own_facts')) {
         const summary = heldSummary(preview)
         const waiting = await tasks.hold(claimed.slateId, claimed._id, CLAIMANT, {
           summary: `I would ${summary}.`,
@@ -277,7 +282,7 @@ export function createTeammate({
         })
         await made(paid)
         await step(principal, shareId, 1, 'skipped')
-        await report(waiting, `Before I go on: I would ${summary}. Approve or cancel it in Agent tasks.`)
+        await report(waiting, `Before I go on: I would ${summary}. Approve or cancel it in Agent tasks.${preview.pagesSaid ? ` ${preview.pagesSaid}` : ''}`)
         outcome = 'done'
         return waiting
       }
@@ -291,7 +296,7 @@ export function createTeammate({
       }
       await made(paid)
       await step(principal, shareId, 1, 'done')
-      const summary = doneSummary(preview)
+      const summary = [doneSummary(preview), told].filter(Boolean).join('. ').slice(0, 400)
       const done = await tasks.finish(claimed.slateId, claimed._id, CLAIMANT, 'completed', claimed.draft ? `Suggested, to keep or discard: ${summary}`.slice(0, 400) : summary)
       await step(principal, shareId, 2, 'done')
       await report(done, claimed.draft ? `Ready on the slate to keep or discard: ${summary}` : `Done: ${summary}`)

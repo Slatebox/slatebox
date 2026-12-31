@@ -48,7 +48,7 @@ export default function PicturePanel({ hasPicture, credit = null, canAsk = false
   const mayAsk = useOutsideSearch()
   const searchOffered = mayAsk && !off
   // the museums' pictures, each with its credit; else the web's
-  const credited = results.items.some((item) => item.credit)
+  const credited = results.items.length > 0 && results.items.every((item) => item.credit)
   // a guest reads what an account brings here before they type a word
   const who = Meteor.user()
   const guest = !who || who.isAnonymous === true

@@ -1,6 +1,7 @@
 // Designs by talking, whole: a sentence, what is offered, what lands, Undo, the slider and the way back, on a slate that is only
 // notes in memory and a server that is a stand-in. The operations are applied by the engine's own code (imports/ui/components/design/talk.mjs).
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { optionsOf, readPages } from '../web/app/imports/api/common/design/pages.mjs'
 import { previewArtwork } from '../web/app/imports/api/common/conversation-preview.mjs'
@@ -192,6 +193,26 @@ test('a design asked for: three side by side as they come, one chosen, the other
   w.talk.close()
 })
 
+test('three takes say once what is still to fill in, and the one that is kept has a way to each of them', async () => {
+  const server = kitchen()
+  for (const [i, take] of server.takes.entries()) {
+    take.say = `Lighter words are still yours to fill in: the day${i ? ' and the time' : ''}.`
+    const [one, two] = optionsOf(take.canvas.nodes).filter((o) => o.text && !o.page)
+    Object.assign(one, { slot: 'words', text: 'Day and date' })
+    Object.assign(two, { slot: 'words', text: '0.00' })
+  }
+  const w = world({ server })
+  await w.talk.take({ run: true, id: 'run1', title: 'invitation' }, { turn: 't0', message: 'an invitation' })
+  await until(() => w.state().choice?.phase === 'choose')
+  assert.equal(w.said.t0.match(/Lighter words/g).length, 1)
+  assert.match(w.said.t0, /the day and the time\.$/)
+  await w.ask('big letters')
+  const { fill } = w.state().last
+  assert.deepEqual(fill.map(({ label }) => label), ['Day and date'], 'a price of 0.00 is no name for a button')
+  assert.equal(w.by(fill[0].id).text, 'Day and date')
+  w.talk.close()
+})
+
 test('a phone closes Ask Slatebox as a design is kept: opened again, its Undo and the others are there', async () => {
   const memory = { last: null }, server = kitchen(), w = world({ server, host: { memory } })
   await w.talk.take({ run: true, id: 'run1', title: 'invitation' }, { turn: 't0', message: 'an invitation' })
@@ -286,6 +307,13 @@ test('nobody to make one: finished designs in their words, and by hand', async (
   await paged.ask('make it warmer', ['inv'])
   assert.match((await paged.talk.refused(refusal, 'make it feel like autumn', { turn: 't2' })).reply, /not on for you here\. By hand: Size/)
   assert.equal(await paged.talk.refused(refusal, 'make a retro board for our sprint', { turn: 't3' }), null)
+  // a kind with finished pages and no drawn starter: the pages, and a press puts what they wrote on one
+  for (const [words, family, called] of [['make me a resume:\nMina Park\nNurse\n\nExperience\nNurse, City Hospital\n2019 - Present', 'resume', 'resumes'], ['make a newsletter for our church', 'news', 'newsletters']]) {
+    const { reply, attach } = await world({ nodes: [] }).talk.refused(refusal, words, { turn: 't4' })
+    assert.equal(reply, `The agent is not on for you here, so these are ready-made. Press one of the ${called} to put it on this slate with your own words on it.`)
+    assert.deepEqual([attach.type, attach.intent.card, attach.intent.args], ['intent', 'ready', { family, words }])
+  }
+  assert.match(readFileSync(new URL('../web/app/imports/ui/components/chat-cards/ReadyCard.jsx', import.meta.url), 'utf8'), /putReady\(\{ shareId, name, make, words: intent\?\.args\?\.words \?\? '' \}\)/)
 })
 
 test('a picture found by words goes into the photo it was asked for, else the page\'s empty place for one, else beside', async () => {
@@ -382,7 +410,6 @@ test('what is wrong is said in the words on the page', () => {
 })
 
 test('a turn about a design is still one when the conversation is read back, or its Undo and the others have no place', async () => {
-  const { readFileSync } = await import('node:fs')
   const source = readFileSync(new URL('../web/app/imports/ui/components/NativeCanvasConversation.jsx', import.meta.url), 'utf8')
   const read = source.slice(source.indexOf('.map(({id,message,sent,reply,attach,'), source.indexOf('.slice(-6) : []'))
   const kinds = new Set([...read.matchAll(/attach\?\.type==='(\w+)'/g)].map(([, kind]) => kind))
