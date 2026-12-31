@@ -847,10 +847,13 @@ export function createRecipeService(deps) {
       const [instance, run] = await Promise.all([instances.findOne({ _id: instanceId }), runs.findOne({ _id: runId }, { projection: { slates: 1, log: 1 } })])
       const said = new Set((run?.log || []).map((line) => line?.code))
       if (!instance || !(said.has('board_refused') || said.has('board_full')) || !(await toldTo(sightOf(userId), instance, run))) return null
-      const rows = await notes.find({ instanceId, slateId: { $in: Object.values(instance.slateMap || {}) }, kind: { $in: ['board', 'card'] } }, { projection: { slateId: 1, kind: 1, key: 1, boardKey: 1, hash: 1 } }).toArray()
-      const without = rows.filter((row) => row.kind === 'board' && !rows.some((card) => card.kind === 'card' && card.slateId === row.slateId && card.boardKey === row.key))
-      if (said.has('board_refused') && without.some((row) => row.hash && boardThatHolds(row.hash) !== row.hash)) return 'new'
-      return said.has('board_full') && without.length ? 'again' : null
+      const rows = await notes.find({ instanceId, slateId: { $in: Object.values(instance.slateMap || {}) }, kind: { $in: ['board', 'card', 'lane'] } }, { projection: { slateId: 1, kind: 1, key: 1, boardKey: 1, hash: 1, cardsKept: 1 } }).toArray()
+      const holds = (board, kinds) => rows.some((row) => kinds.includes(row.kind) && row.slateId === board.slateId && row.boardKey === board.key)
+      // (cardsKept: a run has gone over that board since 2.101.1, so it is as well as another run can make it)
+      const boards = rows.filter((row) => row.kind === 'board')
+      const waiting = boards.filter((board) => !board.cardsKept && !holds(board, ['card']))
+      if (said.has('board_refused') && !boards.some((board) => board.cardsKept) && waiting.some((board) => board.hash && boardThatHolds(board.hash) !== board.hash && !holds(board, ['lane']))) return 'new'
+      return said.has('board_full') && waiting.length ? 'again' : null
     },
 
     /** Runs of a recipe as its live list gives them to this person now (meteor.js runsFor): stored rows, their words only if told. */

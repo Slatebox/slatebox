@@ -176,8 +176,74 @@ test('a last run from 2.101.0 that left the board without the data says so, with
   await s.go()
   assert.ok(s.cards(slateId, 'b2').length === 24 || s.cards(slateId).length === 24)
   assert.equal(await last(), null)
-  await s.world.store.notes.deleteMany({ instanceId: id, kind: 'card' })
+  await asBefore(s)
   assert.match((await last(['board_full'])).text, /Run it again to bring the board up to date\.$/)
+})
+
+/** The recipe's boards as 2.101.0 left a full one: no card on record, and never gone over since. */
+async function asBefore(s, boardKey) {
+  await s.world.store.notes.deleteMany({ kind: 'card', ...(boardKey && { boardKey }) })
+  await s.world.store.notes.updateMany({ kind: 'board' }, { $unset: { cardsKept: '' } })
+}
+const tasks = (from, to, lane = 'todo') => Array.from({ length: to - from + 1 }, (_, i) => ({ key: `k${from + i}`, label: `Task ${from + i}`, lane }))
+/** What the recipe's card says after its last run, as it stands in the store. */
+async function saidNow(s) {
+  const id = s.ids[0]
+  const { lastRun, state } = await s.world.store.instances.findOne({ _id: id })
+  const call = await s.world.service.boardCall('ana', id, lastRun.runId)
+  return boardCall({ _id: id, state, lastRun, ...(call && { boardCall: { runId: lastRun.runId, call } }) }, { canRun: true })
+}
+const refuse = (s) => { s.hooks.before = async () => { throw Object.assign(new Error('Refused.'), { status: 409, code: 'edit_refused' }) } }
+
+test('run it again is never said where another run changes nothing: a full board beside one that is rightly empty', async () => {
+  let boards = [{ key: 'a', cards: tasks(1, 23) }, { key: 'z', cards: [] }]
+  const s = await recipeBoards({ boards: () => boards })
+  const slateId = await s.slateId()
+  s.person(slateId, [{ kind: 'add_card', lane: s.board(slateId).lanes[0].id, label: 'Mine' }])
+  boards = [{ key: 'a', cards: tasks(1, 24) }, { key: 'z', cards: [] }]
+  for (let run = 0; run < 2; run += 1) {
+    const [made] = await s.go()
+    assert.ok(codes(made).includes('board_full'))
+    assert.equal(await saidNow(s), null)
+  }
+})
+
+test('run it again is never said where another run changes nothing: full boards whose cards are left to people', async () => {
+  // a further board, of which the log names no card; and a first one whose log does not tell
+  for (const first of [false, true]) {
+    let boards = [...(first ? [] : [{ key: 'x', cards: tasks(100, 100) }]), { key: 'a', cards: tasks(1, 24) }]
+    const s = await recipeBoards({ boards: () => boards })
+    await asBefore(s, 'board:a')
+    if (first) for (const row of s.world.slates.events) if (row.moves) row.moves = []
+    boards = [...boards.slice(0, -1), { key: 'a', cards: tasks(41, 64) }]
+    for (let run = 0; run < 2; run += 1) {
+      const [made] = await s.go()
+      assert.ok(codes(made).includes('board_full'), `first ${first}`)
+      assert.equal(await saidNow(s), null, `first ${first}`)
+    }
+  }
+})
+
+test('a new board is never promised where no run makes one: an old board the recipe draws no more', async () => {
+  let cards = tasks(1, 1)
+  const s = await recipeBoards({ boards: () => [{ key: 'new', cards }] })
+  const slateId = await s.slateId()
+  await s.add({ userId: 'ana', tokenId: recipeTokenId(s.ids[0]) }, slateId, { key: 'board:old', component: 'launch-plan', title: 'Old', instanceId: s.ids[0] })
+  refuse(s)
+  cards = tasks(1, 2)
+  const [made] = await s.go()
+  assert.ok(codes(made).includes('board_refused'))
+  assert.equal(await saidNow(s), null)
+})
+
+test('a new board is never promised where no run makes one: a board that has the recipe’s columns', async () => {
+  const { s: plan, slateId: planSlate } = await withSamples()
+  const [boardId] = plan.boardIds(planSlate)
+  for (const [n, lane] of plan.board(planSlate, boardId).lanes.entries()) await plan.world.store.notes.insertOne({ _id: `lane${n}`, instanceId: plan.ids[0], slateId: planSlate, noteId: lane.id, key: `lane:w${n + 1}`, kind: 'lane', boardKey: 'board:plan', owner: 'person', personProps: [], gone: false })
+  refuse(plan)
+  const [kept] = await plan.go()
+  assert.ok(codes(kept).includes('board_refused'))
+  assert.equal(await saidNow(plan), null)
 })
 
 test('the words on the card: only of the last run, not while one is under way, and the button for whoever may run it', () => {
