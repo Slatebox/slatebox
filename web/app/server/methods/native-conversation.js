@@ -360,7 +360,7 @@ Meteor.methods(onSlates({
     catch(e){throw new Meteor.Error('invalid-turn',e.message)}
     // A new board, marked as made in the studio look: its preview is the board Keep adds (Workshop.look).
     if(draft.workshop) draft={...draft,workshop:studioBoard(draft.workshop)}
-    const source=ofTool ? ofTool.source : own?.kind==='examples' && lanesAsked && !grid ? exampleSource(draft.workshop) : null
+    const source=ofTool ? ofTool.source : own?.kind==='examples' && lanesAsked && !grid ? exampleSource(draft.workshop,own) : null
     if(source) draft={...draft,source}
     // A library launch plan launches on the day the request names (“… launching in March”), not on the sample's third Friday.
     if(draft.component) draft={...draft,workshop:datedLaunchPlan(draft.workshop,message)}

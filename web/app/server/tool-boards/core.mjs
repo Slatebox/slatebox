@@ -7,7 +7,8 @@
 //                                                    { sources, revision }, or null where it could not
 //   make(principal, { shareId, message })            Ask Slatebox, "a board of my open PRs": the board on this slate, filled;
 //                                                    { reply, sources? }; no board where no tool is named that can be read
-//   examples(principal, { shareId, keep })           the agent's example cards cleared, or kept and not spoken of again
+//   examples(principal, { shareId, keep, some })     the agent's example cards cleared, or kept and not spoken of again; some: the boards
+//                                                    that hold the person's own cards too, which are only ever kept
 // The slate's owner only, for themselves: their own connection and rights, looked up only (hooks.mjs). A class's slate and
 // a student's account are never read for. No model is asked and nothing is metered. No Meteor: meteor.js wires the real
 // dependencies, the tests use stand-ins.
@@ -19,6 +20,7 @@ import { FILLED_WORDS, WORK_TOOLS, lanesBoard, NOT_IN_CLASS, sourceReply, toolOf
 import { withItems, withoutExamples } from './board.mjs'
 
 const fail = (status, code, message) => Object.assign(new Error(message), { status, code })
+const SOME_STAY = 'Some of these cards hold what you wrote, so they are not cleared together. Take off the ones you do not want.'
 const gone = () => fail(404, 'not_found', 'This slate is unavailable.')
 // a refusal of the integrations code, as the board says it; anything else is a read that failed
 const STATES = Object.freeze({ not_connected: 'connect', not_found: 'connect', needs_sign_in: 'sign_in', not_allowed: 'not_allowed', tools_changed: 'not_allowed' })
@@ -163,10 +165,12 @@ export function createToolBoards(deps) {
     return { reply: `Here is the board. ${sourceReply(source)}${source.state === 'filled' ? ` ${FILLED_WORDS.moves(tool.name)}` : ''}${other ? ` It holds ${tool.name} only: ask for ${other} next, and it gets a board of its own.` : ''}`, ...(sources && { sources }), ...(titled && { named: titled }) }
   }
 
-  async function examples(principal, { shareId, keep = false } = {}) {
+  async function examples(principal, { shareId, keep = false, some = false } = {}) {
     const slate = await owned(principal, shareId)
+    const held = Object.values(slate.options?.boardSource ?? {}).filter((source) => source?.from === 'examples')
+    if (keep !== true && (some === true || (held.length && held.every((source) => source.some)))) throw fail(409, 'holds_own', SOME_STAY)
     await save(principal, slate, (source, _boardId, workshop) => {
-      if (source?.from !== 'examples') return null
+      if (source?.from !== 'examples' || Boolean(source.some) !== (some === true)) return null
       return { source: null, ...(keep !== true && workshop && { workshop: withoutExamples(workshop, source) }) }
     })
     return { cleared: keep !== true }

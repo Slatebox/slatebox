@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { validateWorkshop } from 'slateboxjs/workshops/model'
 import { createToolBoards } from '../web/app/server/tool-boards/core.mjs'
-import { lanesBoard, toolSource } from '../web/app/imports/api/common/tool-boards.mjs'
+import { exampleSource, lanesBoard, toolSource } from '../web/app/imports/api/common/tool-boards.mjs'
 
 const TOOL = { ref: 'github', name: 'GitHub', subject: 'prs' }
 const item = (number, lane = 'review') => ({ id: String(number).padStart(12, '0'), url: `https://github.com/northwind/ledger/pull/${number}`, title: `Change ${number}`, where: `ledger#${number}`, by: 'mira-w', on: '2026-12-20T00:00:00Z', lane })
@@ -117,4 +117,20 @@ test('the words the agent’s decision asks with (own-facts.mjs wayTo) make each
   const inClass = fresh({ may: false, tools: [] })
   assert.match((await inClass.service.make(mira, { shareId: 'abc', message: 'a board of my GitHub issues' })).reply, /^No tool is read on a class/)
   assert.deepEqual([inClass.row.creative, inClass.reads], [null, []])
+})
+
+test('example cards are cleared; a board their own cards are on too is never cleared, only what is said of it goes', async () => {
+  const cards = [{ id: 'c0', laneId: 'review', label: 'Ana Ruiz' }, { id: 'c1', laneId: 'review', label: 'Maya Lopez' }]
+  const on = (some) => { const w = world(); w.row.creative.model.workshop = validateWorkshop({ ...lanesBoard(TOOL, 'Mine'), cards: structuredClone(cards) }); w.row.options.boardSource.main = exampleSource(w.row.creative.model.workshop, { some }); return w }
+  const plain = on(null)
+  await plain.service.examples(mira, { shareId: 'abc', keep: false })
+  assert.deepEqual([plain.cards(), plain.source()], [[], null])
+  const held = on('de')
+  for (const input of [{ keep: false }, {}, { keep: false, some: true }]) await assert.rejects(held.service.examples(mira, { shareId: 'abc', ...input }), (error) => error.code === 'holds_own')
+  // the other boards' press leaves it, and what is said of it, alone
+  await held.service.examples(mira, { shareId: 'abc', keep: true })
+  assert.deepEqual([held.cards(), held.source().some], [['Ana Ruiz', 'Maya Lopez'], 'de'])
+  await assert.rejects(held.service.examples(sam, { shareId: 'abc', keep: true, some: true }), (error) => error.code === 'not_found')
+  await held.service.examples(mira, { shareId: 'abc', keep: true, some: true })
+  assert.deepEqual([held.cards(), held.source()], [['Ana Ruiz', 'Maya Lopez'], null])
 })

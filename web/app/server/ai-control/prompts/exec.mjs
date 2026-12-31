@@ -77,7 +77,7 @@ export default definePrompts([
     kind: 'tool-description',
     slot: 'ownFactsExamples',
     title: 'Every drawing: when made-up examples are wanted',
-    body: 'examples: they are content with made-up ones, in any words (sample, demo, mock-up, practice, dummy or fake data, "invent them"), also when a tool of theirs is named; or they ask for a sprint board, a kanban, an org chart, a dashboard or a similar form by its name alone, with no word of what it is of. Draw it filled, and begin every made-up entry with "Example" in their language ("Example: Fix the sign-in page"). A person among them is a role ("Example: senior designer"), never a made-up name, unless they asked for names. What they listed themselves is theirs and never an example.',
+    body: 'examples: they are content with made-up ones, in any words (sample, demo, mock-up, practice, dummy or fake data, "invent them"), also when a tool of theirs is named; or they ask for a sprint board, a kanban, an org chart, a dashboard or a similar form by its name alone, with no word of what it is of. Draw it filled, and begin every made-up entry with "Example" in their language ("Example: Fix the sign-in page"). A person or a company among them is a role or a kind ("Example: senior designer"), never a made-up name, unless made-up people or companies are what they asked for: then names may be made up too. What they listed themselves is theirs and never an example.',
   },
   {
     id: 'own.facts.not',

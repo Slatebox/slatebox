@@ -1,6 +1,7 @@
 // Beside a board Slatebox made for this person: where its cards come from (tool-boards.mjs). A tool's board says what was
 // read and lets them read it again or choose one organization or repository, or says plainly why it is empty, with the one
-// press that helps; example cards are called examples, with one press that clears them. Its owner only: the slate sends
+// press that helps; example cards are called examples, with one press that clears them; where the person's own are among them it only
+// says that some may be made up. Its owner only: the slate sends
 // boardSource to nobody else. With cards on the board it is one line, so it covers none of them; its button opens the rest. Put away, it is a small button that brings it back. Loaded only with a slate that has one.
 import React, { Suspense, useEffect, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
@@ -10,7 +11,7 @@ import Chip from '@mui/material/Chip'
 import FormControlLabel from '@mui/material/FormControlLabel'
 import Switch from '@mui/material/Switch'
 import CONSTANTS from '../../../api/common/constants'
-import { EXAMPLE_WORDS, FILLED_WORDS, sourceWords } from '../../../api/common/tool-boards.mjs'
+import { EXAMPLE_WORDS, FILLED_WORDS, SOME_WORDS, sourceWords } from '../../../api/common/tool-boards.mjs'
 import { lazyInside } from '../../common/guarded'
 import useCanvasReserve from '../../common/useCanvasReserve'
 import BalancedCard, { cardSurface } from '../cards/BalancedCard'
@@ -48,6 +49,18 @@ function SourceLine({ label, busy, onClose, button, children, ...press }) {
       onClose={onClose} closeLabel="Put this away" sx={{ width: 'max-content', maxWidth: 'min(520px, 100%, calc(100vw - 32px))' }}
       title={<Box component="span" role="status" aria-live="polite" sx={{ flex: '1 1 200px', minWidth: 0, fontSize: 14, lineHeight: '20px' }}>{children}</Box>}
       actions={<Button size="small" variant="outlined" sx={act} {...press}>{button}</Button>} />
+  )
+}
+
+// their own cards and maybe made-up ones: one line, and its X puts it away for good
+function SomeLine({ language, busy, error, onClose }) {
+  const reserve = useCanvasReserve()
+  return (
+    <BalancedCard ref={reserve} variant="bar" kind="board-source" role="region" aria-label="About these cards" data-board-source="" data-source-some="" aria-busy={busy || undefined}
+      onClose={onClose} closeLabel="Put this away" sx={{ width: 'max-content', maxWidth: 'min(520px, 100%, calc(100vw - 32px))' }}
+      title={<Box component="span" role="status" aria-live="polite" lang={language} sx={{ flex: '1 1 200px', minWidth: 0, fontSize: 14, lineHeight: '20px' }}>{SOME_WORDS[language] ?? SOME_WORDS.en}</Box>}>
+      {error && <span role="alert" data-board-source-error="">{error}</span>}
+    </BalancedCard>
   )
 }
 
@@ -159,18 +172,20 @@ export default function BoardSourceCard({ shareId, sources }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const entries = Object.entries(now).filter(([, source]) => source)
-  const examples = entries.filter(([, source]) => source.from === 'examples')
+  const examples = entries.filter(([, source]) => source.from === 'examples' && !source.some)
+  const some = entries.find(([, source]) => source.from === 'examples' && source.some)?.[1].some
   const tools = entries.filter(([, source]) => source.from === 'tool')
-  if (!examples.length && !tools.length) return null
+  if (!examples.length && !some && !tools.length) return null
   const put = (key, value) => setAway((held) => ({ ...held, [key]: value }))
 
-  const answerExamples = async (keep) => {
+  // mixed: the boards their own cards are on too, which are never cleared
+  const answerExamples = async (keep, mixed = false) => {
     if (busy) return
     setBusy(true)
     setError('')
     try {
-      await Meteor.callAsync(M.examples, { shareId, keep })
-      setNow((held) => Object.fromEntries(Object.entries(held).filter(([, source]) => source?.from !== 'examples')))
+      await Meteor.callAsync(M.examples, { shareId, keep, ...(mixed && { some: true }) })
+      setNow((held) => Object.fromEntries(Object.entries(held).filter(([, source]) => source?.from !== 'examples' || Boolean(source.some) !== mixed)))
     } catch {
       setError(FAILED)
     } finally {
@@ -189,7 +204,7 @@ export default function BoardSourceCard({ shareId, sources }) {
             onRead={(fresh) => setNow((held) => ({ ...held, [boardId]: fresh }))} />
       ))}
       {/* one card at a time: the examples' waits for the tool's */}
-      {!tools.length && (away.examples ? back('examples', 'Example cards') : (
+      {!tools.length && examples.length > 0 && (away.examples ? back('examples', 'Example cards') : (
         <SourceCard label="Example cards" busy={busy} error={error} onClose={() => put('examples', true)}
           actions={<>
             <Button size="small" variant="contained" sx={act} aria-disabled={busy || undefined} data-examples-clear="" onClick={() => answerExamples(false)}>{EXAMPLE_WORDS.clear}</Button>
@@ -198,6 +213,7 @@ export default function BoardSourceCard({ shareId, sources }) {
           {EXAMPLE_WORDS.text}
         </SourceCard>
       ))}
+      {!tools.length && !examples.length && some && <SomeLine busy={busy} error={error} language={some} onClose={() => answerExamples(true, true)} />}
     </CornerDockItem>
   )
 }

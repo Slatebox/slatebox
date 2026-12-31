@@ -173,6 +173,8 @@ function standsIn(said, places) {
     return (long.length ? long : own).some((word) => (RUN_ON.test(word) ? pairs(word).some((pair) => text.includes(pair)) : wrote.some((one) => same(one, word))))
   }
 }
+// what is no word of theirs on a card: the names of the lanes, and the mark
+const placesOf = (own, { lanes, cards }) => [...lanes.map((lane) => lane.label), own.word ?? '', ...cards.map((card) => EXAMPLE.exec(card.label ?? '')?.[1] ?? '')]
 /**
  * A board of what only the person has (candidates, customers, orders), none read from a tool. The agent is told to put on the cards they
  * gave and no others; code takes cards off only when none of them holds a word of theirs. Then one is left, in the first lane, that
@@ -181,7 +183,7 @@ function standsIn(said, places) {
  */
 function ownBoard(own, workshop, isListed, said) {
   const cards = workshop.cards.filter((card) => card.label), others = (kept) => workshop.cards.filter((card) => !kept.includes(card)).map((card) => card.id)
-  const stands = standsIn(said, [...workshop.lanes.map((lane) => lane.label), own.word ?? '', ...cards.map((card) => EXAMPLE.exec(card.label)?.[1] ?? '')])
+  const stands = standsIn(said, placesOf(own, workshop))
   if (!isOneExample(own, workshop) && cards.some(({ label }) => isListed(label) || stands(label))) return workshop
   const one = cards.find((card) => EXAMPLE.test(card.label)) ?? cards[0], word = own.word ?? EXAMPLE.exec(one?.label ?? '')?.[1]
   if (!one || !word) return withoutCards(workshop)
@@ -190,6 +192,15 @@ function ownBoard(own, workshop, isListed, said) {
   const { allowedLaneIds: may, ...card } = bare.cards[0]
   const label = holds(card.label, word) ? card.label : `${word}: ${card.label}`.slice(0, CARD)
   try { return validateWorkshop({ ...bare, cards: [{ ...card, label, laneId: first.id, ...(may?.includes(first.id) && { allowedLaneIds: may }) }] }) } catch { return withoutCards(workshop) }
+}
+/**
+ * Whether the person's own are among a drafted board's cards: those they listed, and on a board of what only they have also one that
+ * holds a word of theirs (as ownBoard reads it). Such cards are never cleared together (tool-boards.mjs, `some`).
+ */
+export function holdsTheirs(own, workshop, isListed = NOBODYS, said = '') {
+  if (!workshop?.cards?.length || workshop.kind || isOneExample(own, workshop)) return false
+  const stands = own?.kind === 'missing' ? standsIn(said, placesOf(own, workshop)) : NOBODYS
+  return workshop.cards.some(({ label }) => label && (isListed(label) || stands(label)))
 }
 /** Whether a board's cards are that one example. */
 export const isOneExample = (own, workshop) => own?.kind === 'missing' && workshop?.cards?.length === 1 && (EXAMPLE.test(workshop.cards[0].label) || Boolean(own.word) && holds(workshop.cards[0].label, own.word))

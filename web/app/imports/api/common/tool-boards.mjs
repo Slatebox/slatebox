@@ -10,6 +10,7 @@
 // alone (makers-words.mjs, protected-options.mjs):
 //   { from: 'tool', ref, name, subject, state, readAt, count, more, partial, scope, scopes, scopeKind, held, shared, keep }
 //   { from: 'examples', cards: { <card id>: <its label> } }    cards the agent wrote as examples on a general subject
+//   with some: 'de'    the person's own are among them (and the language they wrote in): said, and never cleared together
 import { tidyText } from './personal-facts.mjs'
 
 /** The most cards one read puts on a board: a board of lanes holds 24, and the person's own keep their place. */
@@ -132,10 +133,18 @@ export const lanesBoard = ({ ref, subject: key }, title) => ({
 
 /** What a board from a tool says it is, before it is read. */
 export const toolSource = ({ ref, name, subject: key }) => ({ from: 'tool', ref: ref ?? null, name, subject: key ?? null, state: key ? 'unread' : 'unsupported' })
+/** Beside a board that holds the person's own cards and may hold made-up ones, in the language they wrote in (tongue.mjs). */
+export const SOME_WORDS = Object.freeze({
+  en: 'Some of these cards may be made up by the agent. Check them.',
+  de: 'Einige dieser Karten hat sich vielleicht der Agent ausgedacht. Bitte prüfe sie.',
+  es: 'Puede que el agente haya inventado algunas de estas tarjetas. Revísalas.',
+  fr: 'Certaines de ces cartes ont peut-être été inventées par l’agent. Vérifiez-les.',
+  pt: 'Alguns destes cartões podem ter sido inventados pelo agente. Confira.',
+})
 /** The cards the agent wrote on a general subject: examples, told by their id and what they said. */
-export function exampleSource(workshop) {
+export function exampleSource(workshop, { some = null } = {}) {
   const cards = Object.fromEntries((workshop?.cards ?? []).filter((card) => card.label).map((card) => [card.id, card.label]))
-  return Object.keys(cards).length ? { from: 'examples', cards } : null
+  return Object.keys(cards).length ? { from: 'examples', cards, ...(some && { some: Object.hasOwn(SOME_WORDS, some) ? some : 'en' }) } : null
 }
 // never half an emoji (a cut through its two halves)
 const shorten = (words, max) => (words.length <= max ? words : `${words.slice(0, max - 1).replace(/[\uD800-\uDBFF]$/, '').replace(/\s+\S{0,12}$/, '')}…`)

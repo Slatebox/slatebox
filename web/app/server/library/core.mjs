@@ -884,7 +884,7 @@ export function createLibraryCore(deps) {
   async function buildDrafted(principal, { workshop, title, source = null }) {
     if (!principal?.userId || principal.kind === 'guest') throw fail(403, 'sign_in_to_publish', 'Sign up to keep your own smart components.')
     const board = validateWorkshop(structuredClone(workshop))
-    const from = source && !board.kind ? (source.from === 'tool' ? toolSource(source) : exampleSource(board)) : null
+    const from = source && !board.kind ? (source.from === 'tool' ? toolSource(source) : exampleSource(board, source)) : null
     await spend(principal, 'branch')
     const made = await newSlate(principal, boardSlateContent(board, title || board.title || 'Untitled smart component'), { library: { mode: 'build', boardId: MAIN_BOARD }, ...(from && { boardSource: { [MAIN_BOARD]: from } }) })
     return { shareId: made.shareId, revision: made.revision, boardId: MAIN_BOARD }
@@ -1075,7 +1075,7 @@ export function createLibraryCore(deps) {
       title: meta.title, summary: meta.summary, categoryLocked: false, synonyms: [], authorId: principal.userId, authorName: actor.name,
       provenance: {
         ...(tile ? { madeFor: { kind: 'tile', tileId: madeFor.tileId.slice(0, 64) } } : madeFor && { madeFor: { kind: 'for-you', ideaId: String(madeFor).slice(0, 64) } }),
-        ...(source && { source: { from: source.from, ...(source.from === 'tool' && { ref: source.ref, name: source.name, subject: source.subject }) } }),
+        ...(source && { source: { from: source.from, ...(source.from === 'tool' && { ref: source.ref, name: source.name, subject: source.subject }), ...(source.some && { some: source.some }) } }),
       },
       draft, versionCount: 0, counts: { copies: 0, adds: 0, branches: 0 }, popularity: 0, fromClassSlate: false,
       license: LIBRARY_LICENSE, preview: previewOf(draft), createdAt: at(), updatedAt: at(),

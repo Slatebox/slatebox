@@ -297,6 +297,7 @@
 // exception from inventing no names. The same sites were recorded again.
 // Arrowheads (2026-12-31): exec.chat.system says that a line has its head at the end it leads to, and at both ends only where things
 // go both ways (a process that runs one way came with two heads on every line). exec:first, exec:fix and exec:noChange alone.
+// Made-up people and companies somebody asks for may have names (2026-12-31), the same words for both: ownFacts:tool alone.
 import test from 'node:test'
 // Figures nobody gave (TEST walk 2026-12-21): the canvas conversation, the lane chat and the lane and component drafts say
 // never to make up a figure, and the start talk's two plan tools say to promise only what a board holds. The sites that send

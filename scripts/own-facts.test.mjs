@@ -7,10 +7,12 @@ import { createCanvasConversation, sessionPrincipal } from '../web/app/server/ex
 import { EXEC_LIMITS } from '../web/app/server/exec/limits.mjs'
 import { chatPrompts, chatSystemValues, askTool } from '../web/app/server/methods/ai/exec-chat.mjs'
 import { promptText } from '../web/app/server/ai-control/prompts/index.mjs'
-import { OWN_FACTS_WORDS, deciding, decided, draftBy, heldBack, ownFactsOn, ownOfDraft, readOwnFacts, strangeNumbers, toolSaid, turnBy, turnOf, wayTo, withOwnFacts } from '../web/app/server/own-facts.mjs'
+import { OWN_FACTS_WORDS, deciding, decided, draftBy, heldBack, holdsTheirs, ownFactsOn, ownOfDraft, readOwnFacts, strangeNumbers, toolSaid, turnBy, turnOf, wayTo, withOwnFacts } from '../web/app/server/own-facts.mjs'
 import { filesForAgent } from '../web/app/server/chat-files/prompt.mjs'
 import { listedIn } from '../web/app/server/exec/named-list.mjs'
 import { boardFor, describedBoard } from '../web/app/server/tool-boards/draft.mjs'
+import { SOME_WORDS, exampleSource } from '../web/app/imports/api/common/tool-boards.mjs'
+import languageOf from '../web/app/imports/api/common/tongue.mjs'
 import { buildProblems } from '../web/app/server/personal/core.mjs'
 import { factsRequest } from '../web/app/server/infographics/facts.mjs'
 import { pointsBy, pointsFunctions } from '../web/app/server/methods/presentationPoints.mjs'
@@ -219,7 +221,7 @@ test('a board of real people or things: theirs and no others, or one card in the
     assert.doesNotMatch(promptText(id), /Maya Lopez|reads like a real one/, id)
   }
   for (const id of ['workshop.draft.tile', 'workshop.draft.personal']) assert.match(promptText(id, { instructions: 'X', why: 'Y', summary: 'Z', hasName: false, hasFacts: false, hasTools: false }), /Invent no names of [^;]+, on the one example card told of above too;/, id)
-  assert.match(promptText('own.facts.examples'), /never a made-up name, unless they asked for names/)
+  assert.match(promptText('own.facts.examples'), /never a made-up name, unless made-up people or companies are what they asked for/)
   for (const id of ['workshop.draft.component', 'workshop.draft.system']) assert.doesNotMatch(promptText(id), /sample person/, id)
 })
 
@@ -309,6 +311,31 @@ test('a board kept in doubt says that its cards may be the agent’s, at every d
   assert.deepEqual(board, made)
   assert.equal((await boardFor({ tools: [], words: ['Hiring'], title: 'Hiring', draft: async () => { decided(own); return board } })).source.from, 'examples')
   assert.deepEqual(Object.values(describedBoard({ tools: [], message: none, own, workshop: board }).source.cards), made.cards.map((card) => card.label))
+})
+
+test('their own cards among the drafted ones: said beside the board in their language, never cleared together; else as before', async () => {
+  const at = (said, labels, given = { kind: 'missing' }) => { const own = { say: 's', word: 'Example', from: null, ...given }, made = lanes(...labels), listed = listedIn([said]), board = draftBy(own, made, listed, said); return { own, board, some: holdsTheirs(own, board, listed, said) } }
+  // of what only they have: one word of theirs on one card is enough, and one example or none of theirs is not
+  assert.equal(at('Our candidates: Ana Ruiz and Ben Cole', ['Ana Ruiz', 'Ben Cole', 'Maya Lopez']).some, true)
+  assert.equal(at('A board for our hiring', ['Maya Lopez', 'Omar Reed']).some, false)
+  assert.equal(at('A board for our hiring, Done and To do', ['Example: senior designer']).some, false)
+  // any other board, only by what they listed: a word in common is no card of theirs
+  const chores = 'Three cards in a kanban: buy paint, sand the door, call the electrician'
+  assert.equal(at(chores, ['Buy paint', 'Sand the door', 'Call the electrician', 'Clean up'], { kind: 'not_needed' }).some, true)
+  assert.equal(at('A board to launch our bakery', ['Bakery sign', 'Order flour'], { kind: 'not_needed' }).some, false)
+  assert.equal(at('A board with sample customers', ['Example: Ana Ruiz', 'Example: Ben Cole'], { kind: 'examples' }).some, false)
+  // every door keeps it with the board: the plans and the start page, the board builder, a library draft put on a slate
+  const { own, board } = at('Unsere Bewerber: Anna Schmidt, Ben Vogel', ['Anna Schmidt', 'Maya Lopez'])
+  const { source } = await boardFor({ tools: [], words: ['x'], title: 'x', draft: async () => { decided({ ...own, some: 'de' }); return board } })
+  assert.deepEqual(source, { from: 'examples', some: 'de' })
+  assert.deepEqual(exampleSource(board, source), { from: 'examples', cards: { c0: 'Anna Schmidt', c1: 'Maya Lopez' }, some: 'de' })
+  assert.equal(describedBoard({ tools: [], message: 'x', own: { ...own, some: 'pt' }, workshop: board }).source.some, 'pt')
+  assert.equal(exampleSource(board, { some: 'constructor' }).some, 'en')
+  assert.equal('some' in exampleSource(board), false)
+  for (const [language, words] of Object.entries(SOME_WORDS)) assert.equal(languageOf(words) ?? language, language)
+  assert.equal(SOME_WORDS.en, 'Some of these cards may be made up by the agent. Check them.')
+  // made-up people or companies they asked for may have names, in the same words for both
+  assert.match(promptText('own.facts.examples'), /A person or a company among them .* unless made-up people or companies are what they asked for: then names may be made up too\./)
 })
 
 test('a board’s own conversation: no made-up card, examples named, the person’s cards untouched', () => {

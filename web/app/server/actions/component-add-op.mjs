@@ -34,7 +34,7 @@ function readPlan(plan) {
 function sourceOf({ item }, workshop, { slate, principal }) {
   const source = item?.provenance?.source
   if (!source || item.authorId !== principal.userId || slate.userId !== principal.userId || workshop.kind) return null
-  return source.from === 'tool' ? toolSource(source) : exampleSource(workshop)
+  return source.from === 'tool' ? toolSource(source) : exampleSource(workshop, source)
 }
 
 const lines = (workshop) => (workshop.behaviour ? rulebook().lines(workshop) : [])

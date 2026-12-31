@@ -11,7 +11,7 @@
 // before the drafting so a refused draft is never billed.
 import { buildProblems } from '../personal/core.mjs'
 import { boardFor } from '../tool-boards/draft.mjs'
-import { sourceReply, toolSource } from '../../imports/api/common/tool-boards.mjs'
+import { SOME_WORDS, sourceReply, toolSource } from '../../imports/api/common/tool-boards.mjs'
 import { repairComponent } from '../../imports/api/common/builder-freeform.mjs'
 import { buildQuizBoard, QUIZ_LIMITS } from '../../imports/api/common/learn/quiz.mjs'
 import { readQuizKey, validateWorkshop } from 'slateboxjs/workshops/model'
@@ -93,7 +93,7 @@ export function createComponentDrafts({ draft, library, chat = null, editsBetwee
     const after = source.from === 'tool' && fill ? await fill(principal, { shareId: made.shareId }) : null
     const cards = after?.sources[made.boardId]?.count
     // the agent hears what its person reads beside the board: whose items these are, or why there are none
-    const note = source.from === 'tool' ? sourceReply(after?.sources[made.boardId] ?? toolSource(source)) : say ?? null
+    const note = source.from === 'tool' ? sourceReply(after?.sources[made.boardId] ?? toolSource(source)) : say ?? SOME_WORDS[source.some] ?? null
     // a board from a tool is a board of lanes whatever was asked, and the outline says how many cards it really holds
     const outline = outlineOf(board, source.from === 'tool' ? 'component' : kind)
     return { shareId: made.shareId, revision: after?.revision ?? made.revision, boardId: made.boardId, kind: source.from === 'tool' ? 'component' : kind, title, outline: { ...outline, ...(cards && { cards }) }, ...(note && { note }) }
