@@ -25,6 +25,11 @@ import { SLATE_DRAWING_JS, SLATE_VIEWER_HTML } from '../web/app/server/mcp/slate
 import { run } from '../packages/slatebox-mcp/src/commands.js'
 import { courseCall } from '../packages/slatebox-mcp/src/course.js'
 import { GATE_DRAFT, call, courseAgentWorld } from './public-course-agent-world.mjs'
+import { catalog } from 'slateboxjs/catalog'
+import { componentSet } from '../web/app/imports/api/common/component-add.mjs'
+import { unansweredBoard } from '../web/app/imports/api/common/learn/check-taking.mjs'
+import { builtinContent } from '../web/app/server/library/builtins.mjs'
+import { publishedCourseView } from '../web/app/server/learn/public-publish.mjs'
 
 const appRequire = createRequire(new URL('../web/app/package.json', import.meta.url))
 const { applyPlanToJSON } = appRequire('slateboxjs/operations')
@@ -88,6 +93,26 @@ test('the payload: the outline, the first stops with their camera frames, the pi
   const lean = compactPicture(cropPicture(full, [out.stops[0].box]))
   assert.ok(JSON.stringify(lean).length < JSON.stringify(cropPicture(full, [out.stops[0].box])).length / 1.5)
   for (const node of lean.nodes) for (const [key, value] of Object.entries(node)) assert.ok(value !== null && value !== false && value !== '', `${key}`)
+})
+
+test('a published course is drawn from the slates a reader of the library is given', async () => {
+  for (const id of ['graded-sort', 'predict']) {
+    const { workshop } = builtinContent(catalog.find((entry) => entry.id === id)), start = unansweredBoard(workshop), chip = start.cards.find((card) => card.laneId === workshop.quiz.tray)
+    const shown = async (laneId) => {
+      const cards = start.cards.map((card) => (card === chip ? { ...card, laneId } : card)), stored = { shareId: 'one', options: { name: 'Lesson' }, nodes: [], ...componentSet({ ...start, cards }, { x: 0, y: 0 }) }, before = structuredClone(stored)
+      const view = publishedCourseView({
+        viewSource: async () => ({ compiled: { presentationId: 'tour', slates: { main: { shareId: 'one' } } } }), presentations: { findOne: async () => null }, slates: { findOne: async () => stored },
+      })
+      const course = await view({}, {}), picture = slateViewModel(drawnSlate(await course.slate('main')))
+      assert.equal(await course.slate('other'), null)
+      assert.deepEqual(stored, before)
+      return picture
+    }
+    const first = await shown(workshop.quiz.tray)
+    assert.ok(first.nodes.some((node) => node.text === chip.label), id)
+    assert.ok(start.lanes.length > 1)
+    for (const lane of start.lanes) assert.deepEqual(await shown(lane.id), first, id)
+  }
 })
 
 test('cropPicture keeps the frames first, the notes a stop frames and the lines between kept notes', () => {

@@ -53,6 +53,7 @@ import {
 } from '../../imports/api/common/learn/public-course-model.mjs'
 import { checkSize, contentHash } from '../library/snapshot.mjs'
 import { previewOf } from '../library/core.mjs'
+import { contentForReader } from '../library/content-for-reader.mjs'
 import { compiledCourse, compiledRecord, coursePackContent } from './course-pack.mjs'
 // the course's source kept with its answers, so the published version travels as a library package (course-import.mjs)
 import { cleanEntry } from './course-import.mjs'
@@ -564,7 +565,8 @@ export function createPublicCoursePublisher(deps) {
 
 /**
  * deps.publicCourses.view for courses.view (show_course): a published course (viewSource), its tour's stops as its
- * presentation keeps them, and its slates read when drawn. slates and presentations are the collections (findOne).
+ * presentation keeps them, and its slates read when drawn, each as a reader of the library is given it
+ * (library/content-for-reader.mjs). slates and presentations are the collections (findOne).
  */
 export function publishedCourseView({ viewSource, slates, presentations }) {
   return async function view(principal, input) {
@@ -576,7 +578,8 @@ export function publishedCourseView({ viewSource, slates, presentations }) {
       steps: deck?.deck?.steps || [],
       slate: async (key) => {
         const shareId = shareIdOf(key)
-        return shareId ? slates.findOne({ shareId }) : null
+        const slate = shareId ? await slates.findOne({ shareId }) : null
+        return slate && contentForReader({ slate }).slate
       },
     }
   }
