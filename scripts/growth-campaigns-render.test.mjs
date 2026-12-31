@@ -121,3 +121,49 @@ test('compare a small campaign, keep the source and metric on range changes, and
   await reply(4, report(26, 'fb-wrong-user'))
   assert.doesNotMatch(text(), /fb-wrong-user/)
 })
+
+test('ten campaigns, then all of them: the ten are the most opened, and every count stays as it was', async () => {
+  const link = i => ({ source: i % 2 ? 'facebook' : 'linkedin', campaign: 'post-' + String(i).padStart(2, '0') })
+  const made = many => {
+    const rows = Array.from({ length: many }, (_, i) => [
+      { ...link(i), day, step: 'landing', n: 100 - i }, { ...link(i), day, step: 'signup', n: i + 1 },
+    ]).flat()
+    // (one without activity in the period is no campaign of it)
+    rows.push({ source: 'facebook', campaign: 'post-before', day: '2026-01-02', step: 'landing', n: 900 })
+    const summary = growthSummary(rows, { now, weeks: 26 })
+    return { on: true, ...summary, subscriptions: [], campaignActivity: campaignActivity(rows, { since: summary.since, now, subscriptions: [], signups: [] }) }
+  }
+  const shown = () => Array.from(document.querySelectorAll('[data-campaign-results] summary'), row => row.textContent)
+  const line = i => link(i).campaign + link(i).source + (i + 1)
+  const lines = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => line(to - i))
+  owner = 'operator'
+  await click('Refresh')
+  await reply(requests.length - 1, made(10))
+  await select('Compare campaigns by', 'Signups')
+  assert.deepEqual(shown(), lines(0, 9))
+  assert.equal(button('Show all 10'), undefined, 'ten need no button')
+
+  await click('Refresh')
+  await reply(requests.length - 1, made(31))
+  assert.deepEqual(shown(), lines(0, 9), 'the most opened, by the metric that was chosen')
+  assert.match(text(), /Showing the 10 most opened campaigns of 31\./)
+  assert.equal(button('Show all 31').getAttribute('aria-expanded'), 'false')
+  await click('Show all 31')
+  assert.deepEqual(shown(), lines(0, 30))
+  assert.doesNotMatch(text(), /Showing the|post-before/)
+  assert.equal(button('Show the 10 most opened').getAttribute('aria-expanded'), 'true')
+  await click('Facebook')
+  assert.deepEqual(shown(), lines(0, 30).filter(row => row.includes('facebook')))
+  await click('Show the 10 most opened')
+  assert.equal(shown().length, 10)
+  assert.match(text(), /Showing the 10 most opened campaigns of 15\./)
+  await click('All sources')
+
+  // a server from before sends ten and says of how many
+  const older = made(31)
+  older.campaignActivity.all.rows.length = 10
+  await click('Refresh')
+  await reply(requests.length - 1, older)
+  assert.match(text(), /Showing the 10 most opened campaigns of 31\./)
+  assert.equal(button('Show all 10'), undefined)
+})

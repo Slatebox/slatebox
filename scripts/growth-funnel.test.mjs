@@ -968,7 +968,7 @@ test('new Pro reports exclude keys, comp access, staff and accounts later identi
   assert.deepEqual(await proSummary({users,people,since:'2026-12-01',now:Date.now(),staff:()=>false}),[{source:'chatgpt.com',count:1}])
 })
 
-test('campaigns keep the Facebook filter ahead of the top-ten limit and hold separate sources apart', async () => {
+test('campaigns hold every link of the period, most opened first, and separate sources apart', async () => {
   const { default: campaignActivity } = await import('../web/app/server/growth/campaigns.mjs')
   const day = '2026-12-30', now = Date.parse(day + 'T20:00:00Z')
   const tagged = { day, source: 'facebook', campaign: 'fb-flyer-01', step: 'landing', n: 3 }
@@ -991,8 +991,10 @@ test('campaigns keep the Facebook filter ahead of the top-ten limit and hold sep
     { source: 'facebook', campaign: 'fb-opening-01', count: 1 },
   ] })
   assert.equal(actual.all.total, 16)
-  assert.equal(actual.all.rows.length, 10)
-  assert.ok(actual.all.rows.every(row => row.source === 'site'))
+  assert.equal(actual.all.rows.length, 16)
+  assert.deepEqual(actual.all.rows.slice(0, 12).map(row => row.landing), Array.from({ length: 12 }, (_, i) => 111 - i))
+  assert.ok(actual.all.rows.slice(0, 12).every(row => row.source === 'site'))
+  assert.deepEqual(actual.facebook.rows, actual.all.rows.filter(row => row.source === 'facebook'), 'the same counts in both lists')
   assert.equal(actual.facebook.total, 3)
   assert.deepEqual(actual.facebook.rows[0], {
     source: 'facebook', campaign: 'fb-flyer-01', landing: 3, visit: 2, 'first-input': 2, slate: 2,

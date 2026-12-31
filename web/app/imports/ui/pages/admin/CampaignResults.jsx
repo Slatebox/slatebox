@@ -2,6 +2,7 @@
 // in even when another link accounts for most of the landings.
 import React, { useState } from 'react'
 import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
 import MenuItem from '@mui/material/MenuItem'
 import Select from '@mui/material/Select'
 import Typography from '@mui/material/Typography'
@@ -23,6 +24,8 @@ const metrics = [
   ['invite', 'Invited a teammate', 'Accounts that sent a team invitation.'],
   ['paid', 'Plan, credits or key', 'A plan, credit purchase, grant or personal key can all count here. See New Pro for active customer subscriptions.'],
 ]
+// The most opened ones, until someone asks for every campaign.
+const SHORT = 10
 const campaignCount = n => Number.isFinite(n) ? count(n) : 'Unavailable'
 const number = { fontVariantNumeric: 'tabular-nums', fontWeight: 700 }
 
@@ -86,7 +89,9 @@ function CampaignRow({ item, metric, peak }) {
 export default function CampaignResults({ activity }) {
   const [scope, setScope] = useState('all')
   const [metric, setMetric] = useState('signup')
-  const { total, rows } = activity[scope]
+  const [all, setAll] = useState(false)
+  const { total, rows: every } = activity[scope]
+  const rows = all ? every : every.slice(0, SHORT)
   const [, name, meaning] = metrics.find(([id]) => id === metric)
   const ranked = [...rows].sort((a, b) => b[metric] - a[metric])
   const unavailable = metric === 'pro' && rows.length > 0 && rows[0].pro == null
@@ -120,6 +125,9 @@ export default function CampaignResults({ activity }) {
         <Box role="group" aria-label={`${name} by campaign`}>
           {ranked.map(item => <CampaignRow key={`${item.source}|${item.campaign}`} item={item} metric={metric} peak={ranked[0][metric]} />)}
         </Box>
+        {every.length > SHORT && <Button size="small" color="inherit" aria-expanded={all} onClick={() => setAll(!all)} sx={{ mt: 1 }}>
+          {all ? `Show the ${SHORT} most opened` : `Show all ${count(every.length)}`}
+        </Button>}
       </>}
     </Box>
   )

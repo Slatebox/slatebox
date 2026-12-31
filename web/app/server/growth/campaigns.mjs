@@ -1,7 +1,6 @@
 // The Growth report already reads day counters, signups and active subscriptions. No identity,
 // event history or new analytics call is needed to compare tagged campaigns.
 import { cleanLabel, dayOf, STEPS, togetherKind } from '../../imports/api/common/growth.mjs'
-import { TOP_CAMPAIGNS } from './funnel-core.mjs'
 
 const fields = new Set([...STEPS, 'first-input', 'activated', 'together'])
 
@@ -10,8 +9,8 @@ const fields = new Set([...STEPS, 'first-input', 'activated', 'together'])
  * live counts slates under the owner's source. These are period totals, so one
  * row's signups divided by its landings would not be a cohort conversion rate.
  *
- * Keep two bounded views of the same data. Filter before taking the top ten so
- * a Facebook post is still visible next to high-volume links from the website.
+ * Every link with activity in the period is here, most opened first. The page
+ * shows the first ten of its list until someone asks for all (CampaignResults).
  */
 export default function campaignActivity(rows, { since, now, subscriptions = null, signups = null }) {
   const through = dayOf(now)
@@ -58,6 +57,6 @@ export default function campaignActivity(rows, { since, now, subscriptions = nul
   const ordered = [...groups.values()].sort((a, b) =>
     b.landing - a.landing || b.signup - a.signup || b.activated - a.activated ||
     a.source.localeCompare(b.source) || a.campaign.localeCompare(b.campaign))
-  const top = list => ({ total: list.length, rows: list.slice(0, TOP_CAMPAIGNS) })
-  return { all: top(ordered), facebook: top(ordered.filter(row => row.source === 'facebook')) }
+  const list = rows => ({ total: rows.length, rows })
+  return { all: list(ordered), facebook: list(ordered.filter(row => row.source === 'facebook')) }
 }

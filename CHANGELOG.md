@@ -70,6 +70,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
   the library, Your first month and Trail crew season, get a new version.
 - Moving a team to Slatebox Cloud is no longer charged for people who are turned off. The page names them before you pay, and
   where nothing is to be paid it names whom its number of people leaves out.
+- **Campaigns shows every tagged link.** In Growth it begins with the ten most opened, and **Show all** lists every campaign with
+  activity in the period you chose, for all sources or for Facebook alone.
 
 ### Fixed
 
