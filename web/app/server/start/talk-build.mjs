@@ -105,16 +105,18 @@ export function createTalkBuild(deps) {
     // boards already added in an earlier try that stopped part way stay; only the rest are drafted and added
     const added = Array.isArray(talk.added) ? talk.added.slice(0, boards.length) : []
     if (boards.length > added.length) {
-      try {
-        await deps.allowed(user)
-      } catch (refusal) {
-        const kept = user.isAnonymous ? await guestBoard(principal, user, shareId, talk) : null
-        if (!kept) throw refusal
-        return kept
-      }
+      // the lock first: what a build at work has set aside is no reason to refuse the same call sent again (a page that lost its connection)
       const release = await deps.lock(user._id)
       if (!release) throw fail(409, 'busy', TILE_WORDS.busy)
       try {
+        try {
+          await deps.allowed(user)
+        } catch (refusal) {
+          // (a board of their own plan is there already: no other one stands in for it)
+          const kept = user.isAnonymous && !added.length ? await guestBoard(principal, user, shareId, talk) : null
+          if (!kept) throw refusal
+          return kept
+        }
         await deps.run(user, async () => {
           const facts = await deps.facts(user)
           const pending = boards.slice(added.length)

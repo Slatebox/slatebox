@@ -307,7 +307,7 @@ test('slate mode refuses: another slate, no account, a failed site, the meter', 
   await assert.rejects(shut.turn('gus', { shareId: 'talk1', message: 'hi', history: [] }), { code: 'not-found' })
 })
 
-function buildWorld(plan, state = 'talk', { refuse = null, guest = true, fallback = null, slate = { name: 'explanation for k12 architecture' } } = {}) {
+function buildWorld(plan, state = 'talk', { refuse = null, guest = true, busy = false, fallback = null, slate = { name: 'explanation for k12 architecture' } } = {}) {
   const calls = { allowed: 0, runs: 0, drafted: [], added: [], set: [], events: [], fallbacks: [] }
   const talk = { brief: 'explanation for k12 architecture', state, v: 1, plan, summary: 'For new engineers.' }
   const build = createTalkBuild({
@@ -315,7 +315,7 @@ function buildWorld(plan, state = 'talk', { refuse = null, guest = true, fallbac
     talkOf: async (user, shareId) => (shareId === 'talk1' ? talk : null),
     allowed: async () => { calls.allowed += 1; if (refuse) throw Object.assign(new Error('Save your work to build it.'), { status: 403, code: refuse }) },
     fallback: async (input) => { calls.fallbacks.push(input); return fallback ? fallback() : true },
-    lock: async () => async () => {},
+    lock: async () => (busy ? null : async () => { calls.released = (calls.released ?? 0) + 1 }),
     run: (user, fn) => { calls.runs += 1; return fn() },
     draft: async (input) => {
       calls.drafted.push(input)
@@ -383,6 +383,20 @@ test('a plan without a language, or with one that is no name, is made as before'
   assert.equal(w.calls.drafted[0].brief, K12.boards[1].brief)
   assert.equal(drawingLanguage(board, out.drawBrief), '')
   assert.equal('language' in JSON.parse(chatPrompts({ board, shareId: 'talk1', message: out.drawBrief, language: '' }).at(-1).content), false)
+})
+
+test('a team board stands in only when nothing of their plan could be made, never beside a board of it', async () => {
+  // TEST, 2026-12-31: "Office Move Board" stood there, the second one was still being made, and a board with "Write the weekly update" came beside it
+  const two = { ...K12, boards: [K12.boards[1], { ...K12.boards[1], name: 'Checklist' }] }
+  const atWork = buildWorld(two, 'talk', { refuse: 'guest', busy: true })
+  await assert.rejects(atWork.build({ shareId: 'talk1' }), { code: 'busy' }, 'the same call again while the first one builds')
+  assert.deepEqual(atWork.calls.fallbacks, [])
+  const partWay = buildWorld(two, 'talk', { refuse: 'guest' })
+  partWay.talk.added = ['item1']
+  await assert.rejects(partWay.build({ shareId: 'talk1' }), { code: 'guest' }, 'their board is there: the way on is said')
+  assert.deepEqual(partWay.calls.fallbacks, []); assert.equal(partWay.calls.released, 1)
+  const nothing = buildWorld(two, 'talk', { refuse: 'guest' })
+  assert.equal((await nothing.build({ shareId: 'talk1' })).fallback, 'job'); assert.equal(nothing.calls.released, 1)
 })
 
 test('Build it: a drawing only meters no build; a mix drafts the component on this slate and returns the drawing', async () => {

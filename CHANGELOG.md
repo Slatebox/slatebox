@@ -122,6 +122,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
   off the edge, and notes you ask for later look like the ones beside them.
 - The lines inside a framed drawing show as soon as you keep it, not only once the slate is opened again.
 - What you send on the start page no longer stands in the box a second time once your slate opens.
+- When the board made from your words is there and the next one is still being made, no general team board is put beside it.
 - Slatebox looks up a website only when you give its address or say that a name is a company, a shop, a product or a website. A city, a
   technology or any other word with a capital letter no longer brings the question which website you mean.
 - **The first card you drag finds room.** Five example boards in the library, and a roadmap made from your own list, opened with a column
