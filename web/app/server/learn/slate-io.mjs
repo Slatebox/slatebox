@@ -60,7 +60,7 @@ export function createSlateIO({ saveCore, applyPlan, validate = (board) => board
         const added = componentAddition(current, { workshop: board }, samples)
         if (added.refused) throw Object.assign(new Error(added.refused), { status: 409, code: 'board_cap' })
         // (a lesson's board is drawn in the lesson's own look, as course-pack.mjs makes one and as a board put in its place above)
-        if (added.set.creative) delete added.set.creative.model.workshop.look
+        if (added.set.creative) { delete added.set.creative.model.workshop.look; delete added.set.creative.cards }
         return { set: added.set, inc: { nativeConversationRevision: 1 } }
       })
       return { revision: saved.revision }

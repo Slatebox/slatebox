@@ -51,8 +51,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - What Ask Slatebox answers about a board stays the answer in every language. A German request to move a card could end in a drawing that
   failed, in place of the reply.
 - **A board keeps its look.** When something was drawn beside a board and the slate was loaded again, the board's cards took on the
-  drawing's colors and letters, and one could lie over the next. A board now keeps the look it was made in: put on a slate that already
-  has notes, it takes their colors once, and its letters are always its own.
+  drawing's colors and letters, and one could lie over the next. A board now keeps the look it was made in. A new
+  board on a slate that already has notes takes their colors once, in its own letters.
 - **Pictures that a slate still uses are checked twice** before anything is cleared away.
 - **SharePoint diagram, kept in sync draws its diagrams.** On a server with SharePoint turned on, the recipe could be set up and turned on,
   and never made a slate. It now draws each file you gave it, and draws it again when the file changes. A link you paste counts when

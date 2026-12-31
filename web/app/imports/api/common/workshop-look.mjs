@@ -125,15 +125,16 @@ export const leadsCards = (id) => LEADS.has(id) || /-prompt$/.test(String(id ?? 
 
 /**
  * The same for a board stored before that was kept with it (2026-12-31). A course's and a library slate's board was made together
- * with its notes to look like them: it keeps all of that. Any other takes the colors of a note that was there before it: a board is
+ * with its notes to look like them: it keeps all of that. Any other follows a note that was there before it, as it has: a board is
  * put on the right of what a slate holds, and what is drawn later comes on the board's right, so only a note wholly on its left is
- * surely older. With none, or no place stored to tell by, the board's own look.
+ * surely older. Its letters too: long cards were laid out in them, and in the board's own larger ones a card can grow over the next.
+ * With no such note, or no place stored to tell by, the board's own look.
  */
 function cardsBefore(nodes, { origin, learn }) {
   if (learn) return wholeLook(nodes)
   const lead = (nodes ?? []).find((node) => leadsCards(node?.options?.id))
   if (lead) return wholeLook([lead])
-  return cardsMade((nodes ?? []).filter(({ options: o } = {}) => o && (o.x ?? o.xPos) + Number(o.width) <= origin?.x))
+  return wholeLook((nodes ?? []).filter(({ options: o } = {}) => o && (o.x ?? o.xPos) + Number(o.width) <= origin?.x))
 }
 
 /** What tells how a stored board's cards look (workshopStyle `board`). `board`: as slateBoards has it; the first one's place only where the slate stored one. */

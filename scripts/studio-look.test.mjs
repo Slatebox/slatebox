@@ -119,6 +119,7 @@ test('a lesson’s board keeps the lesson’s look, the first time and when it i
   for (let time = 0; time < 2; time++) {
     await io.setBoard({ userId: 'u1' }, slate, catalogPreset('team-board'))
     assert.equal(slate.creative.model.workshop.look, undefined)
+    assert.equal('cards' in slate.creative, false, 'nor the look of a board put on a slate: the published lesson has none')
     assert.ok(slate.creative.model.workshop.lanes.length)
   }
 })

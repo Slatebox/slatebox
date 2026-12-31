@@ -98,3 +98,17 @@ test('a board put beside notes that were there wears their colors in its own let
   assert.deepEqual(over(before), [])
   same(await opened(t, { ...slate, nodes: [note('title', 'PLAN', 1600, 0), mine] }), before, 'a title drawn first')
 })
+
+test('a board stored beside notes that were there stays as it is: its long cards do not grow over each other', async (t) => {
+  const mine = note('mine', 'Our notes', 0, 40, { width: 220, height: 80, backgroundColor: '#dff1e4', foregroundColor: '#0f172a', fontSize: 16 })
+  const long = ['Presentar recomendaciones de accesibilidad a la comunidad', 'Vérifier les caractéristiques environnementales du produit', 'Datenschutzfolgenabschätzung mit der Rechtsabteilung abstimmen', 'Write down what we learned and tell everybody who asked for it this quarter, ok?']
+  const board = validateWorkshop({ version: 1, title: 'Long', lanes: [{ id: 'a', label: 'To do' }, { id: 'b', label: 'Done' }], cards: long.map((label, i) => ({ id: 'c' + i, label, laneId: 'a' })) })
+  const made = componentPlacing({ nodes: [mine] }, board), slate = { created: CARD_LOOK_SINCE + 864e5, options: { name: 'Long', workshopOrigin: made.origin }, nodes: [mine], creative: made.set.creative }
+  delete slate.creative.cards
+  for (const nodes of [[mine], [note('title', 'PLAN', 1600, 0), mine]]) {
+    const cards = await opened(t, { ...slate, nodes })
+    assert.deepEqual(over(cards), [])
+    assert.deepEqual([...new Set(cards.map((card) => `${card.fill} ${card.family}`))], ['#dff1e4 Inter'])
+    assert.equal(cards[0].size, 16)
+  }
+})

@@ -180,7 +180,6 @@ test('a board keeps its own look whatever is drawn beside it later, a board made
     const alone = cardsOf(one), after = cardsOf({ ...one, nodes: [TITLE] })
     assert.equal(alone.length, 2)
     assert.deepEqual(after, alone, 'a title drawn beside it changes nothing')
-    assert.deepEqual(cardsOf({ ...one, nodes: [TITLE], options: { workshopOrigin: { x: 3000, y: 0 } } }).map((card) => [card.fontFamily, card.fontSize]), alone.map((card) => [card.fontFamily, card.fontSize]), 'its letters are its own wherever it stands')
   }
   // moved past the drawing by hand: what was kept with it still says so
   assert.deepEqual(cardsOf({ ...slate, nodes: [TITLE], options: { workshopOrigin: { x: 3000, y: 0 } } }), cardsOf(slate))
@@ -196,7 +195,10 @@ test('a board put on a slate that has notes takes their colors then and keeps th
   for (const nodes of [[TITLE, STICKY], [TITLE], [], [{ ...STICKY, options: { ...STICKY.options, backgroundColor: '#000000' } }]]) assert.deepEqual(cardsOf({ ...slate, nodes }), [card])
   // stored before it was kept: the note that was there stands on the board's left, whatever comes first now
   const old = structuredClone(slate); delete old.creative.cards
-  assert.deepEqual(cardsOf({ ...old, nodes: [TITLE, STICKY] }), [card])
+  // (in that note's letters too, as it was drawn until now, whatever comes first)
+  const [kept] = cardsOf({ ...old, nodes: [TITLE, STICKY] })
+  assert.deepEqual([kept.backgroundColor, kept.fontFamily, kept.fontSize], ['#ffd1dc', 'Inter', 30])
+  assert.deepEqual(cardsOf({ ...old, nodes: [STICKY] }), [kept])
   const second = componentPlacing({ ...slate, nodes: [TITLE] }, structuredClone(board))
   assert.equal(second.set['boards.' + second.boardId].cards.backgroundColor, '#163b5c')
 })
