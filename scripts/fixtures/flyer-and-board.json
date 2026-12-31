@@ -131,5 +131,7 @@
   {"said":"Make a flyer for our bake sale on May 8 and a task board call 612-555-0142","flyer":"Make a flyer for our bake sale on May 8 call 612-555-0142","named":"a task board"},
   {"said":"Um cartaz para a feira e uma lista com os nomes e as tarefas, contém nozes","flyer":"Um cartaz para a feira, contém nozes","named":"uma lista com os nomes e as tarefas"},
   {"said":"Um cartaz para a feira e uma lista com os nomes e as tarefas, sem glúten","flyer":"Um cartaz para a feira, sem glúten","named":"uma lista com os nomes e as tarefas"},
-  {"said":"Un volantino per la festa e una lista con i lavori e i nomi, senza glutine","flyer":"Un volantino per la festa, senza glutine","named":"una lista con i lavori e i nomi"}
+  {"said":"Un volantino per la festa e una lista con i lavori e i nomi, senza glutine","flyer":"Un volantino per la festa, senza glutine","named":"una lista con i lavori e i nomi"},
+  {"said":"Um cartaz para a feira e uma lista com os nomes e as tarefas, pode conter amendoim","flyer":"Um cartaz para a feira, pode conter amendoim","named":"uma lista com os nomes e as tarefas"},
+  {"said":"Un volantino per la sagra e una lista con i lavori e i nomi, può contenere arachidi","flyer":"Un volantino per la sagra, può contenere arachidi","named":"una lista con i lavori e i nomi"}
 ]
