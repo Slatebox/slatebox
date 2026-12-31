@@ -35,6 +35,7 @@ import { designOf, plainDesign } from '../../imports/api/common/design/request.m
 import { paperHere } from '../../imports/api/common/design/paper.mjs'
 import { designPages, designRuns, servedHere, startDesign, teamLogo } from '../design/meteor'
 import { plainAsk, readyAsk } from '../design/ready/kinds.mjs'
+import { readable } from '../design/ready/length.mjs'
 import { ourKit } from '../teams/kit-team.mjs'
 import { teamBrand } from '../teams/team-brand'
 import { VIEWER_FIELDS } from '../common/slate-people.mjs'
@@ -931,7 +932,8 @@ Meteor.methods(onSlates({
         try {
           // (with nobody to write a finished page the agent that names one draws it itself, as it does without them)
           const writes = useAI && designHere() && await writesPages(this.userId)
-          const layout = useAI && designHere() && !does ? await designPages.layout(board, view?.pageId, selection).catch(() => null) : null
+          // (a page is laid out again only from words it could be made of: length.mjs)
+          const layout = useAI && designHere() && !does && readable(message) ? await designPages.layout(board, view?.pageId, selection).catch(() => null) : null
           const answer = await wholeOrFree(() => conversation.preview({ principal, shareId, board, message, typed: design ? null : message, history, useAI, guest: () => isGuest(this.userId), id, design, paper: paperHere(this.connection), selection, view, model: useAI ? modelFor(shareId, 'canvas', this.userId) : null, files,
             // the plan's own drawing, on a slate with nothing on it yet: another kind when the one it chose cannot be made (exec-chat.mjs)
             instead: !board.nodes?.length && Boolean(message.trim()) && board.options?.startTalk?.drawBrief === message.trim(),

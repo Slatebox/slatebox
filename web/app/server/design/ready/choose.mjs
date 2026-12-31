@@ -17,13 +17,19 @@ export const has = (words, word) => new RegExp(`(?<!\\p{L})${escaped(plain(word)
 // what a scene may say about whose page it is, and what speaks against it
 const AGAINST = { 'a fair': /\b(?:science|stem|job|career|book|health|college|wellness|housing) fairs?\b|\b(?:feria|foire|messe) (?:de|del|des|du) (?:ciencias?|empleo|libros?|sciences?|emplois?)\b/, 'a book': /\b(?:swim\w*|dive|diving|driving|flight|flying|dance|dancing|ballet|cooking|culinary|surf|ski|sailing|riding|music|art|puppy|dog|obedience|yoga|pottery|beauty|barber) (?:school|class(?:es)?|academy)\b/, church: /\b(?:mosque|masjid|synagogue|shul|temple|islamic|muslim|jewish|hindu|sikh|buddhist|school|company|office|startup|mezquita|sinagoga|mesquita|moschee|synagoge)\b/, school: /\b(?:church|parish|company|office)\b/ }
 /** The scenes a request may have, the one its words call for first. A scene that shows whose page it is needs their word for it. */
-const PRICED_ITEM = /[^,;:.!?\n]*?(?:[$€£] ?\d[\d.,]*|\d[\d.,]* ?(?:[$€£]|euros?|dollars?))(?: ?(?:each|a piece|the pair))?/giu
+const ITS_PRICE = /(?:[$€£] ?\d[\d.,]*|\d[\d.,]* ?(?:[$€£]|euros?|dollars?))(?: ?(?:each|a piece|the pair))?/giu
+/** A text without what has a price, and the price: from the last mark before it. */
+function unpriced(text) {
+  let out = '', at = 0
+  for (const { 0: price, index } of text.matchAll(ITS_PRICE)) { let from = index; while (from > at && !',;:.!?\n'.includes(text[from - 1])) from -= 1; out += `${text.slice(at, from)} `; at = index + price.length }
+  return out + text.slice(at)
+}
 // words that say when it is, not what it is
 const SEASON = new Set('winter spring summer autumn fall january february march april may june july august september october november december'.split(' '))
 export function scenesFor(template, design) {
   // (a table of lost and found things looks for nobody)
   // (what is on a price list is what the work is done on, not what the work is: "garden shears $12" is a sharpener's)
-  const goods = template.family === 'list' ? (text) => String(text).replace(PRICED_ITEM, ' ') : (text) => text
+  const goods = template.family === 'list' ? (text) => unpriced(String(text)) : (text) => text
   const read = (text) => plain(ownWords(goods(text))).replace(/\blost (?:and|&|n|or) found\b/g, ' '), words = read(`${design.words}\n${design.known ?? ''}`), subject = read(design.words), last = design.turns?.length > 1 ? read(design.turns.at(-1)) : '', all = Object.entries(template.scenes ?? {})
   const fine = all.filter(([, { shows = [], on = [] }]) => shows.every((one) => !AGAINST[one]?.test(words) && (has(words, one) || groupIn(words) === one || on.some((word) => has(words, word)))))
   // (what they answered last is what it is about: "a newsletter for our street", then "the block party")

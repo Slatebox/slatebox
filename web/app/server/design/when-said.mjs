@@ -53,7 +53,9 @@ const english = (text, list) => (low(text).match(/\p{L}+/gu) ?? []).some((word) 
 /** Whether a request is in English, also when only a part of it is: "Make a flyer: fête chez mon frère" is, and so is "yard sale mon". French needs proof. */
 export const isEnglish = (text) => ASKS.test(text) || english(text, ENGLISH) || english(text, ENGLISH_THINGS) || !(tongueSaid(text) === 'fr' || LOOKS_FRENCH.test(text) || HERS_THERE.test(text))
 /** Whether a "mon" is the French one: it stands in no English sentence, and as one of theirs would ("Un flyer pour mon food truck"). */
-const isHers = (text, before, after) => !ASKS.test(text) && !english(text, ENGLISH) && !NOT_HERS.test(after) && (HERS.test(before) || !isEnglish(text))
+const isHers = (its, before, after) => !its().plainly && !NOT_HERS.test(after) && (HERS.test(before) || !its().english)
+/** What isHers asks of all the words, told once for them: plainly, whether they are English beyond a doubt. */
+const englishOf = (text) => { let told = null; return () => (told ??= { plainly: ASKS.test(text) || english(text, ENGLISH), english: isEnglish(text) }) }
 
 // ---- days --------------------------------------------------------------------------------------------------------------
 // name: [day, its languages, whether it is a word of its own there]
@@ -111,14 +113,14 @@ function besideDay(name, langs, before, after, lang) {
   return false
 }
 /** What a word that may be a day is where it stands. A name in full always is one. */
-export function dayAt(text, at, word, tongues = () => tonguesFit(text)) {
+export function dayAt(text, at, word, tongues = () => tonguesFit(text), its = englishOf(text)) {
   const name = low(word), short = SHORT[name] ? name : name.replace(/s$/, '')
   if (!SHORT[short]) return 'day'
   const [, spoken, own] = SHORT[short], langs = spoken.split(' '), ofEnglish = spoken === 'en'
   // (a name is where a mark or a space is: "mon-ami", "so-called", "l'mon")
   const before = text.slice(Math.max(0, at - 40), at), rest = text.slice(at + word.length, at + word.length + 40), dot = /^\.(?!\p{L})/u.test(rest), after = dot ? rest.slice(1) : rest
   // (given.mjs reads the English names, "sun" by a rule of its own)
-  if (ofEnglish && (short !== 'mon' || !isHers(text, before, after))) return 'day'
+  if (ofEnglish && (short !== 'mon' || !isHers(its, before, after))) return 'day'
   // ("Fr. Müller")
   if (short === 'fr' && dot && /^\s+\p{Lu}\p{Ll}/u.test(after) && !DATE.test(after)) return 'no'
   if (/[@’']$/u.test(before) || /^(?:['’@]|-\p{L})/u.test(rest) && !NEXT_DAY.test(rest)) return 'no'
@@ -161,8 +163,9 @@ export function daysAt(text) {
   const words = String(text ?? '').normalize('NFC')
   // (the language is told once for these words, and kept nowhere: what somebody wrote stays in no shared store)
   let fit = null
+  const its = englishOf(words)
   const tongues = () => (fit ??= tonguesFit(words))
-  return [...words.matchAll(SHORT_NAMES)].map(({ 0: word, index }) => ({ index, word, day: SHORT_DAYS[low(word)], is: dayAt(words, index, word, tongues) }))
+  return [...words.matchAll(SHORT_NAMES)].map(({ 0: word, index }) => ({ index, word, day: SHORT_DAYS[low(word)], is: dayAt(words, index, word, tongues, its) }))
 }
 
 // ---- months ------------------------------------------------------------------------------------------------------------

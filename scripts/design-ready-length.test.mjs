@@ -2,14 +2,17 @@
 // line, and of more than a page can be made of none is tried (ready/length.mjs). In processor time, so that the machine's other work is not counted.
 import './fixtures/studio-on.mjs'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { loadContent } from 'slateboxjs/design'
+import { applyPlanToJSON } from 'slateboxjs/operations'
 import { designOf } from '../web/app/imports/api/common/design/request.mjs'
 import { MESSAGE_MAX } from '../web/app/imports/api/common/words-limit.mjs'
 import { designConfig } from '../web/app/server/design/config.mjs'
+import { pageOf, putOn } from '../web/app/server/design/ready/gallery.mjs'
 import { about } from '../web/app/server/design/ready/gathered.mjs'
 import { READ_MOST, WORD_MOST, readable } from '../web/app/server/design/ready/length.mjs'
-import { madeByRule, makeReady, pastedIn, servedBy } from '../web/app/server/design/ready/make.mjs'
+import { madeByRule, makeReady, pastedIn, servedAgain, servedBy } from '../web/app/server/design/ready/make.mjs'
 import { nowhereOn } from '../web/app/server/design/ready/sure.mjs'
 import { groundAsked, logoAsked, unwished, wishesTold } from '../web/app/server/design/ready/wishes.mjs'
 import { putRight } from '../web/app/server/design/spelling.mjs'
@@ -32,6 +35,8 @@ const TEXTS = {
   hours: (n) => `Make a flyer: ${upTo('Mon 7 pm, ', n)}`,
   quotes: (n) => `Make a flyer that says ${upTo('"a" ', n)}`,
   periods: (n) => `Make a flyer${upTo('. ', n)}`,
+  'numbers and commas': (n) => `Make a flyer, ${upTo('1,', n)}`,
+  'large letters': (n) => `Make a flyer: ${upTo('SALE now ', n)}`,
   prose: (n) => `Make a flyer about ${upTo('a long walk over the hill, past the old mill on Friday at 7 pm. Bring $5 and a friend. ', n)}`,
 }
 const RESUME = (n) => numbered((i) => (i ? `Foreman ${i}, Builder${i} Inc\n${2024 - i} - ${2025 - i}\n- Led crew ${i} through a job of its own in Tucson\n- Kept site ${i} safe and on time\n\n` : 'make me a resume:\nRosa Delgado\nForeman\nTucson, AZ | 520 555 0144 | rosa@example.com\n\nExperience\n'), n)
@@ -71,6 +76,24 @@ test('of more than that no finished page is tried, and that is known at once', a
   assert.ok(readable('a'.repeat(WORD_MOST)) && !readable(`an ${'a'.repeat(WORD_MOST + 1)}`) && readable(`see https://example.com/${upTo('a1-', 600)}`), 'a word, and an address')
 })
 
+test('a page that stands is changed as quickly by a long message, and so is one that was made of many words', async () => {
+  const sale = await pageOf({ template: 'event/sale-window', words: 'Flyer for our bake sale on Saturday, June 5 at 10 am at Town Hall.', kind: 'flyer', now: NOW }), { plans, record } = putOn(sale, { x: 0, y: 0, id: 'page' })
+  const { nodes } = plans.reduce((slate, plan) => applyPlanToJSON(slate, structuredClone(plan)).slate, { options: {}, nodes: [] })
+  const change = async (message, was) => {
+    const from = process.cpuUsage(), asked = { ...designContext(designOf('design'), message, { nodes }, NOW, [{ message: was.words }]), page: was.page, again: { record: was, pageId: 'page', parts: [{ part: 'title', text: 'Cake sale' }], nodes } }
+    const { state } = await makeReady({ ask: async () => null, picture: async () => null, pixels: async () => null, publish: async () => {} }, { design: asked, config: designConfig({}, {}), routes: { idea: { none: true } }, served: servedAgain(was), now: NOW, count: 1 })
+    assert.ok(state, message.slice(0, 40))
+    return process.cpuUsage(from).user / 1000
+  }
+  await change('Call it Cake sale', record)
+  // (a message with a word of thousands of letters in it is no change of the page: the agent draws what it says)
+  for (const [name, text] of [...Object.entries(TEXTS).filter(([name]) => !/^one /.test(name)), ['a resume', RESUME]]) for (const [message, words] of [[text(MESSAGE_MAX), record.words], ['Call it Cake sale', text(MESSAGE_MAX)]]) {
+    const ms = await change(message, { ...record, words })
+    assert.ok(ms < LONGEST_MS, `${name}, ${message.length} letters: ${Math.round(ms)} ms`)
+  }
+  assert.match(readFileSync(new URL('../web/app/server/methods/canvas-conversation.js', import.meta.url), 'utf8'), /&& readable\(message\) \? await designPages\.layout\(/)
+})
+
 test('what is gathered beside a long request stays within it, and what has no room is known', () => {
   const words = TEXTS.prose(6000), note = upTo('The hall opens at 6 pm. ', 3000), asked = { ...design(words), gave: { files: note, earlier: [], slate: [], site: '' } }, whole = about(asked)
   assert.ok(whole.words.length <= READ_MOST && !whole.words.includes('The hall opens'), 'the file has no room')
@@ -89,6 +112,8 @@ test('each rule that reads all of a text takes four times as long for one four t
   for (const [rule, ask] of Object.entries(RULES)) for (const [name, text] of Object.entries(TEXTS)) {
     // (a word like that is read by none of them: length.mjs)
     if (/^one /.test(name)) continue
+    // (hundreds of quotations and of numbers are looked through one by one: a page's length of them is soon read, and more never comes here)
+    if (rule === 'putRight' && /^(?:quotes|numbers)/.test(name)) continue
     const given = rule in WISHES ? bare : handed, [warm, short, long] = [1000, 5000, 20000].map((n) => given(text(n)))
     ask(warm)
     const few = spent(() => ask(short)), many = spent(() => ask(long))

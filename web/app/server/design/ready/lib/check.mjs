@@ -107,9 +107,9 @@ export function checkOf({ notes }, c, page, bare, { kind = null, ask = null, for
   const call = LEAST[family]?.[page.unit === 'px' ? 'screen' : 'paper'] * (page.unit === 'px' ? page.width / 1080 : c.u)
   if (call) for (const n of words) if ((CALLS.has(n.id) || (family === 'post' && /^fact\d$/.test(n.id))) && n.size < call * (n.id === 'reach' || n.id === 'rsvp' ? 0.78 : 1)) faults.push(`${n.id}: ${n.size} is small to read`)
   // the page itself: a picture, no empty field, nothing past its edge, the kind and the request never read on it
-  const say = (t) => String(t ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+  const say = (t) => String(t ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim(), named = say(kind), asked = ask ? say(ask) : ''
   if (!notes.some((n) => n.art || n.slot === 'picture')) faults.push('no picture')
-  for (const n of words) if (say(n.text) && (say(n.text) === say(kind) || (ask && say(ask).length > 8 && say(n.text).includes(say(ask))))) faults.push(`${n.id}: says the ${say(n.text) === say(kind) ? 'kind' : 'request'}`)
+  for (const n of words) { const own = say(n.text); if (own && (own === named || (asked.length > 8 && own.includes(asked)))) faults.push(`${n.id}: says the ${own === named ? 'kind' : 'request'}`) }
   for (const n of notes) if (n.x < -0.6 || n.y < -0.6 || n.x + n.w > page.width + (n.words ? 8 : 0.6) || n.y + n.h > page.height + (n.words ? 8 : 0.6)) faults.push(`${n.id}: past the page's edge`)
   const full = notes.filter((n) => !n.page).map((n) => (n.words ? [n.ink.y, n.ink.y + n.ink.h] : [n.y, n.y + n.h])).sort((a, b) => a[0] - b[0])
   let end = 0, hole = 0
