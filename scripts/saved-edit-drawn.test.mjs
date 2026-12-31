@@ -185,6 +185,22 @@ test('... and the edit that comes after that changes nothing and doubles nothing
   nothingToSave()
 })
 
+test('... also when its person took the drawing off again before it came: it stays off', async () => {
+  open()
+  const run = save(asked()), kept = { revisions: [run.revision], nativeConversationRevision: 1 }
+  expectOwnRuns(slate, Promise.resolve(kept), (one) => one.revisions)
+  await lands()
+  slate.set({ ...slate.saved(), nodes: [] }) // (Undo)
+  send(run)
+  await wait(80)
+  assert.deepEqual(here(), [])
+  // an edit of theirs that comes as it should is drawn as ever
+  const next = save({ message: 'More', operations: [add('d', 700)] })
+  expectOwnRuns(slate, Promise.resolve({ revisions: [next.revision] }), (one) => one.revisions)
+  send(next)
+  await until(() => here().includes('d'))
+})
+
 test('notes that stood and went again, with nobody taking them away, are drawn again', async () => {
   open()
   const run = save(asked()), there = lands({ lines: 9, ms: 400 })
