@@ -15,6 +15,7 @@ import req from '../methods/ai/req'
 import { withHeldFiles } from '../methods/ai/held-file.mjs'
 import { messageFiles } from '../chat-files/meteor'
 import { SlateTrash } from '../trash/meteor'
+import { furtherBoards, isBoard } from '../../imports/api/common/first-board.mjs'
 import { resolveRequestConnection, surfaceOffFor } from '../methods/ai/ai-settings'
 import { draftForTile } from '../methods/workshops'
 import { markNothingMade, partMade, runAIAction } from '../metering/context.mjs'
@@ -131,14 +132,15 @@ async function talkOf(user, shareId) {
   // openedAt: when the slate was made, for the time to its first change (talk-build.mjs)
   return talk && typeof talk === 'object' && talk.v === 1 ? { ...talk, openedAt: access.slateBase?.created ?? null } : null
 }
-// A slate of theirs with a start conversation, as its build left it: in the trash too (it is out of the slates there); null once it is
-// gone for good, or is no talk.
+// How a slate of theirs with a start conversation was left by its build: in the trash too (it is out of the slates there); null once it is
+// gone for good, or is no talk. Where the build stands and how many boards there are, nothing else of it: no words, no notes.
+const LEFT = ['options.startTalk.v', ...['state', 'added', 'placing', 'fallback', 'workedAt'].map((part) => `options.startTalk.${part}`), 'creative.model', 'boards']
+const leftIn = (under = '') => ({ fields: Object.fromEntries(LEFT.map((field) => [under + field, 1])) })
 async function leftOf(user, shareId) {
   const mine = { shareId, userId: user._id }
-  const slate = await Slates.findOneAsync(mine, { fields: { 'options.startTalk': 1, creative: 1, boards: 1 } })
-    ?? (await SlateTrash.findOneAsync(mine, { fields: { 'slate.options.startTalk': 1, 'slate.creative': 1, 'slate.boards': 1 } }))?.slate
+  const slate = await Slates.findOneAsync(mine, leftIn()) ?? (await SlateTrash.findOneAsync(mine, leftIn('slate.')))?.slate
   const talk = slate?.options?.startTalk
-  return talk?.v === 1 ? { talk, boards: slateBoards(slate).length } : null
+  return talk?.v === 1 ? { talk, boards: Number(isBoard(slate.creative)) + furtherBoards(slate).length } : null
 }
 /**
  * The fallback board on a start conversation's slate (interview-core.mjs talkFallback, talk-build.mjs guestBoard): the

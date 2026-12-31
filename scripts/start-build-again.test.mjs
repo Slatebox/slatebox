@@ -287,6 +287,6 @@ test('wiring: the app names the slate to the meter, for the look before and for 
   assert.match(talk, /allowed: \(user, shareId\) => allowedFor\(user, buildFeature\(user\), `talk-\$\{shareId\}`\)/)
   assert.match(talk, /sameUse: `talk-\$\{shareId\}`/)
   // (the trash holds its slates apart from the others: trash/core.mjs)
-  assert.match(server, /async function leftOf[^]{0,500}Slates\.findOneAsync\(mine,[^]{0,200}SlateTrash\.findOneAsync\(mine,[^]{0,200}\?\.slate\n/)
+  assert.match(server, /await Slates\.findOneAsync\(mine, leftIn\(\)\) \?\? \(await SlateTrash\.findOneAsync\(mine, leftIn\('slate\.'\)\)\)\?\.slate\n/)
   assert.match(talk, /unkept: \(user, stays\) => giveBackUnkept\(meterIo, /)
 })

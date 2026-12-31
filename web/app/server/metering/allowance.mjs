@@ -363,10 +363,10 @@ export async function releaseAllowance(io, hold, { ok }, now) {
   hold.leftMicros = 0
   if (left) await io.add('counters', hold.keys.global, { heldMicros: -left }, now)
   if (left && hold.guestShare) await io.add('counters', hold.keys.globalDay, { agentGuestHeldMicros: -left }, now)
-  // (used: a call of it was answered and recorded, record.mjs)
-  if (hold.tries && hold.used && hold.ownServed !== true) await io.add('counters', hold.keys.day, { [hold.tries]: 1 }, now)
   if ((!hold.used && (!ok || hold.ownServed === true)) || (!ok && hold.nothingMade === true)) await returnUses(io, hold, now)
   else if (hold.mark) await keepUse(io, hold, now)
+  // (used: a call of it was answered and recorded, record.mjs)
+  if (hold.tries && hold.used && hold.ownServed !== true) await io.add('counters', hold.keys.day, { [hold.tries]: 1 }, now)
 }
 
 /**
