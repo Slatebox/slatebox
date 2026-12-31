@@ -86,6 +86,10 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - Browsers, servers, databases, queues and other technical parts get their own shapes and icons in every technical drawing, in English, German and Spanish.
 - An earlier version you restore stays as it was saved. A note an agent had changed before that could go back to the agent's words a moment later.
 
+### Security
+
+- Security fixes: update as soon as you can.
+
 ## [2.99.0] - 2026-12-31
 
 ### Highlights
