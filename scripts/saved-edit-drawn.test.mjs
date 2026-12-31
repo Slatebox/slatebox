@@ -248,6 +248,55 @@ test('... what this page\'s person wrote in an older note, not saved yet, stays 
   assert.deepEqual(unsaved().changed.map(({ id }) => id), ['old'], 'and is still to be saved')
 })
 
+/** While the stored slate is on its way here (it was read before that), `then` happens. */
+const whileRead = (then) => { const plain = world.call; world.call = (name, given) => { const out = plain(name, given); return name === 'slates.open' ? wait(20).then(then).then(() => out) : out } }
+const OLD = { options: { id: 'old', text: 'Mine', xPos: 900, yPos: 0, width: 100, height: 60 }, relationships: { associations: [] } }
+/** Its person writes in the older note, and that save is answered. */
+const theySave = (text) => {
+  for (const nodes of [slate.saved().nodes, server.nodes]) nodes.find(({ options }) => options.id === 'old').options.text = text
+  server.revision += 1
+  rememberSaveBase(slate, exportForSave(slate), server.revision)
+}
+const oldWords = () => slate.saved().nodes.find(({ options }) => options.id === 'old').options.text
+
+test('... and what they wrote there and saved while the slate was being read is not taken back, on the page or by their next save', async () => {
+  open([OLD])
+  save(asked())
+  let once = 0
+  whileRead(() => { if (!once++) theySave('Typed just now') })
+  const { notes } = await lands()
+  assert.deepEqual([notes, oldWords()], [3, 'Typed just now'])
+  nothingToSave()
+})
+
+test('... nor is what an agent\'s edit changed there, drawn here while the slate was being read', async () => {
+  open([OLD])
+  save(asked())
+  let once = 0
+  whileRead(async () => { if (!once++) { send(save({ message: 'Later', operations: [{ kind: 'update_nodes', target: { ids: ['old'] }, changes: { text: 'By an agent' } }] })); await until(() => oldWords() === 'By an agent'); await wait(30) } })
+  const { notes } = await lands()
+  assert.deepEqual([notes, oldWords()], [3, 'By an agent'])
+  nothingToSave()
+})
+
+test('... and where each reading is overtaken, or the next one fails, it ends: the new notes are drawn, and the older ones stay as the page has them', async () => {
+  for (const fails of [false, true]) {
+    open([OLD, { ...OLD, options: { ...OLD.options, id: 'taken' } }])
+    save(asked())
+    let times = 0
+    whileRead(() => {
+      times += 1
+      if (times === 1) for (const one of [slate.saved(), server]) one.nodes = one.nodes.filter(({ options }) => options.id !== 'taken') // (taken away by hand, and saved)
+      theySave(`Typed ${times}`)
+      if (fails) server.reads = false
+    })
+    const { notes, end } = await lands()
+    assert.deepEqual([notes, end, oldWords(), here().sort()], [3, 'drawn', `Typed ${times}`, ['a', 'b', 'c', 'old']])
+    assert.ok(times <= 6, `${times} readings`)
+    nothingToSave()
+  }
+})
+
 test('notes that stood and went again, with nobody taking them away, are drawn again', async () => {
   open()
   const run = save(asked()), there = lands({ lines: 9, ms: 400 })

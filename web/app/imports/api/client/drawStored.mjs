@@ -7,11 +7,13 @@ import { takeDownPreviewsOf } from '../common/conversation-preview.mjs'
 import { takenDown } from '../common/slate-closed.mjs'
 import { inTurn } from './replaceSlate.mjs'
 import { inHand } from './roomCheck.mjs'
+import { readUpTo } from './saveSlateLite.js'
 
 const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms) })
 const idOf = (note) => note?.options?.id
 const linesOf = (note) => note?.relationships?.associations ?? []
 const LOOK_MS = 100
+const READS = 5
 
 /** The notes a plan makes and does not take away again. */
 export function madeBy(plan) {
@@ -35,18 +37,19 @@ export const isHere = (slate, ids) => ids.filter((id) => (slate.v2 ?? slate).nod
  * whatever was saved since: its lines to the new ones, its new words); anew: notes that
  * belong here whatever this page last knew (what was just made, and went from the page with nobody taking it away). What this page's person changed and has not saved stays, and
  * a note they took away stays away: only what is as the page last knew it is taken from the store.
+ * only: where the stored slate is older than the page, the notes that are taken from it, and nothing else is.
  */
-export function withStored({ here, stored, base = null, plan = null, anew = [] }) {
+export function withStored({ here, stored, base = null, plan = null, anew = [], only = null }) {
   const doc = structuredClone(here), on = new Map(doc.nodes.map((note) => [idOf(note), note])), words = JSON.stringify(plan ?? null)
   const held = new Map((stored.nodes ?? []).map((note) => [idOf(note), note]))
   let lacked = false
   for (const [id, note] of held) {
     const mine = on.get(id)
     if (!mine) {
-      if (base?.notes.has(id) && !anew.includes(id)) continue
+      if ((only && !only.includes(id)) || (base?.notes.has(id) && !anew.includes(id))) continue
       doc.nodes.push(structuredClone(note))
       lacked = true
-    } else if (!plan || words.includes(JSON.stringify(id))) {
+    } else if (!only && (!plan || words.includes(JSON.stringify(id)))) {
       const [was, now, is] = [base?.notes.get(id) ?? {}, propertiesOf(mine), propertiesOf(note)]
       for (const path of Object.keys(is)) {
         if (is[path] === now[path]) continue
@@ -65,7 +68,7 @@ export function withStored({ here, stored, base = null, plan = null, anew = [] }
   const deletes = new Set((plan?.operations ?? []).filter(({ kind }) => kind === 'delete_nodes').flatMap(({ target }) => target?.ids ?? []))
   const kept = doc.nodes.filter((note) => !(deletes.has(idOf(note)) && !held.has(idOf(note))))
   if (kept.length !== doc.nodes.length) { doc.nodes = kept; lacked = true }
-  for (const key of optionsOfPlan(plan)) {
+  for (const key of optionsOfPlan(only ? null : plan)) {
     const [mine, theirs] = [doc.options?.[key], stored.options?.[key]].map((value) => JSON.stringify(value))
     if (mine === theirs || theirs === undefined || (base && base.options[key] !== undefined && base.options[key] !== mine)) continue
     doc.options[key] = structuredClone(stored.options[key])
@@ -73,6 +76,9 @@ export function withStored({ here, stored, base = null, plan = null, anew = [] }
   }
   return lacked ? doc : null
 }
+
+// (a save of this page answered since it was read, or an edit drawn here: what was read would take that back, and the next save would store it so)
+const isPast = (slate, { revision }) => { const { since, saves } = readUpTo(slate); return Number.isInteger(revision) && Math.max(since ?? 0, ...saves) > revision }
 
 /**
  * Reads the slate and draws what this page lacks of it. read(): the stored slate, null where it can't be read now (asked again).
@@ -90,8 +96,12 @@ export const drawStored = (slate, { read, exported, plan = null, anew = [], as =
   }
   // (every note is drawn anew: nothing they are writing or holding is taken out of their hands for it)
   while (inHand(engine) && !takenDown(slate)) await pause(LOOK_MS) // eslint-disable-line no-await-in-loop
+  for (let reads = 0; stored && reads < READS && !takenDown(slate) && isPast(slate, stored); reads += 1) {
+    stored = await read().catch(() => null) ?? stored // eslint-disable-line no-await-in-loop
+    while (inHand(engine) && !takenDown(slate)) await pause(LOOK_MS) // eslint-disable-line no-await-in-loop
+  }
   if (!stored || takenDown(slate)) return stored
-  const doc = withStored({ here: exported(slate), stored, base: slate.saveBase, plan, anew })
+  const doc = withStored({ here: exported(slate), stored, base: slate.saveBase, plan, anew, only: isPast(slate, stored) ? [...anew, ...madeBy(plan)] : null })
   if (!doc) return stored
   // its preview goes in the same moment as what it showed is drawn
   takeDownPreviewsOf(engine, { operations: [{ ids: doc.nodes.map(idOf) }] })
