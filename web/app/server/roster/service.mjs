@@ -326,9 +326,12 @@ export function createRosterService({ stores: allStores, io: server }) {
     const user = await users.findOne({ _id: userId }, { projection: { orgId: 1, isOrgOwner: 1, teams: 1, profile: 1, rosterHolder: 1 } })
     if (!user) refuse(404, 'not_found', 'There is no such teacher.')
     // the first team they make by adding a class of their own is theirs like one made by its name (createTeamFor): what they
-    // connected before goes on in it. Not a school's: its classes come to them. (asked again after a stop half way)
+    // connected before goes on in it. Not a school's: its classes come to them. Their teams are read anew: it may have taken
+    // nobody in, or they joined another one meanwhile. (asked again after a stop half way)
     const firstOfTheirs = async (orgId, madeFor) => {
-      if (!alone && madeFor === connectionId && activeMemberships(user).every((m) => m.orgId === orgId)) await io.madeFirstTeam?.(userId, orgId)
+      if (alone || madeFor !== connectionId) return
+      const teams = activeMemberships(await users.findOne({ _id: userId }, { projection: { orgId: 1, isOrgOwner: 1, teams: 1 } }) ?? {})
+      if (teams.length === 1 && teams[0].orgId === orgId) await io.madeFirstTeam?.(userId, orgId)
     }
     let found = null
     // (one that is being deleted takes nobody in: their next one, or a new one)

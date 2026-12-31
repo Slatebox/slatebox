@@ -2653,4 +2653,15 @@ test('the first team a teacher\'s own class makes is told once; a school\'s clas
   await w.service.createClass({ kind: 'person', userId: 'own' }, { name: 'Art', ages: '13+' })
   const { _id: orgId } = await w.stores.organizations.findOne({ 'classroom.teacherId': 'own' })
   assert.deepEqual(list, [['own', orgId]])
+  // one that took nobody in, and one whose teacher joined another team while it was made
+  await seedPerson(w, 'out'); await seedPerson(w, 'late')
+  const { intoTeam } = w.io
+  w.io.intoTeam = async () => false
+  await w.service.createClass({ kind: 'person', userId: 'out' }, { name: 'Art', ages: '13+' }).catch(() => {})
+  assert.ok(await w.stores.organizations.findOne({ 'classroom.teacherId': 'out' }))
+  w.io.intoTeam = intoTeam
+  w.io.membershipTurnedOn = (userId) => w.stores.users.updateOne({ _id: userId }, { $push: { teams: { orgId: 'T', via: 'invite' } } })
+  await w.service.createClass({ kind: 'person', userId: 'late' }, { name: 'Art', ages: '13+' })
+  assert.equal((await w.stores.users.findOne({ _id: 'late' })).teams.length, 2)
+  assert.deepEqual(list, [['own', orgId]])
 })
