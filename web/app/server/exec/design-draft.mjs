@@ -43,6 +43,8 @@ import { tidyPage } from './design-tidy.mjs'
 import { nearest, ownPages, standing } from './design-sheets.mjs'
 import { keptSmall, smallTold } from '../design/spelling.mjs'
 import { safetyDoubt, safetyMadeUp, withSafety } from '../design/safety.mjs'
+import { layoutNote } from '../common/note-words.mjs'
+import { noteFont } from '../common/note-fonts.mjs'
 
 export const PAGE_ID = 'design-page'
 /** The space between what is on the slate already and the page. */
@@ -274,6 +276,13 @@ function ownOutline(o) {
 const luminance = (color) => rgb(color).map((v) => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4 }).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0)
 const contrast = (a, b) => { const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05) }
 const LEAST_CONTRAST = 2.6
+// a picture, a logo or a stamp they mean to put there themselves, or a top that is to stay empty: a band may be its place
+const ROOM_KEPT = new RegExp(`(?<!\\p{L})(?:${[
+  'photo|picture|image|logo|foto|imagen|bild|immagine|imagem|banner|header|letter ?head|watermark',
+  'empty|blank|free|spac(?:e|ing)|stamp|seal(?!\\p{L})|sticker|leave|room (?:for|at|on|to|up)|reserved?',
+  'vac[ií]|en blanco|libres?(?!\\p{L})|espacio|sello|membrete|deja', 'leer|frei(?!tag)|platz|raum|stempel|briefkopf|aufkleber', 'vide|vierge|espace|place pour|tampon|cachet|en-t[eê]te|laisse',
+  'vuot|in bianco|liber[oi]|spazio|timbro|intestata|lascia', 'vazi|em branco|livre|espaço|carimbo|timbrado|deixe',
+].join('|')})`, 'iu')
 // about how wide the engine sets words, by character: East Asian ones are as wide as the size, capitals wider than small letters
 const wide = (word) => [...word].reduce((sum, c) => sum + (/[\u3000-\u9fff\uac00-\ud7af\uff00-\uffef]/.test(c) ? 1 : /[MWm@%]/.test(c) ? 1 : c === 'w' ? 0.85 : /[\p{Lu}0-9&]/u.test(c) ? 0.68 : /[ilj.,'|!:;]/.test(c) ? 0.3 : 0.6), 0)
 // the same in the face the note is set in: a serif is wider than that ("Noon" in Fraunces was cut to "No..." in the picture)
@@ -413,11 +422,12 @@ export function fitDesignPlan(operations, created, nodes, design) {
 
   // words that can be read: not see-through, not the color of what is behind them, their longest word inside the note
   const order = [...now.keys()]
+  // (what they stand on: a line thinner than half their letters is drawn across them, and the page is still behind them)
   const under = (id) => {
-    const c = middle(at.get(id))
+    const c = middle(at.get(id)), thin = (Number(now.get(id).o.fontSize) || 20) / 2
     for (let i = order.indexOf(id) - 1; i >= 0; i -= 1) {
       const { o } = now.get(order[i]), b = at.get(order[i])
-      if (rgb(o.backgroundColor) && Number(o.opacity ?? 1) >= 0.6 && c.x >= b.x && c.x <= b.x + b.width && c.y >= b.y && c.y <= b.y + b.height) return { id: order[i], color: o.backgroundColor }
+      if (Math.min(b.width, b.height) > thin && rgb(o.backgroundColor) && Number(o.opacity ?? 1) >= 0.6 && c.x >= b.x && c.x <= b.x + b.width && c.y >= b.y && c.y <= b.y + b.height) return { id: order[i], color: o.backgroundColor }
     }
     return { id: null, color: '#ffffff' }
   }
@@ -497,8 +507,14 @@ export function fitDesignPlan(operations, created, nodes, design) {
 
   // what stands beside its place, on a rim or on the foot (design-tidy.mjs)
   // (whether a line can be read on this color, in the one it has by now)
-  const reads = (id, color) => { const o = now.get(id).o, paint = changes.get(id)?.foregroundColor ?? o.foregroundColor ?? o.fontColor ?? '#000000'; return !rgb(paint) || !rgb(color) || contrast(paint, color) >= LEAST_CONTRAST }
-  for (const [page, ids] of held) for (const [id, patch] of tidyPage({ page, ids, at, now, inked, reads }).borders) set(id, patch)
+  const reads = (id, color, other) => { const o = now.get(id).o, paint = other ?? changes.get(id)?.foregroundColor ?? o.foregroundColor ?? o.fontColor ?? '#000000'; return !rgb(paint) || !rgb(color) || contrast(paint, color) >= LEAST_CONTRAST }
+  // (as every file draws it: how wide its longest line is, and how high its note has to be, which grows downward otherwise)
+  const laid = (id) => {
+    const { o } = now.get(id), b = at.get(id)
+    const { lines, height } = layoutNote({ text: String(o.text), w: b.width, h: b.height, shape: 'rectangle', fontFamily: o.fontFamily, weight: o.fontWeight, fontSize: b.fontSize, lineHeight: o.lineHeight, alignX: o.textXAlign, alignY: o.textYAlign }, (node, weight) => noteFont({ family: node.fontFamily, weight: weight ?? 400 }))
+    return { width: Math.max(0, ...lines.map((line) => line.width)), height }
+  }
+  for (const [page, ids] of held) for (const [id, patch] of tidyPage({ page, ids, at, now, inked, laid, reads, roomKept: ROOM_KEPT.test(design.words ?? '') }).styles) set(id, patch)
 
   for (const [id, { node, o }] of now) {
     const b = at.get(id), least = wordsOf(node) ? LEAST : leastBare()
@@ -597,7 +613,7 @@ export function designFrame(nodes) {
   return { x, y, width: Math.max(...boxes.map((b) => b.x + b.width)) - x, height: Math.max(...boxes.map((b) => b.y + b.height)) - y }
 }
 
-const STYLE = ['borderWidth', 'borderColor', 'opacity', 'backgroundColor', 'foregroundColor', 'fontSize', 'textLines']
+const STYLE = ['textXAlign', 'textYAlign', 'borderWidth', 'borderColor', 'opacity', 'backgroundColor', 'foregroundColor', 'fontSize', 'textLines']
 /** The operations with each note's changes made where the note is made, else by an update at the end; null past the plan's limit. */
 function withChanges(operations, created, changes, page) {
   const touched = new Set(operations.flatMap((op) => (op?.kind === 'add_nodes' ? [] : op?.target?.ids ?? [])))

@@ -5,10 +5,14 @@
 // The engine lets a line of a shaped note leave where its outline reaches farthest toward the other note: on a row twenty times as wide
 // as it is high that is its far corner, and the line comes back from there. Until it does not, such a line is given its sides here.
 
+import { labelWidth } from './drawing-lines.mjs'
+
 /** What a line with a bend and an arrowhead needs between two rows. */
 const ROOM = 56
 /** What a straight line and its arrowhead need between two notes side by side, and how much wider a drawing may become for it. */
 const BETWEEN = 40, WIDER = 1.3
+/** What stays to see of a line on each side of the word on it, its arrowhead with it, and how much wider a drawing may become so that such words are read. */
+const TAIL = 22, WIDEST = 1.6
 /** Wider than this against its height, a note's corners draw its lines away. */
 const WIDE = 3
 // Left-aligned words start 5 from the edge and may end 9 from the other one; top ones start 5 under the edge.
@@ -129,10 +133,11 @@ export function withLook(operations, look) {
 }
 
 /**
- * nodes: the slate as the plan leaves it; before: the ids that were on it. → { room, words }: operations to go after the plan's own, for
- * where its notes and lines stand, and for the air beside its words (the first to go when a plan would become too long)
+ * nodes: the slate as the plan leaves it; before: the ids that were on it: those stay as the plan leaves them, and what is new is placed
+ * around them; formed(from, to): a line whose form the plan says itself (drawing-plan.mjs). → { room, words }: operations to go after the
+ * plan's own, for where its notes and lines stand, and for the air beside its words (the first to go when a plan would become too long)
  */
-export function airOperations(nodes, before) {
+export function airOperations(nodes, before, formed = () => false) {
   const none = { room: [], words: [] }
   const all = nodes.filter((node) => node?.options && !node.options.isComment).map(boxOf).filter(sound)
   const fresh = all.filter((box) => !before.has(box.id)), old = all.filter((box) => before.has(box.id)), byId = new Map(fresh.map((box) => [box.id, box]))
@@ -141,9 +146,10 @@ export function airOperations(nodes, before) {
     .map((line) => ({ line, from: byId.get(line.parentId), to: byId.get(line.childId) })).filter(({ from, to }) => from && to && from !== to)
   const was = new Map(fresh.map((box) => [box.id, { x: box.x, y: box.y, width: box.width, height: box.height }]))
   const meets = (box, others) => others.some((other) => over(box, other) && level(box, other))
-  /** The new places, where none of them comes onto what stood there and was clear of it. */
+  const inIt = (frame, box) => frame.x <= box.x && frame.y <= box.y && right(frame) >= right(box) && foot(frame) >= foot(box)
+  /** The new places, where none of them comes onto what stood there and was clear of it, or out of what it was put in. */
   const move = (places) => {
-    if (places.some(({ box, ...to }) => meets(to, old) && !meets(box, old))) return
+    if (places.some(({ box, ...to }) => (meets(to, old) && !meets(box, old)) || old.some((frame) => inIt(frame, box) && !inIt(frame, to)))) return
     for (const { box, ...to } of places) Object.assign(box, to)
   }
 
@@ -160,7 +166,9 @@ export function airOperations(nodes, before) {
   const hidden = lines.filter(({ line, from, to }) => !line.sourceAnchor && !line.targetAnchor && (line.lineType === 'orthogonal' || (from.x < mid(to) && mid(to) < right(from)))
     && fresh.some((box) => between(from, to, box) && box !== from && box !== to && !frames.includes(box) && !holds(from, box) && !holds(to, box) && behind(from, to, box)))
   // (a list with lines beside it stays as close as it was drawn: opened, it would be torn, or tear the list on the other side of a mind map)
-  const spanned = (i) => hidden.some(({ from, to }) => Math.min(rowOf.get(from), rowOf.get(to)) <= i && Math.max(rowOf.get(from), rowOf.get(to)) > i)
+  // (a way round a step that is itself on the way is no list: "over the limit?" to "approve" to "pay", and straight to "pay")
+  const past = ({ from, to }) => lines.some((a) => a.from === from && a.to !== to && lines.some((b) => b.from === a.to && b.to === to))
+  const spanned = (i) => hidden.some(({ line, from, to }) => !past({ line, from, to }) && Math.min(rowOf.get(from), rowOf.get(to)) <= i && Math.max(rowOf.get(from), rowOf.get(to)) > i)
   const joined = new Set(lines.map(({ from, to }) => [rowOf.get(from), rowOf.get(to)].sort((a, b) => a - b)).filter(([a, b]) => b === a + 1 && !spanned(a)).map(([a]) => a))
   const down = []
   let sum = 0
@@ -173,30 +181,64 @@ export function airOperations(nodes, before) {
     return { box, x: box.x, y: box.y + least, width: box.width, height: box.height + most - least }
   }))
 
+  // Room between a new note and one that was there, over or under it, that a line joins: that one stays, so the new rows go away from it as far
+  // as they have room on their other side (a step added by chat was drawn 6 over the old end of the way, its word under both, 2026-12-31).
+  const kept = new Map(old.map((box) => [box.id, box]))
+  const held = frames.length ? [] : nodes.flatMap((node) => node?.relationships?.associations ?? []).flatMap((line) => [[line.parentId, line.childId], [line.childId, line.parentId]])
+    .map(([a, b]) => [byId.get(a), kept.get(b)]).filter(([box, there]) => box && there && over(box, there))
+  for (const under of [true, false]) {
+    // (under: the old one is under the new; else over it, and all is the other way up)
+    const apart = (box, there) => (under ? there.y - foot(box) : box.y - foot(there)), by = rows.map(() => 0), order = under ? [...rows.keys()].reverse() : [...rows.keys()]
+    for (const [box, there] of held) { const gap = apart(box, there); if (gap >= 0 && gap < ROOM) by[rowOf.get(box)] = Math.max(by[rowOf.get(box)], ROOM - gap) }
+    const between = (i, next) => Math.max(0, Math.min(...rows[i].boxes.flatMap((a) => rows[next].boxes.map((b) => (under ? b.y - foot(a) : a.y - foot(b))))) - ROOM)
+    order.slice(1).forEach((i, at) => { by[i] = Math.max(by[i], by[order[at]] - between(i, order[at])) })
+    // (and no further than there is room on the other side: the furthest row first)
+    const spare = (box) => Math.min(...old.filter((there) => over(box, there)).map((there) => (under ? box.y - foot(there) : there.y - foot(box))).filter((gap) => gap >= 0).map((gap) => Math.max(0, gap - ROOM)), Infinity)
+    const last = order.length - 1
+    for (let at = last; at >= 0; at -= 1) by[order[at]] = Math.min(by[order[at]], ...rows[order[at]].boxes.map(spare), at < last ? by[order[at + 1]] + between(order[at + 1], order[at]) : Infinity)
+    if (by.some(Boolean)) move(rows.flatMap((row, i) => row.boxes.filter(() => by[i]).map((box) => ({ box, x: box.x, y: box.y + (under ? -by[i] : by[i]), width: box.width, height: box.height }))))
+  }
+
   // Room between two neighbors that a line joins: the drawing opens there from top to foot, and what lies across the opening grows with it.
-  const cuts = [], sides = lines.map(({ from, to }) => [from, to])
+  const cuts = [], sides = lines.map(({ line, from, to }) => [from, to, line.label ? Math.max(BETWEEN, labelWidth(line.label, line.labelFontSize) + 2 * TAIL) : BETWEEN, Boolean(line.label)])
   if (hidden.length) for (const row of rows) for (const box of row.boxes) {
     const next = row.boxes.filter((other) => other.x >= right(box) && level(box, other)).sort((a, b) => a.x - b.x)[0]
-    if (next) sides.push([box, next])
+    if (next) sides.push([box, next, BETWEEN, false])
   }
-  for (const [from, to] of sides) {
+  for (const [from, to, need, said] of sides) {
     const [l, r] = from.x < to.x ? [from, to] : [to, from], gap = r.x - right(l)
-    if (gap <= 0 || gap >= BETWEEN || !level(l, r)) continue
-    const at = right(l) + gap / 2, near = cuts.find((cut) => Math.abs(cut.at - at) < BETWEEN)
-    if (near) near.more = Math.max(near.more, BETWEEN - gap); else cuts.push({ at, more: BETWEEN - gap })
+    if (gap <= 0 || gap >= need || !level(l, r)) continue
+    // (rows that share a way from top to foot open there together, where all of them have room between two notes)
+    const near = cuts.find((cut) => cut.low < r.x && right(l) < cut.high)
+    if (near) Object.assign(near, { low: Math.max(near.low, right(l)), high: Math.min(near.high, r.x), more: Math.max(near.more, need - gap), said: near.said || said })
+    else cuts.push({ low: right(l), high: r.x, more: need - gap, said })
   }
-  const span = Math.max(...fresh.map(right)) - Math.min(...fresh.map((box) => box.x)), more = cuts.reduce((total, cut) => total + cut.more, 0)
-  const across = (box, cut) => box.x < cut.at && right(box) > cut.at
+  for (const cut of cuts) cut.at = (cut.low + cut.high) / 2
+  const span = Math.max(...fresh.map(right)) - Math.min(...fresh.map((box) => box.x)), across = (box, cut) => box.x < cut.at && right(box) > cut.at
   const shape = ({ o }) => PLAIN.has(String(o.shape ?? 'rectangle').toLowerCase()) && !o.image
-  if (more && span + more <= WIDER * span && !fresh.some((box) => !shape(box) && cuts.some((cut) => across(box, cut)))) {
-    const wide = (box, test) => cuts.filter((cut) => test(box, cut)).reduce((total, cut) => total + cut.more, 0)
-    move(fresh.map((box) => ({ box, x: box.x + wide(box, (b, cut) => cut.at <= b.x), y: box.y, width: box.width + wide(box, across), height: box.height })))
+  // (a word nobody can read is worse than a wider drawing: for the lines that say something it opens where it would not for the others)
+  const opens = (some, wider) => some.length && some.reduce((total, cut) => total + cut.more, span) <= wider * span ? some : null
+  const torn = (some) => fresh.some((box) => !shape(box) && some.some((cut) => across(box, cut)))
+  const open = (!torn(cuts) && opens(cuts, WIDER)) || opens(cuts.filter((cut) => cut.said), WIDEST)
+  if (open) {
+    const wide = (box, test) => open.filter((cut) => test(box, cut)).reduce((total, cut) => total + cut.more, 0)
+    // (a question's diamond is never made wider: it goes to the side its middle is on)
+    const goes = (box, cut) => cut.at <= (shape(box) ? box.x : mid(box))
+    move(fresh.map((box) => ({ box, x: box.x + wide(box, goes), y: box.y, width: box.width + (shape(box) ? wide(box, across) : 0), height: box.height })))
   }
+
+  // A step alone in its row, nearly under the one it comes from: right under it, or the line between them has a jog that its word lies on.
+  if (!frames.length) rows.forEach((row, i) => {
+    const [box] = row.boxes, [up] = rows[i - 1]?.boxes ?? []
+    if (!up || row.boxes.length > 1 || rows[i - 1].boxes.length > 1 || !lines.some(({ from, to }) => from === up && to === box)) return
+    const off = mid(up) - mid(box)
+    if (Math.abs(off) >= 2 && Math.abs(off) <= Math.max(up.width, box.width) / 4) move([{ box, x: box.x + off, y: box.y, width: box.width, height: box.height }])
+  })
 
   // The lines of a wide row, out of its foot and into the heads of the notes under it (or the other way up), with square bends.
   const turned = []
   for (const { line, from, to } of lines) {
-    if (line.sourceAnchor || line.targetAnchor || Math.abs(rowOf.get(from) - rowOf.get(to)) !== 1) continue
+    if (line.sourceAnchor || line.targetAnchor || formed(from.id, to.id) || Math.abs(rowOf.get(from) - rowOf.get(to)) !== 1) continue
     if (![from, to].some((box) => box.width > WIDE * box.height) || Math.abs(from.x + from.width / 2 - to.x - to.width / 2) < 2) continue
     const falls = foot(from) <= to.y
     if (Math.abs(falls ? to.y - foot(from) : from.y - foot(to)) >= ROOM / 2) turned.push({ from: from.id, to: to.id, falls })
@@ -210,7 +252,7 @@ export function airOperations(nodes, before) {
     bent.push({ kind: 'update_connections', from: { ids: [...new Set(set.map((one) => one.from))] }, to: { ids: [...new Set(set.map((one) => one.to))] },
       changes: { lineType: 'orthogonal', fromEnd: first.falls ? 'bottom' : 'top', toEnd: first.falls ? 'top' : 'bottom' } })
   }
-  const curved = hidden.filter(({ line }) => line.lineType !== 'orthogonal')
+  const curved = hidden.filter(({ line, from, to }) => line.lineType !== 'orthogonal' && !formed(from.id, to.id))
   for (const from of new Set(curved.map((one) => one.from))) {
     bent.push({ kind: 'update_connections', from: { ids: [from.id] }, to: { ids: curved.filter((one) => one.from === from).map((one) => one.to.id) }, changes: { lineType: 'orthogonal' } })
   }

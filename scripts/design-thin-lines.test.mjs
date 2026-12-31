@@ -55,6 +55,24 @@ test('a frame of four thin sides keeps them, and small words are given the room 
   assert.equal(at.small.height, 20, 'a note with words is never lower than 20')
 })
 
+test('words over a thin line keep the color that is read on the page: dark on a light page, light on a dark one', (t) => {
+  with3D(t, true)
+  const [dark, light] = ['#111111', '#ffffff'], ink = (ground, line, color, box = [60, 446, 696, 3]) => putRight([
+    pageOf(816, 1056), add('name', 'Jordan Blake', 60, 60, 600, 60, { foregroundColor: ground === light ? dark : light }), add('line', '', ...box, { backgroundColor: line }),
+    add('words', 'Open house', 200, 400, 416, 96, { fontSize: 40, foregroundColor: color }),
+  ].map((op) => (op.ids[0] === 'design-page' ? { ...op, style: { ...op.style, backgroundColor: ground } } : op))).words.foregroundColor
+  for (const box of [[60, 446, 696, 3], [60, 444, 696, 8], [406, 200, 4, 600]]) {
+    assert.equal(ink(light, dark, dark, box), dark, `dark words over a dark line ${box}`)
+    assert.equal(ink(dark, light, light, box), light, `light words over a light line ${box}`)
+    // (words nobody could read on the page are mended by the page, never by the line)
+    assert.equal(ink(light, dark, light, box), '#141414', `light words on a light page ${box}`)
+    assert.equal(ink(dark, light, dark, box), light, `dark words on a dark page ${box}`)
+  }
+  // a band as high as the words is what they stand on
+  assert.equal(ink(light, dark, dark, [60, 410, 696, 76]), light)
+  assert.equal(ink(dark, light, light, [60, 410, 696, 76]), '#141414')
+})
+
 test('a line 2 thick is drawn on the picture, and can be a part in 3D', async (t) => {
   with3D(t, true)
   const notes = [pageOf(), add('across', '', 60, 200, 696, 2), add('down', '', 60, 300, 2, 400)], nodes = drawn(notes)

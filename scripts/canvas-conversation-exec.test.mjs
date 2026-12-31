@@ -566,12 +566,13 @@ test("three more notes, asked for later, are kept in the look of the first three
 
 test("a plan that is nearly full keeps the room for its rows, and lets the air beside words go", async (t) => {
   const { world, conversation, principal } = setup(t);
-  // 47 operations: 24 notes in four rows, 18 lines, and five of the agent's own about its edges
+  // 47 operations: 24 notes in four rows, 18 lines, and five of the agent's own about its edges, a column each (a note that a later
+  // step names is not made anew at its place, so the rows' places are operations of their own)
   const program = `const add = (id, x, y) => ({ kind: "add_nodes", count: 1, shape: "roundedrectangle", ids: [id], text: "Step " + id, x, y, width: 200, height: 80, style: { textXAlign: "left" } });
     const rows = [0, 1, 2, 3], columns = [0, 1, 2, 3, 4, 5];
     const operations = [...rows.flatMap((r) => columns.map((c) => add("n" + r + c, 600 + c * 240, 400 + r * 100))),
       ...rows.slice(1).flatMap((r) => columns.map((c) => ({ kind: "connect_nodes", from: { ids: ["n" + (r - 1) + c] }, to: { ids: ["n" + r + c] } }))),
-      ...columns.slice(1).map((c) => ({ kind: "update_nodes", target: { ids: ["n0" + c] }, changes: { borderWidth: 2 } }))];
+      ...columns.slice(1).map((c) => ({ kind: "update_nodes", target: { ids: rows.map((r) => "n" + r + c) }, changes: { borderWidth: 2 } }))];
     await slatebox.slates.applyOperations({ shareId: "demo", expectedRevision: 0, plan: { message: "Drew it.", operations } });`;
   const preview = await conversation.preview({ principal, shareId: "demo", board: structuredClone(world.slate("demo")), message: "Draw the steps of our release, four rows of six", id: REQ, useAI: true, model: fakeModel(program) });
   const plan = preview.writes[0].input.plan.operations;

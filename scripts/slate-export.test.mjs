@@ -30,7 +30,7 @@ import { slatePicture } from '../web/app/server/common/slate-picture.mjs'
 import { makeDeckFile, playedDeckOf } from '../web/app/server/actions/presentations.mjs'
 import { slateViewModel, viewParentActive } from '../web/app/server/mcp/slate-view.mjs'
 import { drawnSlate } from '../web/app/server/actions/slate-view.mjs'
-import { SvgRenderError } from '../web/app/server/common/render-svg.mjs'
+import { renderSvgToPng, SvgRenderError } from '../web/app/server/common/render-svg.mjs'
 import { layoutOf, pictureBounds, slateSvg, withLines } from '../web/app/server/common/slate-export-svg.mjs'
 import { layoutNote, wrapWords } from '../web/app/server/common/note-words.mjs'
 import { slateLineLayout } from 'slateboxjs/lines'
@@ -213,6 +213,29 @@ test('words wrap to the note and none is cut: a note grows for its words, a long
   assert.deepEqual(long.lines.map((line) => line.text), ['Internationalization'])
   assert.ok(long.shrink.scale < 1 && long.shrink.scale > 0.4)
   assert.ok(laid('https://example.com/a/very/long/address/that/goes/on/and/on/for/ever', 120, 60).lines.length > 2, 'an address breaks after its slashes')
+})
+
+// A flyer's headline 110 high on a slate drawn to scale: the canvas keeps the note at 120 and makes the words smaller (slateboxjs Node.sizeMeant).
+test('a note whose size is meant keeps it in every file, and its words are made smaller', async () => {
+  const slateOf = (space3d, more = {}) => ({ options: { name: 'Stall', ...(space3d && { space3d }) }, nodes: [note('sign', 'BAKE SALE', 0, 0, { width: 734, height: 120, fontFamily: 'Anton', fontSize: 110, borderWidth: 0, backgroundColor: '#1b4332', foregroundColor: '#ffffff', ...more })] })
+  const drawnAt = async (slate) => { const [node] = (await slatePicture(slate)).nodes; return { height: node.h, smaller: (layoutOf(node).shrink?.scale ?? 1) < 1 } }
+  const meant = { scale: slateOf({ mmPerUnit: 1 }), kind: slateOf(null, { solidKind: 'solid' }), thickness: slateOf(null, { solidThickness: 10 }), depth: slateOf(null, { solidDepth: 4 }), base: slateOf(null, { solidBase: 0 }) }
+  for (const [why, slate] of Object.entries(meant)) assert.deepEqual(await drawnAt(slate), { height: 120, smaller: true }, why)
+  // (any other note grows for its words, as on the canvas)
+  const plain = await drawnAt(slateOf(null))
+  assert.ok(plain.height > 150 && !plain.smaller, `${plain.height}`)
+  // the files themselves: the note is 120 high in the SVG, the PNG and what is drawn for the PDF, and the plain one is higher
+  const files = async (slate) => {
+    const picture = await slatePicture(slate), drawn = [], render = (svg, ...rest) => { drawn.push(String(svg)); return renderSvgToPng(svg, ...rest) }
+    const made = {}
+    for (const format of ['svg', 'png', 'pdf']) made[format] = await exportSlateFile(picture, { format, scale: 1, render })
+    const green = (svg) => Number(/#1b4332/i.test(svg) && /<rect[^>]*width="734"[^>]*height="([\d.]+)"/.exec(svg)?.[1])
+    return { svg: green(Buffer.from(made.svg.bytes).toString()), png: made.png.height, pdf: green(drawn.at(-1)) }
+  }
+  const [kept, grown] = [await files(meant.scale), await files(slateOf(null))]
+  assert.deepEqual([kept.svg, kept.pdf], [120, 120])
+  assert.deepEqual([grown.svg, grown.pdf], [plain.height, plain.height])
+  assert.equal(grown.png - kept.png, plain.height - 120)
 })
 
 const png1 = async () => new Uint8Array(await sharp({ create: { width: 4, height: 3, channels: 3, background: '#336699' } }).png().toBuffer())

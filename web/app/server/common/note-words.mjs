@@ -254,9 +254,10 @@ export function layoutNote(node, fontOf) {
     block = Math.max(block, line.width)
   }
 
-  // A note grows taller for its words, never shorter; a custom outline keeps its shape and its words shrink.
+  // A note grows taller for its words, never shorter; a custom outline keeps its shape and a note whose size is meant (sized) its
+  // height, and the words shrink.
   const needed = Math.ceil((bottom - top) * fit) + 14
-  const height = !node.textBox && needed > node.h + 1 ? needed : node.h
+  const height = !node.textBox && !node.sized && needed > node.h + 1 ? needed : node.h
   const { area, place } = areasOf(node, height)
   const [dx, dyNudge] = node.textOffset || [0, 0]
   const x = (alignX === 'left' ? place.x + 5 : alignX === 'right' ? place.x + place.w - 5 : place.x + place.w / 2) + dx

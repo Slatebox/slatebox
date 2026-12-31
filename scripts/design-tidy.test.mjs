@@ -181,3 +181,166 @@ test('a badge, a ribbon and hills stay, whole', () => {
   const house = kept('card', [page(1080, 1350), add('t', 'New home', 440, 1000, 200, 60, { fontSize: 36 }), add('wall', '', 400, 500, 280, 220, { backgroundColor: '#c1561f' }), add('roof', '', 380, 360, 320, 150, { backgroundColor: '#7a1f1f' }, 'triangle')])
   assert.deepEqual([Boolean(house.wall), Boolean(house.roof)], [true, true])
 })
+
+// Two pages as the agent drew them on 2026-12-31: a sign-up sheet and a feedback form.
+const PAGES = JSON.parse(readFileSync(new URL('./fixtures/drawn-pages.json', import.meta.url), 'utf8'))
+const asDrawn = (rows) => rows.map(({ id, text = '', x, y, width, height, shape, ...style }) => add(id, text, x, y, width, height, style, shape))
+/** How far a circle's edge is from a line's letters: below 0 it lies over them. */
+const clear = (circle, o) => {
+  const { top, foot, middle, w } = ink(o), r = circle.width / 2, cx = circle.x + r, cy = circle.y + circle.height / 2
+  return Math.hypot(cx - Math.min(middle + w / 2, Math.max(middle - w / 2, cx)), cy - Math.min(foot, Math.max(top, cy))) - r
+}
+/** A note's first line by the layout every file draws it with, and how high its capitals are. */
+function capitals(o) {
+  const font = (node, weight) => noteFont({ family: node.fontFamily, weight: weight ?? 400 })
+  const { lines: [line], height } = layoutNote({ text: o.text, w: o.width, h: o.height, shape: 'rectangle', fontFamily: o.fontFamily, weight: o.fontWeight, fontSize: o.fontSize, alignX: o.textXAlign, alignY: o.textYAlign }, font)
+  // (relative steps, straight and curved: only where each ends counts)
+  let y = 0, top = 0, start = 0
+  for (const [, kind, numbers] of line.font.draw('H', 0, 0, 100, 0).d.matchAll(/([a-z])([^a-z]*)/gi)) {
+    const n = (numbers.match(/-?(?:\d+\.?\d*|\.\d+)/g) ?? []).map(Number), pairs = { m: 2, l: 2, q: 4, c: 6, v: 1 }[kind.toLowerCase()]
+    if (/z/i.test(kind)) y = start // (closed: the next begins from there)
+    if (!pairs) continue
+    for (let at = pairs - 1; at < n.length; at += pairs) { y = kind === kind.toLowerCase() ? y + n[at] : n[at]; top = Math.min(top, y) }
+    if (/m/i.test(kind)) start = y
+  }
+  return { o, line, height, capital: (-top / 100) * o.fontSize }
+}
+const ruled = (all) => Object.values(all).filter((o) => /^line-/.test(o.id)).sort((a, b) => a.y - b.y)
+
+test('lines to write on end above the words under them, all of them, as far apart as each other', () => {
+  const all = kept('sign', asDrawn(PAGES.signUp), 'a sign-up sheet for the bake sale'), lines = ruled(all), gaps = lines.slice(1).map((o, i) => o.y - lines[i].y)
+  assert.equal(lines.length, 8)
+  assert.ok(lines.at(-1).y + lines.at(-1).height + 6 <= ink(all.footer).top, `${lines.at(-1).y} ${ink(all.footer).top}`)
+  assert.ok(Math.max(...gaps) - Math.min(...gaps) <= 2, gaps.join(' '))
+  assert.ok(Math.min(...gaps) > 34, 'room to write')
+  // (a number that stands on each line stays with it; a line under a heading, and three lines nobody stands on, stay)
+  const rows = [0, 1, 2, 3].flatMap((i) => [add(`n${i}`, `${i + 1}.`, 60, 300 + i * 60, 60, 40, { fontSize: 24 }), add(`line-${i}`, '', 60, 336 + i * 60, 500, 4, { backgroundColor: '#999999' })])
+  const list = [page(816, 1056), add('t', 'Snacks', 60, 60, 600, 120, { fontSize: 80 }), add('line-t', '', 60, 190, 600, 4, { backgroundColor: '#999999' }), ...rows], same = kept('sign', list)
+  for (const { ids: [id], y } of list.filter((op) => /^(?:n|line-)/.test(op.ids[0]))) assert.ok(Math.abs(same[id].y - y) <= 1, id)
+})
+
+test('a circle for looks lies over the end of no line; one behind the words stays', () => {
+  const all = kept('page', asDrawn(PAGES.feedback), 'a feedback form'), circle = all['form-circle']
+  for (const id of ['form-title', 'form-sub']) assert.ok(clear(circle, all[id]) >= 4, `${id} ${clear(circle, all[id])}`)
+  const rule = all['form-divider']
+  assert.ok(circle.x >= rule.x + rule.width || circle.y >= rule.y + rule.height || circle.y + circle.height <= rule.y, 'nor over the end of a rule')
+  assert.ok(circle.width >= 65 && Math.abs(circle.width - circle.height) <= 1)
+  assert.ok(circle.x + circle.width <= 5301 + 816)
+  // (a large one behind a large headline is a picture, over its end too)
+  const moon = kept('post', [page(1080, 1350), add('moon', '', 700, 210, 300, 300, { backgroundColor: '#f2c77c' }, 'circle'), add('t', 'Winter\nReading\nClub', 80, 300, 920, 440, { fontFamily: 'Fraunces', fontWeight: 800, fontSize: 116 }), add('d', 'Starts January 9', 80, 860, 920, 90, { fontSize: 64 })]).moon
+  assert.deepEqual([moon.x, moon.y, moon.width, moon.height], [700, 210, 300, 300])
+  const sun = kept('post', [page(1080, 1350), add('sun', '', 340, 200, 400, 400, { backgroundColor: '#f4c95d' }, 'ellipse'), add('t', 'Summer fair', 90, 330, 900, 140, { fontSize: 110 })]).sun
+  assert.deepEqual([sun.x, sun.y, sun.width, sun.height], [340, 200, 400, 400])
+})
+
+test('a wide band with nothing on it takes the headline, in a color that reads there, and what is under it moves up', () => {
+  for (const [rows, kind, band, title, next] of [[PAGES.signUp, 'sign', 'band', 'headline', 'subtitle'], [PAGES.feedback, 'page', 'form-band', 'form-title', 'form-sub']]) {
+    const drew = asDrawn(rows), all = kept(kind, drew, 'open house'), was = new Map(rows.map((o) => [o.id, o])), letters = ink(all[title]), b = all[band]
+    assert.ok(letters.top >= b.y && letters.foot <= b.y + b.height, title)
+    // (its capitals as they are drawn stand in the middle, and its note is as high as its letters need: one too low grows downward in a file)
+    const { o, line, height, capital } = capitals(all[title])
+    assert.equal(height, o.height, title)
+    assert.ok(Math.abs(o.y + line.y - capital / 2 - b.y - b.height / 2) <= o.fontSize * 0.03, `${title} ${o.y + line.y - capital / 2 - b.y - b.height / 2}`)
+    assert.notEqual(all[title].foregroundColor, was.get(title).foregroundColor)
+    assert.ok(all[next].y < was.get(next).y - 40, next)
+    assert.equal(Object.keys(all).length, rows.length)
+    // (nothing changes places, and nothing comes closer to the next than it was)
+    const order = rows.filter((o) => ![band, title, 'form-circle', 'design-page'].includes(o.id)).map((o) => o.id)
+    for (const [i, id] of order.slice(1).entries()) if (was.get(id).y > was.get(order[i]).y && !/^(?:line-|footer)/.test(id)) assert.ok(all[id].y - all[order[i]].y >= was.get(id).y - was.get(order[i]).y - 2, `${order[i]} ${id}`)
+  }
+  // a band that carries something, a thin one, one lower down, and one kept free for a picture stay as they are
+  const stays = (operations, words) => { const all = kept('flyer', operations, words); return Object.fromEntries(operations.map(({ ids: [id], y }) => [id, Math.abs(all[id].y - y) <= 1])) }
+  const under = [add('t', 'Open house', 60, 260, 696, 100, { fontSize: 70 }), add('d', 'Friday at six', 60, 420, 696, 60, { fontSize: 36 }), add('w', 'Room 12', 60, 560, 696, 60, { fontSize: 36 })], blue = { backgroundColor: '#1d4ed8' }
+  for (const [first, words] of [[[add('band', '', 0, 0, 816, 150, blue), add('star', '', 380, 40, 60, 60, { backgroundColor: '#ffffff' }, 'star')]], [[add('band', '', 0, 0, 816, 40, blue)]], [[add('band', '', 0, 0, 816, 150, blue)], 'open house, leave room at the top for our photo']]) assert.ok(stays([page(816, 1056), ...first, ...under], words).t, words ?? first.length)
+})
+
+test('lines to fill in and boxes to tick, one under the other, begin at one left edge', () => {
+  const all = kept('page', asDrawn(PAGES.feedback), 'a feedback form'), group = ['form-name', 'form-stylist', 'form-date', 'form-rating-label', 'form-q1', 'form-q2', 'form-q3', 'form-q4', 'form-comments-label'].map((id) => all[id])
+  // (where the boxes of the form begin, which stand there already)
+  for (const o of group) { assert.equal(o.textXAlign, 'left', o.id); assert.ok(Math.abs(o.x + 5 - all['form-comments'].x) <= 2, `${o.id} ${o.x + 5}`) }
+  assert.deepEqual([all['form-title'].textXAlign, all['form-sub'].textXAlign, all['form-star-1'].textXAlign], ['middle', 'middle', 'middle'])
+  // with no box beside them they stand in the middle of the page together, as wide as the longest of them
+  const words = ['\u2610 Joyfully accepts', '\u2610 Regretfully declines with love', '\u2610 Needs a ride'], reply = kept('card', [page(480, 672), add('t', 'Kindly reply', 40, 60, 400, 80, { fontSize: 40 }), ...words.map((text, i) => add(`r${i}`, text, 40, 300 + i * 60, 400, 40, { fontSize: 20 }))])
+  assert.equal(reply.r0.x, reply.r1.x)
+  const long = ink(reply.r1).w
+  assert.ok(Math.abs(reply.r1.x + 5 + long / 2 - 240) <= 4, `${reply.r1.x + 5 + long / 2}`)
+  assert.equal(reply.t.textXAlign, 'middle')
+  // one line alone, two beside each other, and words set to a side by whoever drew them stay
+  const alone = kept('card', [page(480, 672), add('t', 'Raffle', 40, 60, 400, 80, { fontSize: 40 }), add('n', 'Name ________', 40, 300, 400, 40, { fontSize: 20 }), add('d', 'Good luck', 40, 380, 400, 40, { fontSize: 20 })])
+  assert.deepEqual([alone.n.x, alone.n.textXAlign], [40, 'middle'])
+  const pair = kept('card', [page(480, 672), add('t', 'Raffle', 40, 60, 400, 80, { fontSize: 40 }), add('n', 'Name ______', 20, 300, 210, 40, { fontSize: 20 }), add('d', 'Phone ______', 250, 300, 210, 40, { fontSize: 20 })])
+  assert.deepEqual([pair.n.x, pair.d.x], [20, 250])
+})
+
+// The three cures above are for pages like the two they were made for: on any other the page stays as it was drawn.
+const NAVY = '#1d3a5f', blue = { backgroundColor: NAVY }, sheetOf = page(816, 1056), top = (height = 150) => add('band', '', 0, 0, 816, height, blue), head = (words, y = 190) => add('t', words, 60, y, 696, 100, { fontSize: 70 })
+const line = (id, text, y, fontSize = 36) => add(id, text, 60, y, 696, 60, { fontSize }), rule = (id, y, x = 60, width = 696) => add(id, '', x, y, width, 3, blue), box = (id, x, y, width, height, style) => add(id, '', x, y, width, height, { backgroundColor: '#c1561f', ...style })
+const five = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'], asks = ['Name', 'Email', 'Phone', 'Grade'], blanks = '_'.repeat(20)
+const whole = (operations, kind = 'flyer', words) => {
+  const all = kept(kind, operations, words)
+  for (const { ids: [id], x, y, width, height, style } of operations) {
+    const o = all[id]
+    assert.deepEqual([o.x, o.y, o.width, o.height, o.textXAlign ?? 'middle', o.foregroundColor].map((v) => (typeof v === 'number' ? Math.round(v) : v)), [x, y, width, height, style.textXAlign ?? 'middle', style.foregroundColor], id)
+  }
+}
+
+test('an empty band stays empty, and all under it where it was, when a drawing, a table, a card or a request speaks for it', () => {
+  const day = [line('d', 'Saturday, June 6, 1 to 4 pm', 700), line('w', '14 Orchard Lane', 800)]
+  const roof = add('roof', '', 278, 340, 260, 130, { backgroundColor: '#7a1f1f' }, 'triangle'), rows = [0, 1, 2, 3, 4, 5].map((i) => rule(`row${i}`, 400 + i * 90)), names = five.map((d, i) => add(`n${d}`, d, 70, 420 + i * 90, 130, 50, { fontSize: 26 }))
+  const pages = {
+    'a house of two shapes': [roof, box('wall', 308, 470, 200, 170), box('door', 383, 560, 50, 80, { backgroundColor: '#fff9f0' }), ...day],
+    'a table with a line down it': [...rows, add('up', '', 220, 400, 3, 453, blue), ...names, line('f', 'Thank you', 920, 30)],
+    'a table with a line down its side that touches none of the rows': [...rows, add('up', '', 40, 400, 3, 453, blue), ...names, line('f', 'Thank you', 920, 30)],
+    'a table whose line runs through the names': [...rows, add('up', '', 104, 400, 3, 453, blue), ...names, line('f', 'Thank you', 920, 30)],
+    'a card with words on it': [box('card', 108, 360, 600, 300), line('d', 'Saturday, June 6', 430), line('w', '14 Orchard Lane', 540), line('f', 'All welcome', 800)],
+    'a tall photo box beside three lines': [box('photo', 60, 360, 300, 400), ...['Saturday', 'Noon', 'Room 12'].map((words, i) => add(`l${i}`, words, 400, 380 + i * 130, 356, 60, { fontSize: 36 })), line('f', 'All welcome', 860)],
+    'boxes that touch': [...[0, 1, 2].map((i) => box(`b${i}`, 108 + i * 200, 420, 200, 160)), ...day],
+    'one ring in another': [add('ring', '', 308, 380, 200, 200, { backgroundColor: '#c1361f' }, 'circle'), add('hole', '', 348, 420, 120, 120, { backgroundColor: '#fff9f0' }, 'circle'), ...day],
+    'an arrow alone': [add('arrow', '', 358, 400, 100, 160, blue, 'rarrow'), ...day],
+    'a frame with no color of its own': [add('frame', '', 108, 360, 600, 260, { borderWidth: 3, borderColor: NAVY }, 'roundedrectangle'), line('d', 'Saturday, June 6', 460), line('w', '14 Orchard Lane', 800)],
+  }
+  for (const [name, under] of Object.entries(pages)) try { whole([sheetOf, top(), head('Open house'), ...under]) } catch (error) { error.message = `${name}: ${error.message}`; throw error }
+  // (what belongs to the headline is not torn off it, and a page set to one side has nothing in the middle)
+  const left = { textXAlign: 'left' }, side = [{ ...head('Open house'), style: { ...head('').style, ...left } }, ...[line('d', 'Saturday at noon', 420), line('w', 'Room 12', 620)].map((op) => ({ ...op, style: { ...op.style, ...left } }))]
+  const mine = { 'a headline in two notes': [add('t', 'Summer', 60, 180, 696, 90, { fontSize: 70 }), add('t2', 'Reading Club', 60, 265, 696, 90, { fontSize: 70 }), ...day], 'a second half a little smaller': [head('Summer', 170), add('t2', 'Reading Club', 60, 270, 696, 80, { fontSize: 50 }), ...day], 'a rule under the headline': [head('Open house'), rule('u', 296, 258, 300), ...day], 'a thicker rule, farther down': [head('Open house'), box('u', 258, 330, 300, 12), ...day], 'a page set left': side }
+  for (const [name, under] of Object.entries(mine)) try { whole([sheetOf, top(), ...under]) } catch (error) { error.message = `${name}: ${error.message}`; throw error }
+  const plain = [sheetOf, top(), head('Open house', 230), line('d', 'Friday at six', 420), line('w', 'Room 12', 560)]
+  for (const words of ['open house, leave the top empty for our stamp', 'open house, the top blank please', 'open house with free space above', 'open house on our letterhead', 'puertas abiertas, arriba vacío para el sello', 'Tag der offenen Tür, oben frei für den Stempel', 'portes ouvertes, le haut vide pour le tampon', 'porte aperte, in alto uno spazio per il timbro', 'casa aberta, em cima um espaço para o carimbo']) whole(plain, 'flyer', words)
+  // (the same page with no such word is the case it was made for, on a Friday too; and so is a table of boxes that stand apart)
+  for (const words of ['open house', 'Freitag um sechs']) assert.ok(kept('flyer', plain, words).t.y < 60, words)
+  const table = kept('sign', [sheetOf, top(), head('Snack duty'), line('s', 'One name per day', 300, 28), ...five.flatMap((d, i) => [add(`n${d}`, d, 60, 410 + i * 90, 130, 50, { fontSize: 26 }), add(`box${d}`, '', 210, 395 + i * 90, 546, 80, { borderWidth: 2, borderColor: NAVY })]), line('f', 'Thank you', 920, 30)])
+  assert.ok(table.t.y < 60)
+  for (const d of five) assert.ok(Math.abs(table[`n${d}`].y + 25 - table[`box${d}`].y - 40) <= 2, d)
+})
+
+test('lines to fill in keep their place on a card, beside dots to a price, over the name of who signs, and wherever one of them would stay behind', () => {
+  const form = asks.map((ask, i) => add(ask, `${ask} ${blanks}`, 60, 300 + i * 100, 696, 50, { fontSize: 26 })), title = add('t', 'Volunteer form', 60, 60, 696, 90, { fontSize: 54 }), card = (x, y, width, height) => add('card', '', x, y, width, height, { backgroundColor: '#ffffff' })
+  const pages = {
+    'boxes to tick on a card': [page(480, 672, '#f3e9dc'), card(40, 40, 400, 592), add('t', 'Kindly reply', 40, 80, 400, 80, { fontSize: 40 }), ...['\u2610 Joyfully accepts', '\u2610 Regretfully declines', '\u2610 Needs a ride'].map((words, i) => add(`r${i}`, words, 40, 300 + i * 60, 400, 40, { fontSize: 20 })), add('by', 'by June 1', 40, 540, 400, 40, { fontSize: 18 })],
+    'two boxes to tick': [page(480, 672), add('t', 'Kindly reply', 40, 80, 400, 80, { fontSize: 40 }), ...['\u2610 Joyfully accepts', '\u2610 Regretfully declines'].map((words, i) => add(`r${i}`, words, 40, 300 + i * 60, 400, 40, { fontSize: 20 }))],
+    'a form on a card': [sheetOf, card(60, 60, 696, 936), { ...title, y: 110 }, ...form, line('f', 'Return to the front office', 860, 22)],
+    'a form on a white sheet of its own': [page(816, 1056, '#e8eef7'), card(0, 160, 816, 896), { ...title, y: 40 }, ...form.map((op) => ({ ...op, x: 0, width: 816 }))],
+    'a menu with dots to the prices': [sheetOf, title, ...['Espresso', 'Flat white', 'Lemon cake', 'Soup of the day'].flatMap((dish, i) => [add(`m${i}`, `${dish} ${'.'.repeat(24 - i * 3)} ${i + 2}.50`, 60, 260 + i * 150, 696, 50, { fontSize: 28 }), add(`d${i}`, 'made this morning', 60, 310 + i * 150, 696, 40, { fontSize: 20 })])],
+    'lines to sign with a name under each': [page(1056, 816), add('t', 'Certificate of Merit', 60, 80, 936, 110, { fontSize: 70 }), ...['Principal', 'Coach', 'Date'].flatMap((who, i) => [add(`l${i}`, blanks, 60, 330 + i * 140, 936, 40, { fontSize: 24 }), add(`c${i}`, who, 60, 375 + i * 140, 936, 34, { fontSize: 20 })])],
+    'two columns, rows apart': [sheetOf, title, ...[0, 1, 2].flatMap((i) => [add(`a${i}`, `Name ${i} ________`, 60, 260 + i * 120, 330, 40, { fontSize: 24 }), add(`b${i}`, `Phone ${i} ________`, 420, 310 + i * 120, 330, 40, { fontSize: 24 })])],
+    'a small line of help under each': [sheetOf, title, ...form.flatMap((op, i) => [op, add(`h${i}`, 'as on your badge', 60, 350 + i * 100, 696, 34, { fontSize: 18 })])],
+    'help under the last one only': [sheetOf, title, ...form, add('h', 'as on your badge', 60, 652, 696, 34, { fontSize: 18 })],
+    'a heading between them': [sheetOf, title, ...form.map((op, i) => ({ ...op, y: i < 2 ? op.y : op.y + 100 })), line('part', 'About the child', 495, 40)],
+    'a form that reads from the right': [sheetOf, title, ...['\u05e9\u05dd', '\u05d8\u05dc\u05e4\u05d5\u05df', '\u05db\u05ea\u05d5\u05d1\u05ea'].map((ask, i) => ({ ...form[i], text: `${ask} ${blanks}` }))],
+    'a round picture beside them': [sheetOf, title, ...form, add('sun', '', 90, 380, 120, 120, { backgroundColor: '#f4c95d' }, 'circle')],
+    'a box in the middle between them': [sheetOf, title, ...form.map((op, i) => ({ ...op, y: i < 2 ? op.y : op.y + 200 })), box('b', 258, 470, 300, 120)],
+  }
+  for (const [name, operations] of Object.entries(pages)) try { whole(operations, 'page') } catch (error) { error.message = `${name}: ${error.message}`; throw error }
+  // (the same lines alone on the page do begin at one edge)
+  const alone = kept('page', [sheetOf, title, ...form])
+  assert.deepEqual(asks.map((ask) => [alone[ask].textXAlign, alone[ask].x === alone.Name.x]), asks.map(() => ['left', true]))
+})
+
+test('lines to write on that are part of a table, and a circle that is part of a drawing or one of several, stay whole', () => {
+  const grid = [0, 1, 2, 3, 4, 5].map((i) => rule(`row${i}`, 400 + i * 80)), foot = line('f', 'Thank you', 755, 30)
+  whole([sheetOf, head('Snack duty', 60), ...grid, add('up', '', 220, 400, 3, 403, blue), foot])
+  const words = line('d', 'Saturday, June 6, from one to four', 300), round = (id, x, y, size, color = '#e8b4b8') => add(id, '', x, y, size, size, { backgroundColor: color }, 'circle')
+  whole([sheetOf, head('Open house', 60), round('ring', 640, 260, 150), round('hole', 665, 285, 100, '#fff9f0'), words])
+  whole([sheetOf, head('Open house', 60), ...[0, 1, 2].map((i) => round(`dot${i}`, 640, 260 + i * 200, 150)), words])
+  whole([sheetOf, head('Open house', 60), round('flower', 640, 260, 150), box('stem', 710, 400, 8, 200), words])
+})

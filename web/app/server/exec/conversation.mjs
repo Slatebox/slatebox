@@ -42,6 +42,8 @@ import { onePlan } from './waiting.mjs'
 import { langOf } from '../../imports/api/common/design/lang.mjs'
 import { designHere } from '../../imports/api/common/design/flag.mjs'
 import { airOperations, lookOperations, withLook } from './drawing-air.mjs'
+import { clearLines } from './drawing-lines.mjs'
+import { formedIn, isMindMap, listSides, nearBy, partOf, withBranches, withPlaces } from './drawing-plan.mjs'
 import { sizeMeant } from '../../imports/api/common/solids/note-options.mjs'
 import { PLAN_OPERATIONS } from '../infographics/land.mjs'
 import { createDesigns, designFrame, designPages, designProblem, designSafety, designSheets, designWarning, fitDesignPlan, withoutSheets } from './design-draft.mjs'
@@ -545,20 +547,39 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
 
   // A new drawing's writes in the look of the notes beside it, its rows, lines and words given room (drawing-air.mjs), previewed again as they will be saved; as the
   // agent drew them where nothing needs it, or when that is refused. A drawing at a real size, or with a part in it, stays as drawn: there a place and a width are measurements.
-  async function aired({ principal, board, writes }) {
+  // told: what they asked, their earlier words first: in a mind map each idea hangs on its branch (drawing-plan.mjs).
+  async function aired({ principal, board, writes, told = [] }) {
     const plans = writes.filter((write) => write.method === 'slates.applyOperations'), [write] = plans
     if (plans.length !== 1 || !Array.isArray(write.body?.operations) || !write.body.operations.some((op) => op?.kind === 'add_nodes')) return writes
     try {
       const before = new Set((board?.nodes || []).map((node) => node.options?.id))
       // (as the save applies it: a role's shape may be larger than what the agent drew)
-      const drawn = (operations) => slateAfter(board, [{ ...write, body: { ...write.body, operations } }], write.input.shareId)?.nodes ?? []
+      let small = board
+      const drawn = (operations) => slateAfter(small, [{ ...write, body: { ...write.body, operations } }], write.input.shareId)?.nodes ?? []
       const after = slateAfter(board, writes, write.input.shareId)
       if (after?.nodes?.some((node) => !before.has(node.options?.id) && sizeMeant(after.options, node.options))) return writes
-      const own = write.body.operations, look = lookOperations(drawn(own), before, own), looked = withLook(own, look)
-      const { room, words } = airOperations(drawn(looked), before)
+      const asked = write.body.operations, near = nearBy(after?.nodes ?? [], before, asked)
+      // (a slate of many notes is laid out as the part of it that is near, where what is new stands there just as it does on the whole)
+      if (near) {
+        const placed = (nodes) => JSON.stringify(nodes.filter((node) => !before.has(node.options?.id)).map(({ options: o }) => [o.id, o.x ?? o.xPos, o.y ?? o.yPos, o.width, o.height]))
+        small = { ...board, nodes: partOf(board.nodes, near) }
+        if (placed(drawn(asked)) !== placed(after.nodes)) small = board
+      }
+      const mind = isMindMap(told), own = mind ? withBranches(asked, after?.nodes ?? [], before) : asked
+      const look = lookOperations(drawn(own), before, own), looked = withLook(own, look), formed = formedIn(own, String(told.at(-1) ?? ''))
+      const pairsWithSides = (operations) => new Set(drawn(operations).flatMap((node) => node?.relationships?.associations ?? []).filter((line) => line.sourceAnchor || line.targetAnchor).map((line) => `${line.parentId} ${line.childId}`))
+      // (a line that has its sides from the agent keeps them, and so do the lines of a mind map's lists)
+      const sided = pairsWithSides(looked), { room, words } = airOperations(drawn(looked), before, formed), roomy = withPlaces(looked, room)
+      const lists = mind ? listSides(drawn(roomy), before, (from, to) => sided.has(`${from} ${to}`), formed) : [], placed = withPlaces(roomy, lists), aired = withPlaces(placed, words)
+      for (const op of lists) if (op.kind === 'update_connections') for (const to of op.to.ids) sided.add(`${op.from.ids[0]} ${to}`)
+      // (a line that was there keeps its form, also from one that is new the other way: a change to a line goes to both)
+      const theirs = new Set((board?.nodes || []).flatMap((node) => node?.relationships?.associations ?? []).flatMap((line) => [`${line.parentId} ${line.childId}`, `${line.childId} ${line.parentId}`]))
+      const mine = (from, to) => ![sided, theirs].some((lines) => lines.has(`${from} ${to}`))
+      const clear = async (operations) => withPlaces(operations, await clearLines(drawn(operations), mine, { formed }))
       // (a plan holds so many operations: what matters least is left out first)
-      const operations = [[...looked, ...room, ...words], [...looked, ...room], [...own, ...room]].find((all) => all.length <= PLAN_OPERATIONS)
-      if (!operations || (operations.length === own.length && !look.length)) return writes
+      const fits = (all) => all.length <= PLAN_OPERATIONS, base = [aired, placed, roomy, withPlaces(own, room), own].find(fits)
+      const cleared = base && await clear(base), operations = cleared && fits(cleared) ? cleared : base
+      if (!operations || JSON.stringify(operations) === JSON.stringify(asked)) return writes
       const input = { ...write.input, plan: { ...write.input.plan, operations } }
       const { body } = await registry.run(principal, 'slates.applyOperations', { ...input, mode: 'preview' })
       return writes.map((one) => (one === write ? { ...write, input, body } : one))
@@ -787,7 +808,7 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
       // the pages nobody could use are left out, and what the person reads counts the ones that are there
       const drawnBy = design ? asOnePlan(outcome.writes) : outcome.writes, sheets = design ? sheetsOf(board, design, drawnBy) : null, gone = sheets?.filter(unusable) ?? []
       if (sheets && gone.length === sheets.length) throw new ChatUnavailable('Its pages could not be used.', undefined, { unusable: true })
-      writes = design ? await designed({ principal, board, design, writes: drawnBy, gone }) : await aired({ principal, board, writes: drawnBy })
+      writes = design ? await designed({ principal, board, design, writes: drawnBy, gone }) : await aired({ principal, board, writes: drawnBy, told: [...history.map((turn) => turn?.message), said] })
       // what is said is held to what stands there at the end
       if (gone.length && sheetsOf(board, design, writes)?.some((sheet) => unusable(sheet) || gone.some(({ id }) => id === sheet.id))) throw new ChatUnavailable('Its pages could not be used.', undefined, { unusable: true })
       if (sheets) {

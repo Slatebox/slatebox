@@ -21,6 +21,7 @@ import { olderFill, TYPE_LIMITS } from 'slateboxjs/operations'
 import { isCustomShapeOptions, shapeTextBox } from 'slateboxjs/shapes'
 import { stickyOutlineOf, withStickyOutlines } from '../../imports/api/common/sticky-shape.mjs'
 import { oldPageEdge } from '../../imports/api/common/design/page-edge.mjs'
+import { sizeMeant } from '../../imports/api/common/solids/note-options.mjs'
 import { COURSE_APP, COURSE_VIEWER_URI, courseUiToolResult, courseViewerMeta } from './course-view.mjs'
 import { openaiAppDomain, openaiRedirect } from './openai-meta.mjs'
 
@@ -450,6 +451,8 @@ export function* viewModelSteps(slate, { maxText = MAX_TEXT, measure = MAX_MEASU
       ...(!own && String(o.text ?? '').length > MAX_TEXT && { longer: true }), // than its text here
       under: Boolean(drawn?.under.has(id)),
       ...(own && ownStyle(o, shape, left)),
+      // (its height is meant, on a slate drawn to scale or for a part: its words never make it taller)
+      ...(own && sizeMeant(options, o) && { sized: true }),
       ...(own && !paint && { gradient: undefined, outlineLeft: true }),
     })
     yield
