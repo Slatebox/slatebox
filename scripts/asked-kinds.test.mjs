@@ -161,6 +161,22 @@ test('what to check on a design is said in the language it was asked for in', ()
   assert.equal(said('Faça um cartaz para a nossa feira, telefone 612-555-0142', 'Feira'), 'Confira antes de usar: não está na página: 612-555-0142.')
 })
 
+test('a second thing asked for in everyday words is never left out in silence', () => {
+  for (const [said, thing] of [
+    ['A poster for the concert on June 5, along with a checklist for the crew', 'checklist'], ['A poster for the concert on June 5, together with a task board', 'task board'], ['A poster for the concert on June 5. Next to it a task board for the crew.', 'task board'],
+    ['Ein Plakat für das Konzert am 5. Juni, außerdem eine Aufgabenliste', 'Aufgabenliste'], ['Cartel para la feria del 8 de mayo y además una lista de voluntarios', 'lista de voluntarios'],
+    ['Un cartel para el concierto del 5 de junio junto con una lista de tareas', 'lista de tareas'], ['Un cartel para el concierto del 5 de junio. Necesitamos también una tabla de turnos.', 'tabla'],
+    ['Fais un flyer pour la kermesse le 8 mai. Il nous faut aussi un tableau des tâches.', 'tableau'], ["Une affiche pour le concert du 5 juin ainsi qu'une liste des tâches", 'liste'], ['Um cartaz para o concerto de 5 de junho, além de uma lista de tarefas', 'lista de tarefas'],
+  ]) { const { notYet } = pagesContext(designOf('poster'), said, null, NOW); assert.ok([notYet ?? []].flat().some((one) => one.includes(thing)), `${said} => ${notYet}`) }
+})
+
+test('a thing with a price of its own is sold on the page, and words left on it never grow together', () => {
+  const menu = 'A menu: a burger $9, a cheese board $12 and a charcuterie board $14', page = pagesContext(designOf('menu'), menu, null, NOW)
+  assert.equal(page.notYet, undefined); assert.match(page.words, /cheese board \$12.*charcuterie board \$14/)
+  const party = pagesContext(designOf('flyer'), 'Flyer for the street party June 12, a budget of $900 for the band and food, and call Rosa 612-555-0188', null, NOW)
+  assert.match(party.words, /June 12\b.*call Rosa 612-555-0188/); assert.doesNotMatch(party.words, /12and/)
+})
+
 test('nobody is answered in a neighbor of their language', () => {
   for (const said of ['Un volantino per la vendita di torte, 612-555-0142', 'Fai un volantino per la festa della scuola', 'Una locandina per il concerto di Marta', 'En flyer til vores fest på lørdag', 'En affisch till vår fest och marknad']) assert.equal(spokenTo(said), 'en', said)
   for (const [lang, said] of [['es', 'Haz un volante para la feria'], ['es', 'Un cartel con lo mejor de la feria'], ['pt', 'Faça um cartaz para a nossa feira'], ['fr', 'Fais une affiche pour la kermesse, il y a des crêpes'], ['de', 'Mach einen Flyer für den Basar, Anmeldung per Mail'], ['en', 'Make a flyer for the fair, $5 per person'], ['en', 'flyer bake sale']]) assert.equal(spokenTo(said), lang, said)

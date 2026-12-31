@@ -441,7 +441,7 @@ async function drafted({ first, model, manifest, tool, shareId, board, message, 
     // finished pages hold such places themselves and name them in their answer; any other the agent draws, asked once more if need be.
     if (own?.kind === 'missing' && designs && !infographic) {
       // (words that only sound like one, "a table of the newsletters we sent", make nothing: the agent is asked, and its answer stands)
-      const named = design ?? designs.read(otherDrawing ? null : args.design), page = named ?? designs.likely?.() ?? null
+      const named = design ?? designs.read(otherDrawing ? null : args.design), page = named ?? (otherDrawing ? null : designs.likely?.()) ?? null
       if (named && !designs.settled && designs.handed?.(named)) return { handed: named.labels }
       if (page && !code.trim() && !insisted) {
         insisted = true
