@@ -134,7 +134,7 @@
     "react-mentions": "^4.4.10",
     "react-router": "^7.18.7",
     "rgb-hex": "^4.1.0",
-    "run": "2.1.14",
+    "run": "3.0.0",
     "sharp": "^0.35.6",
     "slateboxjs": "file:../../../slateboxjs-v2",
     "static-kdtree": "^1.0.2",
