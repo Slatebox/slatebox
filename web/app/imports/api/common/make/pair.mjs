@@ -80,42 +80,48 @@ const END = new RegExp(`(?<=^|[\\s,;])${AND}\\s*(?:also|auch|también|aussi)?\\s
 const ABOUT = /^\s+(?:for|about|on|für|zum|zur|am|para|sobre|pour|sur)(?!\p{L})/iu, ABOUT_IT = /(?<!\p{L})(?:for|about|to|für|zum|zur|para|sobre|pour|sur)(?!\p{L})/iu
 // ("for the team" says who works with it, not what the two are about)
 const WHO = /^\s+\p{L}+\s+(?:(?:the|our|my|all|das|die|den|unser\p{L}*|el|la|los|las|nuestr\p{L}+|l[’']|les?|nos|notre)\s*)?(?:teams?|staff|crew|helpers?|volunteers?|us|me|everyone|committee|helfer\p{L}*|mitarbeiter\p{L}*|uns|equipo|voluntari\p{L}+|personal|équipe|bénévoles|nous)(?!\p{L})/iu
-// a day, an hour, a price or a street: the design's own half says what it is about
-const DAY = String.raw`(?<!\p{L})(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|(?:mon|diens|donners|frei|sams|sonn)tag|mittwoch|lunes|martes|miércoles|jueves|viernes|sábado|domingo|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|tomorrow|tonight|morgen|mañana|demain)s?(?!\p{L})`, FACT = new RegExp(`\\d|${DAY}`, 'iu')
-
-// a day of a month, a weekday, an hour or a phone number behind a comma: "a sign-up sheet, May 3 at 7 pm, Hill Hall" tells of the
-// design as much, so it stays on it. In a list of what the board holds ("with Week 1, Week 2") only from the first of these on
-const DATED = new RegExp(`(?<!\\d)\\d{1,2}(?::\\d\\d|\\s*(?:[ap]\\.?m\\b|uhr|h\\b))|(?:\\d[\\s().-]*){7,}|(?<!\\p{L})(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|mai|juni?|okt|dez|märz|ene|abr|ago|dic|janv|févr|avr|juil|août|déc)\\p{L}*\\.?\\s+\\d|\\d{1,2}\\.?\\s+(?:de\\s+)?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|mai|juin|juil|août|okt|dez|märz|ene|abr|ago|dic|févr|avr|déc)|${DAY}`, 'iu')
-const HOLDS = /^\s+(?:\p{L}+\s+){0,4}?(?:with|mit|con|avec)(?!\p{L})/iu
-// ("Friday, March 12" is one day)
-const WEEKDAY = new RegExp(`${DAY}$`, 'iu')
-/** Where, in what follows the board's name, words begin that tell of the design as well; its length where none do. */
-function sharedFrom(tail) {
-  const starts = [...tail.matchAll(/[,;](?=\s)/g)].map(({ index }) => index).filter((at) => !WEEKDAY.test(tail.slice(0, at))), first = starts.find((at, i) => DATED.test(HOLDS.test(tail) ? tail.slice(at, starts[i + 1]) : tail.slice(at)))
-  return first ?? tail.length
+// a number, a day, a place, an address or a price; and what is in it or free: words that may be the design's though no comma parts them
+const FACT = /[\d@$€£"“”„«»]|\p{L}\.\p{L}|(?<!\p{L})(?:at|in|im|bei|en|à)(?!\p{L})|(?<!\p{L})(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|(?:mon|diens|donners|frei|sams|sonn)tag|mittwoch|lunes|martes|miércoles|jueves|viernes|sábado|domingo|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|tomorrow|tonight|morgen|mañana|demain)s?(?!\p{L})/iu
+const SAYS = /(?<!\p{L})(?:contain|allerg|traces?|warn|enth[aä]lt|spuren|contien|trazas|free|gratis|gratuit|kostenlos|(?:that|is|are|was|has|have|says?|notes?|notices?|reading|dass|ist|sind|hat|hinweis|que|es|son|hay|nota|est|sont)(?!\p{L}))/iu
+const HOLDS = /(?<!\p{L})(?:with|mit|con|avec)(?!\p{L})/iu, STOP = /\s*[\n\r]|[,;:(]|\s[-–—]\s/u, MORE = new RegExp(`(?<!\\p{L})${AND.replace('|,|;', '')}(?!\\p{L})`, 'iu')
+/** Where the nth letter of a text stands, spaces not counted: the same place in their text as typed and with its spaces made one. */
+function placeOf(text, nth) {
+  let at = 0
+  for (let n = 0; at < text.length; at += 1) if (/\S/.test(text[at]) && (n += 1) > nth) break
+  return at
 }
+const letters = (text) => text.replace(/\s+/g, '').length
 
 /**
- * A design and something to work with in one request, for whatever makes the design alone: { part, text }, the other thing in their
- * own words, and what they said without it, so that "a board with the jobs until then" is no line on the flyer. What says what both
- * are about stays: "a task board for our open day on May 8, and a flyer" is a flyer for the open day on May 8. Whoever uses text names
- * part, so nothing of theirs is lost without a word. Null where nothing else is asked for, where it may as well stand on the design,
- * and where the words left name no design in an English request.
+ * A design and something to work with in one request, for whatever makes the design alone: { part, text }. part is the other thing in
+ * their own words, for the reply to name. text is what they typed, line for line, without the clause that plainly names it, so that "a
+ * board with the jobs until then" is no line on the flyer. Only that clause ever goes, nothing behind a comma, a dash or the end of its
+ * line ("..., everything contains nuts"), and in every doubt text is the whole: a number, a day, a place, a price, a second "and", what
+ * something contains or says, a list that runs over commas. A line too many can be seen; one that is gone can't. What says what both
+ * are about stays: "a task board for our open day, and a flyer" is a flyer for the open day. Null where nothing else is asked for,
+ * where it may as well stand on the design, and where the words left name no design in an English request.
  */
 export function besideOf(text) {
-  const part = workPart(text)
-  if (!part) return null
-  const said = String(text).replace(/\s+/g, ' ').trim(), at = said.indexOf(part), before = said.slice(0, at), after = said.slice(at + part.length)
-  const [noun] = NOUN.exec(part) ?? [], tail = noun && part.slice(noun.length), about = noun && ABOUT.test(tail) && !WHO.test(tail)
+  const whole = workPart(text)
+  if (!whole) return null
+  const said = String(text).trim(), flat = said.replace(/\s+/g, ' '), from = letters(flat.slice(0, flat.indexOf(whole)))
+  const at = placeOf(said, from), to = placeOf(said, from + letters(whole) - 1) + 1, before = said.slice(0, at), after = said.slice(to), part = said.slice(at, to)
+  const [noun] = NOUN.exec(part) ?? [], tail = noun && part.slice(noun.length)
   if (!noun || !SOME.test(noun) || /^\s*[:(]/.test(tail) || NO_BOARD.test(tail) || A_THING.test(noun) || SELLS.test(before) || designNamed(noun)) return null
-  const cut = sharedFrom(tail), shared = tail.slice(cut), own = noun + tail.slice(0, cut)
+  const cut = STOP.exec(tail)?.index ?? tail.length, clause = tail.slice(0, cut), beyond = tail.slice(cut), about = ABOUT.test(clause) && !WHO.test(clause)
+  // "with To do, Doing and Done" is what the board holds, and nobody can say where it ends
+  const [line] = /^,[^\n\r]*/.exec(beyond) ?? [''], list = (HOLDS.test(clause) || /^,\s+(?:with|mit|con|avec)\s/i.test(line)) && (MORE.test(line) || line.split(',').length > 2)
+  const first = END.test(before), head = before.replace(first ? END : /$^/, '').trimEnd().replace(/[,;]$/, ''), carried = about && !(first && (ABOUT_IT.test(head) || FACT.test(head)))
+  // ("a budget of $200": the amount is the budget's)
+  const facts = /budgets?$/i.test(noun) ? clause.replace(/^\s+(?:of|von|de)\s+[$€£]?\s?\d[\d.,]*\s?(?:[$€£]|dollars?|euros?|pounds?)?/iu, ' ') : clause
+  const doubt = list || /^[:(]/.test(beyond) || (!carried && (MORE.test(clause) || SAYS.test(clause) || FACT.test(facts) || clause.trim().split(/\s+/).length > 9))
+  const name = !doubt ? clause : SAYS.test(clause) ? '' : clause.slice(0, Math.min(...[HOLDS, MORE].map((sign) => sign.exec(clause)?.index ?? clause.length))).trimEnd()
   // (designNamed knows a design by its English name)
-  const answer = (words) => (designNamed(words) || !/^(?:an?|another|one|some)\s/i.test(noun) ? { part: own, text: words.trim() } : null)
-  if (END.test(before)) {
-    const head = before.replace(END, '').trimEnd().replace(/[,;]$/, '')
-    return answer(`${head}${about && !ABOUT_IT.test(head) && !FACT.test(head) ? tail : shared}${after}`)
-  }
+  const answer = (words) => (designNamed(words) || !/^(?:an?|another|one|some)\s/i.test(noun) ? { part: `${noun}${name}`.replace(/\s+/g, ' '), text: words.trim() } : null)
+  if (doubt) return answer(said)
+  const kept = `${carried ? clause : ''}${beyond}`
+  if (first) return answer(`${head}${kept}${after}`)
   // the work first: what it is for goes behind the design
-  const rest = after.replace(BEGIN, ''), end = /[.!?](?=\s|$)/.exec(rest)?.index ?? rest.length
-  return answer(`${before}${rest.slice(0, end)}${about ? tail : shared}${rest.slice(end)}`)
+  const rest = after.replace(BEGIN, ''), end = /[.!?](?=\s|$)|\s*[\n\r]/.exec(rest)?.index ?? rest.length
+  return answer(`${before}${rest.slice(0, end)}${kept}${rest.slice(end)}`)
 }

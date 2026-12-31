@@ -1,6 +1,7 @@
 // A design and something else asked for in one breath: "a flyer to hand out, and a task board for the team". On TEST (2026-12-31,
 // with the real agent) the flyer held a second, tiny board and its own words stood in its left half: the page took in whatever was
 // drawn beside it. And from the start page the pair went to a chat that can only draw, so there was no board at all.
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { applyPlanToJSON } from 'slateboxjs/operations'
@@ -188,22 +189,16 @@ test('what they gave that stands only on the board beside a flyer is not on the 
 // "A board with the jobs until then." on the flyer (walk of 2026-12-31).
 test('finished pages are made of what was said without the board, and the reply names it in their language', () => {
   const OPENING = 'Make a flyer for our bakery opening on Saturday, May 8 at 9 am, 12 Mill Street. Everything contains nuts.'
-  for (const [said, text, part] of [
-    [`${OPENING} And a board with the jobs until then`, OPENING, 'a board with the jobs until then'],
-    ['a flyer to hand out, and a task board for the team with To do, Doing and Done. Thank you!', 'a flyer to hand out. Thank you!', 'a task board for the team with To do, Doing and Done'],
-    // what says what both are about stays with the design, never who works with the board
-    ['Make a flyer and a task board for our open day on May 8 at 9 am', 'Make a flyer for our open day on May 8 at 9 am', 'a task board for our open day on May 8 at 9 am'],
-    ['A task board for our open day on Friday, March 12, and a flyer that invites the parents. In blue please.', 'a flyer that invites the parents for our open day on Friday, March 12. In blue please.', 'A task board for our open day on Friday, March 12'],
-    ['a flyer for the school and a task board for our open day on Friday, March 12', 'a flyer for the school', 'a task board for our open day on Friday, March 12'],
-    // a day, a place or a phone number said behind it is the design's as well
-    ['Make a flyer for our gala and a sign-up sheet, May 3 at 7 pm, Hill Hall, call 555-0100', 'Make a flyer for our gala, May 3 at 7 pm, Hill Hall, call 555-0100', 'a sign-up sheet'],
-    ['a flyer and a task board with To do, Doing and Done, open day May 8 at 9 am', 'a flyer, open day May 8 at 9 am', 'a task board with To do, Doing and Done'],
-    ['a flyer for the fair and a board with Week 1, Week 2 and Week 3', 'a flyer for the fair', 'a board with Week 1, Week 2 and Week 3'],
-    ['the menu and a timetable for the staff', 'the menu', 'a timetable for the staff'],
-    ['Ein Flyer für das Sommerfest und eine Checkliste für die Helfer', 'Ein Flyer für das Sommerfest', 'eine Checkliste für die Helfer'],
-    ['Un volante para la feria y un tablero para el equipo', 'Un volante para la feria', 'un tablero para el equipo'],
-    ['Une affiche pour la fête et une liste des courses', 'Une affiche pour la fête', 'une liste des courses'],
-  ]) assert.deepEqual(besideOf(said), { part, text }, said)
+  // every sentence of the readers who tried to break it: { said, flyer: what the flyer is made of, named: what the reply names }
+  const ROWS = JSON.parse(readFileSync(new URL('./fixtures/flyer-and-board.json', import.meta.url), 'utf8')), words = (text) => text.toLowerCase().match(/[\p{L}\d$@]+/gu) ?? []
+  assert.ok(ROWS.length > 90)
+  for (const { said, flyer, named } of ROWS) {
+    const text = flyer === 'as it is' ? said : flyer
+    assert.deepEqual(besideOf(said), text === null ? null : { part: named, text }, said)
+    // whatever isn't on the flyer is named in the reply, but for the word that joined the two
+    const kept = new Set(text === null ? words(said) : [...words(text), ...words(named)])
+    assert.deepEqual(words(said).filter((word) => !kept.has(word) && !['and', 'und', 'y', 'et'].includes(word)), [], said)
+  }
   // what may stand on the design, or is nothing to work with, stays where it is
   for (const words of ['A flyer for the camp and a schedule: 9 am swimming, 10 am crafts', 'a poster with the date and a list of the bands', 'A flyer for our school gala, the principal and the board', 'A flyer for the fundraiser and a board meeting on Monday',
     'a flyer for our chess club and a board game night', 'a flyer for the garage sale: a desk, a lamp and a white board', 'We sell a sofa and a planner. Make a flyer', 'a flyer and a poster', 'They named goals and an agenda.', 'plan a school fair with my neighbors and a budget', '']) assert.equal(besideOf(words), null, words)
