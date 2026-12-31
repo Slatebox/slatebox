@@ -211,7 +211,7 @@ function notesOnIt(nodes, design) {
 }
 
 // the columns a board of work has: two of them on a flyer are that board, drawn on it
-const COLUMN = /^(?:to[ -]?do|doing|in progress|done|backlog|blocked|zu tun|offen|in arbeit|erledigt|fertig|por hacer|pendientes?|en (?:curso|proceso)|haciendo|hecho|à faire|en cours|terminé|fait)$/iu
+const COLUMN = /^(?:to[ -]?do|doing|in progress|done|backlog|blocked|zu tun|offen|in arbeit|erledigt|fertig|por hacer|pendientes?|en (?:curso|proceso)|haciendo|hecho|à faire|en cours|terminé|fait|a fazer|em (?:andamento|curso)|fazendo|feito|concluído|da fare|in corso|fatto|te doen|mee bezig|bezig|klaar)$/iu
 /** The name of what is made apart that the drawing holds too, as a title or by a board's columns, or null. */
 function drawnTwice(nodes, design) {
   if (!design.apart) return null
