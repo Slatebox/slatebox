@@ -227,6 +227,8 @@ test('an item\'s share picture in the library is no public file: it keeps the ti
   const ask = (path, headers = {}) => fetch(`http://127.0.0.1:${server.address().port}${path}`, { headers }).then(({ status, headers: h }) => [status, h.get('cache-control')])
   try {
     assert.deepEqual(await ask('/library/a-board/og.png?v=2'), [200, 'public, max-age=300'])
+    assert.deepEqual(await ask('/Library/a-board/OG.PNG'), [200, 'public, max-age=300'], 'the route takes capitals too')
+    assert.deepEqual(await ask('/library/a-board/OG.PNG'), [200, 'public, max-age=300'])
     assert.deepEqual(await ask('/library/a-board/og.png', { 'if-none-match': '"1"' }), [304, 'public, max-age=300'])
   } finally { server.close() }
   assert.equal(publicFileCacheControl('/library/budget-still.svg'), ASSET_CACHE)

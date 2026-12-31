@@ -22,7 +22,7 @@ export const ASSET_CACHE = 'public, max-age=3600, stale-while-revalidate=86400'
 export const HASHED_CACHE = 'public, max-age=31536000, immutable'
 const HASHED = /^\/(fonts\/fonts\.[0-9a-f]{10}\.css|draw-link\/(page|layout|code)\.[0-9a-f]{10}\.js|solid\/(worker\.[0-9a-f]{10}\.js|manifold\.[0-9a-f]{10}\.wasm))$/
 // An item's share picture is made by the server under a folder of these, and says itself how long it may be kept (learn/course-og.mjs).
-const MADE = /^\/library\/[^/]+\/og\.png$/
+const MADE = /^\/library\/[^/]+\/og\.png$/i
 
 /** The Cache-Control for a public file at pathname, or null when Meteor's own header stays. */
 export function publicFileCacheControl(pathname) {
