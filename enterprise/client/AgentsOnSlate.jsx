@@ -240,7 +240,8 @@ export function InvitePanel({ open, anchorEl, onClose, shareId, readView, integr
         setNote(`${integration.name} joins every slate you own when you open it.`)
         return
       }
-      const view = readView?.() || null
+      // The middle of an empty slate is under its start card: with no place named, the greeting waits in a corner that is seen.
+      const view = document.querySelector('[data-slate-welcome] > *') ? null : readView?.() || null
       const connection = await Meteor.callAsync('integrations.invite', { shareId, integrationId: integration.integrationId, ...(view && { view }) })
       if (everySlate) onChanged?.()
       onAdded?.(connection)
