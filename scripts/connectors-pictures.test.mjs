@@ -20,6 +20,7 @@ import { sanitizeClientName } from '../web/app/imports/api/common/agent-label.mj
 import { cleanPhoto, PhotoRefused } from '../web/app/server/common/photo-clean.mjs'
 import { PICTURE_KINDS } from '../web/app/server/diagram-import/pictures.mjs'
 import { connectorSuggestions } from './connector-suggestions-world.mjs'
+import * as app from './fixtures/picture-in-use.mjs'
 
 const appRequire = createRequire(new URL('../web/app/package.json', import.meta.url))
 const sharp = appRequire('sharp')
@@ -220,6 +221,18 @@ test('stored pictures are removed again when the answer is not placed', async ()
   assert.equal(answer.items, 0)
   assert.equal(photos.stored.size, 0, 'nothing left in the file store')
   assert.equal(photos.removed.length, 1)
+})
+
+test('a picture in use is never cleared away: one an outside agent brought', async () => {
+  const answer = { content: [image(await png(100, 50))] }
+  const ask = (applyOperations) => makeWorld({ photos: { service: app.photoStore }, applyOperations }).ask(answer)
+  await app.begin()
+  await ask((_agent, { plan }) => app.landed('slates', { _id: 'slate1', nodes: plan.operations.filter((op) => op.photo).map((op) => ({ options: { image: op.photo.url } })) }))
+  assert.equal(await app.db.slates.countDocuments({}), 1, 'it is on the slate')
+  assert.deepEqual(await app.kept(), { files: 1, waits: 1 }, 'it stays, and is looked at again later')
+  await app.begin()
+  await ask(async () => { throw Object.assign(new Error('no'), { code: 'server_error' }) })
+  assert.deepEqual(await app.kept(), { files: 0, waits: 0 }, 'nothing was saved: it goes at once')
 })
 
 test('without a file store the picture is left out and said, the words still land', async () => {

@@ -140,8 +140,9 @@ export function releaseUploads(keys, options) {
 export const releaseSuggestedOn = (slateIds, keys) => uploadRemoval.gone(keys, slateIds).catch((error) => log('could not queue suggested uploads', { name: error?.name }))
 
 /**
- * One file a person took away on purpose (a photo added by link): gone at once, the CDN's copy too, when nothing names it.
- * Named by something still, or the store did not answer: queued like any other, so it goes when the last name does.
+ * One file a person took away on purpose (a photo added by link), or one whose adding did not go through (photos/store.js):
+ * gone at once, the CDN's copy too, when nothing names it. Named by something still, or the store did not answer: queued like
+ * any other, so it goes when the last name does.
  * Never throws.
  */
 export async function removeUploadNow(key) {

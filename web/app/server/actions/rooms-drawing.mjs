@@ -128,7 +128,7 @@ export async function drawJoinCard(principal, ctx, { room, slate, code, link, st
   // Drawn on another step than before: the step it left lets go of its ids.
   if (previous && previous.stepIndex !== stepIndex) await addToStep(deps, { slate, deck: await deckFor(deps, principal, slate), stepIndex: previous.stepIndex, remove: plan.noteIds })
   await rooms.setCard(room._id, { noteIds: plan.noteIds, stepIndex, pictureKey: stored.key })
-  if (previous?.pictureKey && previous.pictureKey !== stored.key) await Promise.resolve(deps.photos.remove?.(previous.pictureKey)).catch(() => {})
+  if (previous?.pictureKey && previous.pictureKey !== stored.key) await Promise.resolve(deps.photos.removeAtOnce?.(previous.pictureKey)).catch(() => {})
   return { noteIds: plan.noteIds, stepIndex }
 }
 

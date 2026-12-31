@@ -95,7 +95,7 @@ import { isStudentAccount } from '../../imports/api/common/classroom.mjs'
 import { fetchPublicImage } from '../common/safe-fetch.mjs'
 import { pictureReader } from '../diagram-import/reader-meteor'
 import { mountChatFiles } from '../chat-files/meteor'
-import { deleteStoredFile, readStoredObject, storedFileKey } from '../common/fileStore'
+import { readStoredObject, storedFileKey } from '../common/fileStore'
 import { createPublicPictureReader, createStoredPictureReader } from '../common/stored-picture.mjs'
 import { findFontsDir } from '../infographics/export.mjs'
 import { vendorIconAt } from '../../imports/api/common/vendor-icons/index.mjs'
@@ -496,7 +496,7 @@ export const deps = {
     // Video posters in a plan must be ones this app stored (slate-operations.mjs).
     posterAllowed: (url) => posterAllowedFor(Meteor.settings)(url),
     // slates.addPhoto (actions/photos.mjs): cleaned (no location data), stored in the one file store
-    // under the editor's upload names, removed again when its note is not saved.
+    // under the editor's upload names, removed again when its note is not saved and nothing names it.
     photos: photoStore,
     // photoLinks.* (actions/photo-links.mjs): photos people add through a link.
     photoLinks,
@@ -509,7 +509,7 @@ export const deps = {
     pictures: {
       search: async (principal, input) => searchPicturesFor(await pictureUser(principal), input, { careful: principal.kind === 'agent' }),
       take: async (principal, input) => usePicture({ user: await pictureUser(principal), ...input, careful: principal.kind === 'agent' }),
-      remove: (key) => deleteStoredFile(key),
+      remove: photoStore.remove,
     },
     // A photo this install keeps, for the editable PowerPoint file (common/stored-picture.mjs): read from its own
     // storage, never fetched over the network.

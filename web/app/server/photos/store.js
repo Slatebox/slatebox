@@ -5,6 +5,7 @@ import { cleanPhoto } from '../common/photo-clean.mjs'
 import { deleteStoredFile, newUploadKey, storedFileBase, storeFile } from '../common/fileStore'
 import { createHourlyLimit } from '../media/media-lookup.mjs'
 import { PICTURE_KINDS } from '../diagram-import/pictures.mjs'
+import { removeUploadNow } from '../upload-removal'
 import { PHOTO_LIMITS } from '../actions/photos.mjs'
 
 // A stored photo's address as a note names it: https in full; a self-host served over plain http
@@ -27,6 +28,10 @@ export const photoStore = Object.freeze({
     const url = dryRun ? `${storedFileBase()}/${key}` : await storeFile({ body: bytes, key, contentType: type })
     return { key, url: photoAddress(url) }
   },
-  remove: (key) => deleteStoredFile(key),
+  // One whose adding did not go through: gone at once when nothing names it. An error is no proof that nothing was saved, so a
+  // photo that something names, or that can't be asked about, stays and is looked at again later.
+  remove: removeUploadNow,
+  // One that must stop opening whatever names it: a join card's old code.
+  removeAtOnce: (key) => deleteStoredFile(key),
   limit: createHourlyLimit({ perHour: PHOTO_LIMITS.perHour }),
 })

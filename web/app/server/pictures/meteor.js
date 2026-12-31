@@ -7,7 +7,7 @@ import { FetchRefused, IMAGE_TYPES, safeFetch } from '../common/safe-fetch.mjs'
 import { cleanPhoto } from '../common/photo-clean.mjs'
 import { drawPicture } from '../common/picture-worker.mjs'
 import { isRasterImage } from '../common/upload-kinds.mjs'
-import { deleteStoredFile, newUploadKey, storeFile, storedFileBase } from '../common/fileStore'
+import { newUploadKey, storeFile, storedFileBase } from '../common/fileStore'
 import { createWindowQuota } from '../actions/rate-limit.mjs'
 import { withFileCredit } from './file-credit.mjs'
 import { PROJECT_CONTACT, openverseKeys, pictureContact, pictureSwitches } from './choice.mjs'
@@ -94,5 +94,3 @@ export async function keepPicture({ userId, id, dryRun = false, careful = false,
   const url = dryRun ? `${storedFileBase()}/${key}` : await storeFile({ body: taken.bytes, key, contentType: taken.type })
   return { key, url: shownAddress(url), stored: url, width: taken.width, height: taken.height, credit: taken.credit }
 }
-
-export const dropPicture = (key) => deleteStoredFile(key)

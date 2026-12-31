@@ -544,6 +544,6 @@ test("one name for every upload: the editor's and the phone's, which images.remo
   assert.match(mount, /photoStore = Object\.freeze\(\{\s*clean: \(bytes, \{ who \} = \{\}\) => cleanPhoto\(bytes, \{ who \}\),/);
   assert.match(mount, /const key = newUploadKey\(userId, ext\)/);
   assert.match(mount, /storeFile\(\{ body: bytes, key, contentType: type \}\)/);
-  assert.match(mount, /remove: \(key\) => deleteStoredFile\(key\)/);
+  assert.match(mount, /\n  remove: removeUploadNow,\n/, "through the look at who names it (scripts/picture-in-use.test.mjs)");
   assert.match(mount, /limit: createHourlyLimit\(\{ perHour: PHOTO_LIMITS\.perHour \}\)/);
 });

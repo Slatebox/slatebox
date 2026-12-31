@@ -67,6 +67,7 @@ export function roomsWorld({ on = true, live = true } = {}) {
         return { key, url: `/files/${key}` }
       },
       async remove(key) { removedFiles.push(key); files.delete(key) },
+      async removeAtOnce(key) { removedFiles.push(key); files.delete(key) },
     },
     photoAllowed: (url) => typeof url === 'string' && files.has(url.replace(/^\/files\//, '')),
     latestPresentation: async (shareId, userId) => (shareId === SHARE && userId === HOST ? structuredClone(deck) : null),
