@@ -82,9 +82,9 @@ const NOUN = new RegExp(`^${A}\\s+(?:(?!${A}\\s)[\\p{L}'’-]+\\s+){0,3}?(?:${BO
 const END = new RegExp(`(?<=^|[\\s,;])${AND}\\s*(?:also|auch|también|aussi)?\\s*$`, 'iu'), BEGIN = new RegExp(`^[\\s,;]*${AND}\\s+`, 'iu')
 const ABOUT = /^\s+(?:for|about|on|für|zum|zur|am|para|sobre|pour|sur)(?!\p{L})/iu, ABOUT_IT = /(?<!\p{L})(?:for|about|to|für|zum|zur|para|sobre|pour|sur)(?!\p{L})/iu
 // ("for the team" says who works with it, not what the two are about)
-const WHO = /^\s+\p{L}+\s+(?:(?:the|our|my|all|das|die|den|unser\p{L}*|el|la|los|las|nuestr\p{L}+|l[’']|les?|nos|notre)\s*)?(?:teams?|staff|crew|helpers?|volunteers?|us|me|everyone|committee|helfer\p{L}*|mitarbeiter\p{L}*|uns|equipo|voluntari\p{L}+|personal|équipe|bénévoles|nous)(?!\p{L})/iu
+const WHO = /^\s+\p{L}+\s+(?:(?:the|our|my|all|das|die|den|unser\p{L}*|el|la|los|las|nuestr\p{L}+|l[’']|les?|nos|notre)\s*)?(?:teams?|staff|crew|helpers?|volunteers?|(?:two|three|four|five|six|all|both) of us|us|me|everyone|committee|helfer\p{L}*|mitarbeiter\p{L}*|uns|equipo|voluntari\p{L}+|personal|équipe|bénévoles|nous)(?!\p{L})/iu
 // "for the team please", "for the team too", "for the team with the jobs until then": no word of the design's
-const ONLY_MANNERS = /^\s+(?:(?:please|too|also|as well|thanks|thank you|bitte|auch|danke|por favor|también|gracias|s[’']il (?:vous|te) pla[iî]t|aussi|merci)(?:\s+(?:please|thanks|bitte|danke|gracias|merci))?|with (?:the|all the|their|our) (?:jobs|tasks|chores|to-dos|steps)(?: until then)?)[.!]?$/iu
+const ONLY_MANNERS = /^\s+(?:(?:please|too|also|as well|thanks|thank you|bitte|auch|danke|por favor|también|gracias|s[’']il (?:vous|te) pla[iî]t|aussi|merci)(?:\s+(?:please|thanks|bitte|danke|gracias|merci))?|with (?:the|all the|their|our) (?:jobs|tasks|chores|to-dos|steps)(?: until then)?|(?:for|on|until|before) (?:it|then|that day|the day))[.!]?$/iu
 // a number, a day, a place, an address or a price; and what is in it or free: words that may be the design's though no comma parts them
 const FACT = /[\d@$€£"“”„«»]|\p{L}\.\p{L}|(?<!\p{L})(?:at|in|im|bei|en|à)(?!\p{L})|(?<!\p{L})(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|(?:mon|diens|donners|frei|sams|sonn)tag|mittwoch|lunes|martes|miércoles|jueves|viernes|sábado|domingo|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|tomorrow|tonight|morgen|mañana|demain)s?(?!\p{L})/iu
 const SAYS = /(?<!\p{L})(?:contain|allerg|traces?|warn|enth[aä]lt|spuren|contien|trazas|free|gratis|gratuit|kostenlos|(?:that|is|are|was|has|have|says?|notes?|notices?|reading|dass|ist|sind|hat|hinweis|que|es|son|hay|nota|est|sont)(?!\p{L}))/iu
@@ -93,6 +93,55 @@ const FOOD = /(?<!\p{L})(?:(?:pea|wal|hazel)?nuts?|almonds?|milk|dairy|eggs?|whe
 const HOLDS = /(?<!\p{L})(?:with|mit|con|avec)(?!\p{L})/iu, STOP = /\s*[\n\r]|[,;:(]|\s*[-–—](?=\s)/u
 // any other mark: a stroke, a bullet, a small picture. What it parts nobody can say
 const MARK = /[^\p{L}\p{M}\p{N}\s'’./-]|(?<!\p{L})\/|\/(?!\p{L})/u, MORE = new RegExp(`(?<!\\p{L})${AND.replace('|,|;', '')}(?!\\p{L})`, 'iu')
+// the columns a board of work has: two of them on a flyer are that board, drawn on it
+const COLUMNS = 'to[ -]?do|doing|in progress|done|backlog|blocked|zu tun|offen|in arbeit|erledigt|fertig|por hacer|pendientes?|en (?:curso|proceso)|haciendo|hecho|à faire|en cours|terminé|fait|a fazer|em (?:andamento|curso)|fazendo|feito|concluído|da fare|in corso|fatto|te doen|mee bezig|bezig|klaar'
+export const COLUMN = new RegExp(`^(?:${COLUMNS})$`, 'iu')
+// what surely belongs to the thing to work with, and is no word of the page: its columns ("with To do, Doing and Done"), its jobs
+// ("with bake, sell and clean up"), what stands behind its colon ("for the staff: Ana mornings, Ben Monday 9 to 12")
+const COLUMN_NEXT = new RegExp(`^(?:${COLUMNS})(?!\\p{L})`, 'iu'), BETWEEN = /^(?:\s*,\s*(?:(?:and|und|y|et|e|&)\s+)?|\s+(?:(?:and|und|y|et|e)|&)\s+)/iu, WITH_IT = /^\s*,?\s+(?:with|mit|con|avec)\s+/iu
+const FOR_IT = /^\s+(?:(?:for|about) (?:it|this|that)|dafür|para (?:ello|eso)|pour (?:ça|cela))(?!\p{L})/iu, BUDGET = /budgets?$/iu
+const OPENS = /(?<!\p{L})(?:open\p{L}*|entry|admission|welcome|bring|cash|rain|offen|geöffnet|eintritt|willkommen|abiert\p{L}*|entrada|bienvenid\p{L}*|ouvert\p{L}*|entrée|bienvenue)(?!\p{L})/iu
+// a name and when that person works; never a price, a way to reach somebody, a date or a day that begins the line
+const WORKS = /^(?!(?:mon|tues|wednes|thurs|fri|satur|sun)day|(?:mon|diens|donners|frei|sams|sonn)tag|mittwoch|lunes|martes|miércoles|jueves|viernes|sábado|domingo|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)(\p{Lu}\p{L}+)\s+[^$€£@"“”„«»]+$/iu, PAID = /[$€£@"“”„«»]|(?<!\p{L})(?:euros?|dollars?|pounds?)(?!\p{L})|\d{3}|\p{L}\.\p{L}/iu
+const TIMES = /\d{1,2}(?::\d\d)?\s?(?:am|pm|uhr|h|to|bis|-|–|a)(?!\p{L})|(?:day|tag|mittwoch|lunes|martes|miércoles|jueves|viernes|sábado|domingo|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)s?(?!\p{L})/iu
+// ("Ana morgens": when in the day)
+const PARTS = /(?<!\p{L})(?:mornings?|afternoons?|evenings?|nights?|weekends?|morgens?|vormittags?|mittags?|nachmittags?|abends?|mañanas?|tardes?|noches?|matins?|soirs?|après-midi)(?!\p{L})/iu
+const MONTH_DAY = /(?<!\p{L})(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|mai|juni|juli|okt|dez|ene|abr|mayo|ago|dic|juin|juillet|août)\p{L}*\.?\s+\d|\d{1,2}\.?\s+(?:de\s+)?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|mai|okt|dez|ene|abr|ago|dic|juin|août)/iu
+// ("a flyer, a timetable and a list of jobs": what stands before the last one, behind a comma)
+const BEFORE_IT = new RegExp(`,\\s*((?:an?|another|one|some|eine?n?|una?|une?)\\s+(?:(?!${A}\\s)[\\p{L}'’-]+\\s+){0,3}?(?:${BOARD}|${LIST})\\s*${AND}\\s*)$`, 'iu')
+/** Two such things or more in a row, "a timetable for the staff and a list of jobs": up to the name of the last, where nothing but who works with it stands between. */
+function chained(noun, tail) {
+  const who = WHO.exec(tail)?.[0] ?? '', joined = new RegExp(`^\\s*${AND}\\s*`, 'iu').exec(tail.slice(who.length))?.[0], next = joined && NOUN.exec(tail.slice(who.length + joined.length))?.[0]
+  if (!next || !SOME.test(next) || A_THING.test(next)) return noun
+  const all = `${noun}${who}${joined}${next}`
+  return chained(all, tail.slice(all.length - noun.length))
+}
+/** How much of what stands behind the name of the thing is surely its own: up to there, or 0. */
+function ownUntil(noun, tail) {
+  const who = WHO.exec(tail)?.[0].length ?? 0, said = (text) => SAYS.test(text) || FOOD.test(text) || OPENS.test(text)
+  const colon = /^\s*:\s*/.exec(tail.slice(who || (FOR_IT.exec(tail)?.[0].length ?? 0)))
+  if (colon) {
+    const from = (who || (FOR_IT.exec(tail)?.[0].length ?? 0)) + colon[0].length, end = from + (/[.!?](?=\s|$)|[;\n\r]/.exec(tail.slice(from))?.index ?? tail.length - from), held = tail.slice(from, end)
+    const items = held.split(/\s*,\s*(?!\d{3})(?:(?:and|und|y|et)\s+)?|\s+(?:and|und|y|et)\s+/iu).filter(Boolean), sums = BUDGET.test(noun)
+    return items.length && !said(held) && !MONTH_DAY.test(held) && items.every((one) => (sums ? !/[@"“”„«»]/.test(one) : !FACT.test(one) || (who > 0 && WORKS.test(one) && (TIMES.test(one) || PARTS.test(one)) && !PAID.test(one)))) ? end : 0
+  }
+  const holds = WITH_IT.exec(tail.slice(who))
+  if (!holds) return 0
+  const from = who + holds[0].length
+  let at = from, columns = 0
+  for (let next = from; ;) {
+    const column = COLUMN_NEXT.exec(tail.slice(next))
+    if (!column) break
+    columns += 1; at = next + column[0].length
+    const step = BETWEEN.exec(tail.slice(at))
+    if (!step) break
+    next = at + step[0].length
+  }
+  if (columns > 1) return at
+  // (three jobs or more, the last behind "and": where it ends is plain. "The jobs, food and music" is not)
+  const list = tail.slice(from), items = list.split(/\s*,\s*|\s+(?:and|und|y|et)\s+/iu)
+  return /^[^,]+(?:,[^,]+)+?,?\s+(?:and|und|y|et)\s+[^,]+$/iu.test(list) && items.length > 2 && !new RegExp(`^${A}\\s`, 'iu').test(list) && !said(list) && !MARK.test(list.replace(/,/g, ' ')) && items.every((one) => one.trim().split(/\s+/).length < 4 && !FACT.test(one)) ? tail.length : 0
+}
 /** Where the nth letter of a text stands, spaces not counted: the same place in their text as typed and with its spaces made one. */
 function placeOf(text, nth) {
   let at = 0
@@ -108,30 +157,34 @@ const letters = (text) => text.replace(/\s+/g, '').length
  * line ("..., everything contains nuts"), and in every doubt text is the whole: a number, a day, a place, a price, a second "and", what
  * something contains or says, a list that runs over commas. A line too many can be seen; one that is gone can't. What says what both
  * are about stays: "a task board for our open day, and a flyer" is a flyer for the open day. Null where nothing else is asked for,
- * where it may as well stand on the design, and where the words left name no design in an English request (design: one is settled already).
+ * where it may as well stand on the design, and where the words left name no design in an English request (design: one is being made, so
+ * nothing has to name it).
  */
 export function besideOf(text, { design = false } = {}) {
-  const whole = workPart(text)
-  if (!whole) return null
-  const said = String(text).trim(), flat = said.replace(/\s+/g, ' '), from = letters(flat.slice(0, flat.indexOf(whole)))
+  const last = workPart(text)
+  if (!last) return null
+  const said = String(text).trim(), flat = said.replace(/\s+/g, ' '), whole = `${BEFORE_IT.exec(flat.slice(0, flat.indexOf(last)))?.[1] ?? ''}${last}`, from = letters(flat.slice(0, flat.indexOf(whole)))
   const at = placeOf(said, from), to = placeOf(said, from + letters(whole) - 1) + 1, before = said.slice(0, at), after = said.slice(to), part = said.slice(at, to)
-  const [noun] = NOUN.exec(part) ?? [], tail = noun && part.slice(noun.length)
-  if (!noun || !SOME.test(noun) || /^\s*[:(]/.test(tail) || NO_BOARD.test(tail) || A_THING.test(noun) || SELLS.test(before) || designNamed(noun)) return null
-  const cut = STOP.exec(tail)?.index ?? tail.length, clause = tail.slice(0, cut), beyond = tail.slice(cut), about = ABOUT.test(clause) && !WHO.test(clause)
+  const [one] = NOUN.exec(part) ?? [], noun = one && chained(one, part.slice(one.length)), tail = noun && part.slice(noun.length)
+  if (!noun || !SOME.test(noun) || (/^\s*[:(]/.test(tail) && !ownUntil(noun, tail)) || NO_BOARD.test(tail) || A_THING.test(noun) || SELLS.test(before) || designNamed(noun)) return null
+  const own = ownUntil(noun, tail)
+  const cut = own || (STOP.exec(tail)?.index ?? tail.length), clause = tail.slice(0, cut), beyond = tail.slice(cut), about = !own && ABOUT.test(clause) && !WHO.test(clause)
   // "with To do, Doing and Done" is what the board holds, and nobody can say where it ends
   const [line] = /^,[^\n\r]*/.exec(beyond) ?? [''], list = (HOLDS.test(clause) || /^,\s+(?:with|mit|con|avec)\s/i.test(line)) && (MORE.test(line) || line.split(',').length > 2)
-  const first = END.test(before), head = before.replace(first ? END : /$^/, '').trimEnd().replace(/[,;]$/, ''), carried = about && !(first && (ABOUT_IT.test(head) || FACT.test(head)))
+  const first = END.test(before) || /[,;]\s*$/.test(before), head = before.replace(first ? END : /$^/, '').trimEnd().replace(/[,;]$/, ''), carried = about && !(first && (ABOUT_IT.test(head) || FACT.test(head)))
   // ("a budget of $200": the amount is the budget's)
-  const facts = /budgets?$/i.test(noun) ? clause.replace(/^\s+(?:of|von|de)\s+[$€£]?\s?\d[\d.,]*\s?(?:[$€£]|dollars?|euros?|pounds?)?/iu, ' ') : clause
+  // ("to fill in" is no place)
+  const facts = /budgets?$/i.test(noun) ? clause.replace(/^\s+(?:of|von|de)\s+[$€£]?\s?\d[\d.,]*\s?(?:[$€£]|dollars?|euros?|pounds?)?/iu, ' ') : clause.replace(/(?<!\p{L})to (?:fill|sign) (?:in|out|up)(?!\p{L})/iu, ' ')
   // (words right behind "for the team" with no mark between, as one dictates: nobody can say whose they are)
   const behind = WHO.test(clause) && clause.replace(WHO, '').replace(ONLY_MANNERS, '').trim()
-  const doubt = list || Boolean(behind) || /^[:(]/.test(beyond) || (!carried && (MORE.test(clause) || SAYS.test(clause) || FOOD.test(clause) || FACT.test(facts) || MARK.test(facts) || clause.trim().split(/\s+/).length > 9))
+  const doubt = !own && (list || Boolean(behind) || /^[:(]/.test(beyond) || (!carried && behind !== '' && (MORE.test(clause) || SAYS.test(clause) || FOOD.test(clause) || FACT.test(facts) || MARK.test(facts) || clause.trim().split(/\s+/).length > 9)))
   const name = !doubt ? clause : SAYS.test(clause) || FOOD.test(clause) || MARK.test(facts) ? '' : clause.slice(0, Math.min(...[HOLDS, MORE].map((sign) => sign.exec(clause)?.index ?? clause.length))).trimEnd()
   // (designNamed knows a design by its English name)
   const answer = (words) => (design || designNamed(words) || !/^(?:an?|another|one|some)\s/i.test(noun) ? { part: `${noun}${name}`.replace(/\s+/g, ' '), text: words.trim() } : null)
   if (doubt) return answer(said)
   const kept = `${carried ? clause : ''}${beyond}`
-  if (first) return answer(`${head}${kept}${after}`)
+  // ("..., apple pie $4. And a timetable for the staff.": one full stop is enough)
+  if (first) return answer(`${head}${kept}${/[.!?]$/.test(head) && !kept ? after.replace(/^\s*[.!?]+/, '') : after}`)
   // the work first: what it is for goes behind the design
   const rest = after.replace(BEGIN, ''), end = /[.!?](?=\s|$)|\s*[\n\r]/.exec(rest)?.index ?? rest.length
   return answer(`${before}${rest.slice(0, end)}${kept}${rest.slice(end)}`)

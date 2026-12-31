@@ -208,9 +208,23 @@ test('finished pages are made of what was said without the board, and the reply 
   assert.equal(notMadeYet(made.notYet), 'Not made yet: a board with the jobs until then. Ask for it after this.')
   assert.match(notMadeYet('eine Checkliste für die Helfer', 'de'), /^Noch nicht gemacht: Checkliste für die Helfer\./)
   assert.equal(notMadeYet(null), '')
-  // the plan of the start page makes the board itself: nothing is missing, and its drawing stays as it was
+  // the plan of the start page makes the board itself: nothing is missing, and no word of the board is on the page
   const planned = pagesContext(designOf('flyer'), BRIEF, slate(), NOW)
-  assert.deepEqual([planned.notYet, planned.words], [undefined, contextOf(designOf('flyer'), BRIEF, slate(), NOW).words])
+  assert.deepEqual([planned.notYet, planned.apart], [undefined, ['Opening Task Board']])
+  assert.doesNotMatch(planned.words, /task board|To do|Doing/)
+  assert.match(planned.words, /Saturday, May 8 at 9 am, 12 Mill Street, free coffee until noon/)
+})
+
+// The twelve requests for two things that were made on TEST with the real agent (2026-12-31): the wedding invitation printed the budget, the
+// menu the staff's hours, the door sign "Checklist for the three of us".
+test('twelve requests for two things: nothing of the second one is on the page, and it is named whole', () => {
+  const PAIRS = JSON.parse(readFileSync(new URL('./fixtures/twelve-pairs.json', import.meta.url), 'utf8'))
+  assert.equal(PAIRS.length, 12)
+  for (const { label, said, page, other } of PAIRS) {
+    const made = pagesContext(designOf(label), said, null, NOW)
+    assert.deepEqual([made.words, made.notYet ?? null], [page ?? said, other], said)
+  }
+  assert.deepEqual(besideOf('Plan our street party in Oak Lane: a flyer for the neighbors, a timetable and a list of jobs. The burgers contain sesame', { design: true }), { part: 'a timetable and a list of jobs', text: 'Plan our street party in Oak Lane: a flyer for the neighbors. The burgers contain sesame' })
 })
 
 test('the half that asks for the board is cut out of their own words, or not at all', () => {

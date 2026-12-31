@@ -37,7 +37,7 @@ import { textArea } from '../../imports/api/common/architecture/geometry.mjs'
 import { pageFields } from '../../imports/api/common/design/pages.mjs'
 import { cardOfResume, requestIn, wantsBoth } from '../../imports/api/common/make/resume-card.mjs'
 import settledDesign from '../../imports/api/common/design/settled.mjs'
-import { askedOf, besideOf, namesWork, withoutPlease, workToo } from '../../imports/api/common/make/pair.mjs'
+import { COLUMN, askedOf, besideOf, namesWork, withoutPlease, workToo } from '../../imports/api/common/make/pair.mjs'
 import { noteLeast } from '../../imports/api/common/solids/flag.mjs'
 import { quotingArt, waitingNotes } from '../../imports/api/common/waiting-notes.mjs'
 import { boardAreas } from '../actions/beside-boards.mjs'
@@ -188,14 +188,15 @@ export function designContext(design, message, board = null, now = new Date(), h
  */
 export function pagesContext(design, message, ...rest) {
   const whole = designContext(design, message, ...rest)
-  if (whole.apart) return whole
   const beside = besideOf(message, { design: true }), words = withoutPlease(beside?.text ?? message), things = askedOf(message, { design: true }).things
   // (one of the pages is that already)
   const made = (part) => whole.pieces?.some(({ label }) => new RegExp(`^\\S+ ${label}(?!\\p{L})`, 'iu').test(part))
   if (beside && made(beside.part)) return whole
+  // (the start page's plan makes it itself: it is on the slate, so nothing is missing, and it is no word of the page all the same)
+  if (whole.apart) return words === message ? whole : { ...designContext(design, words, ...rest), apart: whole.apart }
   const at = (part) => { const found = message.replace(/\s+/g, ' ').indexOf(part); return found < 0 ? Infinity : found }
   // every further thing is named: the one that was cut out by its whole name, any other as they said it
-  const notYet = [...things.filter((one) => !made(one) && !(beside && (beside.part.startsWith(one) || one.startsWith(beside.part)))), ...(beside ? [beside.part] : [])].sort((a, b) => at(a) - at(b))
+  const notYet = [...things.filter((one) => !made(one) && !(beside && (beside.part.includes(one) || one.startsWith(beside.part)))), ...(beside ? [beside.part] : [])].sort((a, b) => at(a) - at(b))
   const its = words === message ? whole : designContext(design, words, ...rest)
   return notYet.length ? { ...its, notYet: notYet.length > 1 ? notYet : notYet[0] } : its
 }
@@ -231,8 +232,6 @@ function notesOnIt(nodes, design) {
   return apart.size ? nodes.filter((node) => !apart.has(node?.options?.id)) : nodes ?? []
 }
 
-// the columns a board of work has: two of them on a flyer are that board, drawn on it
-const COLUMN = /^(?:to[ -]?do|doing|in progress|done|backlog|blocked|zu tun|offen|in arbeit|erledigt|fertig|por hacer|pendientes?|en (?:curso|proceso)|haciendo|hecho|à faire|en cours|terminé|fait|a fazer|em (?:andamento|curso)|fazendo|feito|concluído|da fare|in corso|fatto|te doen|mee bezig|bezig|klaar)$/iu
 /** The name of what is made apart that the drawing holds too, as a title or by a board's columns, or null. */
 function drawnTwice(nodes, design) {
   if (!design.apart) return null
