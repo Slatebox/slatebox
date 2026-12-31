@@ -31,6 +31,7 @@ import settledDesign from '../../imports/api/common/design/settled.mjs'
 import { designOf, plainDesign } from '../../imports/api/common/design/request.mjs'
 import { designRuns, startDesign, teamLogo } from '../design/meteor'
 import { holds, placeOn } from '../design/runs.mjs'
+import nameFirstPage from '../design/page-name.mjs'
 import { requireNamedTeam } from '../teams/named-team-meteor'
 import { KEEP_WHY } from '../../imports/api/common/conversation-preview.mjs'
 import { designContext } from '../exec/design-draft.mjs'
@@ -391,6 +392,9 @@ Meteor.methods({
 const noAgentHere = async (asked) => noAgentFor(await Meteor.userAsync(), asked)
 
 // Another take of the drawing previewed (change null), or the one shown changed in words. The new one joins the others.
+/** Somebody without an account: a real poll needs one (drawn-poll.mjs asks, only when a poll was asked for). */
+const isGuest = async (userId) => Boolean((await Meteor.users.findOneAsync({ _id: userId }, { fields: { isAnonymous: 1 } }))?.isAnonymous)
+
 async function redrawn(call, { board, shareId, p, change }) {
   const current = () => call.connection.slateboxCanvasPreview === p && !p.kept && p.until >= Date.now()
   const user = await Meteor.userAsync()
@@ -499,11 +503,11 @@ async function revised(call, { board, shareId, message, history, selection, view
       const answer = await runAIAction(CANVAS_ASK_METER, async () => {
         await draftPlace()
         try {
-          const answer = await conversation.preview({ principal, shareId, board, message, typed: was.design ? null : message, history, useAI: true, id, design: was.design ?? null, selection, view, waiting, was: was.writes, files, fromFile: Boolean(was.mayOpen), model: modelFor(shareId, 'canvas', call.userId) })
+          const preview = await conversation.preview({ principal, shareId, board, message, typed: was.design ? null : message, history, useAI: true, guest: () => isGuest(call.userId), id, design: was.design ?? null, selection, view, waiting, was: was.writes, files, fromFile: Boolean(was.mayOpen), model: modelFor(shareId, 'canvas', call.userId) })
           // the slate moved on meanwhile (a teammate): nobody sees this one, the page asks again for the slate as it is, and that is the ask that counts
-          if (!answer.reply) await stillThere().catch(async (error) => { await giveBack(call.userId, answer.planIds); throw error })
-          if (answer.nothing) markNothingMade()
-          return answer
+          if (!preview.reply) await stillThere().catch(async (error) => { await giveBack(call.userId, preview.planIds); throw error })
+          if (preview.nothing) markNothingMade()
+          return preview
         } catch (error) {
           if (error instanceof ChatUnavailable || error?.error === 'stale') markNothingMade()
           throw error
@@ -602,8 +606,10 @@ async function put(call, { shareId, board, id, p, design = null, fence = null })
   // Only for a Keep that changed the drawing alone: one that added a board (add_component, a workshop edit)
   // opens it the way it always has.
   if (!drawingOnly) return true
+  // A title is optional. A timeout must never invite another save of a page already kept.
+  const pageName = design && fence && await nameFirstPage(slates, { board, userId: call.userId, id, writes: p.writes }).catch(() => null)
   const stored = await slates.findOne({ _id: board._id }, { projection: { nativeConversationRevision: 1 } })
-  return { revisions, nativeConversationRevision: stored?.nativeConversationRevision ?? 0 }
+  return { revisions, nativeConversationRevision: stored?.nativeConversationRevision ?? 0, ...(pageName && { pageName }) }
 }
 
 // What was made for an empty slate, put on it, once: by its page, or by itself when that page is gone. → { landed } or { waits }
@@ -815,7 +821,7 @@ Meteor.methods(onSlates({
         }
         let chosen = false
         try {
-          const answer = await conversation.preview({ principal, shareId, board, message, typed: design ? null : message, history, useAI, id, design, selection, view, model: useAI ? modelFor(shareId, 'canvas', this.userId) : null, files,
+          const answer = await conversation.preview({ principal, shareId, board, message, typed: design ? null : message, history, useAI, guest: () => isGuest(this.userId), id, design, selection, view, model: useAI ? modelFor(shareId, 'canvas', this.userId) : null, files,
             picture: picture && !does, actions: useAI && designHere() ? createDesignActions({ board, pageId: view?.pageId, selection, does }) : null })
           chosen = answer.picture === true
           // (the slate moved on meanwhile: what was made for it is not shown, and not counted)

@@ -87,3 +87,16 @@ test('a drawing over notes somebody wrote changes none of their words; a templat
     assert.deepEqual(sent.filter((type) => type === 'onNodeTextChanged'), changed)
   }
 })
+
+test('a page made on an empty slate is called by its headline: its largest words, top to bottom, never a sentence', async () => {
+  const { headlineName } = await import('../web/app/imports/api/common/first-note-words.mjs')
+  const note = (text, fontSize, yPos, xPos = 0) => ({ options: { text, fontSize, xPos, yPos } })
+  const flyer = [note('', 0, 0), note('Saturday, 9 to 1', 34, 700), note('BAKE SALE', 120, 300), note('Lincoln School', 110, 200), note('$2', 34, 900)]
+  assert.equal(headlineName(flyer), 'Lincoln School BAKE SALE')
+  assert.equal(headlineName([note('50%', 200, 0), note('Summer sale', 60, 300), note('Until June 4', 20, 400)]), 'Summer sale', 'a number alone is no name')
+  // nothing stands out, a sentence in large letters, or no words at all: the slate keeps the name it has
+  assert.equal(headlineName([note('One', 20, 0), note('Two', 20, 50)]), '')
+  assert.equal(headlineName([note('Come along and bring everybody you know to our big party', 90, 0), note('6 pm', 20, 90)]), '')
+  assert.equal(headlineName([]), '')
+  assert.equal(headlineName(), '')
+})

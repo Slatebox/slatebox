@@ -25,6 +25,8 @@ import { placeArt } from '../../imports/api/common/design-art/plan.mjs'
 import { wordsLost } from './words-lost.mjs'
 import { deriveKey, newExecId as defaultExecId } from './keys.mjs'
 import { execChat } from '../methods/ai/exec-chat.mjs'
+import { roomsHere } from '../../imports/api/common/rooms/flag.mjs'
+import { pollAsked, withDrawnPoll } from '../../imports/api/common/drawn-poll.mjs'
 import { bracketDrawing, bracketWhy, placeholderDrawing, placeholderWhy, unbracketOperations } from '../../imports/api/common/draft-placeholders.mjs'
 import { readGiven } from './design-words.mjs'
 import { withinAddresses } from '../common/only-addresses.mjs'
@@ -467,7 +469,7 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
   // files: what is attached to the message, read (chat-files/prompt.mjs): data for the agent, and given as much as their words.
   // fromFile: a preview changed further whose own message had a file.
   // waiting: the preview that this message changes (waiting.mjs waitingOf): what is drafted takes its place, whole. was: its writes.
-  async function drafted({ principal, shareId, board, message, typed = null, history = [], useAI, id, model, selection = null, view = null, picture = false, design: settled = null, actions = null, files = null, fromFile = false, waiting = null, was = null }, draft) {
+  async function drafted({ principal, shareId, board, message, typed = null, history = [], useAI, id, model, selection = null, view = null, picture = false, design: settled = null, actions = null, files = null, fromFile = false, waiting = null, was = null, guest = async () => false }, draft) {
     // What is made from a file opens only the addresses the person wrote, here and when it is kept, and its record keeps none of
     // its words: with a file in this message or in one that goes along (history), or from a plan the agent wrote after reading
     // one (start/interview-core.mjs).
@@ -548,6 +550,13 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
       calls = outcome.result.calls
       provider = 'ai'
       canvas = canvasOfWrites(board, writes, shareId)
+      // a poll they asked for in this request, and a drawing came. The first one a talk makes is asked for by the page, in the agent's words: theirs stand in the talk
+      if (!design && writes.some((write) => write.method === 'slates.applyOperations')) {
+        const start = board.options?.startTalk
+        const talked = start?.state === 'built' && start.drawBrief === String(message).trim() && typeof start.brief === 'string' ? start.brief : null
+        const ask = talked ?? typed ?? message
+        if (pollAsked(ask)) tell = withDrawnPoll(tell, { ask, rooms: roomsHere(), guest: await guest().catch(() => false) })
+      }
       // a design is shown as it will be, one line round its page
       const frame = design && designFrame(canvas?.nodes)
       if (frame) canvas = { ...canvas, design: frame }

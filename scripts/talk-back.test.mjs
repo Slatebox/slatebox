@@ -4,10 +4,29 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { PANE_WORDS, askedLast, bringsBack, eitherAnswer, stopsIt, typedAnswer } from '../web/app/imports/api/common/ask-pane.mjs'
 import { canPlay, previewSaid, previewShownLine } from '../web/app/imports/api/common/conversation-preview.mjs'
-import { chatUnavailableWords, keptReply, previewWaitWords, eitherWaitWords } from '../web/app/imports/api/common/chat-words.mjs'
+import { isDone } from '../web/app/imports/api/common/talk-sent.mjs'
+import { ON_THE_SLATE, chatUnavailableWords, keptReply, previewWaitWords, eitherWaitWords } from '../web/app/imports/api/common/chat-words.mjs'
 import { TELL_MOST, tellOf, withTell } from '../web/app/server/exec/tell.mjs'
 import { previewPlayRow, slateWith } from '../web/app/imports/ui/components/presentations/previewPlay.mjs'
 import { publishedLook } from '../web/app/imports/ui/components/presentations/libraryPlay.mjs'
+
+test('the confirmation follows a short reply, even with decomposed accents or an English weekday', () => {
+  const replies = {
+    en: ['To do', 'You can do this tomorrow.', 'We’re open Mon, Wed, Fri.', 'Mon, 9 am', '42 × 80 cm'],
+    fr: ['Voici votre affiche.', 'J’ai préparé votre invitation.', 'J’ai placé votre logo en haut.'],
+    es: ['He preparado tu invitación.', 'Agregué dos notas.', 'Aquí tienes tu mapa.', 'Tu invitación está lista.', 'He puesto la fecha debajo del título.'],
+    de: ['Ich habe deinen Flyer vorbereitet.', 'Hier ist dein Plan.', 'Ich habe zwei Notizen hinzugefügt.'],
+    pt: ['Aqui está seu convite.', 'Criei o seu convite.', 'Adicionei duas notas.', 'Seu cartaz está pronto.', 'Mudei as cores.', 'O título está no centro.', 'Coloquei a data em cima.'],
+  }
+  for (const [language, phrases] of Object.entries(replies)) {
+    for (const phrase of phrases) {
+      const tell = phrase.normalize('NFD')
+      const reply = keptReply({ tell })
+      assert.ok(reply.endsWith(ON_THE_SLATE[language]), phrase)
+      assert.ok(isDone({ reply }), phrase)
+    }
+  }
+})
 import { pageDeck } from '../web/app/imports/ui/components/presentations/designPlay.mjs'
 import { canvasOfWrites } from '../web/app/server/exec/conversation.mjs'
 import { chatPrompts } from '../web/app/server/methods/ai/exec-chat.mjs'
@@ -81,6 +100,24 @@ test('the card and the talk say it; after Keep the talk still knows', () => {
   assert.match(previewSaid(draft), /I put the steps in two rows/)
   assert.equal(keptReply(draft), 'Done. 5 notes move. I put the steps in two rows, so each one can be read.')
   assert.equal(keptReply({ ...draft, what: [] }), 'I put the steps in two rows, so each one can be read. It’s on your slate now.')
+})
+
+test('what is said once a drawing is on the slate ends in the language it began in, and still counts as done', () => {
+  const landed = (tell) => keptReply({ canvas: { nodes: [{ options: {} }] }, tell })
+  assert.equal(landed('Der Ablauf hat fünf Schritte, und die Kasse steht am Ende.'), 'Der Ablauf hat fünf Schritte, und die Kasse steht am Ende. Es steht jetzt auf deinem Slate.')
+  assert.equal(landed('El menú para la semana, con las compras por día.'), 'El menú para la semana, con las compras por día. Ya está en tu slate.')
+  assert.match(landed('The wardrobe is 2.36 m high and fits under the ceiling.'), /ceiling\. It’s on your slate now\.$/)
+  for (const [language, end] of Object.entries(ON_THE_SLATE)) assert.ok(isDone({ reply: `A. ${end}` }), language)
+  // nothing said by the agent: how much was drawn, in the language of the notes
+  const notes = { labels: ['Die Bestellung kommt an', 'Prüfen und packen', 'Mit der Post versenden', 'Der Kunde bekommt die Ware', 'Ist alles da?', 'Eine Nachfrage'], links: 5 }
+  assert.equal(keptReply(notes), '6 Notizen gezeichnet, mit 5 Verbindungen.')
+  assert.equal(keptReply({ labels: ['The order', 'Check and pack', 'Ship', 'Call', 'Done', 'Bill'], links: 1 }), 'Drew 6 notes, with 1 connection.')
+})
+
+test('a question in the request is answered in words, first, with the number', () => {
+  const told = withTell({ parameters: { type: 'object', properties: {}, required: [] } }).parameters.properties.tell.description
+  assert.match(told, /When they asked a question \(how much, how many, which one, does it fit\), answer it first, with the number/)
+  assert.match(told, /Always give it with a new drawing/)
 })
 
 test('the agent is given the whole of the talk that is sent, not its last two turns', () => {

@@ -10,6 +10,7 @@ import { selectedFacts } from '../../../imports/api/common/design/selected-facts
 import { promptText } from '../../ai-control/prompts/index.mjs'
 import { groupPlanErrors, planErrorHints, planErrorsOf } from 'slateboxjs/operations'
 import { infographicsHere } from '../../../imports/api/common/infographics/flag.mjs'
+import { roomsHere } from '../../../imports/api/common/rooms/flag.mjs'
 import { CREDIT_REFUSALS } from '../../../imports/api/common/native-canvas-conversation.mjs'
 import { designHere } from '../../../imports/api/common/design/flag.mjs'
 import { infographicAsk } from '../../../imports/api/common/start-goals.mjs'
@@ -42,6 +43,8 @@ export function chatSystemValues(manifest, shareId, { designs = null } = {}) {
     declarations: declarations.join('\n\n'),
     // the infographic line only where infographics are turned on (infographics/flag.mjs)
     infographics: infographicsHere(),
+    // the way to a real poll only where people can join by phone (rooms/flag.mjs)
+    rooms: roomsHere(),
     // a flyer, a card (design-draft.mjs createDesigns): drawn on a page of its own, with their words and nothing else
     ...(designs && { designs: true, ...(designs.settled ? { design: true } : { pages: pageLines() }) }),
   }

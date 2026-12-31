@@ -1,5 +1,6 @@
 // How much of a talk goes along with a message to Slatebox's agent: the one rule for both conversations (a plain slate's and a
 // board's) and for the server methods that take it. By size, not by count: a flyer told in ten short messages is told whole.
+import { ON_THE_SLATE } from './chat-words.mjs'
 import { PAST_CLAIM } from './preview-words.mjs'
 import { MESSAGE_MAX, fitsWords, lengthOf } from './words-limit.mjs'
 
@@ -19,7 +20,7 @@ const QUOTED = /“[^”]*”|"[^"]*"/g
 /** Whether an answer of the agent's asks something. A name with a question mark in it does not. */
 export const asksBack = (reply) => String(reply ?? '').replace(QUOTED, '').includes('?')
 /** Whether a turn ended with something on the slate, by its own words (chat-words.mjs keptReply, landed or kept): what was asked there is done. */
-export const isDone = ({ reply } = {}) => typeof reply === 'string' && !asksBack(reply) && (PAST_CLAIM.test(reply) || /^Done\. /.test(reply) || /\bIt’s on your slate now\./.test(reply))
+export const isDone = ({ reply } = {}) => typeof reply === 'string' && !asksBack(reply) && (PAST_CLAIM.test(reply) || /^Done\. /.test(reply) || Object.values(ON_THE_SLATE).some((end) => reply.endsWith(end)) || /\bIt’s on your slate now\./.test(reply))
 
 const sizeOf = (turns) => turns.reduce((sum, { message, reply }) => sum + lengthOf(message) + lengthOf(reply), 0)
 const short = (text, most) => (text.length > most ? `${text.slice(0, most - 1).trimEnd()}…` : text)

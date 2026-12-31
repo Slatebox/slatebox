@@ -382,6 +382,8 @@ test('a design made in steps lands when its page has it, and waits when somethin
   const end = await until(() => at.call('canvasConversation.designProgress', 'share1', run.id, 0), ({ state }) => state !== 'running')
   const { landed } = await at.call('canvasConversation.land', 'share1', run.id, end.n)
   assert.equal(landed.revisions.length, 1)
+  assert.equal(landed.pageName, 'Free croissants')
+  assert.equal((await slate()).options.name, landed.pageName)
   assert.deepEqual((await slate()).nodes.filter(({ options }) => options.page).length, 1)
   assert.deepEqual(made(), [['ana', 'made', 'design']])
   await set({ nodes: [] })
@@ -389,6 +391,23 @@ test('a design made in steps lands when its page has it, and waits when somethin
   await set({ nodes: [note()] })
   assert.deepEqual(await at.call('canvasConversation.land', 'share1', next.id, last.n), { waits: {} })
   assert.deepEqual(await texts(), ['A thought'])
+})
+
+test('a title typed while a design was being made survives the save and a second delivery', async () => {
+  Meteor.settings.design = { on: true, steps: { on: 'everyone' } }
+  Meteor.settings.public.design = { on: true }
+  await set({ 'options.startTalk': { drawBrief: REQUESTS.bakery, design: ['post'] } })
+  const at = tab(), run = await ask(at, REQUESTS.bakery)
+  const end = await until(() => at.call('canvasConversation.designProgress', 'share1', run.id, 0), ({ state }) => state !== 'running')
+  await set({ 'options.name': 'Approved for Saturday' })
+  const save = () => at.call('canvasConversation.land', 'share1', run.id, end.n)
+  const { landed } = await save()
+  assert.equal(landed.revisions.length, 1)
+  assert.equal(landed.pageName, undefined)
+  assert.deepEqual((await save()).landed, landed)
+  const board = await slate()
+  assert.equal(board.options.name, 'Approved for Saturday')
+  assert.equal(board.nodes.filter(({ options }) => options.page).length, 1)
 })
 
 test('a board lands, names the slate, and Undo gives the empty slate back in one step', async () => {

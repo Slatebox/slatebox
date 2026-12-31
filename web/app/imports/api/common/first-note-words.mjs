@@ -26,6 +26,21 @@ export function firstNoteWords({ asked, title, about } = {}) {
   return start && start !== longer ? `${start}…` : start
 }
 
+export const untitledSlateName = name => typeof name !== 'string' || !name.trim() || /^untitled( slate)?$/i.test(name.trim())
+
+/**
+ * The name a page made on an empty slate (a flyer, an invitation) gives it: its headline, the words in the largest letters, top to bottom
+ * where a design splits them. '' where no words stand out, or where they are too long for a name.
+ */
+export function headlineName(notes) {
+  const said = (notes ?? []).map(({ options: o = {} }) => ({ text: words(o.text), size: Number(o.fontSize) || 0, x: Number(o.xPos) || 0, y: Number(o.yPos) || 0 })).filter(({ text, size }) => size > 0 && /\p{L}/u.test(text))
+  const most = Math.max(0, ...said.map(({ size }) => size))
+  const large = said.filter(({ size }) => size > most * 0.8)
+  if (!large.length || large.length === said.length && said.length > 1) return ''
+  const line = large.sort((a, b) => a.y - b.y || a.x - b.x).map(({ text }) => text).join(' ')
+  return short(line) ? line : ''
+}
+
 /** How the first note was made, to tell later whether somebody touched it (ui/components/ai/drawing.mjs): its height, and the rest as one string. */
 export function noteLook(note) {
   const { height, ...rest } = note?.v2?.options ?? note?.options ?? {}

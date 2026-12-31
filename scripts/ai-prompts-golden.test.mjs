@@ -46,6 +46,11 @@
 // points planned (presentation.points, presentation.points.user, tool.plan-presentation-points: presentations.js
 // planDeckPointsFor), so two sites were recorded new (presentation:points, presentation:pointsBrief) with
 // `node --import ./scripts/one-engine.mjs scripts/ai-request-golden.mjs --prompts`; every other site kept its bytes.
+// A drawing is called a drawing (2026-12-30): exec.chat.system says that notes do nothing by themselves (no tally, no code, no tap to
+// vote) and tool.talk_plan never calls a slate live, so exec:first, exec:fix, exec:noChange and the three start:talk sites were
+// captured again; the word diff is those sentences, and every other site kept its bytes.
+// The same day: a question in the request is answered first in what is said beside the drawing (exec/tell.mjs); exec:first, exec:fix and
+// exec:noChange recorded again, that sentence their only change.
 // Bracketed blanks (fix/walk-followups-c19, 2026-12-06): exec.chat.system says to write real content in every note and
 // never leave a blank in square brackets ([Name], [Metric 1]) for the person to fill in (c19 PROD walk: the four-quarter
 // roadmap came back full of them), so exec:first, exec:fix and exec:noChange were captured again with

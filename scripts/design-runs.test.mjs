@@ -15,7 +15,8 @@ import { kindIn } from '../web/app/server/design/given.mjs'
 import { tooDear } from '../web/app/server/design/budget.mjs'
 import { designConfig } from '../web/app/server/design/config.mjs'
 import { createRunStore, LEFT_MS, QUIET_MS } from '../web/app/server/design/run-store.mjs'
-import { createDesignRuns, placeOn } from '../web/app/server/design/runs.mjs'
+import { createDesignRuns, placeOn, writesFor } from '../web/app/server/design/runs.mjs'
+import nameFirstPage from '../web/app/server/design/page-name.mjs'
 import { pictureOf, pixelsOf } from '../web/app/server/design/picture.mjs'
 import { watchDesign } from '../web/app/imports/api/common/design/watch.mjs'
 import { designEndWords, designStepWords, designWordNotes, keptReply } from '../web/app/imports/api/common/chat-words.mjs'
@@ -61,6 +62,38 @@ async function world({ which = 'bakery', overrides, meter = {}, config = {}, now
 const free = { person: { included: false }, address: '203.0.113.9' }
 const agentDay = (w) => w.stores.counters.get(`user:u1:${dayKey(NOW)}`) ?? {}
 const kinds = (w) => [...w.events.values()].reduce((all, event) => ({ ...all, [event.route]: (all[event.route] ?? 0) + 1 }), {})
+
+test('a design names the original empty slate once and never writes over a concurrent rename or a later save', async () => {
+  const board = { _id: 'b1', userId: 'u1', options: { name: 'Untitled slate' }, nodes: [], nativeConversationRevision: 4 }
+  const note = (id, text, fontSize, y) => ({ kind: 'add_nodes', ids: [id], text, style: { fontSize }, x: 0, y, width: 250, height: 75 })
+  const parts = [note('frame', '', 1, 0), note('title', 'Garden club', 48, 15), note('when', 'Friday at noon', 16, 90)]
+  const saved = { ...board, lastNativeCanvasProposal: { id: 'chosen', uid: 'u1' }, nativeConversationRevision: 5 }
+  for (const pages of [true, false]) {
+    const writes = writesFor({ message: 'A flyer', label: 'flyer' }, parts, board, 'share1', { pages })
+    const args = { board, userId: 'u1', id: 'chosen', writes }
+    const slates = createMemoryCollection()
+    await slates.insertOne(structuredClone(saved))
+    assert.equal(await nameFirstPage(slates, args), 'Garden club')
+    assert.equal((await slates.findOne({ _id: board._id })).options.name, 'Garden club')
+    assert.equal(await nameFirstPage(slates, args), null, 'another delivery cannot name it again')
+    for (const later of [
+      { options: { name: 'The title our team picked' } },
+      { nativeConversationRevision: 6 },
+      { lastNativeCanvasProposal: { id: 'another', uid: 'u1' } },
+      { userId: 'u2' },
+    ]) {
+      const after = { ...saved, ...later }
+      const next = createMemoryCollection()
+      await next.insertOne(structuredClone(after))
+      assert.equal(await nameFirstPage(next, args), null)
+      assert.deepEqual(await next.findOne({ _id: board._id }), after)
+    }
+    const mustNotWrite = { updateOne: () => assert.fail('unexpected title change') }
+    for (const before of [{ userId: 'else' }, { nodes: [{}] }, { options: { name: 'Already named' } }]) {
+      assert.equal(await nameFirstPage(mustNotWrite, { ...args, board: { ...board, ...before } }), null)
+    }
+  }
+})
 
 test('a design is one free request, charged once there is something to show, and its hold goes back', async () => {
   const { w, runs, start } = await world({ meter: free })

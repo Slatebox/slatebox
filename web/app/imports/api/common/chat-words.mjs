@@ -2,6 +2,7 @@
 // Went well, Change and Try, up to three cards each." rather than a log line ("Added Retro · Went
 // well holds 3. Change holds 3."). Pure, so the words are tested (scripts/first-minute.test.mjs).
 
+import replyLanguage from './reply-language.mjs'
 import { agentOutWords, SAYS_OUT } from './agent-out-words.mjs'
 
 const NUMBERS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten']
@@ -84,6 +85,16 @@ const infographicTitle = (draft) => {
 
 const plainTitle = (title) => String(title || 'a drawing').replace(/[.!?]+$/, '')
 
+/** The end of what the agent said of its own drawing, in the language it said it in. */
+export const ON_THE_SLATE = Object.freeze({ en: 'It’s on your slate now.', de: 'Es steht jetzt auf deinem Slate.', es: 'Ya está en tu slate.', fr: 'C’est sur votre slate.', pt: 'Já está no seu slate.' })
+// how much was drawn, where the notes are in another language than English and the agent said nothing itself
+const DREW = {
+  de: (n, links) => `${n} ${n === 1 ? 'Notiz' : 'Notizen'} gezeichnet${links ? `, mit ${links} ${links === 1 ? 'Verbindung' : 'Verbindungen'}` : ''}`,
+  es: (n, links) => `${n} ${n === 1 ? 'nota dibujada' : 'notas dibujadas'}${links ? `, con ${links} ${links === 1 ? 'conexión' : 'conexiones'}` : ''}`,
+  fr: (n, links) => `${n} ${n === 1 ? 'note dessinée' : 'notes dessinées'}${links ? `, avec ${links} ${links === 1 ? 'lien' : 'liens'}` : ''}`,
+  pt: (n, links) => `${n} ${n === 1 ? 'nota desenhada' : 'notas desenhadas'}${links ? `, com ${links} ${links === 1 ? 'conexão' : 'conexões'}` : ''}`,
+}
+
 function drawingReply(draft, labels) {
   // an infographic is named by its title, never listed note by note (its notes are its sections' words)
   const title = infographicTitle(draft)
@@ -92,6 +103,8 @@ function drawingReply(draft, labels) {
   const links = draft.links ?? 0
   // nothing named to list (notes without words): how many notes, never an empty "Drew ."
   const notes = Array.isArray(draft.canvas?.nodes) ? draft.canvas.nodes.length : 0
+  const other = labels.length > LISTED ? DREW[replyLanguage(labels.join(' '))] : null
+  if (other) return stop(other(labels.length, links))
   const drew = labels.length > LISTED ? `${labels.length} notes` : labels.length ? labels.join(' → ') : notes ? `${notes} ${plural(notes, 'note')}` : 'it on the slate'
   return stop(`Drew ${drew}${links ? `, with ${links} ${plural(links, 'connection')}` : ''}`)
 }
@@ -105,7 +118,7 @@ export function keptReply(draft, { addSay = null } = {}) {
   // a change of what was there is said by what changed (what-changed.mjs), never as if notes had been drawn
   if (draft.what?.length && !draft.repaints && !draft.said && !draft.canvas?.nodes?.length && (!draft.drawing || draft.drawing.change)) return `Done. ${draft.what.join(' ')}${draft.tell ? ` ${stop(draft.tell)}` : ''}`
   // (what the agent said of it while it waited, server/exec/tell.mjs: the talk keeps that)
-  if (draft.tell && !draft.canvas?.workshop && !draft.repaints && !draft.drawing) return `${stop(draft.tell)} It’s on your slate now.`
+  if (draft.tell && !draft.canvas?.workshop && !draft.repaints && !draft.drawing) return `${stop(draft.tell)} ${ON_THE_SLATE[replyLanguage(draft.tell)]}`
   const labels = draft.labels ?? []
   if (draft.repaints) return stop(`Gave ${draft.repaints} ${plural(draft.repaints, 'drawing')} the design’s colors${labels.length ? `: ${labels.length > LISTED ? `${labels.slice(0, LISTED).join(', ')} and ${labels.length - LISTED} more` : listWords(labels)}` : ''}`)
   if (draft.drawing) return stop(draft.drawing.change ? `Changed the drawing: ${plainTitle(labels[0])}` : `Added a drawing: ${plainTitle(labels[0])}`)
