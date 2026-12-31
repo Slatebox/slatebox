@@ -98,6 +98,39 @@ test('the agent says what it changed and why, in the same call; machine words an
   assert.ok(tellOf(`${'A plain sentence about it. '.repeat(40)}`).length <= TELL_MOST)
 })
 
+test('only the offer to keep or discard the preview goes; a sentence of the answer that has these words stays', () => {
+  const goes = ['I’ve drawn the five parts — you can keep or discard the preview.',
+    'The flow is on your slate, so you can keep or discard it.',
+    'Please review the preview.',
+    'I drew it, and you can now keep it or discard it.',
+    'Here are five steps; please keep or discard the preview. It’s on your slate now.',
+    'You can now either keep or discard the changes!',
+    'You can accept or discard the preview below.',
+    'You can review the preview and keep it.',
+    'The steps run left to right. You can keep or discard it.',
+    'you can keep or discard the preview. It’s on your slate now.']
+  const left = ['I’ve drawn the five parts.', 'The flow is on your slate.', '', 'I drew it.', 'Here are five steps. It’s on your slate now.', '', '', '', 'The steps run left to right.', 'It’s on your slate now.']
+  assert.deepEqual(goes.map((one) => tellOf(one)), left)
+  const stays = ['You can keep receipts for seven years, then discard them.',
+    'You can keep the top row and discard the rest.',
+    'Please review the two amounts marked red before you keep the preview.',
+    'I could not read the third page, so please review the totals in the preview.',
+    'The order is now by date, and you can keep or discard the preview, but the amounts are my guess.',
+    'I made two versions, so you can keep the short one and discard the long one.',
+    'Please review the dates in the preview: May 3 is a Sunday.',
+    'You may keep leftovers for three days, then discard them.',
+    'The rule is simple: please keep signed copies and discard drafts.',
+    'I split the steps, and you can review each owner in the preview.',
+    'Two bins say what you can keep and what goes to the shredder.',
+    'The table shows what you can keep or discard after a year.',
+    'You can keep cooked rice for a day or discard it.']
+  for (const one of stays) assert.equal(tellOf(one), one)
+  // blanks come together first: 50,000 line breaks held the server for seconds
+  const began = performance.now()
+  assert.equal(tellOf('A' + '\n'.repeat(50000) + 'b'), 'A b.')
+  assert.ok(performance.now() - began < 500)
+})
+
 test('the card and the talk say it; after Keep the talk still knows', () => {
   const draft = { canvas: { nodes: [], changed: [{ options: { id: 'a' } }] }, revised: true, what: ['5 notes move.'], tell: 'I put the steps in two rows, so each one can be read.' }
   assert.equal(previewShownLine(draft), 'I put the steps in two rows, so each one can be read. Keep it, or tell me what to change.')
