@@ -35,7 +35,7 @@ Slatebox installer. Enter accepts the default in brackets; Ctrl-C stops without 
 Plan: write the files for Slatebox "slatebox"
 
   Address:   http://localhost:7070
-  Image:     ghcr.io/slatebox/slatebox@sha256:4d1b0876693441ab12f145355a5cef96b0d6c7baa67857031813deeeefce381b
+  Image:     ghcr.io/slatebox/slatebox@sha256:761cb5cc22f161f32fa6038c5d5c80c4b9b72d2bd1e382b244b88521c620bb63
 
   Files:
     - <HOME>/slatebox-deploy/slatebox/Chart.yaml
