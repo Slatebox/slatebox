@@ -20,7 +20,8 @@ export function peoplePipeline(now, visibility = {}) {
   const test = { $eq: ['$kind', 'test'] }
   const verified = { $eq: ['$kind', 'verified'] }
   return [
-    ...(visibility.orgId ? [{ $match: visibility }] : []),
+    // Apply the directory's whole visibility filter before counting. An empty filter needs no stage.
+    ...(Object.keys(visibility).length ? [{ $match: visibility }] : []),
     // Classify each recent account once. Neither mail addresses nor identities leave this pass.
     { $project: { _id: 0, createdAt: 1, isAnonymous: 1, kind: { $cond: [month, accountKind, null] } } },
     { $group: {

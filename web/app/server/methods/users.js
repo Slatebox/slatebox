@@ -312,21 +312,25 @@ async function searchDirectory(opts) {
 // A tab still running the preceding version sends { search } and expects an
 // array. Keep its literal search (including spaces) and limit the read in Mongo.
 method[CONSTANTS.methods.users.search] = async (opts) => {
-  if (!await isInstanceAdmin(Meteor.userId())) return null
-  check(opts.search, String)
-  if (opts.directory === true) return searchDirectory(opts)
-  const re = { $regex: opts.search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' }
-  const query = {
-    ...await visibleTeams(Organizations),
-    $or: [{ 'profile.firstName': re }, { 'profile.lastName': re }, { 'emails.address': re }],
+  if (
+    await isInstanceAdmin(Meteor.userId())
+  ) {
+    check(opts.search, String)
+    if (opts.directory === true) return searchDirectory(opts)
+    const re = { $regex: opts.search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' }
+    const query = {
+      ...await visibleTeams(Organizations),
+      $or: [{ 'profile.firstName': re }, { 'profile.lastName': re }, { 'emails.address': re }],
+    }
+    const first = await Meteor.users.find(query, {
+      fields: { profile: 1, emails: 1, createdAt: 1, ...TURNED_OFF_FIELDS }, limit: 100,
+    }).fetchAsync()
+    const off = await turnOnAccount.shown(first)
+    return first.map(({ _id, profile, emails, orgId, createdAt }) => ({
+      _id, emails, orgId, createdAt, ...(profile && { profile: shownProfile(profile) }), ...(off.has(_id) && { turnedOff: off.get(_id) }),
+    }))
   }
-  const first = await Meteor.users.find(query, {
-    fields: { profile: 1, emails: 1, createdAt: 1, ...TURNED_OFF_FIELDS }, limit: 100,
-  }).fetchAsync()
-  const off = await turnOnAccount.shown(first)
-  return first.map(({ _id, profile, emails, orgId, createdAt }) => ({
-    _id, emails, orgId, createdAt, ...(profile && { profile: shownProfile(profile) }), ...(off.has(_id) && { turnedOff: off.get(_id) }),
-  }))
+  return null
 }
 
 // Admin tools: an address nobody confirmed, on an account whose person confirmed another one, taken off it. Where only the

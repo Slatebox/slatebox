@@ -31,6 +31,8 @@ test('one pass accounts for guests, missing creation dates, rolling counts and z
   assert.deepEqual(stats.daily.at(-1),{day:'2027-01-03',signups:1,throwaway:0,verified:0})
   assert.equal(foldPeople([],now).daily.filter(d=>d.signups!==0).length,0)
   assert.deepEqual(peoplePipeline(now).map(stage => Object.keys(stage)), [['$project'], ['$group']])
+  const visibility = { _id: { $nin: ['excluded'] } }
+  assert.deepEqual(peoplePipeline(now, visibility), [{ $match: visibility }, ...peoplePipeline(now)])
   assert.deepEqual(Object.keys(peoplePipeline(now)[0].$project), ['_id', 'createdAt', 'isAnonymous', 'kind'])
   assert.deepEqual(Object.keys(providerPipeline()[1].$group),['_id','google','github','microsoft'])
   assert.deepEqual(providerPipeline().at(-1),{$project:{_id:0}})
