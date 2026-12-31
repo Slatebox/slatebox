@@ -830,3 +830,9 @@ test('no agent: a fact told off by its name is not printed, and the reply names 
   // (told off and given anew, or not told off at all: it stands)
   for (const [said, stays] of [['flyer for the salsa class, $8, friday 7pm. don’t forget the price', /\$8/], ['flyer for a party, May 7. forget the date, it is May 8', /May 8/], ['flyer for salsa $8, workshop $20. forget the price', /\$8[^]*\$20/]]) assert.match((await made(said)).page, stays, said)
 })
+test('a word that is also a name in JavaScript is a word like any other: the page is made', async () => {
+  for (const [said, ...all] of [
+    ['Make a flyer for an open house at Luis Vega, constructor, Friday March 5, 2 pm, 12 Oak St', /12 Oak St/, /March 5/], ['Make a flyer for our coding class: how a constructor works, Friday March 5, 2 pm, room 4', /room 4/i, /constructor/i],
+    ['Haz un volante para Luis Vega, constructor, viernes 5 de marzo, 14 h, Calle Olmo 12', /Calle Olmo 12/, /5 de marzo/], ['Flyer for the constructor sale, saturday jan 30, we take valueOf and toString', /Jan(?:uary)? 30/, /Saturday/],
+  ]) { const page = (await made(said)).texts.join('\n'); for (const one of all) assert.match(page, one, `${said}\n${page}`) }
+})

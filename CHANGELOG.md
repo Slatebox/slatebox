@@ -138,6 +138,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **A resume pasted into a business card gives a card with your name on it,** with the agent or without it. Your newest job and how to reach you stand under it, and
   the reply says that the rest of the resume is left off. A home address stays off the card. When it
   is not clear whose resume it is, a place is held for the name and Slatebox asks for it.
+- **A design whose words include "constructor" is made,** where it used to end in an error.
 - **A number of thousands of digits no longer stops a design.**
 - **What a design has no room for is named whole,** like "gluten free base +3", also when one of its words stands elsewhere on the page.
 - **"Coffee cart menu, espresso 3, cortado 3.75" makes a menu,** and a flyer, a poster, a certificate or a business card is found the same way,

@@ -155,7 +155,7 @@ export const designEmpty = (design) => tokensOf(design.words).every((word) => FI
 
 const plain = (text) => String(text ?? '').normalize('NFKC').toLowerCase().replace(/[’‘`´]/g, "'").replace(/["“”„«»]/g, '').replace(/[‐‑–—]/g, '-').replace(/\s+/g, ' ').trim()
 const tight = (text) => plain(text).replace(/[^\p{L}\p{N}]+/gu, '')
-const SPOKEN = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, noon: 12, midnight: 12, first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6 }
+const SPOKEN = { __proto__: null, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, noon: 12, midnight: 12, first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6 }
 // "4.50", "1,240", "555-0142": a number as they wrote it, its separators kept out of the comparison
 const numbersIn = (text) => (plain(text).match(/\d+(?:[.,:-]\d+)*/g) ?? []).map((n) => n.replace(/[.,:]0+$/, '').replace(/\D/g, '')).filter(Boolean)
 const SIZE_WORDS = /#[0-9a-f]{3,8}\b|\d+(?:[.,]\d+)?\s*(?:in(?:ch(?:es)?)?|["”″]|cm|mm|px)?\s*(?:x|×|by)\s*\d+(?:[.,]\d+)?\s*(?:in(?:ch(?:es)?)?\b|["”″]|cm\b|mm\b|px\b|pixels?\b)?|\b(?:din[ -]?)?a[3-6]\b|\b\d+ ?: ?\d+(?= (?:ratio|format|shape))/gi
