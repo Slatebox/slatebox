@@ -261,12 +261,14 @@ export const notOnIt = (left, lang = 'en') => `${(NOT_ON_IT[lang] ?? NOT_ON_IT.e
 
 const NOT_YET = {
   en: (what) => `Not made yet: ${what}. Ask for it after this.`, es: (what) => `Aún no está hecho: ${what}. Pídelo después de esto.`, pt: (what) => `Ainda não foi feito: ${what}. Peça depois disto.`,
-  fr: (what) => `Pas encore fait : ${what}. Demandez-le ensuite.`, de: (what) => `Noch nicht gemacht: ${what.replace(/^eine?n?\s+/i, '')}. Frag danach, wenn das hier fertig ist.`,
+  fr: (what) => `Pas encore fait : ${what}. Demandez-le ensuite.`, de: (what) => `Noch nicht gemacht: ${what}. Frag danach, wenn das hier fertig ist.`,
 }
-/** What they asked for beside a design (make/pair.mjs besideOf) where only the design is made, in their own words and language; '' for nothing. */
+const AND_THE = { en: 'and', es: 'y', pt: 'e', fr: 'et', de: 'und' }
+/** What they asked for beside a design (make/pair.mjs askedOf), one thing or a list, where only the design is made, in their own words and language; '' for nothing. */
 export function notMadeYet(part, lang = 'en') {
-  const one = String(part ?? '').trim().replace(/[.!?]+$/, '')
-  return one ? (NOT_YET[lang] ?? NOT_YET.en)(one.charAt(0).toLowerCase() + one.slice(1)) : ''
+  const its = NOT_YET[lang] ? lang : 'en'
+  const all = [part].flat().map((one) => String(one ?? '').trim().replace(/[.!?]+$/, '')).filter(Boolean).map((one) => one.charAt(0).toLowerCase() + one.slice(1)).map((one) => (its === 'de' ? one.replace(/^eine?n?\s+/i, '') : one))
+  return all.length ? NOT_YET[its](all.length > 1 ? `${all.slice(0, -1).join(', ')} ${AND_THE[its]} ${all.at(-1)}` : all[0]) : ''
 }
 
 /** What the person is told about a design's words: the line written for them, and what of theirs is not on it. landed: it is on the slate, no Keep is ahead. */

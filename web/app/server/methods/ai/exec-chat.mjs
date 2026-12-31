@@ -300,12 +300,12 @@ const needsSourceWords = (message) => {
 
 // An infographic of what only the person knows (pipeline.mjs needs_facts): it ends the turn as the agent's own question, in its words, and is
 // never the conversation model's to answer for them. → own-facts.mjs own, or null
-function factsAskedFor(result, writes, { asked }) {
+function factsAskedFor(result, writes, { asked, wrote }) {
   if (writes.some((write) => INFOGRAPHIC_METHODS.includes(write.method)) || (!asked && result?.status === 'completed' && writes.length)) return null
   const theirs = ({ method, code }) => code === 'needs_facts' && MAKERS.has(method)
   const call = (result?.calls || []).findLast((one) => one.ok === false && theirs(one)), refusal = (result?.context?.refusals || []).findLast(theirs)
   if (!call && !refusal && result?.error?.code !== 'needs_facts') return null
-  return readOwnFacts({ ownFacts: 'missing', ownFactsSay: refusal?.message ?? (result.error?.code === 'needs_facts' ? result.error.message : '') }).own
+  return readOwnFacts({ ownFacts: 'missing', ownFactsSay: refusal?.message ?? (result.error?.code === 'needs_facts' ? result.error.message : '') }, wrote).own
 }
 
 // An infographic that was refused, or never came, ends the turn with its own words, whoever asked for it. asked: the
@@ -345,7 +345,8 @@ export const askTool = (given, how) => {
 // tools: the names of the tools the person connected, none of which was read.
 // Every answer that draws says first whether facts only the person knows are needed (server/own-facts.mjs): judge is given that as
 //   its third argument, and it comes back as `own`. One that lacks them and draws nothing → { reply, own }.
-// designs: { settled, place, read(labels), handed(design), likely() } (design-draft.mjs createDesigns; likely: the design their words
+// designs: { settled, place, read(labels), handed(design), other(), likely() } (design-draft.mjs createDesigns; other: whether their words ask for
+//   another kind of drawing alone, make/pair.mjs askedNow; likely: the design their words
 //   may name, for an answer that names none) where a design may be made, or null. The answer
 //   names the design it makes (`design` in its exec call), and only that makes it one: judge(writes, design) is given it and
 //   it comes back beside the writes. Its latest call stands: one that names none makes none, whatever an earlier one said.
@@ -370,7 +371,11 @@ async function drafted({ first, model, manifest, tool, shareId, board, message, 
   const system = chatSystemPrompt(manifest, shareId, { designs })
   let prompts = chatPrompts({ board, shareId, message, history, selection, view, picture, designs, actions, files, waiting, language, tools })
   let design = designs?.settled ?? null
+  // a table, a mind map, a board and nothing to hang up or hand out: what the agent draws is their answer, whatever design it names
+  const otherDrawing = Boolean(designs?.other?.())
   const names = Boolean(designs && !design), speaks = withTell(tool), withKind = designs ? withDesign(speaks, names) : speaks, asked = askTool(actions ? actions.tool(withKind) : withKind)
+  // (their own messages, the newest first: a fixed sentence comes in the language they wrote in)
+  const wrote = [message, ...(history ?? []).map((one) => one?.message).reverse()]
   let own = null
   const echo = () => ({ ...(own && { ownFacts: own.kind }), ...(design && names && { design: design.labels }), ...(design?.workedOut.length && { workedOut: design.workedOut }) })
   // sent back, an answer says again whether it makes a design: what it said before does not carry over
@@ -396,7 +401,7 @@ async function drafted({ first, model, manifest, tool, shareId, board, message, 
     const writes = writesTo(last, shareId)
     if (last.status === 'completed' && writes.length) return { result: last, writes }
     // (the first drawing of an empty slate that lacks what only they know is drawn to fill in, as one whose plan failed is: never a question over an empty slate)
-    const lacks = factsAskedFor(last, writes, { asked: true })
+    const lacks = factsAskedFor(last, writes, { asked: true, wrote })
     other = instead && (Boolean(lacks) || notFor(last))
     if (lacks && !other) return { reply: lacks.say, own: lacks }
     if (!other) endOnMakerRefusal(last, writes, { asked: true, direct: true })
@@ -426,7 +431,7 @@ async function drafted({ first, model, manifest, tool, shareId, board, message, 
       if (text && text.length <= 1200) return { reply: plainReply(text) }
       throw new ChatUnavailable('The model could not prepare a change.', 'no_answer')
     }
-    const { args, ...said } = readOwnFacts(turn.toolCall.arguments)
+    const { args, ...said } = readOwnFacts(turn.toolCall.arguments, wrote)
     own = ownFactsOn() ? said.own : null
     // a change to the page in view, by its name (server/exec/design-action.mjs): the page that asked makes it
     const action = actions?.read(args.designAction)
@@ -436,7 +441,7 @@ async function drafted({ first, model, manifest, tool, shareId, board, message, 
     // finished pages hold such places themselves and name them in their answer; any other the agent draws, asked once more if need be.
     if (own?.kind === 'missing' && designs && !infographic) {
       // (words that only sound like one, "a table of the newsletters we sent", make nothing: the agent is asked, and its answer stands)
-      const named = design ?? designs.read(args.design), page = named ?? designs.likely?.() ?? null
+      const named = design ?? designs.read(otherDrawing ? null : args.design), page = named ?? designs.likely?.() ?? null
       if (named && !designs.settled && designs.handed?.(named)) return { handed: named.labels }
       if (page && !code.trim() && !insisted) {
         insisted = true
@@ -454,13 +459,13 @@ async function drafted({ first, model, manifest, tool, shareId, board, message, 
     // refuses), so nothing is drawn or paid for yet.
     const draws = picture && Boolean(last.context?.turnedAway?.includes('drawings.create'))
     if (draws && !writes.length) return { picture: true }
-    if (designs && !designs.settled) design = writes.some((write) => INFOGRAPHIC_METHODS.includes(write.method)) ? null : designs.read(args.design)
+    if (designs && !designs.settled) design = writes.some((write) => INFOGRAPHIC_METHODS.includes(write.method)) ? null : designs.read(otherDrawing ? null : args.design)
     // a kind there are finished pages for (server/design/ready): what the agent drew is put aside, and the page is made from one of them.
     // Only once it is decided that no examples are wanted: a finished page has no made-up news to give, and would drop their sentence.
     const plain = own?.kind !== 'examples'
     if (design && plain && !designs.settled && designs.handed?.(design)) return { handed: design.labels }
     if (design) design = { ...design, keepOff: args.keepOff, mayPrint: args.mayPrint, workedOut: [args.workedOut ?? []].flat().slice(0, 40).map((price) => String(price).slice(0, 40)) }
-    const lacks = other ? null : factsAskedFor(last, writes, { asked: infographic })
+    const lacks = other ? null : factsAskedFor(last, writes, { asked: infographic, wrote })
     if (lacks) return { reply: lacks.say, own: lacks }
     if (!other) endOnMakerRefusal(last, writes, { asked: infographic })
     // a change in words that came to nothing is answered: nothing to keep, and asking again could be charged

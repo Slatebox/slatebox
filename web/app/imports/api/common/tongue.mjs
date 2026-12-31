@@ -8,6 +8,10 @@ const TONGUES = {
   // (known only so that nobody is answered in a neighbor's language)
   none: /(?<!\p{L})(?:il|lo|gli|della|per|mia|mio|sondaggio|het|een|voor|maak|mijn|dla|zrób|stwórz)(?!\p{L})|[^\p{Script=Latin}\p{N}\p{P}\p{S}\p{Z}\s]/giu,
 }
+// (a board of tasks named in two words, "sprint board", has none of the small words)
+const ONLY_ENGLISH = /(?<!\p{L})(?:board|tickets?|tasks?|chart|flow ?chart|mind ?map|timeline|roadmap|sprint|draw|show|table|team|list|plan|customers?|week|bugs?|orders?|sales|new|next|last|open|same)(?!\p{L})/iu
+/** languageOf, and English where only its words for a drawing say so: null where the words are of none of the five, or say nothing. */
+export const wroteIn = (text) => languageOf(text) ?? (!String(text ?? '').match(TONGUES.none) && !/\p{Script=Latin}/u.test(String(text ?? '').normalize('NFD').replace(/[\u0000-\u007f]/g, '')) && !/[\u0300-\u036f]/.test(String(text ?? '').normalize('NFD')) && ONLY_ENGLISH.test(String(text ?? '')) ? 'en' : null)
 /** 'en', 'de', 'es', 'fr' or 'pt', by the words that ask (not by the question they ask it with), or null where it is none of them. */
 export default function languageOf(text) {
   const said = String(text ?? '').slice(0, 2000)

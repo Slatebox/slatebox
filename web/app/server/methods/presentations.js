@@ -1922,7 +1922,7 @@ export async function planDeckPointsFor({ userId, topic, brief = '' }) {
     if (!response || response.abort) throw new Meteor.Error('points-unavailable', outWords(response, { words: false }) || planFailureReason(response))
     const toolUse = response?.json?.content?.find?.((part) => part.type === 'tool_use')
     const answer = toolUse?.input || response?.json
-    const { asks, outline, says } = pointsBy(answer)
+    const { asks, outline, says } = pointsBy(answer, [topic, brief])
     // what only the person knows, which nobody gave: asked for, never made up (nothing was made, so the request is given back)
     if (asks) { markNothingMade({ asks: true }); throw new Meteor.Error('needs-facts', asks) }
     if (!outline) throw tooLittle

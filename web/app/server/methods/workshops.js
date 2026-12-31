@@ -95,7 +95,7 @@ export function chatOnPreview({ shareId, workshop, message, history, files = nul
 async function chatTurn(input, map, forUser = null, previewed = null, files = null) {
   // the tools, instructions and retry are prompts an administrator can edit (ai-control/prompts/workshop.mjs)
   const tool = withOwnFacts(map ? mapChatTool() : laneTool())
-  const prepare = (given, workshop, selection) => turnOf(given, { prepare: args => (map ? prepareMapReply : prepareLaneReply)(args, workshop, selection), before: workshop,
+  const prepare = (given, workshop, selection) => turnOf(given, { prepare: args => (map ? prepareMapReply : prepareLaneReply)(args, workshop, selection), before: workshop, wrote: [message, ...history.filter(one => one.role === 'user').map(one => one.content).reverse()],
     known: [message, files?.words ?? '', ...history.map(one => one.content), JSON.stringify(workshop)].join('\n'),
     isListed: listedIn([message, ...history.filter(one => one.role === 'user').map(one => one.content)], files?.own) })
   const { shareId, revision, message } = input || {}
@@ -316,7 +316,7 @@ async function draftWorkshop(brief, format = 'lanes', currentDraft, forYou = nul
     : NO_DRAFT))
   const lanesOnly = !base && !asksOnly && format !== 'grid'
   const made = lanesOnly ? parse(plan.toolCall.arguments) : null
-  const own = ownOfDraft(readOwnFacts(plan.toolCall.arguments).own, made)
+  const own = ownOfDraft(readOwnFacts(plan.toolCall.arguments, withoutColumnsLine(brief)).own, made, withoutColumnsLine(brief))
   decided(own)
   // steps nobody gave are asked for, never drawn (native-conversation.js): nothing was made
   if (!base && own.kind === 'missing' && asksOnly) { markNothingMade(); return null }

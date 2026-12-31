@@ -10,7 +10,10 @@ const DESIGNS = new Set(MAKE.filter(({ group }) => group === 'designs').map(({ i
 // English, German, Spanish and French, as people name them
 const BOARD = 'boards?|kanban|trackers?|planner|to-?do lists?|task lists?|checklists?|budgets?|rotas?|rosters?|(?:sign-?up|sign-?in|guest) (?:sheets?|lists?)|spreadsheets?|\\p{L}*tafel|\\p{L}*aufgaben\\p{L}*|\\p{L}*checkliste|gästeliste|tablero|(?:lista de )?tareas|tableau|tâches'
 // what may as well stand on the design itself, after "with": "a poster with the date and a list of the bands", "a map and a plan of the site"
-const LIST = 'plans?|roadmaps?|agendas?|flow ?charts?|mind ?maps?|diagrams?|lists?|timetables?|schedules?|calendars?|program(?:me)?s?|\\p{L}*plan|\\p{L}*liste|\\p{L}*kalender|listas?|horarios?|calendarios?|listes?|planning|calendriers?|programa|programm'
+const LIST = 'plans?|roadmaps?|agendas?|flow ?charts?|mind ?maps?|diagrams?|lists?|timetables?|schedules?|calendars?|program(?:me)?s?|\\p{L}*plan|\\p{L}*liste|\\p{L}*kalender|listas?|horarios?|calendarios?|listes?|planning|calendriers?|programa|programm|' +
+  'time ?lines?|(?:org(?:ani[sz]ation(?:al)?)? ?|seating |bar |pie |line |gantt )?charts?|graphs?|maps?|matrix|scoreboards?|wireframes?|storyboards?|(?:score|tally|work)[- ]?sheets?|\\p{L}*tabellen?|\\p{L}*diagramme?|zeitstrahl|zeitleiste|mindmaps?|organigramm\\p{L}*|' +
+  'tablas?|gr[áa]ficos?|gr[áa]fica|diagramas?|l[íi]nea de(?:l)? tiempo|cronolog[íi]a|mapas?(?: mental(?:es)?)?|esquemas?|organigramas?|graphiques?|diagrammes?|sch[ée]mas?|frise(?: chronologique)?|chronologie|carte mentale|' +
+  'tabelas?|quadro|linha do tempo|fluxogramas?|tabell[ae]|mappa(?: mentale| concettuale)?|lavagna|elenc(?:o|hi)|diagramm[ai]|mappe|linea del tempo|scaletta'
 const A = '(?:an?|the|our|one|another|some|eine?n?|die|den|das|una?|la|el|une?|le)'
 const AND = '(?:and|plus|also|as well as|und|sowie|dazu|y|et|&|,|;)'
 const second = (words) => new RegExp(`(?<!\\p{L})${AND}\\s*(?:also\\s+|auch\\s+|también\\s+|aussi\\s+)?${A}\\s+(?:(?!${A}\\s|for\\s|of\\s|with\\s|für\\s|para\\s|pour\\s)[\\p{L}'’-]+\\s+){0,3}?(?:${words})(?![\\p{L}-])`, 'iu')
@@ -105,9 +108,9 @@ const letters = (text) => text.replace(/\s+/g, '').length
  * line ("..., everything contains nuts"), and in every doubt text is the whole: a number, a day, a place, a price, a second "and", what
  * something contains or says, a list that runs over commas. A line too many can be seen; one that is gone can't. What says what both
  * are about stays: "a task board for our open day, and a flyer" is a flyer for the open day. Null where nothing else is asked for,
- * where it may as well stand on the design, and where the words left name no design in an English request.
+ * where it may as well stand on the design, and where the words left name no design in an English request (design: one is settled already).
  */
-export function besideOf(text) {
+export function besideOf(text, { design = false } = {}) {
   const whole = workPart(text)
   if (!whole) return null
   const said = String(text).trim(), flat = said.replace(/\s+/g, ' '), from = letters(flat.slice(0, flat.indexOf(whole)))
@@ -125,13 +128,83 @@ export function besideOf(text) {
   const doubt = list || Boolean(behind) || /^[:(]/.test(beyond) || (!carried && (MORE.test(clause) || SAYS.test(clause) || FOOD.test(clause) || FACT.test(facts) || MARK.test(facts) || clause.trim().split(/\s+/).length > 9))
   const name = !doubt ? clause : SAYS.test(clause) || FOOD.test(clause) || MARK.test(facts) ? '' : clause.slice(0, Math.min(...[HOLDS, MORE].map((sign) => sign.exec(clause)?.index ?? clause.length))).trimEnd()
   // (designNamed knows a design by its English name)
-  const answer = (words) => (designNamed(words) || !/^(?:an?|another|one|some)\s/i.test(noun) ? { part: `${noun}${name}`.replace(/\s+/g, ' '), text: words.trim() } : null)
+  const answer = (words) => (design || designNamed(words) || !/^(?:an?|another|one|some)\s/i.test(noun) ? { part: `${noun}${name}`.replace(/\s+/g, ' '), text: words.trim() } : null)
   if (doubt) return answer(said)
   const kept = `${carried ? clause : ''}${beyond}`
   if (first) return answer(`${head}${kept}${after}`)
   // the work first: what it is for goes behind the design
   const rest = after.replace(BEGIN, ''), end = /[.!?](?=\s|$)|\s*[\n\r]/.exec(rest)?.index ?? rest.length
   return answer(`${before}${rest.slice(0, end)}${kept}${rest.slice(end)}`)
+}
+
+// ---- which kinds of drawing their words ask for -------------------------------------------------------------------------
+
+// a design as six languages name one, and what is only described by what is done with it: "something to hang on the door"
+const PRINTED = '(?:fl[iy]ers?|leaflets?|brochures?|posters?|invitations?|invites?|menus?(?: boards?)?|(?:sandwich|welcome) boards?|(?:price|wine|drinks?) lists?|badges?|name ?tags?|labels?|stickers?|banners?|logos?|bookmarks?|postcards?|(?:[\\p{L}’\'-]+ )?cards?|ads?|tickets?|newsletters?|resumes?|certificates?|signs?|door hangers?|announcements?|thumbnails?|(?:book|album) covers?|story|stories|posts?|programs?|programmes?|handouts?|' +
+  '(?<!(?:web|landing|home)[ -]?)pages?|flugbl[aä]tt(?:er)?|plakate?|einladung(?:en)?|speisekarten?|preislisten?|schild(?:er)?|aush[aä]ng|urkunden?|etikett(?:en)?|visitenkarten?|geburtstagskarten?|postkarten?|gutscheine?|aufkleber|seite|' +
+  'volantes?|folletos?|carteles|cartel|p[óo]ster(?:es)?|invitaci(?:ón|on|ones)|men[úu]s?|letreros?|tarjetas?|etiquetas?|certificados?|pancartas?|p[áa]gina|affiches?|d[ée]pliants?|prospectus|faire-part|pancartes?|[ée]tiquettes?|certificats?|' +
+  'cartaz(?:es)?|panfletos?|folhetos?|convites?|card[áa]pios?|cart(?:ão|ões)|placas?|volantin[oi]|locandin[ae]|manifest[oi]|invit[oi]|cartell[oi]|bigliett[oi]|etichett[ae]|certificat[oi]|pagina)'
+const TO_USE = '(?:(?:something|anything|a thing|one|etwas|was|algo|quelque chose|qualcosa)(?: \\p{L}+)? (?:(?:we|i|they|people) can |to |zum |para |pra |à |da |per )(?:hang|hand|put|give|stick|print|send|post|pin|tape|aush[aä]ngen|aufh[aä]ngen|austeilen|verteilen|ausdrucken|drucken|colgar|repartir|imprimir|pegar|entregar|accrocher|afficher|distribuer|imprimer|pendurar|distribuir|appendere|stampare|distribuire|affiggere)|(?:something|etwas|algo|quelque chose|qualcosa) (?:nice )?(?:for|für|para|pour|per) (?:the |our |das |die |unser |el |la |le |o |a |il )?(?:notice ?board|bulletin board|door|window|wall|fridge|front desk|counter|schwarze brett|t[üu]r|fenster|puerta|ventana|porte|vitrine|porta|janela|mural|finestra))'
+// (a week, a timetable and a program may be either: a finished page is one, and so is a drawing of the hours)
+const HOURS = /(?:timetable|schedule|calendar|program(?:me)?|agenda|planning|horario|calendario|calendrier|programa|programm|kalender|(?:wochen|stunden|kurs|trainings)plan)s?$/iu
+const MAKES = "(?:make|create|design|draw|build|do|show|need|want|like|give|get|have|print|write|sketch|mach|mache|macht|erstell\\p{L}*|zeichne\\p{L}*|gestalte\\p{L}*|brauche\\p{L}*|möchte\\p{L}*|hätte\\p{L}*|haz(?:me|nos)?|crea(?:me|nos)?|dibuja(?:me|nos)?|diseña(?:me|nos)?|necesit\\p{L}+|quier\\p{L}+|queremos|fais|faites|crée[rz]?|dessine[rz]?|veux|voudrais|voulons|faça|faz|crie|desenhe|preciso(?: de)?|precisamos(?: de)?|quero|fammi|fai|crea|disegna(?:mi)?|voglio|vorrei|serve|abbiamo bisogno di)"
+const ART = "(?:an?|the|our|my|this|one|another|some|two|three|eine?[nmr]?|die|den|das|der|unser\\p{L}*|mein\\p{L}*|una?|uno|un['’]|el|la|los|las|nuestr\\p{L}+|mi|une|le|les|notre|mon|ma|uma?|os?|nossa?|il|lo|gli|nostr\\p{L}|mio|mia)"
+const TOLD = "(?:for|of|with|on|in|at|to|from|about|that|which|who|where|when|we|i|saying|says|showing|comparing|and|or|plus|please|too|as|by|für|von|vom|mit|über|zu|zum|zur|der|des|die|das|dass|am|im|bis|und|oder|bitte|mit|aus|para|de|del|con|sobre|que|y|o|en|por|do|da|dos|das|com|e|du|des|d['’]\\p{L}+|pour|avec|sur|et|ou|qui|di|dei|delle|degli|della|per|su|che|ed?|con)"
+const STANDS = `(?=\\s*(?:$|[.,;:!?()\\n–—])|\\s+${TOLD}(?!\\p{L})|\\s+-\\s)`
+const TABLE = 'tables?'
+const WORDS = `(?:(?!(?:${ART}|${TOLD}|and|und|y|et|e|into|like|als|como|en|comme|sous|come|em)(?!\\p{L}))[\\p{L}\\d’'-]+\\s+){0,3}?`
+const LIKE = '(?:as|into|like|als|in form|como|en forma de|comme|sous forme de|come|sotto forma di|em forma de|in eine[nr]?|zu eine[mr])'
+const ASKS = new RegExp(`(?:(?<head>(?:^|(?<=[.!?:;\\n])\\s*|(?<!\\p{L})${MAKES}\\s+)(?:(?:please|just|only|now|then|me|us|mir|uns|bitte|also|here is|plan)[\\s,:]+){0,3})|(?<like>(?<!\\p{L})${LIKE}\\s+)|(?<held>(?<!\\p{L})(?:in|on|to|auf|en|dans|sur|em|su|em)\\s+(?=(?:an?|eine[rmn]?|una?|une|uma?|uno)\\s))|(?<more>(?:(?<!\\p{L})(?:and|plus|as well as|und|sowie|y|et|e|ed|mais|&)|,|;)\\s*(?:(?:and|und|y|et|e|also|auch|también|aussi|também|anche|then|dann|luego|on the other \\p{L}+)\\s+){0,2}))` +
+  `(?:${ART}\\s*)?(?:(?<use>${TO_USE})|${WORDS}(?:(?<printed>${PRINTED})|(?<work>${BOARD}|${LIST}|${TABLE}))${STANDS})`, 'giu')
+const ONE_OF = /^(?:an?|another|one|some|two|three|eine?[nmr]?|una?|uno|un['’]|une|uma?)\s/iu, OURS = /^(?:the|this|die|den|das|der|el|la|los|las|le|les|os?|a|as|il|lo|gli)\s/iu
+// ("we would love a flyer", "mach aus der Liste einen Flyer": a page asked for in any other place of the sentence)
+const A_PAGE = new RegExp(`(?<!\\p{L})(?:an?|eine?[nmr]?|una?|une|uma?|uno)\\s+${WORDS}(?:${PRINTED})${STANDS}`, 'iu')
+const PLACED = /^\s+(?:by|at|near|in|on|next|outside|beside|from|am|im|bei|vor|en|junto|cerca|près|devant|à|perto|vicino|presso)(?!\p{L})/iu, TAKES = /(?<!\p{L})(?:bring|carry|pack|mitbringen|trae[rnd]?\p{L}*|apporte[rz]?|traga\p{L}*|porta(?:te|re))(?!\p{L})[^.!?]*$/iu
+const ON_IT = new RegExp(`^(?:${LIST})$`, 'iu'), SEATS = /(?<!\p{L})tables?$/iu, TABLE_OF = /^\s+(?:of|with|showing|comparing|that|for comparing)(?!\p{L})/iu
+const IN_IT = new RegExp(`\\s*(?:[,;:.!?()\\n–—]|(?<!\\p{L})(?:and|plus|und|y|et|e|ed)(?!\\p{L})|\\s-\\s)`, 'iu')
+
+/**
+ * Which kinds of drawing their words ask for, the one place that says so: { drawing, printed, things }. printed: a design, or something to
+ * hang up or hand out. drawing: only another kind is asked for, a table, a mind map, a board, a list, and then no finished page takes its
+ * place. things: what is asked for beside a design, each in their own words ("a timeline", "a list of jobs"), for the reply to name where
+ * only the design is made. design: a design is asked for whatever the words say (a choice pressed, a name the agent gave). In every doubt
+ * neither: then the agent says. English, German, Spanish, French, Portuguese and Italian.
+ */
+export function askedOf(text, { design = false } = {}) {
+  // (what stands in quotation marks is theirs to print: hidden, every other letter stays in its place)
+  const said = String(text ?? '').replace(/[ \t]+/g, ' ').trim().slice(0, 4000), words = said.replace(/["“”„«»][^"“”„«»]*["“”«»]/g, (quoted) => '_'.repeat(quoted.length))
+  const found = []
+  ASKS.lastIndex = 0
+  for (let match = ASKS.exec(words); match; match = ASKS.exec(words)) {
+    const { head, like, held, more, use, printed, work } = match.groups, lead = (head ?? like ?? held ?? more).length, from = match.index + lead + (/^\s*/.exec(match[0].slice(lead))[0].length), to = match.index + match[0].length
+    const how = head !== undefined ? 'head' : like !== undefined ? 'like' : held !== undefined ? 'held' : 'more', name = words.slice(from, to), before = words.slice(0, from), tail = words.slice(to)
+    // (what is passed over may hold the next one: ", como gráfico")
+    const end = ASKS.lastIndex
+    ASKS.lastIndex = Math.max(from, match.index + 1)
+    if (how === 'more' && !use && !ONE_OF.test(name)) continue
+    if (work && (NO_BOARD.test(tail) || A_THING.test(name) || /(?<!\p{L})(?:notice|pin|key|white|black)[- ]?boards?$/iu.test(name))) continue
+    // ("a table by the entrance", "bring a laptop and a checklist", "and a schedule: 9 am swimming": where to find them, what to take along, what stands on the page)
+    if (work && SEATS.test(name) && PLACED.test(tail)) continue
+    if (work && how === 'more' && (TAKES.test(before) || (ON_IT.test(work) && /^\s*[:(]/.test(tail)))) continue
+    if (work && how === 'more' && (SELLS.test(before) || (SEATS.test(name) && !TABLE_OF.test(tail)) || (ON_IT.test(work) && WITH.test(before.split(/[.!?\n]/).at(-1))))) continue
+    ASKS.lastIndex = end
+    found.push({ how, name, from, to, tail, kind: use || printed ? 'printed' : how !== 'more' && HOURS.test(name) ? 'either' : 'work' })
+  }
+  // "make the table into a poster": what it is made of is not asked for. "on a map", beside a design, is on the design
+  const turned = found.some(({ how }) => how === 'like'), asked = found.filter(({ how, name }) => !(turned && how === 'head' && OURS.test(name)))
+  const printed = design || asked.some(({ kind }) => kind === 'printed') || (!asked.some(({ kind, how }) => kind === 'work' && how !== 'more') && A_PAGE.test(words)), work = asked.filter(({ kind, how }) => kind === 'work' && !(printed && how === 'held'))
+  const things = !printed ? [] : work.map(({ from, to, tail, name }) => {
+    // ("with To do, Doing and Done" goes on behind its comma: the board is named without it)
+    const end = IN_IT.exec(tail)?.index ?? tail.length, clause = /^\s*,/.test(tail.slice(end)) ? tail.slice(0, end).replace(new RegExp(`\\s*${HOLDS.source}.*$`, 'iu'), '') : tail.slice(0, end)
+    return clause.trim().split(/\s+/).length > 8 || clause.includes('_') ? name : said.slice(from, to + clause.length).trim()
+  })
+  return { printed, drawing: !printed && work.length > 0, things: [...new Set(things)] }
+}
+const SAME = /(?<!\p{L})(?:same|again|another one|likewise|(?:das|den|die) ?(?:gleiche|selbe)|dasselbe|noch ?mal|noch eine[ns]?|lo mismo|igual|otra vez|otro|la même|le même|pareil|encore|o mesmo|a mesma|de novo|lo stesso|la stessa|ancora)(?!\p{L})/iu
+/** askedOf the newest words, or, where they name nothing and ask for the same again, of the last words before them that did. earlier: oldest first. */
+export function askedNow(text, earlier = []) {
+  const now = askedOf(text), named = (one) => one.printed || one.drawing
+  return named(now) || !SAME.test(String(text ?? '')) ? now : earlier.toReversed().map((one) => askedOf(one)).find(named) ?? now
 }
 
 const PLEASE = /[,;]\s*(?:please|pls|bitte|por favor|s['’]il (?:vous|te) pla[iî]t|merci)\s*(?=[.!]?\s*$)/iu

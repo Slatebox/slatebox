@@ -384,7 +384,7 @@ Meteor.methods(onSlates({
       // limits too, which it carries as capacities, not rules).
       ...(ofTool ? {said:`Added “${draft.workshop.title}”: ${draft.workshop.lanes.map(l=>l.label).join(', ')}.`,title:draft.workshop.title,rules:[],smart:true} : freeform && {said:builderSaid(draft.workshop,{drafted,guest,message}),title:draft.workshop.title,rules:rulebook().lines(draft.workshop),smart:true}),
       // that its cards are examples, or that their real ones are not there: above Keep, as a drawing says it (previewCheck)
-      ...((ofTool || own && own.kind!=='not_needed') && {warnings:[{rule:'own_facts',words:ofTool?.said ?? own.say}]}),
+      ...((ofTool || own?.say) && {warnings:[{rule:'own_facts',words:ofTool?.said ?? own.say}]}),
       ...(attached && {files:told ?? rows.map(({_id,name})=>({id:_id,name,used:false,say:`I added the board as it is. To use ${name}, say what to put on it.`}))})}
   })),
   // The previewed board a page shows, handed back by it (canvasConversation.bring).

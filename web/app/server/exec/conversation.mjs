@@ -31,6 +31,7 @@ import { bracketDrawing, bracketWhy, placeholderDrawing, placeholderWhy, unbrack
 import { heldBack, ownFactsOn, unmarked, wayTo, wronglyMarked } from '../own-facts.mjs'
 import { listOperations, listedIn } from './named-list.mjs'
 import { readyAsk } from '../design/ready/kinds.mjs'
+import { askedNow } from '../../imports/api/common/make/pair.mjs'
 import { readGiven } from './design-words.mjs'
 import { withinAddresses } from '../common/only-addresses.mjs'
 import { addressesTheyGave } from './addresses.mjs'
@@ -772,7 +773,7 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
           if (blanks) console.warn(`[canvasConversation] bracketed blanks: ${blanks.blanks} in ${blanks.notes} notes`) // eslint-disable-line no-console
           return blanks ? bracketWhy(blanks) : null
         },
-        designs: designs && { ...designs, handed, likely: () => designs.read(readyAsk(message, { open: true })?.label) },
+        designs: designs && { ...designs, handed, other: () => askedNow(message, history.map((turn) => turn?.message)).drawing, likely: () => designs.read(readyAsk(message, { open: true })?.label) },
         // the second draft still leaves bracketed blanks: they are said in plain words ("[Name]" → "Name to be decided")
         // (of two tries at several pages, the one with more pages right)
         repair: (drawn, design) => { last = true; return design ? tries.toReversed().reduce((best, one) => (one.wrong < best.wrong ? one : best)).drawn : unbracketWrites(drawn, shareId, given) },

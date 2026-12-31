@@ -37,7 +37,7 @@ import { textArea } from '../../imports/api/common/architecture/geometry.mjs'
 import { pageFields } from '../../imports/api/common/design/pages.mjs'
 import { cardOfResume, requestIn, wantsBoth } from '../../imports/api/common/make/resume-card.mjs'
 import settledDesign from '../../imports/api/common/design/settled.mjs'
-import { besideOf, namesWork, withoutPlease, workToo } from '../../imports/api/common/make/pair.mjs'
+import { askedOf, besideOf, namesWork, withoutPlease, workToo } from '../../imports/api/common/make/pair.mjs'
 import { noteLeast } from '../../imports/api/common/solids/flag.mjs'
 import { quotingArt, waitingNotes } from '../../imports/api/common/waiting-notes.mjs'
 import { boardAreas } from '../actions/beside-boards.mjs'
@@ -185,11 +185,15 @@ export function designContext(design, message, board = null, now = new Date(), h
 export function pagesContext(design, message, ...rest) {
   const whole = designContext(design, message, ...rest)
   if (whole.apart) return whole
-  const beside = besideOf(message), words = withoutPlease(beside?.text ?? message)
+  const beside = besideOf(message, { design: true }), words = withoutPlease(beside?.text ?? message), things = askedOf(message, { design: true }).things
   // (one of the pages is that already)
-  if (!beside) return words === message ? whole : designContext(design, words, ...rest)
-  if (whole.pieces?.some(({ label }) => new RegExp(`^\\S+ ${label}(?!\\p{L})`, 'iu').test(beside.part))) return whole
-  return { ...designContext(design, words, ...rest), notYet: beside.part }
+  const made = (part) => whole.pieces?.some(({ label }) => new RegExp(`^\\S+ ${label}(?!\\p{L})`, 'iu').test(part))
+  if (beside && made(beside.part)) return whole
+  const at = (part) => { const found = message.replace(/\s+/g, ' ').indexOf(part); return found < 0 ? Infinity : found }
+  // every further thing is named: the one that was cut out by its whole name, any other as they said it
+  const notYet = [...things.filter((one) => !made(one) && !(beside && (beside.part.startsWith(one) || one.startsWith(beside.part)))), ...(beside ? [beside.part] : [])].sort((a, b) => at(a) - at(b))
+  const its = words === message ? whole : designContext(design, words, ...rest)
+  return notYet.length ? { ...its, notYet: notYet.length > 1 ? notYet : notYet[0] } : its
 }
 // they want lines or arrows on it; otherwise a design has none
 const LINES = /\b(?:arrows?|connect(?:ed|ors?|ing)?|dotted lines?|lines? (?:from|to|between))\b/i

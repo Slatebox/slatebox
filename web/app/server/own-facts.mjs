@@ -17,6 +17,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { validateWorkshop } from 'slateboxjs/workshops/model'
 import { promptText } from './ai-control/prompts/index.mjs'
 import { WORK_TOOLS, isConnected, toolOfBoard, workSubject } from '../imports/api/common/tool-boards.mjs'
+import { wroteIn } from '../imports/api/common/tongue.mjs'
 import { takeOff, withoutCards } from './tool-boards/board.mjs'
 
 export const OWN_FACTS = Object.freeze(['not_needed', 'missing', 'examples'])
@@ -66,17 +67,27 @@ export const decided = (own) => { const held = asking.getStore(); if (held) held
 export const nothingGiven = () => asking.getStore()?.own?.kind === 'missing'
 
 const line = (value, most) => String(typeof value === 'string' ? value : '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, most)
-// said where the agent left its own sentence out
-const SAY = { one: 'The one card is an example. Paste your real ones here, and they go on the board.', missing: 'Slatebox does not have the real ones, so it made none up. Paste them here, and it draws those.', examples: 'These are examples: put your own in their place.' }
+// said where the agent left its own sentence out, in the language they wrote in
+const SAY = {
+  en: { one: 'The one card is an example. Paste your real ones here, and they go on the board.', missing: 'Slatebox does not have the real ones, so it made none up. Paste them here, and it draws those.', examples: 'These are examples: put your own in their place.', word: 'Example' },
+  es: { one: 'La única tarjeta es un ejemplo. Pega aquí las tuyas y pasan al tablero.', missing: 'Slatebox no tiene los datos reales, así que no inventó ninguno. Pégalos aquí y los dibuja.', examples: 'Son ejemplos: pon los tuyos en su lugar.', word: 'Ejemplo' },
+  pt: { one: 'O único cartão é um exemplo. Cole aqui os seus e eles vão para o quadro.', missing: 'O Slatebox não tem os dados reais, por isso não inventou nenhum. Cole-os aqui e ele os desenha.', examples: 'São exemplos: coloque os seus no lugar deles.', word: 'Exemplo' },
+  fr: { one: 'La seule carte est un exemple. Collez les vôtres ici et elles iront sur le tableau.', missing: 'Slatebox n’a pas les vraies données et n’en a donc inventé aucune. Collez-les ici et il les dessinera.', examples: 'Ce sont des exemples : mettez les vôtres à la place.', word: 'Exemple' },
+  de: { one: 'Die eine Karte ist ein Beispiel. Füge deine echten hier ein, dann kommen sie auf das Board.', missing: 'Slatebox hat die echten Angaben nicht und hat deshalb keine erfunden. Füge sie hier ein, dann werden sie gezeichnet.', examples: 'Das sind Beispiele: Setze deine eigenen an ihre Stelle.', word: 'Beispiel' },
+}
+// wrote: their messages, the newest first: the first that tells its language counts. In one Slatebox has no sentence in, nothing is said of
+// examples (the drawing itself names them); a question that is the whole answer is never left empty.
+const sayingOf = (kind, wrote) => { const lang = [wrote].flat().map(wroteIn).find(Boolean), nobody = ![wrote].flat().some((one) => String(one ?? '').trim()); return lang || nobody || kind !== 'examples' ? SAY[lang ?? 'en'][kind] : null }
+const wordOf = (wrote) => SAY[[wrote].flat().map(wroteIn).find(Boolean) ?? 'en'].word
 
 // some models send their arguments as text
 const opened = (given) => { try { return typeof given === 'string' ? JSON.parse(given) : given } catch { return null } }
-/** → { own: { kind, say, word, from }, args }: the decision, and the tool's own arguments without it. */
-export function readOwnFacts(sent) {
+/** → { own: { kind, say, word, from }, args }: the decision, and the tool's own arguments without it. wrote: what the person wrote, for a sentence the agent left out. */
+export function readOwnFacts(sent, wrote = '') {
   const given = opened(sent), args = { ...(given && typeof given === 'object' ? given : {}) }
   const kind = OWN_FACTS.includes(args.ownFacts) ? args.ownFacts : 'not_needed'
   const word = line(args.exampleWord, 24)
-  const own = { kind, say: kind === 'not_needed' ? null : line(args.ownFactsSay, 400) || SAY[kind], word: kind === 'not_needed' ? null : /^[\p{L}\p{M} ]+$/u.test(word) ? word : kind === 'examples' ? 'Example' : null, from: kind === 'missing' ? line(args.ownFactsFrom, 60) || null : null }
+  const own = { kind, say: kind === 'not_needed' ? null : line(args.ownFactsSay, 400) || sayingOf(kind, wrote), word: kind === 'not_needed' ? null : /^[\p{L}\p{M} ]+$/u.test(word) ? word : kind === 'examples' ? wordOf(wrote) : null, from: kind === 'missing' ? line(args.ownFactsFrom, 60) || null : null }
   for (const field of FIELDS) delete args[field]
   return { own, args }
 }
@@ -209,8 +220,8 @@ export function holdsTheirs(own, workshop, isListed = NOBODYS, said = '') {
 /** Whether a board's cards are that one example. */
 export const isOneExample = (own, workshop) => own?.kind === 'missing' && workshop?.cards?.length === 1 && (EXAMPLE.test(workshop.cards[0].label) || Boolean(own.word) && holds(workshop.cards[0].label, own.word))
 /** What was decided of a drafted board: one whose only card says it is an example lacks theirs, whatever else it said. */
-export const ownOfDraft = (own, workshop) => (own.kind !== 'missing' && workshop?.cards?.length === 1 && EXAMPLE.test(workshop.cards[0].label)
-  ? { ...own, kind: 'missing', say: own.say ?? SAY.one, word: EXAMPLE.exec(workshop.cards[0].label)[1] } : own)
+export const ownOfDraft = (own, workshop, wrote = '') => (own.kind !== 'missing' && workshop?.cards?.length === 1 && EXAMPLE.test(workshop.cards[0].label)
+  ? { ...own, kind: 'missing', say: own.say ?? sayingOf('one', wrote), word: EXAMPLE.exec(workshop.cards[0].label)[1] } : own)
 
 /** A drafted board by what was decided: examples named as such, one that lacks theirs as ownBoard says; a page of tiles and a map as they are. */
 export function draftBy(own, workshop, isListed = NOBODYS, said = '') {
@@ -232,14 +243,14 @@ export function turnBy(own, turn, before, known = '', isListed = NOBODYS) {
   if (own?.kind !== 'examples' || !added.length) return turn
   // (all of them things the person listed: nothing here is an example)
   if (added.every((one) => isListed(theirs(own, one.label, isListed)))) return { ...turn, ...(!turn.reshape && { workshop: markCards(own, turn.workshop, there, isListed) }) }
-  const reply = holds(turn.reply, own.word) ? turn.reply : `${turn.reply} ${own.say}`.slice(0, 1200)
+  const reply = !own.say || holds(turn.reply, own.word) ? turn.reply : `${turn.reply} ${own.say}`.slice(0, 1200)
   // a rebuilt board is made again from its own words as it is kept, so its cards stay as they are and the answer says it
   return { ...turn, reply, ...(!turn.reshape && { workshop: markCards(own, turn.workshop, there, isListed) }) }
 }
 
 /** One turn as the agent sent it: with nothing given and no change beside it, its question alone; else its proposal (prepare), by turnBy. */
-export function turnOf(given, { prepare, before, known = '', isListed }) {
-  const { own, args } = readOwnFacts(given)
+export function turnOf(given, { prepare, before, known = '', isListed, wrote = '' }) {
+  const { own, args } = readOwnFacts(given, wrote)
   const changes = [args.commands, args.edits, args.reshape].some((one) => (Array.isArray(one) ? one.length > 0 : Boolean(one)))
   return own.kind === 'missing' && !changes ? { reply: own.say, workshop: null } : turnBy(own, prepare(args), before, known, isListed)
 }

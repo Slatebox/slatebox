@@ -47,13 +47,13 @@ export function pointsFunctions(text = promptText, { looks = false } = {}) {
  * The answer by what it decided (own-facts.mjs): { asks } where the points are things only the person knows and nobody gave
  * them, else { outline, says? }: points that are examples say so, in their words and in `says`.
  */
-export function pointsBy(raw) {
-  const { own } = readOwnFacts(raw)
+export function pointsBy(raw, wrote = '') {
+  const { own } = readOwnFacts(raw, wrote)
   if (own.kind === 'missing') return { asks: own.say }
   const outline = pointsOutline(raw)
   if (own.kind !== 'examples' || !outline) return { outline }
   const mark = unmarked(own, outline.split('\n').filter((line) => line.startsWith('  ')).map((line) => line.trim()))
-  return { outline: mark ? outline.replace(`  ${mark.from}`, () => `  ${mark.to}`) : outline, says: own.say }
+  return { outline: mark ? outline.replace(`  ${mark.from}`, () => `  ${mark.to}`) : outline, ...(own.say && { says: own.say }) }
 }
 
 /** The request's system text and its user turn: the topic and any brief as JSON strings (the person's words, data). */
