@@ -18,7 +18,7 @@ import { wantsPhoto } from '../route.mjs'
 import { keepThing, THINGS } from '../things/index.mjs'
 import { drawThing } from '../thing-drawn.mjs'
 import { strangers, tokensOf } from '../words.mjs'
-import { LANG_WORDS, langOf } from '../../../imports/api/common/design/lang.mjs'
+import { LANG_WORDS, langOf, spokenTo } from '../../../imports/api/common/design/lang.mjs'
 import { resumeOf } from '../../../imports/api/common/make/resume.mjs'
 import { TEMPLATES } from './index.mjs'
 import { askCheck, askFill, askMay, askMend, readChecked, readFill, readMay, readMend } from './ask.mjs'
@@ -114,7 +114,8 @@ export function servedBy(given, { templates = TEMPLATES, least = LEAST, turn = 0
   // (before anything reads it: length.mjs)
   if (![given?.words, given?.turns?.join('\n')].every((text) => readable(text))) return null
   if (!design || (design.pages && !design.pieces) || design.noPictures || FREELY.test(plain(design.words))) return null
-  const lang = langOf(`${design.words}\n${(design.turns ?? []).join('\n')}`)
+  // (Italian reads as Spanish by its small words: its pages go the way of every language we have no words in, never as a neighbor's)
+  const theirs = `${design.words}\n${(design.turns ?? []).join('\n')}`, lang = langOf(theirs) && spokenTo(theirs)
   if (!lang) return null
   const kind = kindFor(design), held = kind && inUse(kind) && familyOf(kind)
   if (!held) return null

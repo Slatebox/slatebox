@@ -14,8 +14,10 @@ const LIST = 'plans?|roadmaps?|agendas?|flow ?charts?|mind ?maps?|diagrams?|list
   'time ?lines?|(?:org(?:ani[sz]ation(?:al)?)? ?|seating |bar |pie |line |gantt )?charts?|graphs?|maps?|matrix|scoreboards?|wireframes?|storyboards?|(?:score|tally|work)[- ]?sheets?|\\p{L}*tabellen?|\\p{L}*diagramme?|zeitstrahl|zeitleiste|mindmaps?|organigramm\\p{L}*|' +
   'tablas?|gr[áa]ficos?|gr[áa]fica|diagramas?|l[íi]nea de(?:l)? tiempo|cronolog[íi]a|mapas?(?: mental(?:es)?)?|esquemas?|organigramas?|graphiques?|diagrammes?|sch[ée]mas?|frise(?: chronologique)?|chronologie|carte mentale|' +
   'tabelas?|quadro|linha do tempo|fluxogramas?|tabell[ae]|mappa(?: mentale| concettuale)?|lavagna|elenc(?:o|hi)|diagramm[ai]|mappe|linea del tempo|scaletta|cuadros? comparativos?'
-const A = '(?:an?|the|our|one|another|some|eine?n?|die|den|das|una?|la|el|une?|le)'
-const AND = '(?:and|plus|also|as well as|und|sowie|dazu|y|et|&|,|;)'
+const A = '(?:an?|the|our|one|another|some|eine?n?|die|den|das|una?|uno|la|el|une?|le|uma?)'
+// what joins a second thing to the first: the one list for what is cut out of the page's words (besideOf) and for what is named (askedOf)
+const JOINED = 'and|plus|also|as well as|along with|together with|besides|next to it|und|sowie|dazu|außerdem|zusätzlich|daneben|y|además(?: de)?|junto con|aparte|et|ainsi (?:que|qu[\'’])|en plus|e|além de|junto com|mais|ed|oltre a|insieme a|&'
+const AND = `(?:${JOINED}|,|;)`
 const second = (words) => new RegExp(`(?<!\\p{L})${AND}\\s*(?:also\\s+|auch\\s+|también\\s+|aussi\\s+)?${A}\\s+(?:(?!${A}\\s|for\\s|of\\s|with\\s|für\\s|para\\s|pour\\s)[\\p{L}'’-]+\\s+){0,3}?(?:${words})(?![\\p{L}-])`, 'iu')
 const JOINS = new RegExp(`(?<!\\p{L})${AND}(?!\\p{L})`, 'iu')
 const BOARD_TOO = second(BOARD), LIST_TOO = second(LIST)
@@ -77,7 +79,7 @@ export function workPart(text) {
 const NO_BOARD = /^\s+(?:meetings?|members?|games?|rooms?|elections?|retreats?|chairs?|nights?|of (?:directors|trustees|education|governors))(?!\p{L})/iu
 // a thing to sell or to stand on: "we sell a sofa and a planner", "a lamp and a white board"
 const A_THING = /(?<!\p{L})(?:white|dry[- ]?erase|chalk|cutting|ironing|surf|skate|paddle|bulletin|circuit|cork|cheese|charcuterie|chess|snow|key)[- ]?boards?$/iu, SELLS = /(?<!\p{L})(?:sell(?:s|ing)?|sale of|for sale|verkaufen|vend(?:o|emos|re|ons))(?!\p{L})[^.!?]*$/iu
-const SOME = /^(?:an?|another|one|some|eine?n?|una?|une?)\s/iu
+const SOME = /^(?:an?|another|one|some|eine?n?|una?|uno|une?|uma?)\s/iu
 const NOUN = new RegExp(`^${A}\\s+(?:(?!${A}\\s)[\\p{L}'’-]+\\s+){0,3}?(?:${BOARD}|${LIST})(?![\\p{L}-])`, 'iu')
 const END = new RegExp(`(?<=^|[\\s,;])${AND}\\s*(?:also|auch|también|aussi)?\\s*$`, 'iu'), BEGIN = new RegExp(`^[\\s,;]*${AND}\\s+`, 'iu')
 const ABOUT = /^\s+(?:for|about|on|für|zum|zur|am|para|sobre|pour|sur)(?!\p{L})/iu, ABOUT_IT = /(?<!\p{L})(?:for|about|to|für|zum|zur|para|sobre|pour|sur)(?!\p{L})/iu
@@ -107,8 +109,8 @@ const TIMES = /\d{1,2}(?::\d\d)?\s?(?:am|pm|uhr|h|to|bis|-|–|a)(?!\p{L})|(?:da
 // ("Ana morgens": when in the day)
 const PARTS = /(?<!\p{L})(?:mornings?|afternoons?|evenings?|nights?|weekends?|morgens?|vormittags?|mittags?|nachmittags?|abends?|mañanas?|tardes?|noches?|matins?|soirs?|après-midi)(?!\p{L})/iu
 const MONTH_DAY = /(?<!\p{L})(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|mai|juni|juli|okt|dez|ene|abr|mayo|ago|dic|juin|juillet|août)\p{L}*\.?\s+\d|\d{1,2}\.?\s+(?:de\s+)?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|mai|okt|dez|ene|abr|ago|dic|juin|août)/iu
-// ("a cheese board $12": it has a price of its own, so it is sold on the page)
-const PRICED = /^\s+(?:for |für |por |à |a )?(?:[$€£]\s?\d|\d[\d.,]*\s?(?:[$€£]|dollars?|euros?|pounds?)(?!\p{L}))/iu
+// ("a cheese board $12": it has a price of its own, so it is sold on the page; "a sign-up list $5 entry" has none)
+const PRICED = /^\s+(?:for |für |por |à |a )?(?:[$€£]\s?\d+(?:[.,]\d+)*|\d[\d.,]*\s?(?:[$€£]|dollars?|euros?|pounds?)(?!\p{L}))(?=\s*(?:$|[.,;:)\n]|(?:and|or|und|oder|y|et|ou|e)(?!\p{L})))/iu
 const WORKED_ON = new RegExp(`(?:${BOARD})$`, 'iu')
 // ("a flyer, a timetable and a list of jobs": what stands before the last one, behind a comma)
 const BEFORE_IT = new RegExp(`,\\s*((?:an?|another|one|some|eine?n?|una?|une?)\\s+(?:(?!${A}\\s)[\\p{L}'’-]+\\s+){0,3}?(?:${BOARD}|${LIST})\\s*${AND}\\s*)$`, 'iu')
@@ -246,7 +248,7 @@ const STANDS = `(?=\\s*(?:$|[.,;:!?()\\n–—])|\\s+(?:${TOLD}|comparati(?:f|ve
 const TABLE = 'tables?'
 const WORDS = `(?:(?!(?:${ART}|${TOLD}|and|und|y|et|e|into|like|als|como|en|comme|sous|come|em)(?!\\p{L}))[\\p{L}\\d’'-]+\\s+){0,3}?`
 const LIKE = '(?:as|into|like|als|in form|como|en forma de|comme|sous forme de|come|sotto forma di|em forma de|in eine[nr]?|zu eine[mr])'
-const ASKS = new RegExp(`(?:(?<head>(?:^|(?<=[.!?:;\\n])\\s*|(?<!\\p{L})${MAKES}\\s+)(?:(?:please|just|only|now|then|me|us|mir|uns|ich|wir|bitte|also|auch|noch|außerdem|zusätzlich|dazu|también|además|aussi|également|também|anche|here is|plan)[\\s,:]+){0,3})|(?<like>(?<!\\p{L})${LIKE}\\s+)|(?<held>(?<!\\p{L})(?:(?:in|on|to|auf|en|dans|sur|em|su|em)\\s+(?=(?:an?|eine[rmn]?|una?|une|uma?|uno)\\s)|numa?\\s+))|(?<more>(?:(?<!\\p{L})(?:and|plus|as well as|along with|together with|besides|next to it|und|sowie|außerdem|zusätzlich|dazu|daneben|y|además(?: de)?|junto con|aparte|et|ainsi (?:que|qu['’])|en plus|e|além de|junto com|ed|oltre a|insieme a|mais|&)|,|;)\\s*(?:(?:and|und|y|et|e|also|auch|dazu|außerdem|zusätzlich|noch|también|además|aussi|également|também|anche|then|dann|danach|luego|después|ensuite|depois|on the other \\p{L}+)\\s+){0,2}))` +
+const ASKS = new RegExp(`(?:(?<head>(?:^|(?<=[.!?:;\\n])\\s*|(?<!\\p{L})${MAKES}\\s+)(?:(?:please|just|only|now|then|me|us|mir|uns|ich|wir|bitte|also|auch|noch|außerdem|zusätzlich|dazu|también|además|aussi|également|também|anche|here is|plan)[\\s,:]+){0,3})|(?<like>(?<!\\p{L})${LIKE}\\s+)|(?<held>(?<!\\p{L})(?:(?:in|on|to|auf|en|dans|sur|em|su|em)\\s+(?=(?:an?|eine[rmn]?|una?|une|uma?|uno)\\s)|numa?\\s+))|(?<more>(?:(?<!\\p{L})(?:${JOINED})|,|;)\\s*(?:(?:and|und|y|et|e|also|auch|dazu|außerdem|zusätzlich|noch|también|además|aussi|également|também|anche|then|dann|danach|luego|después|ensuite|depois|on the other \\p{L}+)\\s+){0,2}))` +
   `(?:${ART}\\s*)?(?:(?<use>${TO_USE})|${WORDS}(?:(?<printed>${PRINTED})|(?<work>${BOARD}|${LIST}|${TABLE}))${STANDS})`, 'giu')
 const ONE_OF = /^(?:an?|another|one|some|two|three|eine?[nmr]?|una?|uno|un['’]|une|uma?)\s/iu, OURS = /^(?:the|this|die|den|das|der|el|la|los|las|le|les|os?|a|as|il|lo|gli)\s/iu
 // ("we would love a flyer", "mach aus der Liste einen Flyer": a page asked for in any other place of the sentence)

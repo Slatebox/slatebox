@@ -15,6 +15,8 @@ export function langOf(text) {
   return best[1] > 0 ? best[0] : 'en'
 }
 
+// ("la", "del" and "con" are words of Italian as much as of Spanish: they tell nothing)
+const SHARED = new Set('la le un una con del da e'.split(' '))
 const NEIGHBORS = new Set('di della dello degli delle nel nella alla gli per nostro nostra sono og til vores pa och till'.split(' '))
 /**
  * The language somebody is answered in: one of ours, English where theirs is none. langOf says which of our languages a page is laid out in, and
@@ -24,5 +26,5 @@ export function spokenTo(text) {
   const lang = langOf(text) ?? 'en'
   if (!['es', 'pt', 'fr'].includes(lang) || tongueOf(text)?.id === lang) return lang
   const all = plain(text).match(/\p{L}+/gu) ?? [], its = new Set(LANG_WORDS[lang].split(' ').map(plain))
-  return all.filter((word) => NEIGHBORS.has(word)).length >= all.filter((word) => its.has(word)).length ? 'en' : lang
+  return all.filter((word) => NEIGHBORS.has(word)).length > all.filter((word) => its.has(word) && !SHARED.has(word)).length ? 'en' : lang
 }

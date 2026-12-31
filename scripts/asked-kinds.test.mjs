@@ -11,7 +11,8 @@ import { readOwnFacts, ownOfDraft, turnBy } from '../web/app/server/own-facts.mj
 import { pointsBy } from '../web/app/server/methods/presentationPoints.mjs'
 import { designOf } from '../web/app/imports/api/common/design/request.mjs'
 import { notMadeYet } from '../web/app/imports/api/common/chat-words.mjs'
-import { askedNow, askedOf } from '../web/app/imports/api/common/make/pair.mjs'
+import { servedBy } from '../web/app/server/design/ready/make.mjs'
+import { askedNow, askedOf, besideOf } from '../web/app/imports/api/common/make/pair.mjs'
 import { makeExecWorld } from './exec-test-world.mjs'
 import { spokenTo, langOf } from '../web/app/imports/api/common/design/lang.mjs'
 
@@ -177,12 +178,25 @@ test('a thing with a price of its own is sold on the page, and words left on it 
   assert.match(party.words, /June 12\b.*call Rosa 612-555-0188/); assert.doesNotMatch(party.words, /12and/)
 })
 
+test('what joins a second thing to the page is cut out by the same words it is named by', () => {
+  for (const [said, page, thing] of [
+    ['An invitation to our wedding, Ana and Luis, June 12 at 4 pm, Rose Hall, along with a budget for it: 15,000 dollars for the hall, food, music and flowers', 'An invitation to our wedding, Ana and Luis, June 12 at 4 pm, Rose Hall', 'a budget for it: 15,000 dollars for the hall, food, music and flowers'],
+    ['An invitation to our wedding, June 12, Rose Hall, together with a timetable for the staff: Ana mornings, Ben afternoons', 'An invitation to our wedding, June 12, Rose Hall', 'a timetable for the staff: Ana mornings, Ben afternoons'],
+    ['Um cartaz para o concerto de 5 de junho, além de uma lista de tarefas', 'Um cartaz para o concerto de 5 de junho', 'uma lista de tarefas'], ['Ein Plakat für das Konzert, daneben eine Aufgabenliste', 'Ein Plakat für das Konzert', 'eine Aufgabenliste'],
+  ]) assert.deepEqual(besideOf(said, { design: true }), { part: thing, text: page }, said)
+  // (a price behind what else is asked for is the page's, and the thing is named)
+  const entry = besideOf('Make a flyer for our bake sale on May 8 and a sign-up list $5 entry', { design: true })
+  assert.equal(entry.part, 'a sign-up list'); assert.match(entry.text, /\$5 entry/)
+})
+
 test('nobody is answered in a neighbor of their language', () => {
   for (const said of ['Un volantino per la vendita di torte, 612-555-0142', 'Fai un volantino per la festa della scuola', 'Una locandina per il concerto di Marta', 'En flyer til vores fest på lørdag', 'En affisch till vår fest och marknad']) assert.equal(spokenTo(said), 'en', said)
   for (const [lang, said] of [['es', 'Haz un volante para la feria'], ['es', 'Un cartel con lo mejor de la feria'], ['pt', 'Faça um cartaz para a nossa feira'], ['fr', 'Fais une affiche pour la kermesse, il y a des crêpes'], ['de', 'Mach einen Flyer für den Basar, Anmeldung per Mail'], ['en', 'Make a flyer for the fair, $5 per person'], ['en', 'flyer bake sale']]) assert.equal(spokenTo(said), lang, said)
   const said = 'Un volantino per la vendita di torte, 612-555-0142'
   // (a finished page is still made for them)
   assert.equal(langOf(said), 'es')
+  for (const theirs of [said, 'Volantino per la lezione di yoga, martedì alle 19, palestra Luna, 12 euro', 'Una locandina per la sagra della castagna del 10 ottobre']) assert.equal(servedBy(designContext(designOf('flyer'), theirs, null, NOW))?.lang, 'en', theirs)
+  assert.equal(servedBy(designContext(designOf('poster'), 'Un cartel para la pizzería Casa di Marco', null, NOW))?.lang, 'es')
   assert.equal(designWarning([{ options: { id: 'n', text: 'Torte' } }], designContext(designOf('flyer'), said, null, NOW)), 'Check it before you use it: 612-555-0142 is not on it.')
 })
 

@@ -198,7 +198,7 @@ test('finished pages are made of what was said without the board, and the reply 
     assert.deepEqual(besideOf(said), text === null ? null : { part: named, text }, said)
     // whatever isn't on the flyer is named in the reply, but for the word that joined the two
     const kept = new Set(text === null ? words(said) : [...words(text), ...words(named)])
-    assert.deepEqual(words(said).filter((word) => !kept.has(word) && !['and', 'und', 'y', 'et'].includes(word)), [], said)
+    assert.deepEqual(words(said).filter((word) => !kept.has(word) && !['and', 'und', 'y', 'et', 'e'].includes(word)), [], said)
   }
   // what may stand on the design, or is nothing to work with, stays where it is
   for (const words of ['A flyer for the camp and a schedule: 9 am swimming, 10 am crafts', 'a poster with the date and a list of the bands', 'A flyer for our school gala, the principal and the board', 'A flyer for the fundraiser and a board meeting on Monday',
