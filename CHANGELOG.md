@@ -20,6 +20,14 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+Server admins can open any day in the signup chart to see who joined. It starts with
+verified accounts and shows unverified accounts and known test or disposable addresses
+separately. Use Find users to search across dates by name, email, username or account ID.
+
+On a phone, a presentation in the library draws the opening step without loading every
+other step into the preview. Open the full view to explore the whole slate. On the canvas,
+the board loads ahead of the 3D controls unless you ask for 3D right away.
+
 ## [2.96.0] - 2026-12-30
 
 ### Highlights
