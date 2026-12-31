@@ -89,17 +89,28 @@ export function weekdaysIn(text) {
   }
   return days
 }
-const without = (text, found) => found.reduce((words, { index, word }) => words.slice(0, index) + '_'.repeat(word.length) + words.slice(index + word.length), text)
+function without(text, found) {
+  if (!found.length) return text
+  const parts = []
+  let start = 0
+  found.forEach(({ index, word }) => {
+    parts.push(text.slice(start, index), '_'.repeat(word.length))
+    start = index + word.length
+  })
+  return parts.join('') + text.slice(start)
+}
 // (weekdaysIn reads the English names wherever they stand; the short names of the other languages come on top)
 const shortDays = (found, sure) => found.filter(({ word, is }) => (sure ? is === 'day' : is !== 'no') && !ENGLISH_DAYS.has(word.toLowerCase()))
 /** Some words with what is no day there blanked out (only a French "mon"), and the short names of the other languages that surely are days. */
 export function surelyDays(text) {
-  const words = String(text ?? '').normalize('NFC'), found = daysAt(words)
+  const words = String(text ?? '').normalize('NFC')
+  const found = daysAt(words)
   return { words: without(words, found.filter(({ word, is }) => ENGLISH_DAYS.has(word.toLowerCase()) && is !== 'day')), short: shortDays(found, true) }
 }
 /** The days some words may mean, by number: all that weekdaysIn reads but a French "mon" ("chez mon frère"), and the short names of the other languages. */
 export function daysMeant(text) {
-  const words = String(text ?? '').normalize('NFC'), found = daysAt(words)
+  const words = String(text ?? '').normalize('NFC')
+  const found = daysAt(words)
   return new Set([...weekdaysIn(without(words, found.filter(({ word, is }) => ENGLISH_DAYS.has(word.toLowerCase()) && is === 'no'))), ...found.some(({ word, is }) => word.toLowerCase() === 'mon' && is === 'maybe') ? [1] : [], ...shortDays(found, false).map(({ day }) => day)])
 }
 export const monthsIn = (text) => new Set(tokensOf(text).map((word) => (word === 'may' || word === 'mars' || word === 'mar' ? null : MONTH_OF[word])).filter((month) => Number.isInteger(month)))
@@ -229,9 +240,9 @@ function wrongDays(texts, design) {
     const sun = /^sun$/i.test(match[1])
     if (sun && !aSunday(text, match.index + match[0].toLowerCase().indexOf('sun'))) continue // the sun, not a Sunday
     // The original word can stay on the design even when it is not a day.
-    if (!sun && match[1].length < 6 && theirs.has(match[1].toLowerCase())) continue
+    const verbatim = !sun && match[1].length < 6 && theirs.has(match[1].toLowerCase())
     const [day] = sun ? [0] : weekdaysIn(match[0])
-    if (day !== undefined && !given.has(day) && !right.has(day)) out.add(match[0])
+    if (!verbatim && day !== undefined && !given.has(day) && !right.has(day)) out.add(match[0])
   }
   return [...out]
 }

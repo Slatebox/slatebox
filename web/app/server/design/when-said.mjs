@@ -1,10 +1,9 @@
-// Whether a word that may name a day or a month does so where it stands. In an English request every "mon", "sat" and "wed" is the day,
+// Whether a word that may name a weekday does so where it stands. In an English request every "mon", "sat" and "wed" is the day,
 // whatever else it could mean: a day lost in silence is worse than one asked for too much, and given.mjs reads those names as it always
 // did. The rest is read here: "mon" in French ("chez mon frère" is no Monday), and the short names of the other languages, which count
 // beside a date, an hour or another day, in a text of their language ("mar. 5 juin", "Mo-Fr", "cerrado dom", not "el mar"). What cannot
 // be told is 'maybe': a page may say that day, and is owed the word as they wrote it. Pure, no agent.
 //
-//   dayAt(text, at, word)     'day', 'maybe' or 'no'
 //   daysAt(text)              the short names in a text, each with its place: [{ index, word, day, is }]
 //   isEnglish(text)         whether a request is in English, also when only a part of it is
 //   tongueSaid(text)          the language of some words (en es pt fr de nl it), or null when they do not tell
@@ -25,7 +24,7 @@ const TELLS = {
 }
 // (a word that several languages share says a little for each of them)
 const SHARES = new Map()
-for (const list of Object.values(TELLS)) for (const word of list) SHARES.set(word, (SHARES.get(word) ?? 0) + 1)
+Object.values(TELLS).forEach(list => list.forEach(word => SHARES.set(word, (SHARES.get(word) ?? 0) + 1)))
 const SAY_LITTLE = /^(?:di|do|so|mi|ma|ter|mar|ven|dom|sa|fr|zo|za)$/
 /** The languages that fit some words best: one, several that fit alike, or none. */
 function tonguesFit(text) {
@@ -51,11 +50,6 @@ const english = (text, list) => (low(text).match(/\p{L}+/gu) ?? []).some((word) 
 export const isEnglish = (text) => ASKS.test(text) || english(text, ENGLISH) || english(text, ENGLISH_THINGS) || !(tongueSaid(text) === 'fr' || LOOKS_FRENCH.test(text) || HERS_THERE.test(text))
 /** Whether a "mon" is the French one: it stands in no English sentence, and as one of theirs would ("Un flyer pour mon food truck"). */
 const isHers = (text, before, after) => !ASKS.test(text) && !english(text, ENGLISH) && !NOT_HERS.test(after) && (HERS.test(before) || !isEnglish(text))
-const known = new Map()
-function tongueOnce(text) {
-  if (!known.has(text)) { if (known.size > 40) known.clear(); known.set(text, tonguesFit(text)) }
-  return known.get(text)
-}
 
 // ---- days --------------------------------------------------------------------------------------------------------------
 // name: [day, its languages, whether it is a word of its own there]
@@ -83,42 +77,54 @@ const START = '^[\\s,]*(?:(?:the|le|el|den|dem|der|dia|día|o) )?'
 const DATE = new RegExp(`${START}(?:${A_DAY} ?(?:of |de |do )?${MONTH}(?!\\p{L})|${MONTH}\\.? \\d{1,2}(?!\\d)|\\d{1,2}[./]\\d{1,2}(?!\\d))`, 'iu')
 // an hour: "5 pm", "9-2", "20 Uhr", "15 h", "at 9:30", "9 to 4"
 const CLOCK = /^[\s,]*(?:(?:at|from|um|ab|von|bis|à|às|as|a las?|até|hasta|de|om|tot|vanaf|starting(?: at)?|@) ?)?\d{1,2}(?:(?:[:.]\d\d)? ?(?:[ap]\.?m(?!\p{L})|uhr|uur|h(?!\p{L})|hrs|heures?|horas?|o['’]clock|noon)|:\d\d|h\d\d|(?:[:.]\d\d)? ?(?:-|–|to|bis|à|a|às|tot|until|till) ?(?:\d|noon|midnight))|^[\s,]*(?:at|um|às|ore|alle|dalle|dalle ore|alle ore|om|a las) \d{1,2}(?!\d)/iu
-const ENGLISH_CLOCK = /^[\s,]*(?:(?:at|from) )?\d{1,2}(?:[:.]\d\d)? ?(?:(?:-|–|to) ?\d{1,2}(?:[:.]\d\d)? ?)?[ap]\.?m(?!\p{L})/iu, ENGLISH_DATE = /^[\s,]*(?:(?:jan(?:uary)?|feb(?:ruary)?|march|apr(?:il)?|may|june|july|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.? \d|\d{1,2}(?:st|nd|rd|th)? (?:of )?(?:january|february|march|april|may|june|july|august|september|october|november|december)(?!\p{L}))/iu
+const ENGLISH_CLOCK = /^[\s,]*(?:(?:at|from) )?\d{1,2}(?:[:.]\d\d)? ?(?:(?:-|–|to) ?\d{1,2}(?:[:.]\d\d)? ?)?[ap]\.?m(?!\p{L})/iu
+const ENGLISH_DATE = /^[\s,]*(?:(?:jan(?:uary)?|feb(?:ruary)?|march|apr(?:il)?|may|june|july|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.? \d|\d{1,2}(?:st|nd|rd|th)? (?:of )?(?:january|february|march|april|may|june|july|august|september|october|november|december)(?!\p{L}))/iu
 // a number that is the day of the month: nothing is counted with it
 const NUMBER = /^[\s,]*(?:the )?\d{1,2}(?:st|nd|rd|th|\.)?(?=\s*(?:$|[,;.!?)\n–—-](?!\d)))/iu
-const PART = /^\s+(?:mornings?|afternoons?|evenings?|nights?|noon|midnight)(?!\p{L})/iu, PART_THERE = /^\.?\s+(?:(?:au|de la|da|alla|di) )?(?:matin|midi|soir|après-midi|mañana|tarde|noche|manhã|noite|mattina|pomeriggio|sera|vormittags?|mittags?|nachmittags?|abends?|morgens|ochtend|middag|avond)(?!\p{L})/iu
+const PART = /^\s+(?:mornings?|afternoons?|evenings?|nights?|noon|midnight)(?!\p{L})/iu
+const PART_THERE = /^\.?\s+(?:(?:au|de la|da|alla|di) )?(?:matin|midi|soir|après-midi|mañana|tarde|noche|manhã|noite|mattina|pomeriggio|sera|vormittags?|mittags?|nachmittags?|abends?|morgens|ochtend|middag|avond)(?!\p{L})/iu
 // ("Fechado seg", "Mer fermé": a shop is shut or open on a day)
 const HOURS_OF = '(?:ouverte?s?|fermée?s?|abiert[oa]s?|cerrad[oa]s?|abert[oa]s?|fechad[oa]s?|apert[oa]|chius[oa]|geöffnet|offen|geschlossen|zu|ruhetag|gesloten|dicht|open|closed|shut)'
-const OPENS = new RegExp(`(?<!\\p{L})${HOURS_OF}:?\\s+(?:(?:los|las|les|le|el|il|op|aos?|am) )?$`, 'iu'), OPENS_AFTER = new RegExp(`^\\.?[\\s:]+${HOURS_OF}(?!\\p{L})`, 'iu')
-const ENDS = /^\.?\s*(?:$|[,;:!?)\n/&+–—-]|\.(?:\s|$))/u, LITTLE = /^\.?\s+(?:at|for|in|from|until|till?|by|and|or|to|thru|through|only|with|we|is|if|then|@)(?!\p{L})/iu
-const BEFORE_THERE = /(?:^|[^\p{L}])(?:am|jeden|jeder|ab|bis|nur|nächsten|diesen|kommenden|immer|elke|iedere|cada|todo|todos|chaque|le|el|los|na|toda|todas)\s+$/iu, THE_SEA = /(?:^|[^\p{L}])(?:la|le|el|al|del|du|un|une|o|a|ao|no|na|ce|en|de|il|avec|et|und|and|y|e)\s+$/iu
+const OPENS = new RegExp(`(?<!\\p{L})${HOURS_OF}:?\\s+(?:(?:los|las|les|le|el|il|op|aos?|am) )?$`, 'iu')
+const OPENS_AFTER = new RegExp(`^\\.?[\\s:]+${HOURS_OF}(?!\\p{L})`, 'iu')
+const ENDS = /^\.?\s*(?:$|[,;:!?)\n/&+–—-]|\.(?:\s|$))/u
+const BEFORE_THERE = /(?:^|[^\p{L}])(?:am|jeden|jeder|ab|bis|nur|nächsten|diesen|kommenden|immer|elke|iedere|cada|todo|todos|chaque|le|el|los|na|toda|todas)\s+$/iu
+const THE_SEA = /(?:^|[^\p{L}])(?:la|le|el|al|del|du|un|une|o|a|ao|no|na|ce|en|de|il|avec|et|und|and|y|e)\s+$/iu
 const OF_TWO = '(?:\\s*(?:[-–—/&+]|,)\\s*|\\s+(?:and|or|to|thru|through|y|o|et|ou|und|oder|bis|a|à|al|au|até|e|en|of|tot|tm|t/m)\\s+|\\.\\s*|\\s+)(?:(?:le|la|el|los|il|den|am|the|o|a) )?'
-const NEXT_DAY = new RegExp(`^\\.?${OF_TWO}(${FULL}|(?:${SHORTS.join('|')}))\\.?(?![\\p{L}'’])`, 'iu'), LAST_DAY = new RegExp(`(?<![\\p{L}'’])(${FULL}|(?:${SHORTS.join('|')}))\\.?${OF_TWO}$`, 'iu')
-const MARKED = /^\.?\s*[-–—/&+]/u, MARKED_BEFORE = /[-–—/&+]\s*$/u
+const NEXT_DAY = new RegExp(`^\\.?${OF_TWO}(${FULL}|(?:${SHORTS.join('|')}))\\.?(?![\\p{L}'’])`, 'iu')
+const LAST_DAY = new RegExp(`(?<![\\p{L}'’])(${FULL}|(?:${SHORTS.join('|')}))\\.?${OF_TWO}$`, 'iu')
+const MARKED = /^\.?\s*[-–—/&+]/u
+const MARKED_BEFORE = /[-–—/&+]\s*$/u
 
 /** Whether another day stands beside it, in a language they share: "Mo-Fr", "sat and sun", "lun, mer, ven". Not "Sam et mon frère". */
 function besideDay(name, langs, before, after, lang) {
-  for (const [form, text, mark] of [[NEXT_DAY, after, MARKED], [LAST_DAY, before, MARKED_BEFORE]]) {
+  return [[NEXT_DAY, after, MARKED], [LAST_DAY, before, MARKED_BEFORE]].some(([form, text, mark]) => {
     const other = low(form.exec(text)?.[1])
-    if (!other || other === name) continue
+    if (!other || other === name) return false
     // ("let's do Friday so nobody has school": a Dutch and German "do" stands beside no English day)
-    if (!SHORT[other]) { if (tonguesOf(other).some((one) => langs.includes(one))) return true; continue }
-    const [, theirs, word] = SHORT[other], own = SHORT[name][2]
+    if (!SHORT[other]) return tonguesOf(other).some(one => langs.includes(one))
+    const [, theirs, word] = SHORT[other]
+    const own = SHORT[name][2]
     const shared = theirs.split(' ').filter((one) => langs.includes(one))
     // ("cerca del mar. Ven con tus amigos": no pair of Spanish days)
-    if (!shared.length || (lang !== null && !shared.includes(lang) && !mark.test(text))) continue
+    if (!shared.length || (lang !== null && !shared.includes(lang) && !mark.test(text))) return false
     // ("we sat, mon": two words of their own prove nothing without a mark between them)
-    if (mark.test(text) || !own || !word || (form === NEXT_DAY ? /^\.?\s+(?:and|y|et|und|e)\s/iu : /\s(?:and|y|et|und|e)\s+(?:(?:le|la|el|los|il|den|am|the) )?$/iu).test(text)) return true
-  }
-  return false
+    return mark.test(text) || !own || !word || (form === NEXT_DAY ? /^\.?\s+(?:and|y|et|und|e)\s/iu : /\s(?:and|y|et|und|e)\s+(?:(?:le|la|el|los|il|den|am|the) )?$/iu).test(text)
+  })
 }
 /** What a word that may be a day is where it stands. A name in full always is one. */
-export function dayAt(text, at, word) {
-  const name = low(word), short = SHORT[name] ? name : name.replace(/s$/, '')
+function dayAt(text, at, word, getFit) {
+  const name = low(word)
+  const short = SHORT[name] ? name : name.replace(/s$/, '')
   if (!SHORT[short]) return 'day'
-  const [, spoken, own] = SHORT[short], langs = spoken.split(' '), ofEnglish = spoken === 'en'
+  const [, spoken, own] = SHORT[short]
+  const langs = spoken.split(' ')
+  const ofEnglish = spoken === 'en'
   // (a name is where a mark or a space is: "mon-ami", "so-called", "l'mon")
-  const before = text.slice(Math.max(0, at - 40), at), rest = text.slice(at + word.length, at + word.length + 40), dot = /^\.(?!\p{L})/u.test(rest), after = dot ? rest.slice(1) : rest
+  const before = text.slice(Math.max(0, at - 40), at)
+  const rest = text.slice(at + word.length, at + word.length + 40)
+  const dot = /^\.(?!\p{L})/u.test(rest)
+  const after = dot ? rest.slice(1) : rest
   // (given.mjs reads the English names, "sun" by a rule of its own)
   if (ofEnglish && (short !== 'mon' || !isHers(text, before, after))) return 'day'
   // ("Fr. Müller")
@@ -126,11 +132,18 @@ export function dayAt(text, at, word) {
   if (/[@’']$/u.test(before) || /^(?:['’@]|-\p{L})/u.test(rest) && !NEXT_DAY.test(rest)) return 'no'
   if (text.trim().replace(/\.$/, '') === word) return 'maybe'
   // ("Mercado dom 9 a 14 h" is Spanish or Portuguese, and a Sunday in both)
-  const fit = tongueOnce(text), lang = fit.length && (fit.length === 1 || fit.every((one) => langs.includes(one))) ? fit[0] : null, big = /^\p{Lu}/u.test(word)
+  const fit = getFit()
+  const lang = fit.length && (fit.length === 1 || fit.every((one) => langs.includes(one))) ? fit[0] : null
+  const big = /^\p{Lu}/u.test(word)
   if (besideDay(short, langs, before, after, lang) && (langs.includes(lang) || lang === null || MARKED.test(after) || MARKED_BEFORE.test(before) || own !== true)) return 'day'
   if (!ofEnglish) {
     if (lang !== null && !langs.includes(lang)) return 'no'
-    const comma = /^\s*,/.test(after), dated = DATE.test(after), timed = CLOCK.test(after), part = PART_THERE.test(after), shut = OPENS.test(before) || OPENS_AFTER.test(rest), each = BEFORE_THERE.test(before)
+    const comma = /^\s*,/.test(after)
+    const dated = DATE.test(after)
+    const timed = CLOCK.test(after)
+    const part = PART_THERE.test(after)
+    const shut = OPENS.test(before) || OPENS_AFTER.test(rest)
+    const each = BEFORE_THERE.test(before)
     if (own) {
       if (dot && (dated || timed || part || NUMBER.test(after))) return 'day'
       // ("cerca del mar 5 de junio", "avec Sam 20 h", "la mer, 12 mai")
@@ -147,7 +160,8 @@ export function dayAt(text, at, word) {
     if (shut) return lang !== null || big || SURE.has(short) ? 'day' : 'maybe'
     if (NUMBER.test(after)) return dot || big ? 'day' : 'maybe'
     if (ENDS.test(rest) && (SURE.has(short) || (each && lang !== null))) return 'day'
-    return each && (dot || (big && lang === 'de') || (lang === 'nl' && short !== 'ma')) ? 'day' : dot || SURE.has(short) ? 'maybe' : 'no'
+    if (each && (dot || (big && lang === 'de') || (lang === 'nl' && short !== 'ma'))) return 'day'
+    return dot || SURE.has(short) ? 'maybe' : 'no'
   }
   // ("mon frère", "mon 5e anniversaire", but "Notre fête, mon 5 pm")
   if (ENGLISH_CLOCK.test(after) || ENGLISH_DATE.test(after) || PART.test(after)) return 'day'
@@ -156,4 +170,15 @@ export function dayAt(text, at, word) {
 
 const SHORT_NAMES = new RegExp(`(?<![\\p{L}\\d])(?:${SHORTS.join('|')})(?!\\p{L})`, 'giu')
 /** The short names of days in some words, each with its place and what it is there. */
-export const daysAt = (text) => [...String(text ?? '').normalize('NFC').matchAll(SHORT_NAMES)].map(({ 0: word, index }) => ({ index, word, day: SHORT_DAYS[low(word)], is: dayAt(String(text).normalize('NFC'), index, word) }))
+export function daysAt(text) {
+  const words = String(text ?? '').normalize('NFC')
+  // Reuse the language scores within this request. Never keep a person's wording in a shared cache.
+  let scores
+  const getFit = () => {
+    if (!scores) scores = tonguesFit(words)
+    return scores
+  }
+  return [...words.matchAll(SHORT_NAMES)].map(({ 0: word, index }) => ({
+    index, word, day: SHORT_DAYS[low(word)], is: dayAt(words, index, word, getFit),
+  }))
+}

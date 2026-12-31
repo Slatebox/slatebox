@@ -5,7 +5,7 @@ import { designOf } from '../web/app/imports/api/common/design/request.mjs'
 import { daysLeftOut } from '../web/app/server/design/facts.mjs'
 import { daysMeant, designFaults, surelyDays, weekdaysIn } from '../web/app/server/design/given.mjs'
 import { daysAt, isEnglish, tongueSaid } from '../web/app/server/design/when-said.mjs'
-import { strangers } from '../web/app/server/design/words.mjs'
+import { checkWords, strangers } from '../web/app/server/design/words.mjs'
 import { designContext } from '../web/app/server/exec/design-draft.mjs'
 
 const WEEK = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'], NOW = new Date('2026-12-28T18:00:00Z')
@@ -81,4 +81,38 @@ test('an invitation keeps the French possessive and cannot add Monday', () => {
   const check = text => designFaults([{ options: { text } }], request).join()
   assert.doesNotMatch(check('Chez mon frère'), /weekday/)
   assert.match(check('Monday'), /weekday they did not give/)
+})
+
+// Check the result the design draft actually receives. The same French request can include
+// both a possessive and genuine opening days, even in text copied with decomposed accents.
+function review(words, lines) {
+  const pieces = lines.map((text, index) => ({ n: index + 1, text, level: index ? 'small' : 'headline', by: 'them' }))
+  return checkWords(pieces, flyer(words))
+}
+test('a café menu can use mon and still has to include its stated opening days', () => {
+  for (const normalize of ['NFC', 'NFD']) {
+    const title = 'Menu de mon café'.normalize(normalize)
+    const open = 'Ouvert lun-ven'
+    const request = `${title}, ${open}`
+    const days = result => result.left.filter(item => /day$/.test(item))
+    assert.deepEqual(days(review(title, [title])), [])
+    assert.match(review(title, [title, 'Monday']).wrong.join(), /weekday they did not give/)
+    assert.deepEqual(days(review(request, [title])), ['Monday', 'Friday'])
+    const complete = review(request, [title, open])
+    assert.deepEqual(days(complete), [])
+    assert.doesNotMatch(complete.wrong.join(), /weekday/)
+  }
+})
+
+test('a date can cover a weekday, but an omitted date or a time alone cannot', () => {
+  for (const [request, words, expected] of [
+    ['Bake sale Mon 5 pm', ['Bake sale', '5 pm'], ['Monday']],
+    ['Bake sale Mon 5 pm', ['Bake sale', 'Mon 5 pm'], []],
+    ['Unser Fest, So, 20 Uhr', ['Unser Fest', '20 Uhr'], ['Sunday']],
+    ['Meet on Sat May 2', ['Meet'], ['Saturday']],
+    ['Meet on Sat May 2', ['Meet', 'May 2'], []],
+    ['Open house Thu 9-12', ['Open house', '9-12'], ['Thursday']],
+  ]) {
+    assert.deepEqual(review(request, words).left.filter(item => /day$/.test(item)), expected, request)
+  }
 })
