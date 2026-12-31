@@ -771,7 +771,7 @@ test('a picture that is not about the subject is left out of the page, and a fac
 test('the page draws the planned design before any card or answer reads its words', () => {
   const page = readFileSync(new URL('../web/app/imports/ui/components/NativeCanvasConversation.jsx', import.meta.url), 'utf8')
   const ask = page.slice(page.indexOf('const settled=revising ? null : settledDesign(board,message)'), page.indexOf('const drawing=made ? made.draw : message'))
-  assert.match(ask, /^const settled=revising \? null : settledDesign\(board,message\)\n[\s\S]*?if\(settled \|\| direct\) notFeedback=true/) // Restated (chat that flows, 2026-12-26): files and a waiting preview step aside too
+  assert.match(ask, /^const settled=revising \? null : settledDesign\(board,message\)\n[\s\S]*?if\(settled \|\| direct \|\| under\) notFeedback=true/) // Restated (chat that flows, 2026-12-26): files and a waiting preview step aside too
   assert.match(ask, /if\(!notFeedback && isFeedbackRequest\(message\)\)/)
   assert.match(ask, /const made=[^\n]*\|\| \(settled && \{draw:message\}\)\n/)
   // everything that reads the words after it steps aside for a drawing that is settled

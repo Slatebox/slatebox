@@ -686,7 +686,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     if (passed) { fileIds = passed.files.map(file => file.id); sentFiles = passed.files; more = { ...more, shownFiles: true } }
     const withFiles = Boolean(fileIds?.length)
     // A design, beside the board: a new one, or what is said of the one there is (design/beside-board.mjs).
-    if (design.on && !chosenId && !byAgent && !withFiles && !waitsNow) {
+    if (design.on && !chosenId && !byAgent && !withFiles && !waitsNow && !more.under) {
       await loadGrammar()
       const about = besideBoard(said, { boards, reads: boardReads, choosing: Boolean(design.choice), selected: Boolean(design.selected), held: Boolean(focus || selection), talking: talkingDesign })
       if (about) {

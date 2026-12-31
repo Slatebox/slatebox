@@ -302,7 +302,7 @@ for (const [where, View, given] of panels) {
 // The plan's board is on the page a moment after its drawing was asked for: the plain slate's chat gives way to the board's (seen on
 // TEST, 2026-12-31: 14 notes on the slate and not a word about them). The answer is the slate's, whichever chat is there when it comes.
 const [plain, beside] = panels
-const swapped = async (t, from, to, { quiet = true, when = () => named('canvasConversation.preview').length === 1 } = {}) => {
+const swapped = async (t, from, to, { quiet = true, text = 'Draw a plan for the launch', when = () => named('canvasConversation.preview').length === 1 } = {}) => {
   let swap = null, answer = null
   function Page() {
     const [, View, given] = from, [on, setOn] = React.useState(false)
@@ -312,7 +312,7 @@ const swapped = async (t, from, to, { quiet = true, when = () => named('canvasCo
   await open(t, Page, {})
   const made = server.preview
   server.preview = () => new Promise((resolve, reject) => { answer = { comes: (one) => act(async () => resolve(one ?? made())), fails: (error) => act(async () => reject(error)) } })
-  await act(async () => getDefaultStore().set(agentStarterRun, { nonce: Math.random(), shareId: 'share1', text: 'Draw a plan for the launch', quiet }))
+  await act(async () => getDefaultStore().set(agentStarterRun, { nonce: Math.random(), shareId: 'share1', text, quiet }))
   await settle(when)
   return { swap: () => swap(), answer: () => answer }
 }
@@ -385,6 +385,41 @@ test('the chat is gone and no other one comes: the drawing is on the slate all t
   await at.answer().comes()
   await later(4300)
   assert.deepEqual(named('canvasConversation.land').map(([, ...given]) => given), [['share1', 'p1']])
+})
+
+test('they left the chat, the drawing landed by itself, and they come back soon after: its line stands there once, and nothing is put on the slate again', async (t) => {
+  const at = await swapped(t, plain, [null, () => null, {}])
+  await at.swap()
+  await at.answer().comes()
+  await later(4300)
+  assert.equal(named('canvasConversation.land').length, 1)
+  // (while it drew, the slate has it: the chat that opens now is another one)
+  const host = document.body.appendChild(document.createElement('div')), root = createRoot(host)
+  t.after(async () => { await act(async () => root.unmount()); host.remove() })
+  await act(async () => root.render(React.createElement(MemoryRouter, null, React.createElement(Panel, plain[2]))))
+  await later(300)
+  assert.equal(words().split('Order').length, 2, words())
+  assert.deepEqual([named('canvasConversation.land').length, named('canvasConversation.preview').length], [1, 1])
+})
+
+test('they went to another page of the app: what was made goes its way at once, nobody waits for another chat', async (t) => {
+  const at = await swapped(t, plain, [null, () => null, {}])
+  win.history.pushState({}, '', '/slates')
+  t.after(() => win.history.pushState({}, '', '/canvas/x'))
+  await at.swap()
+  await at.answer().comes()
+  await later(300)
+  assert.deepEqual(named('canvasConversation.land').map(([, ...given]) => given), [['share1', 'p1']])
+})
+
+// The board's chat makes designs too: a flyer the plan asked for beside its board is on its way already, not a new one to ask for.
+test('a board and a flyer in one plan: the board\'s chat goes on with the flyer that is being made', async (t) => {
+  const at = await swapped(t, plain, [null, BoardPanel, { ...beside[2], slateNow: () => null }], { text: 'Draw a flyer for the launch' })
+  await at.swap()
+  await later(100)
+  await at.answer().comes()
+  await settle(() => button(LANDED_WORDS.undo))
+  assert.deepEqual([named('canvasConversation.preview').length, named('canvasConversation.land').length], [1, 1])
 })
 
 // A board, on the server's real methods (first-drawing-server.mjs): the page takes it, takes it off and puts it back as Canvas.jsx does.

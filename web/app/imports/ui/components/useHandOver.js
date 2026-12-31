@@ -1,7 +1,7 @@
 // One chat takes another's place while an answer is on its way: the board a plan asked for is on the page a moment after its drawing was
 // asked for, and the plain slate's chat gives way to the board's. The answer belongs to the slate: the chat that comes next goes on with
 // that very answer, as with one it asked for itself (its line, a preview that waits, a refusal). Nothing is asked for twice.
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useAtom, useSetAtom } from 'jotai'
 import { answerOnItsWay } from '../jotai/atoms'
@@ -11,11 +11,12 @@ const LEAVES_MS = 4000, HOLDS_MS = 120_000
 
 /** The chat that is here now: take(one) as soon as it is free, once, for the same person, and not much later. one: what begin() was given. */
 export function useTaken(shareId, free, take) {
-  const [one, setOne] = useAtom(answerOnItsWay)
+  const [one, setOne] = useAtom(answerOnItsWay), [since] = useState(() => Date.now())
   useEffect(() => {
     if (!one || one.shareId !== shareId || !free) return
     setOne(null)
-    if (one.taken || one.who !== Meteor.userId() || Date.now() - one.at > HOLDS_MS) return
+    // (it went on by itself and was done before this chat opened: what it said is in the conversation)
+    if (one.taken || (one.over && one.over <= since) || one.who !== Meteor.userId() || Date.now() - one.at > HOLDS_MS) return
     one.taken = true
     take(one)
   }, [one, free]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -33,12 +34,13 @@ export default function useHandOver(shareId) {
     return () => { gone.current = true; if (now.current) setOne(now.current) }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   return {
-    begin: (asked) => { now.current = { ...asked, shareId, who: Meteor.userId(), at: Date.now(), taken: false }; return now.current },
-    done: (one = now.current) => { if (now.current === one) now.current = null },
+    begin: (asked) => { now.current = { ...asked, shareId, who: Meteor.userId(), at: Date.now(), page: window.location.pathname, taken: false }; return now.current },
+    done: (one = now.current) => { if (one) one.over = Date.now(); if (now.current === one) now.current = null },
     async overtaken(one) {
       if (!one) return false
       await one.answer.catch(() => {}) // (what it failed with is said by whoever goes on)
-      for (const since = Date.now(); gone.current && !one.taken && !one.alone && Date.now() - since < LEAVES_MS;) await new Promise((resolve) => { setTimeout(resolve, 50) })
+      // (on another page of the app no chat of this slate can come: it goes on by itself at once)
+      for (const since = Date.now(); window.location.pathname === one.page && gone.current && !one.taken && !one.alone && Date.now() - since < LEAVES_MS;) await new Promise((resolve) => { setTimeout(resolve, 50) })
       if (gone.current && !one.taken) one.alone = true // (nobody came: it goes on by itself)
       return gone.current && one.taken
     },

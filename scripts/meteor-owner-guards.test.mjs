@@ -148,7 +148,7 @@ test('canvasConversation.discard gives back what the caller\'s own preview holds
 test('a request canceled while it was prepared gives back what it held, whatever it was for, also when the next one was asked before its Discard arrived', async () => {
   // the page discards every preview that comes after its Cancel, not only a new infographic's (the one with looks)
   const page = readFileSync(new URL('../web/app/imports/ui/components/NativeCanvasConversation.jsx', import.meta.url), 'utf8')
-  const answered = page.slice(page.indexOf('const ready=await withPreview('), page.indexOf('setDraft({...res,message,via'))
+  const answered = page.slice(page.indexOf('const ready=await answer'), page.indexOf('setDraft({...res,message,via'))
   // (a run of the design studio holds no plan: its own Cancel ends it, server/design)
   const studio = [...answered.matchAll(/^ {6}if\((?:design\.on &&|res\.run\))[^]*?^ {6}\}\n/gm)].map(([block]) => block)
   assert.equal(studio.length, 2)
