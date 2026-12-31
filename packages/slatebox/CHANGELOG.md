@@ -13,6 +13,9 @@ release's highlights.
 
 ## [Unreleased]
 
+- New installs get Slatebox 2.101.1 (`ghcr.io/slatebox/slatebox@sha256:27fc0499…`, built and signed by GitHub from the
+  v2.101.1 tag), in place of 2.100.0. Its settings and commands are the same.
+
 ### Fixed
 
 - An install made with `--no-auto-updates` stays without automatic updates when you upgrade it. Turn them on with `npx slatebox updates enable`.
