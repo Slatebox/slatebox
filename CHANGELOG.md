@@ -27,8 +27,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
   settings, My library and Ask Slatebox now say the same thing the library does. A slate or a smart component still waits for a review.
 - **An agent you add to a new slate can be seen saying hello.** The card "Your slate is ready" stood over its greeting.
 - **You can take a presentation, an infographic or a course of yours out of the library again from My library.** Until an administrator had
-  looked at it, it stood there as a draft without any button, though everybody could open it. It now stands under Published, with Take it
-  out of the library, and a presentation or an infographic with Publish the update.
+  looked at it, it stood there as a draft without any button, though everybody could open it. It now stands under Published. Taking
+  something out asks once first, and says what happens to the people who have it. The page also says which kinds are public at once.
 
 ## [2.101.0] - 2026-12-31
 

@@ -1,6 +1,6 @@
 // The words the library's review queue, review panel, My library and the publish dialog say, from
 // an item's status and its thread. Pure, so the tests read the same sentences the pages show.
-import { CATEGORY_LABELS, INTEGRATION_AUTH_LABELS, INTEGRATION_CATEGORIES, INTEGRATION_CATEGORY_LABELS, KIND_LABELS, LIBRARY_CATEGORIES, LIBRARY_LIMITS, opensAtOnce, wholeWords } from '../../../api/common/library-model.mjs'
+import { CATEGORY_LABELS, INTEGRATION_AUTH_LABELS, INTEGRATION_CATEGORIES, INTEGRATION_CATEGORY_LABELS, KIND_LABELS, LIBRARY_CATEGORIES, LIBRARY_LIMITS, opensAtOnce, transition, wholeWords } from '../../../api/common/library-model.mjs'
 
 export const QUEUE_TABS = Object.freeze([
   { id: 'waiting', label: 'Waiting' },
@@ -120,13 +120,43 @@ export function groupMine(items = []) {
   return MINE_GROUPS.map((group) => ({ ...group, items: groups.get(group.id) })).filter((group) => group.items.length)
 }
 
+// What the server takes from My library: a course goes out from its builder alone, a slate or a presentation needs the slate it is of.
+const canBeSent = (item) => item.kind !== 'course' && !(['slate', 'presentation'].includes(item.kind) && !item.sourceShareId)
+
+/**
+ * The button that takes something back, by what the server will do with it: an update, a review, or the whole item.
+ * `ask`: the question before the whole item leaves, or null where nothing public changes.
+ */
+export function takeBackWords(item) {
+  const next = transition(item, 'withdraw', 'author')
+  if (!next) return null
+  if (next.status === 'draft') return { button: 'Withdraw', ask: null }
+  if (next.status === 'published') return { button: item.listing?.catalog === 'in_review' ? 'Keep it link only' : 'Withdraw the update', ask: null }
+  const course = item.kind === 'course'
+  return {
+    button: 'Take it out of the library',
+    ask: {
+      title: `Take ${item.title || 'it'} out of the library?`,
+      text: course
+        ? 'Learners can\u2019t open it any more, and this build can\u2019t be published again. Certificates already earned stay valid.'
+        : item.kind === 'integration'
+          ? 'Nobody finds it in Connect an integration any more. You can send it for review again.'
+          : `Its page stops opening, for people who have the link too. Copies people made stay theirs.${canBeSent(item) ? publishesAtOnce(item.kind, item.format) ? ' You can publish it again.' : ' You can send it for review again.' : ''}`,
+      yes: 'Take it out',
+    },
+  }
+}
+
+/** The line at the top of My library: which kinds are public at once and which wait for an administrator. */
+export const MINE_LINE = 'What you saved or sent to the library. Presentations, infographics and courses are public as soon as you publish them. An administrator reviews everything else before it is published.'
+
 /** What an author may do with an item now: the buttons My library shows. */
 export function authorActions(item) {
   const status = item.status
   const review = isOut(item) ? null : item.reviewStatus
   return {
-    submit: ['draft', 'changes_requested', 'rejected', 'unpublished'].includes(status) || (status === 'published' && item.kind !== 'course' && (!review || review === 'changes_requested' || review === 'rejected')),
-    withdraw: (status === 'submitted' && review === 'submitted') || (status === 'published' && (!review || ['submitted', 'changes_requested', 'rejected'].includes(review))),
+    submit: canBeSent(item) && (['draft', 'changes_requested', 'rejected', 'unpublished'].includes(status) || (status === 'published' && (!review || review === 'changes_requested' || review === 'rejected'))),
+    withdraw: Boolean(transition(item, 'withdraw', 'author')),
     discard: status === 'draft',
     reply: status !== 'draft',
   }
@@ -195,7 +225,7 @@ export function publishWordsFor(kind, format = null) {
   return {
     atOnce, what, line: publishLineFor(kind, format),
     lead: atOnce
-      ? `It is public as soon as you publish it. Anyone can find it in the library, open a copy of your ${what} and change it as their own.`
+      ? `It is public as soon as you publish it. Anyone can find it in the library, or open it with its link if it misses a check. They can open a copy of your ${what} and change it as their own.`
       : `An administrator reviews everything before it is public. People can then open a copy of your ${what} and change it as their own.`,
     updateTitle: atOnce ? `Publish an update of this ${what}` : `Send an update of this ${what}`,
     note: atOnce ? 'Note for the administrator (optional)' : 'Note for the reviewer (optional)',

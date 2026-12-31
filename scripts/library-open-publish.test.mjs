@@ -14,7 +14,7 @@ import { OPEN_PUBLISH_FORMATS, OPEN_PUBLISH_KINDS, isIndexedItem, opensAtOnce } 
 import { provenanceRecord } from '../web/app/imports/api/common/infographics/model.mjs'
 import { openPublishChecks } from '../web/app/server/library/open-publish.mjs'
 import { libraryItemHead, courseHead } from '../web/app/server/library/item-meta.mjs'
-import { KIND_FILTERS, QUEUE_TABS, QUEUE_CARD_STATES, QUEUE_CARD_FINE, authorActions, authorStatus, groupMine, canPublishAgain, publishFormatFor, publishLineFor, publishWordsFor, publishedWords, publishesAtOnce, queueCardLine } from '../web/app/imports/ui/components/library/libraryCopy.mjs'
+import { MINE_LINE, takeBackWords, KIND_FILTERS, QUEUE_TABS, QUEUE_CARD_STATES, QUEUE_CARD_FINE, authorActions, authorStatus, groupMine, canPublishAgain, publishFormatFor, publishLineFor, publishWordsFor, publishedWords, publishesAtOnce, queueCardLine } from '../web/app/imports/ui/components/library/libraryCopy.mjs'
 import { queueCourseActions } from '../web/app/imports/ui/components/learn/coursePage/courseModeration.mjs'
 import { readFileSync } from 'node:fs'
 import { createPresentationOg, pathBox } from '../web/app/server/library/presentation-og.mjs'
@@ -159,6 +159,39 @@ test('what is public at once is Published in My library, and its author can take
     const course = { kind: 'course', status: 'published', reviewStatus, publishedVersion: 1 }
     assert.deepEqual([authorStatus(course).label, authorActions(course).withdraw, authorActions(course).submit], ['Published', true, false], reviewStatus)
   }
+})
+
+test('the button that takes something back says what the server will do with it, and taking it out asks first', async (t) => {
+  const env = await setup(t)
+  const sent = await env.run(env.person('owner'), 'library.submit', { kind: 'presentation', shareId: 'demo', title: 'Tour', summary: 'A two-step tour' })
+  const now = (await env.run(env.person('owner'), 'library.mine', {})).items.find((item) => item.id === sent.itemId)
+  const words = takeBackWords(now)
+  assert.equal(words.button, 'Take it out of the library')
+  assert.equal(words.ask.title, 'Take Tour out of the library?')
+  assert.match(words.ask.text, /page stops opening.*Copies people made stay theirs\. You can publish it again\.$/)
+  // every kind, before an administrator looked and after: public, no update waiting = the whole item leaves, asked first
+  for (const kind of ['presentation', 'slate', 'component', 'recipe', 'integration', 'course']) {
+    for (const reviewStatus of [null, 'auto_published', 'reported', 'catalog_review', 'approved']) {
+      const said = takeBackWords({ kind, title: 'X', sourceShareId: 's', status: 'published', reviewStatus, publishedVersion: 1 })
+      assert.equal(said.button, 'Take it out of the library', `${kind} ${reviewStatus}`)
+      assert.ok(said.ask.text, `${kind} ${reviewStatus}`)
+    }
+  }
+  const course = { kind: 'course', title: 'X', status: 'published', reviewStatus: 'auto_published', publishedVersion: 1 }
+  assert.equal(takeBackWords(course).ask.text, 'Learners can\u2019t open it any more, and this build can\u2019t be published again. Certificates already earned stay valid.')
+  assert.equal(authorActions({ ...course, status: 'unpublished', reviewStatus: null }).submit, false, 'a course is never sent from here')
+  assert.equal(authorActions({ kind: 'slate', status: 'unpublished' }).submit, false, 'no slate to send')
+  // an update beside a published version, a review of something link only, something nobody saw yet: nothing public changes
+  const waits = { kind: 'slate', title: 'X', sourceShareId: 's', status: 'published', reviewStatus: 'submitted', pendingVersion: 2, publishedVersion: 1 }
+  assert.deepEqual(takeBackWords(waits), { button: 'Withdraw the update', ask: null })
+  assert.deepEqual(takeBackWords({ ...waits, listing: { catalog: 'in_review' } }), { button: 'Keep it link only', ask: null })
+  assert.deepEqual(takeBackWords({ kind: 'slate', status: 'submitted', reviewStatus: 'submitted' }), { button: 'Withdraw', ask: null })
+  assert.equal(takeBackWords({ ...waits, reviewStatus: 'in_review' }), null)
+  // the page asks these words and no others
+  const page = readFileSync(new URL('../web/app/imports/ui/pages/MyLibrary.jsx', import.meta.url), 'utf8')
+  assert.ok(page.includes('subtitle={MINE_LINE}') && page.includes('{back.button}') && !/Withdraw the update|reviews each one/.test(page))
+  for (const [kind, format, atOnce] of [['presentation', null, true], ['slate', 'infographic', true], ['slate', null, false], ['component', null, false], ['recipe', null, false]]) assert.equal(publishesAtOnce(kind, format), atOnce, kind)
+  assert.match(MINE_LINE, /^What you saved or sent to the library\. Presentations, infographics and courses are public as soon as you publish them\. An administrator reviews everything else before it is published\.$/)
 })
 
 test('the publish window says who sees it and how to take it back', () => {

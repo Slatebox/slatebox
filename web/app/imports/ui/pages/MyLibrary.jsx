@@ -20,7 +20,7 @@ import ImportPackageDialog from '../components/library/packages/ImportPackageDia
 import { copyPath } from '../components/library/packages/packageCopy.mjs'
 import libraryApi from '../../api/client/library'
 import { INTEGRATION_CONSENT_LINE, categoryLabel } from '../../api/common/library-model.mjs'
-import { KindTitle, publishesAtOnce, authorActions, authorStatus, diffLines, eventLine, groupMine } from '../components/library/libraryCopy.mjs'
+import { KindTitle, MINE_LINE, publishesAtOnce, takeBackWords, authorActions, authorStatus, diffLines, eventLine, groupMine } from '../components/library/libraryCopy.mjs'
 
 // My library (/library/mine): what you saved or sent to the shared library, grouped by where each
 // stands (drafts, waiting, needs changes, published, not accepted), with each one's thread with the
@@ -41,7 +41,7 @@ export default function MyLibrary() {
   const [importing, setImporting] = React.useState(false)
   return (
     <AppPage title="My library"
-      subtitle="Smart components, slates and presentations you saved or sent to the library. An administrator reviews each one before anyone else sees it."
+      subtitle={MINE_LINE}
       actions={<Button variant="outlined" onClick={() => setImporting(true)} data-library-upload-package="">Upload a package</Button>}>
       {/* a .slatebox.json from any Slatebox server's Download package: brought in as your own copy */}
       <ImportPackageDialog open={importing} onClose={() => setImporting(false)} onDone={(made) => { setImporting(false); navigate(copyPath(made)) }} />
@@ -77,6 +77,10 @@ function MineRow({ item, onChanged }) {
   const [agreed, setAgreed] = React.useState(false)
   const status = authorStatus(item)
   const can = authorActions(item)
+  // Taking something out asks once first; taking back what nobody sees yet doesn't.
+  const back = takeBackWords(item)
+  const [leaving, setLeaving] = React.useState(false)
+  const takeBack = () => { setLeaving(false); return act(() => libraryApi.withdraw({ itemId: item.id })) }
   const shown = { ...item, ...(item.pendingMeta || {}), ...(item.draftMeta || {}) }
 
   async function act(run) {
@@ -94,8 +98,8 @@ function MineRow({ item, onChanged }) {
   // An integration is sent again from the connection it came from, with the words it was sent with,
   // once its author agrees again (consenting: the dialog below; consent is true only from its checkbox).
   const integration = item.pendingIntegration || item.integration
-  const send = (consent = false) => act(() => libraryApi.submit(item.kind === 'component'
-    ? { kind: 'component', itemId: item.id }
+  const send = (consent = false) => act(() => libraryApi.submit(['component', 'recipe'].includes(item.kind)
+    ? { kind: item.kind, itemId: item.id }
     : item.kind === 'integration'
       ? { kind: 'integration', integrationId: item.integrationId, ...(integration?.homepage && { homepage: integration.homepage }), auth: integration?.auth || 'none', consent }
       : { kind: item.kind, shareId: item.sourceShareId }))
@@ -135,12 +139,21 @@ function MineRow({ item, onChanged }) {
           {can.submit && (item.status !== 'draft' || item.kind === 'component') && <Button size="small" variant="contained" onClick={submitAgain} disabled={busy} data-testid="mine-submit">
             {publishesAtOnce(item.kind, item.format) ? (item.status === 'published' ? 'Publish the update' : 'Publish it again') : item.status === 'published' ? 'Send the update' : item.status === 'draft' ? 'Submit for review' : 'Send it again'}
           </Button>}
-          {can.withdraw && <Button size="small" onClick={() => act(() => libraryApi.withdraw({ itemId: item.id }))} disabled={busy}>
-            {item.status === 'published' ? (item.reviewStatus ? 'Withdraw the update' : 'Take it out of the library') : 'Withdraw'}
-          </Button>}
+          {item.kind === 'course' && item.status === 'unpublished' && <Button size="small" component={RouterLink} to="/courses/new">Build a new course</Button>}
+          {can.withdraw && <Button size="small" onClick={() => (back.ask ? setLeaving(true) : takeBack())} disabled={busy} data-testid="mine-take-back">{back.button}</Button>}
           {can.discard && <Button size="small" color="error" onClick={() => act(() => libraryApi.discard({ itemId: item.id }))} disabled={busy}>Discard</Button>}
           {item.events?.length > 0 && <Button size="small" onClick={() => setOpen((now) => !now)} aria-expanded={open}>{open ? 'Hide the thread' : `Thread (${item.events.length})`}</Button>}
         </Box>
+        {back?.ask && (
+          <Dialog open={leaving} onClose={() => setLeaving(false)} maxWidth="xs" fullWidth aria-labelledby={`mine-out-${item.id}`} aria-describedby={`mine-out-line-${item.id}`} data-testid="mine-out">
+            <DialogTitle id={`mine-out-${item.id}`} sx={{ overflowWrap: 'anywhere' }}>{back.ask.title}</DialogTitle>
+            <DialogContent><Typography variant="body2" id={`mine-out-line-${item.id}`}>{back.ask.text}</Typography></DialogContent>
+            <DialogActions>
+              <Button onClick={() => setLeaving(false)}>Cancel</Button>
+              <Button variant="contained" onClick={takeBack} data-testid="mine-out-yes">{back.ask.yes}</Button>
+            </DialogActions>
+          </Dialog>
+        )}
         {item.kind === 'integration' && (
           <Dialog open={consenting} onClose={() => setConsenting(false)} maxWidth="xs" fullWidth aria-labelledby={`mine-consent-${item.id}`} data-testid="mine-consent">
             <DialogTitle id={`mine-consent-${item.id}`}>Send {shown.title} again?</DialogTitle>
