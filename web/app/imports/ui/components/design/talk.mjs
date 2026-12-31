@@ -23,8 +23,9 @@ import { boxOf, optionsOf, pageSized, readPages, readSelected, setOf, sizeWords,
 import { asksChange, doorAsk, paletteWords, startAsk } from '../../../api/common/design/say.mjs'
 import { dayClash } from '../../../api/common/design/day-clash.mjs'
 import { lookFor, wordedLine } from '../../../api/common/make/ready-look.mjs'
+import { besideOf } from '../../../api/common/make/pair.mjs'
 import { colorsAsked, plainDesign } from '../../../api/common/design/request.mjs'
-import { designEndWords } from '../../../api/common/chat-words.mjs'
+import { designEndWords, notMadeYet } from '../../../api/common/chat-words.mjs'
 import { designDrawingOf, pageInView } from '../../../api/common/design-art/brief.mjs'
 import { SWAP_OPEN, swapSaid, thingName, titleOf } from '../../../api/common/design/swap.mjs'
 import { NO_AGENT, readyFor, readyWhy } from '../../../api/common/design/ready-for.mjs'
@@ -839,7 +840,9 @@ export function createDesignTalk(host) {
     return family ? { reply: `${why} ${wordedLine(family)}`, attach: { type: 'intent', intent: { intent: 'designs.look', actionId: 'designs.start', card: 'ready', args: { family, words: message.trim() } } } } : null
   }
   /** Finished designs in their words, when there is nobody to make one: null when there are none of this kind. */
-  async function ready(message, { turn, why = readyWhy({ error: 'ai-unavailable' }), loose = false, agent = false }) {
+  async function ready(words, { turn, why = readyWhy({ error: 'ai-unavailable' }), loose = false, agent = false }) {
+    // (a board they asked for beside it is no line on the page: it is named, unless the start page's plan makes it)
+    const beside = besideOf(words), message = beside?.text ?? words, notYet = beside && !host.planned?.(turn) ? notMadeYet(beside.part, langOf(words) ?? 'en') : ''
     // loose: with no page to be about, what only tells of an occasion ("Wren and Otis are getting married") is what it is for
     const kind = (plainDesign(message) ?? startAsk(message) ?? (loose ? doorAsk(message) : null))?.id ?? null
     const lib = kind && await host.starters()
@@ -858,7 +861,7 @@ export function createDesignTalk(host) {
     for (const one of rowBeside([{ options: { xPos: 0, yPos: 0, width: 1, height: 1 } }, ...around(nodes)], found)) items.push(shownAs(one, await dressed(lib, one, [], one.page), []))
     const waited = ['run', 'ops', 'ready'].includes(choice?.source) ? choice.items.length : 0
     setChoice({ turn, source: 'ready', phase: 'choose', items, chosen: null, message, yours: null, agent })
-    return { reply: `${waited ? `${waited > 1 ? `The ${COUNTED[waited]} before are` : 'The one before is'} put away. ` : ''}${why} Change anything by hand. Small changes work here too: “make it warmer”.${SIDES.includes(kind) ? ` You see the front. ${kind === 'card' ? 'The other sides come' : 'The back comes'} with it.` : ''}${kind === 'logo' ? ` ${LOGO}` : ''}`, attach: { type: 'design' } }
+    return { reply: `${waited ? `${waited > 1 ? `The ${COUNTED[waited]} before are` : 'The one before is'} put away. ` : ''}${why}${notYet && ` ${notYet}`} Change anything by hand. Small changes work here too: “make it warmer”.${SIDES.includes(kind) ? ` You see the front. ${kind === 'card' ? 'The other sides come' : 'The back comes'} with it.` : ''}${kind === 'logo' ? ` ${LOGO}` : ''}`, attach: { type: 'design' } }
   }
   let nth = 0
   // (a card is its four sides and a business card its two: the front is shown, and what is on the others comes with it)

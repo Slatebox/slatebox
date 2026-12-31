@@ -16,6 +16,7 @@ import { makeDesign } from './steps.mjs'
 import { formatPlans } from './formats.mjs'
 import { inPlans, oneDesign, placed } from './page.mjs'
 import { makeReady, readyCost } from './ready/make.mjs'
+import { notMadeYet } from '../../imports/api/common/chat-words.mjs'
 import { LINES, PATTERN, pageFields } from '../../imports/api/common/design/pages.mjs'
 import { boardAreas } from '../actions/beside-boards.mjs'
 
@@ -136,7 +137,7 @@ export function createDesignRuns(deps) {
         progress: (step) => store.step(id, step), logo: deps.teamLogo && ((how) => deps.teamLogo({ userId, slateId: boardId, teamId: teamId ?? null, plate: how?.plate === true })),
         remember: (words) => store.remember(id, words).catch(() => {}),
         publish: async ({ n, stage, notes, words, idea, left, lang, say, take, ready, also, change }) => {
-          const on = await store.show(id, { n, stage, take: choose || !served ? take : null, notes, words: words.map((word) => word.text), ours: words.find((word) => word.by === 'ours')?.text, left, lang, say, idea: idea.idea, ...(ready && { ready }), ...(also && { also }), ...(change && { change }) })
+          const on = await store.show(id, { n, stage, take: choose || !served ? take : null, notes, words: words.map((word) => word.text), ours: words.find((word) => word.by === 'ours')?.text, left, lang, say: change ? say : [say, notMadeYet(design.notYet, lang)].filter(Boolean).join(' '), idea: idea.idea, ...(ready && { ready }), ...(also && { also }), ...(change && { change }) })
           if (on) shown = true
           else stopping.abort()
         },

@@ -230,6 +230,18 @@ test('ready-made designs stand in when the agent is used up, away or not here, a
   assert.equal(await world().talk.refused({ error: 'draft-unavailable' }, 'make it feel like autumn', { turn: 't' }), null)
 })
 
+// "A board with the jobs until then." stood on all three flyers (walk of 2026-12-31)
+test('ready-made designs hold no line about the board asked for beside them, and the reply names it', async () => {
+  const asked = 'Make a flyer for our bakery opening on Saturday, May 8 at 9 am, 12 Mill Street. Everything contains nuts. And a board with the jobs until then'
+  for (const planned of [false, true]) {
+    const { talk } = world({ nodes: [], host: { planned: () => planned } }), { reply } = await talk.refused({ error: 'draft-unavailable' }, asked, { turn: 't0' }), { items } = talk.state().choice
+    assert.equal(items.length, 3)
+    for (const { nodes } of items) { const words = optionsOf(nodes).map((o) => o.text ?? '').join(' '); assert.doesNotMatch(words, /board|jobs/i); assert.match(words, /nuts/i) }
+    // (what the start page planned makes the board itself)
+    assert.equal(/ Not made yet: a board with the jobs until then\. Ask for it after this\. /.test(reply), !planned)
+  }
+})
+
 test('a short ask about what is there is a change, and a thing to make is not', () => {
   for (const text of ['make it pop', 'fix the layout', 'make it warm', 'try it wider', 'change the font', 'tidy it', 'replace it with something warmer', 'give it some air']) assert.equal(asksChange(text), true, text)
   for (const text of ['make a retro', 'add a note', 'make a poster of it', 'change the project', 'connect the cards', 'Launch checklist', 'make a plan for this', 'move the note left', '', null]) assert.equal(asksChange(text), false, String(text))

@@ -259,6 +259,16 @@ const NOT_ON_IT = {
 /** What of theirs is not on a design, in the language they asked in: "Not on it: Dana Reyes; No dogs allowed." */
 export const notOnIt = (left, lang = 'en') => `${(NOT_ON_IT[lang] ?? NOT_ON_IT.en)[0]}: ${left.join('; ')}.`
 
+const NOT_YET = {
+  en: (what) => `Not made yet: ${what}. Ask for it after this.`, es: (what) => `Aún no está hecho: ${what}. Pídelo después de esto.`, pt: (what) => `Ainda não foi feito: ${what}. Peça depois disto.`,
+  fr: (what) => `Pas encore fait : ${what}. Demandez-le ensuite.`, de: (what) => `Noch nicht gemacht: ${what.replace(/^eine?n?\s+/i, '')}. Frag danach, wenn das hier fertig ist.`,
+}
+/** What they asked for beside a design (make/pair.mjs besideOf) where only the design is made, in their own words and language; '' for nothing. */
+export function notMadeYet(part, lang = 'en') {
+  const one = String(part ?? '').trim().replace(/[.!?]+$/, '')
+  return one ? (NOT_YET[lang] ?? NOT_YET.en)(one.charAt(0).toLowerCase() + one.slice(1)) : ''
+}
+
 /** What the person is told about a design's words: the line written for them, and what of theirs is not on it. landed: it is on the slate, no Keep is ahead. */
 export const designWordNotes = ({ ours = null, left = [], lang = 'en', say = '' } = {}, { landed = false } = {}) => {
   const [missing, given, add] = NOT_ON_IT[lang] ?? NOT_ON_IT.en

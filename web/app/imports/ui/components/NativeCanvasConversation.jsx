@@ -372,7 +372,8 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
   }
   // Designs (design/useDesignTalk.jsx): what is selected, what a sentence does to it, and the cards under its reply.
   const madeNow=useRef(null)
-  const design=useDesignTalk({onLeave:hand.leaves,made:()=>madeNow.current,onAgent:message=>ask(message,{notFeedback:true,byAgent:true}),shareId,slateNow:canEdit ? slateNow : null,viewed:!canEdit && mayEdit ? slateNow : null,readNodes,selection:frame,readFrame,busy:Boolean(busy),onKeeping,onStay,onKeep,onLanded:one=>landed.put(one),
+  // (planned: a drawing the start page's plan asked for, which makes what stands beside it too)
+  const design=useDesignTalk({planned:id=>historyNow.current.find(turn=>turn.id===id)?.quiet===true,onLeave:hand.leaves,made:()=>madeNow.current,onAgent:message=>ask(message,{notFeedback:true,byAgent:true}),shareId,slateNow:canEdit ? slateNow : null,viewed:!canEdit && mayEdit ? slateNow : null,readNodes,selection:frame,readFrame,busy:Boolean(busy),onKeeping,onStay,onKeep,onLanded:one=>landed.put(one),
     onTurn:(turnId,said)=>{const row=historyNow.current.find(turn=>turn.id===turnId);if(row) remember({...row,...said,pending:false,failed:false,next:undefined})}})
   // What is made on an empty slate of theirs is on it at once (useLanded.jsx). landing: what is drawn until its notes are here.
   const [landing,setLanding]=useState(null)

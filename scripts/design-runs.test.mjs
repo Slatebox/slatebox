@@ -10,7 +10,7 @@ import { chargeProviderCall, holdCharges, installMeter, runAIAction, settleCharg
 import { METER_RATE_LIMITS } from '../web/app/server/metering/limits.mjs'
 import { aiPrice } from '../web/app/server/metering/prices.mjs'
 import { dayKey } from '../web/app/server/metering/policy.mjs'
-import { designContext } from '../web/app/server/exec/design-draft.mjs'
+import { designContext, pagesContext } from '../web/app/server/exec/design-draft.mjs'
 import { kindIn } from '../web/app/server/design/given.mjs'
 import { tooDear } from '../web/app/server/design/budget.mjs'
 import { designConfig } from '../web/app/server/design/config.mjs'
@@ -555,6 +555,15 @@ test('what was put right in their words is told with the version it is on, and n
   await store.open({ id: 'say3', userId: 'u1', boardId: 'b1', shareId: 's1', message: 'x', label: 'card', page: { x: 0, y: 0, id: 'design-page' }, beside: true })
   await store.show('say3', { n: 1, ...version, take: { name: 'Words' }, say: 'I wrote Friday.' })
   assert.deepEqual((await runs.read({ id: 'say3', userId: 'u1' })).takes.map((one) => one.say), ['I wrote Friday.'])
+})
+
+test('a board asked for with the design is named as still to make, on every version', async () => {
+  const w = await world({ meter: null }), asked = `${REQUESTS.bakery}. And a board with the jobs until then`
+  const { id, done } = await w.start({ message: asked, design: pagesContext(kindIn(REQUESTS.bakery), asked, BOARD, new Date('2026-12-21')) })
+  await done
+  const now = await w.runs.read({ id, userId: 'u1' })
+  assert.doesNotMatch(JSON.stringify(now.canvas), /jobs|a board/i)
+  assert.match(now.say, /Not made yet: a board with the jobs until then\. Ask for it after this\.$/)
 })
 
 test('what the conversation says is plain, and a design is previewed as it will be', () => {

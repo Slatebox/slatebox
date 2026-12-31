@@ -4,12 +4,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { applyPlanToJSON } from 'slateboxjs/operations'
-import { createDesigns, designContext as contextOf, designLines, designPages, designProblem, designSafety, designSheets, designWarning, fitDesignPlan } from '../web/app/server/exec/design-draft.mjs'
+import { createDesigns, designContext as contextOf, pagesContext, designLines, designPages, designProblem, designSafety, designSheets, designWarning, fitDesignPlan } from '../web/app/server/exec/design-draft.mjs'
+import { notMadeYet } from '../web/app/imports/api/common/chat-words.mjs'
 import { ideaRequest } from '../web/app/server/design/idea.mjs'
 import { chatSystemPrompt } from '../web/app/server/methods/ai/exec-chat.mjs'
 import { designOf } from '../web/app/imports/api/common/design/request.mjs'
 import { textRoute } from '../web/app/imports/api/common/first-slate.mjs'
-import { asksPair } from '../web/app/imports/api/common/make/pair.mjs'
+import { asksPair, besideOf, workPart } from '../web/app/imports/api/common/make/pair.mjs'
 
 process.env.SLATEBOX_DESIGN = '1'
 const NOW = new Date('2026-12-31T12:00:00Z')
@@ -181,4 +182,55 @@ test('what they gave that stands only on the board beside a flyer is not on the 
   }
   // and one nobody gave is named wherever it stands
   assert.match(designWarning(drawn([...FLYER, ...on(words, 0, 560), ...board, add('x', 'Tables $75', 956, 900, 200, 60)]), design), /it shows \$75/)
+})
+
+// On an open slate the finished pages answer such a request: the board was left out without a word, and the ready-made ones printed
+// "A board with the jobs until then." on the flyer (walk of 2026-12-31).
+test('finished pages are made of what was said without the board, and the reply names it in their language', () => {
+  const OPENING = 'Make a flyer for our bakery opening on Saturday, May 8 at 9 am, 12 Mill Street. Everything contains nuts.'
+  for (const [said, text, part] of [
+    [`${OPENING} And a board with the jobs until then`, OPENING, 'a board with the jobs until then'],
+    ['a flyer to hand out, and a task board for the team with To do, Doing and Done. Thank you!', 'a flyer to hand out. Thank you!', 'a task board for the team with To do, Doing and Done'],
+    // what says what both are about stays with the design, never who works with the board
+    ['Make a flyer and a task board for our open day on May 8 at 9 am', 'Make a flyer for our open day on May 8 at 9 am', 'a task board for our open day on May 8 at 9 am'],
+    ['A task board for our open day on Friday, March 12, and a flyer that invites the parents. In blue please.', 'a flyer that invites the parents for our open day on Friday, March 12. In blue please.', 'A task board for our open day on Friday, March 12'],
+    ['a flyer for the school and a task board for our open day on Friday, March 12', 'a flyer for the school', 'a task board for our open day on Friday, March 12'],
+    // a day, a place or a phone number said behind it is the design's as well
+    ['Make a flyer for our gala and a sign-up sheet, May 3 at 7 pm, Hill Hall, call 555-0100', 'Make a flyer for our gala, May 3 at 7 pm, Hill Hall, call 555-0100', 'a sign-up sheet'],
+    ['a flyer and a task board with To do, Doing and Done, open day May 8 at 9 am', 'a flyer, open day May 8 at 9 am', 'a task board with To do, Doing and Done'],
+    ['a flyer for the fair and a board with Week 1, Week 2 and Week 3', 'a flyer for the fair', 'a board with Week 1, Week 2 and Week 3'],
+    ['the menu and a timetable for the staff', 'the menu', 'a timetable for the staff'],
+    ['Ein Flyer für das Sommerfest und eine Checkliste für die Helfer', 'Ein Flyer für das Sommerfest', 'eine Checkliste für die Helfer'],
+    ['Un volante para la feria y un tablero para el equipo', 'Un volante para la feria', 'un tablero para el equipo'],
+    ['Une affiche pour la fête et une liste des courses', 'Une affiche pour la fête', 'une liste des courses'],
+  ]) assert.deepEqual(besideOf(said), { part, text }, said)
+  // what may stand on the design, or is nothing to work with, stays where it is
+  for (const words of ['A flyer for the camp and a schedule: 9 am swimming, 10 am crafts', 'a poster with the date and a list of the bands', 'A flyer for our school gala, the principal and the board', 'A flyer for the fundraiser and a board meeting on Monday',
+    'a flyer for our chess club and a board game night', 'a flyer for the garage sale: a desk, a lamp and a white board', 'We sell a sofa and a planner. Make a flyer', 'a flyer and a poster', 'They named goals and an agenda.', 'plan a school fair with my neighbors and a budget', '']) assert.equal(besideOf(words), null, words)
+  const made = pagesContext(designOf('flyer'), `${OPENING} And a board with the jobs until then`, null, NOW)
+  assert.equal(made.words, OPENING); assert.equal(made.notYet, 'a board with the jobs until then')
+  assert.equal(notMadeYet(made.notYet), 'Not made yet: a board with the jobs until then. Ask for it after this.')
+  assert.match(notMadeYet('eine Checkliste für die Helfer', 'de'), /^Noch nicht gemacht: Checkliste für die Helfer\./)
+  assert.equal(notMadeYet(null), '')
+  // the plan of the start page makes the board itself: nothing is missing, and its drawing stays as it was
+  const planned = pagesContext(designOf('flyer'), BRIEF, slate(), NOW)
+  assert.deepEqual([planned.notYet, planned.words], [undefined, contextOf(designOf('flyer'), BRIEF, slate(), NOW).words])
+})
+
+test('the half that asks for the board is cut out of their own words, or not at all', () => {
+  for (const [said, part] of [
+    ['Make a flyer for our bakery opening on Saturday, May 8. Everything contains nuts. And a board with the jobs until then', 'a board with the jobs until then'],
+    ['Make a flyer for it and a board with the jobs until then.', 'a board with the jobs until then'],
+    ['a flyer to hand out, and a task board for the team with To do, Doing and Done. Thank you!', 'a task board for the team with To do, Doing and Done'],
+    ['a task board for our school open day on Friday, March 12 at 4 pm, and a flyer that invites the parents', 'a task board for our school open day on Friday, March 12 at 4 pm'],
+    ['Make a menu for our cafe: tomato soup $6, quiche $9. And a timetable for the staff: Ana mornings, Ben afternoons', 'a timetable for the staff: Ana mornings, Ben afternoons'],
+    ['A birthday invitation for Mia on Saturday, February 13, and a guest list to fill in', 'a guest list to fill in'],
+    ['An invitation that says “cake and a board game” and a checklist for the day', 'a checklist for the day'],
+    ['Mach einen Flyer für unser Sommerfest am Samstag und eine Aufgabenliste für das Team', 'eine Aufgabenliste für das Team'],
+    ['Un volante para la feria del barrio y un tablero con las tareas del equipo', 'un tablero con las tareas del equipo'],
+    ['Une affiche pour la fête et un tableau avec les tâches de l’équipe', 'un tableau avec les tâches de l’équipe'],
+    // a design alone, one inside the half, or nothing to cut
+    ['Make a flyer for our bakery opening', null], ['a flyer that says "a board and a plan"', null], ['', null],
+    ['a flyer and a board with the jobs and a poster for the door', null],
+  ]) assert.equal(workPart(said), part, said)
 })

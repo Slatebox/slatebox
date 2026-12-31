@@ -42,7 +42,7 @@ import { holds, placeOn } from '../design/runs.mjs'
 import nameFirstPage from '../design/page-name.mjs'
 import { requireNamedTeam } from '../teams/named-team-meteor'
 import { KEEP_WHY } from '../../imports/api/common/conversation-preview.mjs'
-import { cardRequest, designContext, designFrame } from '../exec/design-draft.mjs'
+import { cardRequest, designContext, pagesContext, designFrame } from '../exec/design-draft.mjs'
 import { comesToNothing, createDesignActions, picturesFor } from '../exec/design-action.mjs'
 import { writesPages } from '../design/meteor'
 import { typedBy } from '../classroom/outside-search.mjs'
@@ -910,7 +910,7 @@ Meteor.methods(onSlates({
       // (a page from a template that did not hold all they said: drafted below, the first wait not counted twice)
       const usual = Boolean(view?.unfit) && await designRuns.unfit({ id: view.unfit, userId: this.userId })
       if (useAI && kind && !usual && (!files || files.brief)) {
-        const asked = designContext(kind, message, board, new Date(), history, files, paperHere(this.connection), selection)
+        const asked = pagesContext(kind, message, board, new Date(), history, files, paperHere(this.connection), selection)
         const run = await startDesign({ id, user: await Meteor.userAsync(), board, shareId, message, design: asked, teamId: shownTeam(page), choose: view?.choose === true && designHere(),
           slot: () => draftPlace() })
         if (run) return { ...begun(id, run), ...told(files) }
@@ -972,7 +972,7 @@ Meteor.methods(onSlates({
       const result = useAI ? await runAIAction(CANVAS_ASK_METER, kept) : await kept()
       if (result.drawing) return result
       if (result.handed) {
-        const run = await startDesign({ id, user: await Meteor.userAsync(), board, shareId, message, design: designContext(card?.design ?? designOf(result.handed), message, board, new Date(), history, files, paperHere(this.connection), selection), teamId: shownTeam(page), choose: view?.choose === true && designHere() })
+        const run = await startDesign({ id, user: await Meteor.userAsync(), board, shareId, message, design: pagesContext(card?.design ?? designOf(result.handed), message, board, new Date(), history, files, paperHere(this.connection), selection), teamId: shownTeam(page), choose: view?.choose === true && designHere() })
         if (!run) throw new ChatUnavailable('The page could not be made just now.', 'failed')
         return { ...begun(id, run), ...told(files) }
       }
