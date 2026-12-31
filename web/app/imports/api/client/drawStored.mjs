@@ -10,6 +10,7 @@ import { inHand } from './roomCheck.mjs'
 
 const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms) })
 const idOf = (note) => note?.options?.id
+const linesOf = (note) => note?.relationships?.associations ?? []
 const LOOK_MS = 100
 
 /** The notes a plan makes and does not take away again. */
@@ -22,12 +23,16 @@ export function madeBy(plan) {
   return [...made]
 }
 
+/** Whether a page that fetched the slate without this plan has all it made: notes, lines, and new values of what was there. */
+export const fetchedWith = (plan) => (plan?.operations ?? []).every(({ kind }) => ['add_nodes', 'duplicate_nodes', 'connect_nodes', 'update_nodes', 'update_connections'].includes(kind))
+
 /** How many of these notes the page's canvas holds. */
 export const isHere = (slate, ids) => ids.filter((id) => (slate.v2 ?? slate).nodes?.one?.(id)).length
 
 /**
  * The page's slate with what it lacks of the stored one, or null where it lacks nothing. here: as the page holds it; base: what its saves
- * know to be stored (slate-save-patch.mjs); plan: the edit that was not drawn; anew: notes that
+ * know to be stored (slate-save-patch.mjs); plan: the edit that was not drawn, null where it never came (then of every note
+ * whatever was saved since: its lines to the new ones, its new words); anew: notes that
  * belong here whatever this page last knew (what was just made, and went from the page with nobody taking it away). What this page's person changed and has not saved stays, and
  * a note they took away stays away: only what is as the page last knew it is taken from the store.
  */
@@ -41,10 +46,17 @@ export function withStored({ here, stored, base = null, plan = null, anew = [] }
       if (base?.notes.has(id) && !anew.includes(id)) continue
       doc.nodes.push(structuredClone(note))
       lacked = true
-    } else if (words.includes(JSON.stringify(id))) {
+    } else if (!plan || words.includes(JSON.stringify(id))) {
       const [was, now, is] = [base?.notes.get(id) ?? {}, propertiesOf(mine), propertiesOf(note)]
       for (const path of Object.keys(is)) {
-        if (is[path] === now[path] || (base && was[path] !== now[path])) continue
+        if (is[path] === now[path]) continue
+        if (base && was[path] !== now[path]) {
+          // (their own line at this note stays, and so does one they took away: a saved one that neither the page nor its base has comes to it)
+          const known = path === 'relationships' ? new Set([...linesOf(mine), ...(JSON.parse(was[path] ?? 'null')?.associations ?? [])].map(({ id: line }) => line)) : null
+          const more = known ? linesOf(note).filter(({ id: line }) => !known.has(line)) : []
+          if (more.length) { mine.relationships.associations.push(...structuredClone(more)); lacked = true }
+          continue
+        }
         writePath(mine, path, structuredClone(readPath(note, path)))
         lacked = true
       }

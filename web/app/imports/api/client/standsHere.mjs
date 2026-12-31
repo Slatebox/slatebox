@@ -24,7 +24,8 @@ const idOf = (note) => note?.options?.id
 export function standing(engine, ids = null) {
   const here = new Map((engine?.nodes?.allNodes ?? []).filter((node) => node?.relationships && !String(node.id).startsWith('preview-')).map((node) => [node.id, node]))
   const notes = ids ? ids.filter((id) => here.has(id)) : [...here.keys()]
-  const lines = new Set(notes.flatMap((id) => (here.get(id).relationships.associations ?? []).map((line) => line.id)))
+  // (a line stands with the note it goes from, which may have been there before)
+  const at = new Set(notes), lines = new Set([...here.values()].flatMap((node) => (node.relationships.associations ?? []).filter((line) => at.has(node.id) || at.has(line.childId) || at.has(line.parentId)).map((line) => line.id)))
   return { notes, lines: lines.size }
 }
 

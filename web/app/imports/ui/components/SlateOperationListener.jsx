@@ -153,7 +153,7 @@ export default function SlateOperationListener({ slate, revision = 0, projectKey
           const bubble = bubbleOfPlan(runPlan(run))
           const own = !bubble && await isOwnRun(slate, run)
           // (drawn here already from the stored slate, for this came too late (standsHere.mjs): what its person did with it since stays, an Undo too)
-          if (own && !run.later && ownRunsDrawn(slate).has(run.revision)) return
+          if (own && !run.later && ownRunsDrawn(slate).has(run.revision) && (await import('../../api/client/drawStored.mjs')).fetchedWith(runPlan(run))) return
           // (a font from after this page was opened: the plan kept without it)
           const plan = await knowsFonts(runPlan(run)) ? runPlan(run) : run.plan
           if (!plan.operations.length && !run.putBack) return

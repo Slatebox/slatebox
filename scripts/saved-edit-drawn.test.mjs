@@ -201,6 +201,53 @@ test('... also when its person took the drawing off again before it came: it sta
   await until(() => here().includes('d'))
 })
 
+test('... a line from a note that was there comes with the new notes, and what the edit changed of older ones too, whether it comes late or never', async () => {
+  const old = { options: { id: 'old', text: 'Mine', xPos: 900, yPos: 0, width: 100, height: 60 }, relationships: { associations: [] } }
+  const more = (ops = []) => ({ message: 'More', operations: [add('a', 0), { kind: 'connect_nodes', from: { ids: ['old'] }, to: { ids: ['a'] } }, ...ops] })
+  for (const changes of [[], [{ kind: 'update_nodes', target: { ids: ['old'] }, changes: { text: 'New words' } }]]) {
+    open([old])
+    const run = save(more(changes)), kept = { revisions: [run.revision], nativeConversationRevision: 1 }
+    expectOwnRuns(slate, Promise.resolve(kept), (one) => one.revisions)
+    const { notes, lines: at } = await lands({ ids: ['a'], lines: 1 })
+    assert.deepEqual([notes, at, lines().length], [1, 1, 1], 'also when the edit never comes')
+    assert.equal(slate.saved().nodes[0].options.text, changes.length ? 'New words' : 'Mine')
+    nothingToSave()
+    send(run)
+    await wait(80)
+    assert.deepEqual([here(), new Set(lines()).size, lines().length], [['old', 'a'], 1, 1])
+    assert.equal(slate.saved().nodes[0].options.text, changes.length ? 'New words' : 'Mine')
+    nothingToSave()
+  }
+})
+
+test('... and one new note taken away by hand before the edit comes late stays away', async () => {
+  open()
+  const run = save(asked())
+  expectOwnRuns(slate, Promise.resolve({ revisions: [run.revision] }), (one) => one.revisions)
+  await lands()
+  slate.set({ ...slate.saved(), nodes: slate.saved().nodes.filter(({ options }) => options.id !== 'b') })
+  send(run)
+  await wait(80)
+  assert.deepEqual(here(), ['a', 'c'])
+})
+
+test('... and a line of their own at that older note, not saved yet, stands beside the saved one', () => {
+  const lined = (...ids) => ({ options: { id: 'old', text: 'Mine', xPos: 0, yPos: 0 }, relationships: { associations: ids.map((id) => ({ id, parentId: 'old', childId: 'a' })) } })
+  open([lined('gone')])
+  const doc = withStored({ here: { options: {}, nodes: [lined('mine')] }, stored: { options: {}, nodes: [lined('gone', 'saved')] }, base: slate.saveBase })
+  assert.deepEqual(doc.nodes[0].relationships.associations.map(({ id }) => id), ['mine', 'saved'], 'and one they took away stays away')
+})
+
+test('... what this page\'s person wrote in an older note, not saved yet, stays as the drawing is fetched', async () => {
+  const old = { options: { id: 'old', text: 'Mine', xPos: 900, yPos: 0, width: 100, height: 60 }, relationships: { associations: [] } }
+  open([old])
+  save({ message: 'More', operations: [add('a', 0), { kind: 'update_nodes', target: { ids: ['old'] }, changes: { text: 'New words' } }] })
+  slate.set({ ...slate.saved(), nodes: [{ ...old, options: { ...old.options, text: 'My own' } }] })
+  await lands({ ids: ['a'], lines: 0 })
+  assert.deepEqual(slate.saved().nodes.map(({ options }) => options.text), ['My own', 'Note a'])
+  assert.deepEqual(unsaved().changed.map(({ id }) => id), ['old'], 'and is still to be saved')
+})
+
 test('notes that stood and went again, with nobody taking them away, are drawn again', async () => {
   open()
   const run = save(asked()), there = lands({ lines: 9, ms: 400 })
