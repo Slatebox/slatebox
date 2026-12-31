@@ -400,7 +400,8 @@ test('a contact or a price that is missing is asked for once more, one nobody ga
     if (i % 10 === 0) world = newWorld(t)
     const c = chat(t, { world, ...flyerOf(turns), programs: [program(sheet(lines)), program(sheet(lines)), program(sheet(lines))] })
     const { nodes, preview } = await c.run()
-    assert.deepEqual([kept(nodes), checkOf(preview), c.asked.length], [lines, `Check it before you use it: ${words}.`, again ? 2 : 1], turns.join(' / '))
+    // (a row with a full stop is the whole sentence, in the language they asked in)
+    assert.deepEqual([kept(nodes), checkOf(preview), c.asked.length], [lines, words.endsWith('.') ? words : `Check it before you use it: ${words}.`, again ? 2 : 1], turns.join(' / '))
   }
 })
 
@@ -413,9 +414,11 @@ test('on a brief with one price every other price is told, however round, and th
   let tried = 0
   for (const [brief, right, price] of DRAWINGS.onePrice.briefs) for (const other of DRAWINGS.onePrice.others.map((n) => `${price[0]}${n}`).filter((each) => each !== price)) {
     tried += 1
-    assert.equal(checked(brief, [...right, price, `Win ${other}`]).words, `Check it before you use it: it shows ${other}, which you did not give.`, brief)
+    // (the one in German is told in German)
+    const german = brief.startsWith('Flyer Flohmarkt'), shows = german ? `darauf steht ${other}, das hast du nicht angegeben` : `it shows ${other}, which you did not give`
+    assert.equal(checked(brief, [...right, price, `Win ${other}`]).words, `${german ? 'Bitte vor dem Verwenden prüfen' : 'Check it before you use it'}: ${shows}.`, brief)
     const swapped = checked(brief, [...right, other])
-    assert.ok(swapped.again && swapped.words.includes(`it shows ${other}, which you did not give`) && / is not on it/.test(swapped.words), `${brief} / ${other}`)
+    assert.ok(swapped.again && swapped.words.includes(shows) && (german ? /nicht auf der Seite: / : / is not on it/).test(swapped.words), `${brief} / ${other}`)
   }
   assert.equal(tried, 202)
 })
