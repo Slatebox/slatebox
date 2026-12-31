@@ -58,6 +58,16 @@ const note = (id = 'theirs') => ({ options: { id, text: 'A thought', xPos: 5000,
 const texts = async () => (await slate()).nodes.map(({ options }) => options.text)
 const set = (values) => db.slates.updateOne({ _id: 'd1' }, { $set: values })
 const until = async (read, ok = Boolean) => { for (let i = 0; i < 1200; i += 1) { const now = await read(); if (ok(now)) return now; await new Promise((r) => { setTimeout(r, 10) }) } throw new Error('it never came') }
+/** A design's run once it has ended, in its own state. Its pictures are drawn one after another, each in a process of its own, so a machine at work on more takes its time: 60 s. */
+const designEnd = async (at, id) => {
+  const last = Date.now() + 60_000
+  for (;;) {
+    const now = await at.call('canvasConversation.designProgress', 'share1', id, 0)
+    if (now.state !== 'running') return now
+    if (Date.now() > last) throw new Error('the design is still being made after 60 s')
+    await new Promise((r) => { setTimeout(r, 10) })
+  }
+}
 const ask = (at, message = FLOW, view = { lands: named() }) => at.call('canvasConversation.preview', 'share1', message, [], null, view)
 const askBoard = (at, message = 'Add a retro', view = { lands: named() }) => at.call('nativeCanvas.preview', 'share1', message, [], null, view)
 const leave = (at) => at.call('canvasConversation.leave', 'share1')
@@ -402,7 +412,7 @@ test('a design made in steps lands when its page has it, and waits when somethin
   await set({ 'options.startTalk': { drawBrief: REQUESTS.bakery, design: ['post'] } })
   const at = tab(), run = await ask(at, REQUESTS.bakery)
   assert.equal(run.run, true)
-  const end = await until(() => at.call('canvasConversation.designProgress', 'share1', run.id, 0), ({ state }) => state !== 'running')
+  const end = await designEnd(at, run.id)
   const { landed } = await at.call('canvasConversation.land', 'share1', run.id, end.n)
   assert.equal(landed.revisions.length, 1)
   assert.equal(landed.pageName, 'Free croissants')
@@ -410,7 +420,7 @@ test('a design made in steps lands when its page has it, and waits when somethin
   assert.deepEqual((await slate()).nodes.filter(({ options }) => options.page).length, 1)
   assert.deepEqual(made(), [['ana', 'made', 'design']])
   await set({ nodes: [] })
-  const next = await ask(at, REQUESTS.bakery), last = await until(() => at.call('canvasConversation.designProgress', 'share1', next.id, 0), ({ state }) => state !== 'running')
+  const next = await ask(at, REQUESTS.bakery), last = await designEnd(at, next.id)
   await set({ nodes: [note()] })
   assert.deepEqual(await at.call('canvasConversation.land', 'share1', next.id, last.n), { waits: {} })
   assert.deepEqual(await texts(), ['A thought'])
@@ -421,7 +431,7 @@ test('a title typed while a design was being made survives the save and a second
   Meteor.settings.public.design = { on: true }
   await set({ 'options.startTalk': { drawBrief: REQUESTS.bakery, design: ['post'] } })
   const at = tab(), run = await ask(at, REQUESTS.bakery)
-  const end = await until(() => at.call('canvasConversation.designProgress', 'share1', run.id, 0), ({ state }) => state !== 'running')
+  const end = await designEnd(at, run.id)
   await set({ 'options.name': 'Approved for Saturday' })
   const save = () => at.call('canvasConversation.land', 'share1', run.id, end.n)
   const { landed } = await save()
