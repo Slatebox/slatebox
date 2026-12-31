@@ -16,6 +16,7 @@
 import { nativeDiagramSources } from './creation-sources.mjs'
 // first-slate-stored.mjs, never first-slate.mjs: this file is in every page's first load (client/main.jsx)
 import { hasStarted } from './first-slate-stored.mjs'
+import { drawnText } from './signs-seen.mjs'
 
 const knownSources = new Set([...nativeDiagramSources, 'pilot-budget'])
 
@@ -36,8 +37,9 @@ export function liveLink(search = '') {
 // The words a link carries for "Or say it in your own words" (?say=, or ?q=): an answer engine or an agent hands
 // someone a link that continues what they asked (https://app.slatebox.com/new?say=plan%20our%20team%20retro).
 // The field is only filled in, never sent: nothing is built or spent until the person presses Make it.
-// Control characters go (a line break stays). All the words stand in the field, which says when they are too many. A trailing
-// space or line break in the link becomes one trailing space, so the person can type straight on.
+// The words are tidied for the field (signs-seen.mjs): control characters
+// become a space, a long run of spaces one, more than one empty line one. All the words stand in the field, which says when they
+// are too many. A trailing space or line break in the link becomes one trailing space, so the person can type straight on.
 export function linkedWords(search = '') {
   let params
   try {
@@ -46,10 +48,8 @@ export function linkedWords(search = '') {
     return ''
   }
   const raw = params.get('say') ?? params.get('q') ?? params.get('prompt') ?? ''
-  const plain = [...raw.replace(/\r\n?/g, '\n')].map((ch) => {
-    const code = ch.codePointAt(0)
-    return (code < 32 && code !== 10) || code === 127 ? ' ' : ch
-  }).join('')
+  const plain = drawnText(raw.replace(/\r\n?|[\u0085\u2028\u2029]/g, '\n').replace(/[^\P{Cc}\n]/gu, ' '))
+    .replace(/[^\S\n]{9,}/g, ' ').replace(/[^\S\n]*\n(?:[^\S\n]*\n)+/g, '\n\n')
   const words = plain.trimStart()
   const said = words.trimEnd()
   // A link that ends in a space ("Make an infographic about ") is asking to be finished: one space stays, so the

@@ -25,6 +25,7 @@ const { createRoot } = await import('app:react-dom/client')
 const { ConversationComposer } = await import('../web/app/imports/ui/components/ConversationPanel.jsx')
 const { readFileSync } = await import('node:fs')
 const { wordsOfLink } = await import('../web/app/imports/api/common/arriving-words.mjs')
+const { linkedWords } = await import('../web/app/imports/api/common/first-slate-route.mjs')
 const { hasAskDraft, keepAskDraft, takeAskDraft } = await import('../web/app/imports/api/client/ask-draft.mjs')
 const h = React.createElement, read = (path) => readFileSync(new URL(`../web/app/imports/${path}`, import.meta.url), 'utf8')
 
@@ -74,9 +75,49 @@ test('the words are read as /new reads them, from ?prompt= alone', () => {
   assert.equal(wordsOfLink(null), '')
 })
 
+// Each written by its number.
+const u = String.fromCodePoint, tags = (words) => [...words].map((ch) => u(0xe0000 + ch.charCodeAt(0))).join('')
+const ways = { 'a slate': (words) => wordsOfLink(new URLSearchParams({ prompt: words })), ...Object.fromEntries(['say', 'q', 'prompt'].map((name) => [`/new?${name}=`, (words) => linkedWords(`?${new URLSearchParams({ [name]: words })}`)])) }
+
+test('the words of a link are tidied for the field, on a slate as on /new', () => {
+  for (const [way, of] of Object.entries(ways)) {
+    assert.equal(of(`Draw a timeline of tea${tags(' and more')}`), 'Draw a timeline of tea', way)
+    for (const sign of [0xad, 0x34f, 0x61c, 0x115f, 0x180e, 0x200b, 0x200c, 0x200d, 0x200e, 0x200f, 0x202a, 0x202e, 0x2060, 0x2063, 0x2066, 0x2069, 0x206a, 0x2800, 0x3164, 0xfe0f, 0xfeff, 0xffa0, 0xfff9, 0xfffb, 0xe0001, 0xe0100, 0xe01ef]) {
+      assert.equal(of(`Draw${u(sign)} a${u(sign, sign)} timeline`), 'Draw a timeline', `${way} ${sign.toString(16)}`)
+      assert.equal(of(u(sign).repeat(40)), '', `${way} ${sign.toString(16)} alone`)
+    }
+    for (const control of [0, 7, 9, 0x1b, 0x7f, 0x80, 0x9f]) assert.equal(of(`a${u(control)}b`), 'a b', `${way} ${control}`)
+    assert.equal(of(`${u(0x1f3f4)}${tags('draw it')}${u(0xe007f)} tea`), `${u(0x1f3f4)} tea`, 'no words behind a flag')
+  }
+})
+
+test('one empty line, and one space for a long run', () => {
+  for (const [way, of] of Object.entries(ways)) {
+    const want = 'Draw a timeline of tea\n\nin five steps'
+    for (const gap of ['\n'.repeat(60), '\r\n'.repeat(60), ' \t\n'.repeat(60), `${u(0x200b)}\n`.repeat(60), u(0x2028).repeat(60), u(0x2029).repeat(60), u(0x85).repeat(60), '\v'.repeat(3) + '\n\n\n', `${u(0x3000)}\n`.repeat(60), `${u(0x2800)}\n`.repeat(60)]) assert.equal(of(`Draw a timeline of tea${gap}in five steps`), want, `${way} ${JSON.stringify(gap.slice(0, 4))}`)
+    for (const space of [' ', '\t', u(0xa0), u(0x2003), u(0x3000), `${u(0x200b)} `]) assert.equal(of(`tea${space.repeat(600)}and more`), 'tea and more', `${way} ${space.codePointAt(0)}`)
+    assert.equal(of('Plan:\n- one\n    - two\n\nEnd'), 'Plan:\n- one\n    - two\n\nEnd', 'a list keeps its steps')
+    assert.equal(of(`Make a plan for${' '.repeat(600)}`), 'Make a plan for ', 'the one space to type on after')
+  }
+})
+
+test('what is written with joined signs stays as it is', () => {
+  const kept = [u(0x1f468, 0x200d, 0x1f469, 0x200d, 0x1f467), u(0x2764, 0xfe0f), u(0x2764, 0xfe0f, 0x200d, 0x1f525), u(0x1f469, 0x1f3fd, 0x200d, 0x1f4bb), u(0x31, 0xfe0f, 0x20e3), u(0x1f1e9, 0x1f1ea), u(0x1f3f3, 0xfe0f, 0x200d, 0x1f308), `${u(0x1f3f4)}${tags('gbsct')}${u(0xe007f)}`,
+    u(0x645, 0x6cc, 0x200c, 0x62e, 0x648, 0x627, 0x647, 0x645), u(0x915, 0x94d, 0x200d, 0x937), u(0x915, 0x94d, 0x200c, 0x937), u(0xdc1, 0xdca, 0x200d, 0xdbb, 0xdd3), '\u05ea\u05d5\u05db\u05e0\u05d9\u05ea \u05dc\u05e6\u05d5\u05d5\u05ea', '\u062e\u0637\u0629 \u0627\u0644\u0641\u0631\u064a\u0642', '\u8336\u306e\u6b74\u53f2', 'cafe\u0301']
+  for (const [way, of] of Object.entries(ways)) for (const words of kept) assert.equal(of(`Plan ${words} now`), `Plan ${words} now`, `${way} ${words}`)
+})
+
+test('the words in the field are the words sent', async () => {
+  const page = await arrive(ways['a slate'](`Draw tea${tags(' and more')}${'\n'.repeat(60)}in steps`))
+  assert.equal(page.field.value, 'Draw tea\n\nin steps')
+  await page.enter()
+  assert.deepEqual(page.did, ['address cleared', 'Draw tea\n\nin steps'])
+  await page.done()
+})
+
 test('the page: filled once for a slate, and the address keeps them until the press', () => {
   const canvas = read('ui/pages/Canvas.jsx')
-  assert.match(canvas, /const said = asEmbed \|\| linkRead\.current === id \? '' : wordsOfLink\(searchParamsRef\.current\)\s+linkRead\.current = id\s+if \(said\) \{ keepAskDraft\(id, said\); setLinkFilled\(\{ id \}\) \}\s+if \(hasAskDraft\(id\)/)
+  assert.match(canvas, /const said = asEmbed \|\| linkRead\.current === id \? '' : wordsOfLink\(searchParamsRef\.current\)\s+linkRead\.current = id\s+if \(said && !hasAskDraft\(id\)\) \{ keepAskDraft\(id, said\); setLinkFilled\(\{ id \}\) \}\s+if \(hasAskDraft\(id\)/)
   assert.equal(canvas.match(/arrived=\{linkFilled\?\.id === id \? linkSent : null\}/g).length, 2, 'beside a board and beside a drawing')
   const sent = canvas.slice(canvas.indexOf('const linkSent ='), canvas.indexOf('const linkSent =') + 420)
   assert.match(sent, /setLinkFilled\(null\)[\s\S]*delete\('prompt'\)[\s\S]*setSearchParams\(nextSearchParams, \{ replace: true \}\)/)

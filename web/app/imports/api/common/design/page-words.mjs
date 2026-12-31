@@ -2,25 +2,13 @@
 // (ui/components/design/pageWords.mjs) and one made on the server (server/common/slate-words.mjs): which of them somebody can
 // see, the order they are read in, and what they open. Each brings notes: [{ id, lines: [[run]] }], a run being a word or the
 // space after it: { text, x, y, width, height, size, base, angle, letters } (base: how far below its top its letters stand; letters: where each is, lettersOf; family: its font, when that is known; one: only the place of the whole is known; lost: not even that, or it lies under its own note's words; opens: markAddresses), on a page `wide` by `tall`, and says how the page is drawn.
+import { drawnText } from '../signs-seen.mjs'
 import { finish } from '../steps.mjs'
 import { readingSteps } from './reading-order.mjs'
 
 const RIGHT = /[\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}]/u
 const ADDRESS = /^(?:https?:\/\/|www\.)[^\s]+\.[^\s]+$/i
 const MAIL = /^[^\s@<>()]+@[^\s@<>()]+\.[\p{L}]{2,}$/u
-// Signs that are not drawn (where a word may break, which way it reads, one asked for as a picture): nobody sees them, nobody finds a word with them
-// in it, and a text could be written in them alone. Only what joins or parts letters in writing that is joined, and what makes one emoji of several, stays.
-const UNDRAWN = /[\p{Default_Ignorable_Code_Point}\ufff9-\ufffb\u2800]+/gu
-const JOINED = /[\p{Script=Arabic}\p{Script=Syriac}\p{Script=Mongolian}\p{Script=Devanagari}\p{Script=Bengali}\p{Script=Gurmukhi}\p{Script=Gujarati}\p{Script=Oriya}\p{Script=Tamil}\p{Script=Telugu}\p{Script=Kannada}\p{Script=Malayalam}\p{Script=Sinhala}\p{Script=Khmer}\p{Script=Myanmar}]/u
-const PICTURED = /[\p{Extended_Pictographic}\p{Emoji_Modifier}\u20e3#*0-9]/u
-const FLAGS = new Set(['gbeng', 'gbsct', 'gbwls'].map((name) => String.fromCodePoint(...Array.from(name, (letter) => 0xe0000 + letter.charCodeAt(0)), 0xe007f)))
-/** A text without the signs in it that are not drawn. */
-const drawnText = (text) => text.replace(UNDRAWN, (signs, at) => {
-  const before = Array.from(text.slice(Math.max(0, at - 2), at)).at(-1) ?? '', after = at + signs.length < text.length
-  if (/^[\u200c\u200d]$/.test(signs) && after && JOINED.test(before)) return signs
-  if (/^(?:[\ufe0e\ufe0f]|\ufe0f?\u200d)$/.test(signs) && PICTURED.test(before) && (after || !signs.endsWith('\u200d'))) return signs
-  return before === '\u{1f3f4}' && FLAGS.has(signs) ? signs : ''
-})
 export const readsFromRight = (text) => RIGHT.test(text)
 
 /** The box around these runs, each turned about its own corner. */

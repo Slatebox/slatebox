@@ -1578,9 +1578,10 @@ export default function Canvas() {
     setConversationArrival(openConversationNow ? { shownAt: null } : null)
     // back from signing in with words typed before it: they wait in the box (SignInToAsk.jsx)
     // (and the next message, begun on the start page while this slate was made: shellHandover.mjs)
+    // (and the words of a link, never in place of what somebody wrote here before they signed in)
     const said = asEmbed || linkRead.current === id ? '' : wordsOfLink(searchParamsRef.current)
     linkRead.current = id
-    if (said) { keepAskDraft(id, said); setLinkFilled({ id }) }
+    if (said && !hasAskDraft(id)) { keepAskDraft(id, said); setLinkFilled({ id }) }
     if (hasAskDraft(id) || nextWords()) setNativeChatOpen(true)
     setCreativeKind(slate.current.creativeKind || null)
 
