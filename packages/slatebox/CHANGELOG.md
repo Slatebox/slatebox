@@ -13,13 +13,25 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.9.33] - 2026-12-31
+
+### Highlights
+
 - New installs get Slatebox 2.99.0 (`ghcr.io/slatebox/slatebox@sha256:4d1b0876…`, built and signed by GitHub from the
   v2.99.0 tag), in place of 2.97.0. Its settings and commands are the same.
 
-### Fixed
+#### Fixed
 
 - `migrate` and `import` finish a move that stopped on its way live, instead of offering to discard it, and the report names the slates whose
   link has to be made again.
+
+### Added
+
+- **team-move:** quiz answers, scores and hidden lines move with a team, and a move that stopped can be finished ([bde46b6b](https://github.com/Slatebox/slatebox/commit/bde46b6bafee7901521d0f8aef0de383f8717c6d))
+
+### Fixed
+
+- **slatebox:** install the signed 2.99.0 image ([7b6f2742](https://github.com/Slatebox/slatebox/commit/7b6f2742cbcc4752114060e4fa92d9f1521b8359))
 
 ## [0.9.32] - 2026-12-31
 
@@ -1206,7 +1218,8 @@ First release of `npx slatebox`. Installs the self-host image 0.1.0, pinned by d
 
 _Not tagged:_ `0.0.0-stage` (2026-11-24) only reserved the package name on npm.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox%400.9.32...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox%400.9.33...HEAD
+[0.9.33]: https://github.com/Slatebox/slatebox/compare/slatebox%400.9.32...slatebox%400.9.33
 [0.9.32]: https://github.com/Slatebox/slatebox/compare/slatebox%400.9.31...slatebox%400.9.32
 [0.9.31]: https://github.com/Slatebox/slatebox/compare/slatebox%400.9.30...slatebox%400.9.31
 [0.9.30]: https://github.com/Slatebox/slatebox/compare/slatebox%400.9.29...slatebox%400.9.30
