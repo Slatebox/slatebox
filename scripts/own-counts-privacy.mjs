@@ -6,6 +6,7 @@ export const PRIVACY_SENTENCES = Object.freeze([
   'With your account we note only whether you ever kept or discarded a change, had a request it could not carry out or met a broken page, and which kind, never when, how often or what it was about.',
   'With Do Not Track or Global Privacy Control on, none of this is counted.',
   'A self-hosted server keeps its own daily totals of these in its own database, and they never reach us.',
+  'New accounts and guests are counted as totals by day, by label and device type, without an account ID.',
 ])
 
 /** step → the words in the first sentence (the day's totals). */
@@ -14,6 +15,8 @@ export const SAID_BY_DAY = Object.freeze({
   'deck-copy': 'copies opened of shared presentations', 'agent-kept': 'changes kept', 'agent-discarded': 'discarded in Ask Slatebox',
   'agent-refused': 'requests it could not carry out', 'page-broke': 'pages that broke',
 })
+/** step → the words in the last (new-people.mjs, Slatebox Cloud only). */
+export const SAID_OF_NEW_PEOPLE = Object.freeze({ 'new-account': 'New accounts', 'new-guest': 'guests' })
 /** step → the words in the second (what an account's row remembers as "ever"). */
 export const SAID_OF_ACCOUNT = Object.freeze({
   'agent-kept': 'ever kept', 'agent-discarded': 'discarded a change', 'agent-refused': 'had a request it could not carry out', 'page-broke': 'met a broken page',

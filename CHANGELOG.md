@@ -29,6 +29,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **You can take a presentation, an infographic or a course of yours out of the library again from My library.** Until an administrator had
   looked at it, it stood there as a draft without any button, though everybody could open it. It now stands under Published. Taking
   something out asks once first, and says what happens to the people who have it. The page also says which kinds are public at once.
+- **Admin's overview shows the new counts.** Videos, presentation copies, Ask Slatebox and new people were counted since 2.100.0, but
+  their cards didn't appear.
 
 ## [2.101.0] - 2026-12-31
 

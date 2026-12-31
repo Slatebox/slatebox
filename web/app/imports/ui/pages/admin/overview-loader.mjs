@@ -52,6 +52,7 @@ export async function loadOverview(read, update, current, timeout = 30_000) {
     if (section === 'activity') {
       data.usage = value?.usage || failed || warning()
       data.agents = value?.agents || failed
+      data.own = value?.own || failed
     } else {
       const part = value?.payments
       // Never merge an off/test/live mode change into an earlier snapshot.

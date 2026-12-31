@@ -76,6 +76,18 @@ test('all sections authorize before cache, reject arbitrary keys and share pendi
   for (const section of ['__proto__','constructor',{},[],null,false,'bogus']) await assert.rejects(ask(service,section),/Unknown/)
 })
 
+test('every figure the server sends with its activity reaches the page, and a failed answer says so',async()=>{
+  const service=make({selfHosted:()=>true,io:{...io,own:async()=>({on:true,month:{videos:{finished:3}}})}})
+  const sent=await ask(service,'activity')
+  assert.equal(sent.own.month.videos.finished,3)
+  let page
+  await loadOverview(s=>ask(service,s),s=>{page=s.data},()=>true)
+  for (const part of ['usage','agents','own']) assert.deepEqual(page[part],sent[part],part)
+  assert.deepEqual(Object.keys(sent).filter(part=>!(part in page)),[])
+  await loadOverview(s=>s==='activity' ? Promise.reject({reason:'Down'}) : ask(service,s),s=>{page=s.data},()=>true)
+  assert.deepEqual(page.own,{ok:false,error:'Down'})
+})
+
 test('no billing for self-host, no cross-mode cache, no extra requests for a legacy reply',async()=>{
   let mode='test', hits=0
   const read=make({payments:()=>({on:true,mode}),stripe:()=>({customers:{list:()=>{hits++;return ok()}}})})

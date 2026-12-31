@@ -5,10 +5,10 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import * as counts from '../web/app/imports/api/common/own-counts.mjs'
-import { newPeopleKind } from '../web/app/imports/api/common/new-people.mjs'
+import { NEW_PEOPLE_STEPS, newPeopleKind } from '../web/app/imports/api/common/new-people.mjs'
 import { createOwnCounting } from '../web/app/server/growth/own-counting.mjs'
 import { ownReadout } from '../web/app/server/growth/own-readout.mjs'
-import { PRIVACY_SENTENCES, SAID_BY_DAY, SAID_OF_ACCOUNT } from './own-counts-privacy.mjs'
+import { PRIVACY_SENTENCES, SAID_BY_DAY, SAID_OF_ACCOUNT, SAID_OF_NEW_PEOPLE } from './own-counts-privacy.mjs'
 import { createGrowthFunnel, firstTouchOf } from '../web/app/server/growth/funnel-core.mjs'
 
 const now = Date.parse('2026-12-30T12:00:00Z')
@@ -205,6 +205,8 @@ test('nothing is counted that the privacy page does not say: every count has its
   const [byDay, ofAccount] = PRIVACY_SENTENCES
   assert.deepEqual(Object.keys(SAID_BY_DAY).sort(), [...counts.OWN_STEPS].sort(), 'a new count: say it in own-counts-privacy.mjs and on the privacy page')
   assert.deepEqual(Object.keys(SAID_OF_ACCOUNT).sort(), [...counts.EVER_STEPS].sort(), 'a new thing kept with an account: the same')
+  assert.deepEqual(Object.keys(SAID_OF_NEW_PEOPLE).sort(), [...NEW_PEOPLE_STEPS].sort(), 'a new count of new people: the same')
+  for (const words of Object.values(SAID_OF_NEW_PEOPLE)) assert.ok(PRIVACY_SENTENCES.at(-1).includes(words), words)
   for (const words of Object.values(SAID_BY_DAY)) assert.ok(byDay.includes(words), words)
   for (const words of Object.values(SAID_OF_ACCOUNT)) assert.ok(ofAccount.includes(words), words)
   // and what a count is split by: a video by its shape, length, size and reason, the others by a word
