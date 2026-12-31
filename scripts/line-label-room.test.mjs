@@ -51,6 +51,27 @@ test('parts under each other get a line\'s height, lines without words move noth
   for (const asked of ['how orders ship', 'scale our support team', 'a web shop for 40 people']) assert.equal(drawnToScale(asked), false, asked)
 })
 
+// "send back with a question" and "sends it again" were written on the same place (walk of 2026-12-31)
+test('two labeled lines between the same two parts, there and back, never have their words on each other', () => {
+  const back = (a, b, more = {}) => ({ message: 'Leave', operations: [part('lead', 'Team lead', 40, 210), part('person', 'Employee', more.x ?? 300, 210, more), line('lead', 'person', a), line('person', 'lead', b)] })
+  const words = (nodes, down) => {
+    const at = boxes(nodes), lines = nodes.flatMap(({ relationships }) => relationships?.associations ?? []), one = new Map(lines.map((l) => [l.id, l]))
+    return [...one.values()].map((l) => {
+      const a = at.get(l.parentId), b = at.get(l.childId), from = down ? a.y + a.height / 2 : a.x + a.width / 2, side = Math.sign((down ? b.y - a.y : b.x - a.x)), size = down ? 'height' : 'width'
+      const start = from + side * a[size] / 2, end = (down ? b.y : b.x) + b[size] / 2 - side * b[size] / 2
+      return { mid: start + (end - start) * (l.labelPosition ?? 0.5), size: down ? 18 : l.label.length * 13 * 0.56 }
+    })
+  }
+  for (const [down, plan] of [[false, back('Send back', 'Sends it again')], [true, back('Send back with a question', 'Sends it again for review', { x: 40, y: 420 })]]) {
+    const { plan: fit } = deOverlapPlan(shortLabelsPlan(plan), slate(), { apply }), [p, q] = words(apply(fit).slate.nodes, down)
+    assert.ok(Math.abs(p.mid - q.mid) >= (p.size + q.size) / 2, `${down ? 'under' : 'beside'} each other: ${JSON.stringify([p, q])}`)
+  }
+  const twice = shortLabelsPlan({ message: '', operations: [line('a', 'b', 'asks'), line('a', 'b', 'pays'), line('b', 'c', 'sends')] }).operations.map(({ style }) => style.labelPosition)
+  assert.deepEqual(twice, [0.3, 0.7, undefined], 'the same way twice: one near each end; a line alone keeps the middle')
+  const own = [line('a', 'b', 'asks'), { ...line('b', 'a', 'answers'), style: { label: 'answers', labelPosition: 0.8 } }]
+  assert.deepEqual(shortLabelsPlan({ message: '', operations: own }).operations, own, 'a place the plan gives stays')
+})
+
 test('the app\'s conversation draws it so, and Keep saves what the preview showed', async () => {
   const w = makeExecWorld(), model = { kind: 'agent', userId: 'guest', tokenId: 'session:c1', tokenName: 'Slatebox conversation', scopes: ['slates:read', 'slates:write'], modelPlans: true }
   const input = { shareId: 'plain', expectedRevision: 0, plan: structuredClone(SHOP), userMessage: 'Diagram of a web shop' }

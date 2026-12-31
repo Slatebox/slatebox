@@ -7,6 +7,8 @@ const MOST = 280
 const AROUND = 28
 const STACKED = 48
 const LETTER = 0.56
+// where along its line a label stands when two lines join the same two notes
+const NEAR = 0.3
 
 const SCALE = /\bto scale\b|\bsame scale\b|\bscale (?:drawing|1)|\bfloor ?plans?\b|\b\d+(?:[.,]\d+)?\s?(?:mm|cm|m|ft|feet|in|inch(?:es)?)\b|maßst[aä]b|grundriss|\ba escala\b|à l.échelle/iu
 /** Whether the distances in what was asked for are measures: then none of them is changed. */
@@ -20,7 +22,26 @@ export function lineLabel(label) {
   return name.length <= NAME && /\p{L}{2}/u.test(name) ? name : label
 }
 
-/** The plan with every label it writes on a line kept to its name. */
+const pairOf = (from, to) => JSON.stringify([from, to].sort())
+/** Two labeled lines the plan draws between the same two notes ("send back", "sends it again"): each has its words near its own start, not both in the middle. */
+function apartOnPair(operations) {
+  const pairs = new Map()
+  operations.forEach((op, i) => {
+    const [from, to] = [op?.from?.ids, op?.to?.ids]
+    if (op?.kind !== 'connect_nodes' || !op.style?.label || from?.length !== 1 || to?.length !== 1 || from[0] === to[0]) return
+    const key = pairOf(from[0], to[0])
+    pairs.set(key, [...pairs.get(key) ?? [], i])
+  })
+  const places = new Map()
+  for (const two of pairs.values()) {
+    if (two.length !== 2 || two.some((i) => operations[i].style.labelPosition !== undefined)) continue
+    const [first, second] = two
+    places.set(first, NEAR).set(second, operations[first].from.ids[0] === operations[second].from.ids[0] ? 1 - NEAR : NEAR)
+  }
+  return places.size ? operations.map((op, i) => (places.has(i) ? { ...op, style: { ...op.style, labelPosition: places.get(i) } } : op)) : operations
+}
+
+/** The plan with every label it writes on a line kept to its name, and two between the same notes apart. */
 export function shortLabelsPlan(plan) {
   if (!Array.isArray(plan?.operations)) return plan
   let changed = false
@@ -31,7 +52,8 @@ export function shortLabelsPlan(plan) {
     changed = true
     return { ...op, [field]: { ...op[field], label: name } }
   })
-  return changed ? { ...plan, operations } : plan
+  const apart = apartOnPair(operations)
+  return changed || apart !== operations ? { ...plan, operations: apart } : plan
 }
 
 /** The labeled lines between a slate's notes: [{ from, to, width }], width as the label is drawn. */
@@ -60,14 +82,17 @@ const ACROSS = { at: 'x', size: 'width', across: 'y', breadth: 'height' }, DOWN 
  * change. What stands past a gap moves on with it, so rows, columns and order stay; a heading over the whole row grows with the row.
  */
 export function roomForLabels(notes, lines) {
-  const boxes = new Map(notes.map(({ id, box }) => [id, { ...box }])), all = [...boxes.values()]
+  const boxes = new Map(notes.map(({ id, box }) => [id, { ...box }])), all = [...boxes.values()], onPair = new Map()
+  for (const { from, to, width } of lines) onPair.set(pairOf(from, to), [...onPair.get(pairOf(from, to)) ?? [], Math.min(width, MOST)])
   for (const { from, to, width } of lines) {
     const one = boxes.get(from), two = boxes.get(to)
     if (!one || !two || one === two) continue
+    // two labels share the line's length: the part between their places holds half of each
+    const both = onPair.get(pairOf(from, to)), wide = both.length < 2 ? Math.min(width, MOST) : (both[0] + both[1]) / 2 / (1 - 2 * NEAR), high = both.length < 2 ? STACKED : STACKED * 1.5
     for (const side of [ACROSS, DOWN]) {
       const [a, b] = one[side.at] <= two[side.at] ? [one, two] : [two, one]
       if (!neighbors(a, b, all, side)) continue
-      const start = b[side.at], more = Math.ceil((side === ACROSS ? Math.min(width, MOST) + AROUND : STACKED) - (start - a[side.at] - a[side.size]))
+      const start = b[side.at], more = Math.ceil((side === ACROSS ? wide + AROUND : high) - (start - a[side.at] - a[side.size]))
       if (more > 0) for (const box of all) {
         if (box[side.at] >= start) box[side.at] += more
         else if (side === ACROSS && box.x + box.width > start) box.width += more
