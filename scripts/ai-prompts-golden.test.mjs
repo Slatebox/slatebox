@@ -50,6 +50,8 @@
 // The start plan keeps live editing explicit. The in-app reply asks for the answer to a question
 // before the drawing explanation. The snapshots change these sentences at exec:first, exec:fix,
 // exec:noChange and the three start:talk sites, including the designs-on recording.
+// The plan tool now fits the 1,000 character limit after rendering, including the full icon list.
+// Its description alone changed at start:talkFirst, start:talkSite and start:talkPlan in both recordings.
 // Bracketed blanks (fix/walk-followups-c19, 2026-12-06): exec.chat.system says to write real content in every note and
 // never leave a blank in square brackets ([Name], [Metric 1]) for the person to fill in (c19 PROD walk: the four-quarter
 // roadmap came back full of them), so exec:first, exec:fix and exec:noChange were captured again with
