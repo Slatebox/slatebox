@@ -227,9 +227,14 @@ test("who sees deleted notes in Versions reads what a comment's deleted note sai
 test("the words of a deleted note go to the very people who see it in Versions and put it back, whatever their right to edit", async () => {
   const role = { max: "manager", olga: "owner", ed: "editor", com: "commenter", vic: "viewer" }, student = new Set(["sam"]);
   const kept = { _id: "v1", slateId: "s", userId: null, kept: "emptied", gone: ["gone"], created: new Date(), snapshot: JSON.stringify({ options: {}, nodes: [{ options: { id: "gone", text: "Ask legal" } }] }) };
+  // the one version against a question, as the database reads it (a field that is not there is null)
+  const holds = (want, name) => { const has = kept[name] ?? null;
+    if (want === null || typeof want !== "object") return has === want;
+    return Object.entries(want).every(([op, value]) => { switch (op) { case "$in": return value.includes(has); case "$ne": return has !== value; case "$exists": return (name in kept) === value; default: throw new Error(`the test's store knows no ${op}`); } }); };
+  const fits = (query) => Object.entries(query).every(([name, want]) => (name === "$or" ? want.some(fits) : holds(want, name)));
   const asked = [], before = [], saved = [];
   const versions = createSlateVersions({
-    snapshots: { find: async (query) => ("kept" in query || query.userId?.$in?.includes(null) ? [kept] : []), count: async (query) => (query.userId?.$in?.includes(null) ? 1 : 0), findOne: async (query) => (query.userId?.$in?.includes(null) ? kept : null),
+    snapshots: { find: async (query) => (fits(query) ? [kept] : []), count: async (query) => (fits(query) ? 1 : 0), findOne: async (query) => (fits(query) ? kept : null),
       // (a restore keeps the slate as it was right before)
       keep: async (row) => { before.push(row); }, drop: async () => {} },
     projectRoleOf: async (_slate, { userId }) => { asked.push(userId); return role[userId] ?? null; }, emptiedFor: async (userId) => !student.has(userId),

@@ -110,7 +110,7 @@ export const OTHERS = Object.freeze([
       confirmAddress: 'cancelChange closeNotice confirm passkeyOptions resendChange setPassword startProvider', connection: 'report',
       connectors: 'discover signIn useKey', daily: 'join leave useVideo', devices: 'revoke signOutAll', education: 'confirm request signIn start verify',
       evidence: 'connect disconnect', exec: 'run', feedback: 'send', firstSlate: 'shareSeen', google: 'connect',
-      growth: 'drawLink forget foundUs joiner library live pay prompt saveCard starter teammate viewer visit', iconPacks: 'delete removeIcon',
+      growth: 'drawLink forget foundUs joiner library live own pay prompt saveCard starter teammate viewer visit', iconPacks: 'delete removeIcon',
       images: 'removeImage use', integrations: 'allowChanges connect disconnect discover review setActing setRule useKey', interview: 'keep start turn',
       learn: 'confirmCertificateMove requestCertificateMove setCertificateSharing', linear: 'connect disconnect', live: 'me.set optOut zoom.forget zoom.signInCode zoom.unpair',
       messages: 'markAllRead', microsoft: 'connect disconnect', miro: 'connect disconnect', movedResults: 'byLink mine remove removeByLink', oauth: 'updateAccess', organizations: 'create trackGuest',
