@@ -11,6 +11,7 @@ import Chip from '@mui/material/Chip'
 import FormControlLabel from '@mui/material/FormControlLabel'
 import Switch from '@mui/material/Switch'
 import CONSTANTS from '../../../api/common/constants'
+import { together } from '../../../api/common/board-undo.mjs'
 import { EXAMPLE_WORDS, FILLED_WORDS, SOME_WORDS, sourceOf, sourceWords, untouched } from '../../../api/common/tool-boards.mjs'
 import { lazyInside } from '../../common/guarded'
 import useCanvasReserve from '../../common/useCanvasReserve'
@@ -163,15 +164,6 @@ function ToolCard({ shareId, boardId, source: stored, onRead, onClose }) {
   )
 }
 
-// Several boards' changes as one step: the same press takes them back, all of them. One refused for now stays to be tried again.
-const together = (steps, which, done) => async () => {
-  const all = []
-  for (const step of steps) all.push(await step[which]())
-  const keep = all.some((one) => one.keep), ok = !keep && all.some((one) => one.ok)
-  if (ok) done()
-  return { ok, message: all.find((one) => one.message)?.message ?? null, ...(keep && { keep }) }
-}
-
 /** shareId: the slate. sources: its options.boardSource. boards: as the page draws them (useWorkshopOnCanvas). slate(): the canvas. */
 export default function BoardSourceCard({ shareId, sources, boards = [], slate = () => null }) {
   const [now, setNow] = useState(sources || {})
@@ -194,7 +186,7 @@ export default function BoardSourceCard({ shareId, sources, boards = [], slate =
   const say = (changes) => {
     const words = EXAMPLE_WORDS.cleared(changes.reduce((sum, { gone }) => sum + gone.length, 0))
     const steps = changes.map((change) => boards.find((board) => board.boardId === change.boardId)?.stepOf?.(change)).filter(Boolean)
-    const step = { label: EXAMPLE_WORDS.step, undo: together(steps, 'undo', () => setCleared(null)), redo: together(steps, 'redo', () => setCleared({ words, step })) }
+    const step = { label: EXAMPLE_WORDS.step, ...together(steps, { undone: () => setCleared(null), redone: () => setCleared({ words, step }) }) }
     if (steps.length) slate()?.v2?.recordHostStep?.(step)
     setCleared({ words, step: steps.length ? step : null })
   }
@@ -202,8 +194,8 @@ export default function BoardSourceCard({ shareId, sources, boards = [], slate =
     const { step } = cleared, history = slate()
     // (their newest step: the canvas's own Undo, so Redo has it too)
     if (history?.undoRedoState?.()?.undoLabel === step.label) { history.undo(); return }
-    const { ok, message } = await step.undo()
-    if (!ok && message) setCleared((was) => was && { ...was, words: message })
+    const { ok, message, keep } = await step.undo()
+    if (!ok && message) setCleared(keep ? { words: message, step } : { words: message, step: null })
   }
 
   // mixed: the boards their own cards are on too, which are never cleared

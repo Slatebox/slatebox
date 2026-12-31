@@ -23,19 +23,21 @@ function Page() {
   show = (part) => setNow((was) => ({ ...was, ...part }))
   React.useEffect(() => { start() }, [])
   const board = useBoard({ engine: canvas?.v2 ?? null, shareId: 's1', enabled: Boolean(canvas?.v2), embedded: false, namesSlate: false, onTitle() {}, onPlaced() {}, onSelectBoard() {}, origin: { x: 5000, y: 5000 } })
-  window.page.board = () => board
+  // a further board of the slate, where it holds one (b2)
+  const second = useBoard({ engine: canvas?.v2 ?? null, shareId: 's1', boardId: 'b2', enabled: Boolean(canvas?.v2 && now.two), embedded: false, namesSlate: false, frames: false, onTitle() {}, onPlaced() {}, onSelectBoard() {} })
+  window.page.board = (id) => (id === 'b2' ? second : board)
   return <div style={{ position: 'absolute', inset: 0 }}>
     <div id="slateCanvas" style={{ width: '100%', height: '100%' }} />
     <CanvasCornerDock />
-    {now.sources && <BoardSourceCard shareId="s1" sources={now.sources} boards={[board]} slate={() => canvas} />}
+    {now.sources && <BoardSourceCard shareId="s1" sources={now.sources} boards={now.two ? [board, second] : [board]} slate={() => canvas} />}
   </div>
 }
 window.page = {
-  /** The board's live record, as the server has it now. */
-  hear: (record) => set('s1', record),
+  /** A board's live record, as the server has it now. */
+  hear: (record, id = 's1') => set(id, record),
   ready: () => Boolean(canvas) && document.querySelectorAll('[data-node-id^="card-"]').length > 0,
   /** What is drawn: each card's words, and where it stands. */
-  cards: () => Object.fromEntries([...document.querySelectorAll('[data-node-id^="card-"]')].map((el) => { const box = el.getBoundingClientRect(); return [el.getAttribute('data-node-id'), [el.textContent.replace(/\s+/g, ' ').trim(), Math.round(box.left), Math.round(box.top)]] })),
+  cards: (of = '') => Object.fromEntries([...document.querySelectorAll(`[data-node-id^="${of}card-"]`)].map((el) => { const box = el.getBoundingClientRect(); return [el.getAttribute('data-node-id'), [el.textContent.replace(/\s+/g, ' ').trim(), Math.round(box.left), Math.round(box.top)]] })),
   undo: () => canvas.undo(),
   redo: () => canvas.redo(),
 }
@@ -43,8 +45,9 @@ async function start() {
   canvas = await new Slatebox.slate({ id: 's1', name: 'Fair', container: 'slateCanvas', contextToolbar: 'host', viewPort: { allowDrag: true }, showZoom: false, showUndoRedo: true, showbirdsEye: false }, {}).init()
   canvas.shareId = 's1'
   await canvas.loadJSON(JSON.stringify({ options: { id: 's1', name: 'Fair', containerStyle: canvas.options.containerStyle }, nodes: [] }))
-  const { record, sources } = (await window.server('open', [])).result
+  const { record, second, sources } = (await window.server('open', [])).result
   set('s1', record)
-  show({ sources: owner ? sources : null })
+  if (second) set('s1:b2', second)
+  show({ sources: owner ? sources : null, two: Boolean(second) })
 }
 createRoot(document.getElementById('root')).render(<ThemeProvider theme={createTheme()}><Page /></ThemeProvider>)

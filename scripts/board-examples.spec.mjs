@@ -59,31 +59,33 @@ test.beforeEach(() => { broken = [] })
 test.afterEach(() => { expect(broken, 'errors on the page').toEqual([]) })
 
 const CARDS = [['c1', 'a', 'Mend the gate'], ['c2', 'a', 'Paint the shed'], ['c3', 'b', 'Order the seeds'], ['c4', 'c', 'Oil the hinges']]
-/** One slate and whoever has it open. */
-function world() {
+/** One slate and whoever has it open. two: it holds a second board (b2), of the same cards. */
+function world({ two = false } = {}) {
   const made = app.validateWorkshop({ version: 1, title: 'Garden', lanes: [{ id: 'a', label: 'To do' }, { id: 'b', label: 'Doing' }, { id: 'c', label: 'Done' }],
     cards: CARDS.map(([id, laneId, label]) => ({ id, laneId, label })), lines: [{ id: 'l1', parentId: 'c1', childId: 'c3' }] })
   const row = { _id: 's1', shareId: 's1', userId: 'mira', revision: 1, options: { name: 'Garden', boardSource: { main: app.exampleSource(made) } }, creative: { revision: 3, model: { kind: 'workshop', version: 1, workshop: made } }, nodes: [] }
+  if (two) { row.boards = { b2: { revision: 1, origin: { x: 5000, y: 6400 }, model: structuredClone(row.creative.model) } }; row.options.boardSource.b2 = app.exampleSource(made) }
+  const held = (id) => (id && id !== 'main' ? row.boards[id] : row.creative)
   const pages = [], calls = []
-  const record = () => ({ model: row.creative.model, revision: row.creative.revision, canEdit: true, origin: { x: 5000, y: 5000 } })
-  const tell = async () => { const now = JSON.parse(JSON.stringify(record())); for (const page of pages) await page.evaluate((one) => window.page.hear(one), now) }
+  const record = (id) => ({ model: held(id).model, revision: held(id).revision, canEdit: true, origin: held(id).origin ?? { x: 5000, y: 5000 } })
+  const tell = async () => { for (const id of two ? ['main', 'b2'] : ['main']) { const now = JSON.parse(JSON.stringify(record(id))); for (const page of pages) await page.evaluate(([one, key]) => window.page.hear(one, key), [now, id === 'main' ? 's1' : 's1:b2']) } }
   const put = (path, value) => { const keys = path.split('.'), last = keys.pop(); keys.reduce((at, key) => (at[key] ??= {}), row)[last] = value }
   const boards = app.createToolBoards({
     resolveSlateForUser: async (shareId, userId) => ({ slate: structuredClone(row), canEdit: true, userId, shareId }), connectedTools: async () => [], mayRead: async () => false, alone: async () => true, readItems: async () => null, answeredOn: async () => new Set(),
-    saveCore: { async save({ build }) { const write = build(structuredClone(row)); if (!write) return; for (const [path, value] of Object.entries(write.set)) put(path, value); row.creative.revision += write.inc['creative.revision'] ?? 0; await tell() } },
+    saveCore: { async save({ build }) { const write = build(structuredClone(row)); if (!write) return; for (const [path, value] of Object.entries(write.set)) put(path, value); for (const [path, by] of Object.entries(write.inc)) if (path.endsWith('.revision')) put(path, held(path === 'creative.revision' ? 'main' : 'b2').revision + by); await tell() } },
   })
-  const stored = async (workshop, userId) => { const before = row.creative.model.workshop; row.creative = { revision: row.creative.revision + 1, model: { ...row.creative.model, workshop }, undo: app.recordedUndo(before, row.creative.revision + 1, userId) }; await tell(); return before }
+  const stored = async (workshop, userId, id) => { const at = held(id), before = at.model.workshop; Object.assign(at, { revision: at.revision + 1, model: { ...at.model, workshop }, undo: app.recordedUndo(before, at.revision + 1, userId) }); await tell(); return before }
   const refused = (error, reason) => { throw Object.assign(new Error(reason), { error, reason }) }
   const methods = {
-    open: async () => ({ record: record(), sources: row.options.boardSource }),
+    open: async () => ({ record: record(), ...(two && { second: record('b2') }), sources: row.options.boardSource }),
     'boardSource.examples': (userId, input) => boards.examples({ kind: 'person', userId }, { ...input, shareId: 's1' }),
     // (creativeSlates.save: made on the board as it stands, by the rules a page's whole board is held to)
-    'creativeSlates.save': async (userId, _id, revision, model, _board, how) => {
-      const { creative } = row
+    'creativeSlates.save': async (userId, _id, revision, model, id, how) => {
+      const creative = held(id)
       const next = app.replaceWorkshop(creative.model.workshop, model.workshop, { undo: creative.undo ?? null, revision, current: creative.revision, userId, actor: { by: userId }, undoing: how?.undo === true })
       if (next.stale || revision !== creative.revision) refused('stale', 'Someone was first.')
       if (next.refused) refused('refused', next.refused.reason)
-      await stored(next.workshop, userId)
+      await stored(next.workshop, userId, id)
       return revision + 1
     },
     'creativeSlates.play': async (userId, _id, input) => {
@@ -117,7 +119,7 @@ function world() {
     },
   }
 }
-const cards = (page) => page.evaluate(() => window.page.cards())
+const cards = (page, of = '') => page.evaluate((one) => window.page.cards(one), of)
 const lines = (page) => page.evaluate(() => window.page.board().model.lines ?? [])
 const beside = (page) => page.locator('[data-board-source]')
 const shot = (page, name) => (SHOTS ? page.screenshot({ path: join(SHOTS, `${name}.png`) }) : null)
@@ -182,4 +184,33 @@ test('a card somebody moved stays; the rest goes and comes back', async ({ brows
   await page.locator('[data-examples-undo]').click()
   await expect.poll(() => slate.cards().toSorted()).toEqual(['c1', 'c2', 'c3', 'c4'])
   expect(slate.row.creative.model.workshop.cards.find(({ id }) => id === 'c2').laneId).toBe('c')
+})
+
+test('two boards cleared by one press: the one that has no room for its card waits, and a teammate’s work on the other stays', async ({ browser }) => {
+  const slate = world({ two: true }), page = await slate.open(browser, 1440, 'mira'), mate = await slate.open(browser, 1440, 'sam')
+  const count = async (who) => [Object.keys(await cards(who)).length, Object.keys(await cards(who, 'b2:')).length]
+  const was = structuredClone(slate.row.boards.b2.model.workshop)
+  await expect.poll(() => count(page)).toEqual([4, 4])
+  await page.locator('[data-examples-clear]').click()
+  await expect(beside(page)).toHaveText('8 example cards cleared.Undo')
+  await expect.poll(() => count(mate)).toEqual([0, 0])
+  // a teammate takes a column off the second board: its cards have no place to come back to
+  const bare = slate.row.boards.b2.model.workshop
+  await mate.evaluate((next) => window.page.board('b2').save(next), { ...bare, lanes: bare.lanes.filter(({ id }) => id !== 'b') })
+  await expect.poll(() => slate.row.boards.b2.model.workshop.lanes.length).toBe(2)
+  await expect.poll(() => page.evaluate(() => window.page.board('b2').model.lanes.length)).toBe(2)
+  await page.locator('[data-examples-undo]').click()
+  await expect.poll(() => count(mate)).toEqual([4, 0])
+  await expect(page.getByText('There is no room for that on the board as it is now, or its column is gone.')).toBeVisible()
+  await shot(page, 'two-one-waits')
+  await expect(page.locator('[data-examples-undo]')).toBeVisible()
+  // the teammate takes one off the first board, and the column is there again
+  await mate.evaluate(() => { window.page.board().removeCard('c4') })
+  await expect.poll(() => count(page)).toEqual([3, 0])
+  await mate.evaluate((next) => window.page.board('b2').save(next), { ...slate.row.boards.b2.model.workshop, lanes: bare.lanes })
+  await expect.poll(() => page.evaluate(() => window.page.board('b2').model.lanes.length)).toBe(3)
+  await page.locator('[data-examples-undo]').click()
+  await expect.poll(() => count(mate)).toEqual([3, 4])
+  expect(slate.row.boards.b2.model.workshop).toEqual(was)
+  await expect(page.locator('[data-examples-undo]')).toHaveCount(0)
 })

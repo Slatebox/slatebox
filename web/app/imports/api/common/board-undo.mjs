@@ -123,6 +123,7 @@ export const BOARD_STEP_SAID = Object.freeze({
   partly: 'Someone else changed part of that on the board since; the rest of your change was taken back.',
   gone: 'That board is no longer on this slate.',
   lane: 'The column that card came from is no longer on the board, so the card stays where it is.',
+  back: 'There is no room for that on the board as it is now, or its column is gone.',
 })
 
 /**
@@ -137,6 +138,31 @@ export function putBackAnyway(board, current) {
     return !from || from === card.laneId || card.override || (card.allowedLaneIds && !card.allowedLaneIds.includes(card.laneId)) ? card
       : { ...card, override: { by: 'Undo', at: new Date().toISOString(), sentence: 'Undo', from } }
   }) }
+}
+
+/** Whether a step puts a card back that is not on the board now. */
+export const bringsBack = (board, current) => (board?.cards ?? []).some((card) => !current.cards.some((now) => now.id === card.id))
+
+/**
+ * Several boards' changes as one step: undone together, redone together. A board refused for now is tried again with the next
+ * press, and only that one: on the others the step is made, and what somebody did there since is theirs. undone: nothing is
+ * left to take back (a board gone from the slate is not either). redone: made again.
+ */
+export function together(steps, { undone, redone }) {
+  const back = new Set()
+  const run = (which, done) => async () => {
+    const undo = which === 'undo', left = steps.filter((step) => back.has(step) !== undo), all = []
+    for (const step of left) {
+      const one = await step[which]()
+      all.push(one)
+      if (!one.keep) back[undo ? 'add' : 'delete'](step)
+    }
+    const keep = all.some((one) => one.keep), message = all.find((one) => one.message)?.message ?? null
+    const ok = !keep && left.length > 0 && (left.length < steps.length || all.some((one) => one.ok))
+    if (left.length && !keep && (undo || ok || !message)) done()
+    return { ok, message, ...(keep && { keep }) }
+  }
+  return { undo: run('undo', undone), redo: run('redo', redone) }
 }
 
 /** Whether a step's board has a card in a column the board no longer has. */

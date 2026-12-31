@@ -16,7 +16,7 @@ import { boardNeedsRules, fitsTaller } from '../../../api/common/workshop-phone-
 import { guestRefusal } from '../../../api/common/guest-refusal.mjs'
 import { shapeNotice as shapeSentence, withShapeNotice } from '../../../api/common/shape-notice.mjs'
 import { boardOff, boardsCounterRecordId, listedWithout } from '../../../api/common/slate-boards.mjs'
-import { BOARD_STEP_SAID, boardStepLabel, drawingOwnsBoardChange, rebaseBoardStep, settleBoardSide, laneGone, putBackAnyway } from '../../../api/common/board-undo.mjs'
+import { BOARD_STEP_SAID, boardStepLabel, drawingOwnsBoardChange, rebaseBoardStep, settleBoardSide, laneGone, putBackAnyway, bringsBack } from '../../../api/common/board-undo.mjs'
 import { lineGone, undoAway, undoPartEarly } from '../../common/undo-away.mjs'
 import { ensureBoardChromeStyles } from './boardChromeStyles'
 import { addCardChange, isCardAdd, newCardId, withNewCard } from '../../../api/common/lane-add.mjs'
@@ -497,7 +497,7 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
       let next
       try { next = validateWorkshop(board) } catch {
         try { next = validateWorkshop(putBackAnyway(board, current)) } catch {
-          return { ok: false, refused: true, message: laneGone(board) ? BOARD_STEP_SAID.lane : BOARD_STEP_SAID.overwritten }
+          return { ok: false, refused: true, message: bringsBack(board, current) ? BOARD_STEP_SAID.back : laneGone(board) ? BOARD_STEP_SAID.lane : BOARD_STEP_SAID.overwritten }
         }
       }
       const result = await commit(next, { revision: known.current.revision, undoing: true })

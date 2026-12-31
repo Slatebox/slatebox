@@ -173,13 +173,16 @@ test('what no undo goes past: a locked task, a poll or a check, a column a cardâ
 })
 
 test('the column it came from is gone: refused, and said', async () => {
-  const { laneGone } = await import('../web/app/imports/api/common/board-undo.mjs')
+  const { laneGone, bringsBack } = await import('../web/app/imports/api/common/board-undo.mjs')
   const step = await move('owner', 'billing', 'wont'), now = await board()
   const current = { ...now, lanes: now.lanes.filter((lane) => lane.id !== 'todo'), cards: now.cards.filter((card) => card.laneId !== 'todo') }
   const { board: next } = rebaseBoardStep({ from: step.after, to: step.before, current })
   assert.equal(laneGone(next), true)
   assert.equal(laneGone(now), false)
   assert.throws(() => validateWorkshop(next))
+  // a card that is not on the board now does not "stay where it is": it is said another way
+  assert.equal(bringsBack(now, now), false)
+  assert.equal(bringsBack({ ...now, cards: [...now.cards, { id: 'gone', label: 'Gone', laneId: 'todo' }] }, now), true)
 })
 
 test('who may no longer edit takes nothing back', async () => {

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { validateWorkshop } from 'slateboxjs/workshops/model'
 import { createToolBoards } from '../web/app/server/tool-boards/core.mjs'
-import { rebaseBoardStep } from '../web/app/imports/api/common/board-undo.mjs'
+import { rebaseBoardStep, together } from '../web/app/imports/api/common/board-undo.mjs'
 import { exampleSource, lanesBoard, toolSource, untouched } from '../web/app/imports/api/common/tool-boards.mjs'
 
 const TOOL = { ref: 'github', name: 'GitHub', subject: 'prs' }
@@ -161,4 +161,22 @@ test('clearing the examples answers with what the page can take back; one somebo
   all.row.options.boardSource.main = exampleSource(made)
   assert.deepEqual(await all.service.examples(mira, { shareId: 'abc' }), { cleared: [] })
   assert.deepEqual([all.cards().length, all.source(), all.row.creative.revision], [3, null, 0])
+})
+
+test('two boards cleared by one press: the one refused is tried again alone, and what was done on the other since stays', async () => {
+  const board = (...answers) => { const said = []; const answer = (which) => async () => { said.push(which); return answers.shift() ?? { ok: true, message: null } }; return { said, undo: answer('undo'), redo: answer('redo') } }
+  const first = board(), second = board({ ok: false, keep: true, message: 'No room.' }), told = []
+  const step = together([first, second], { undone: () => told.push('undone'), redone: () => told.push('redone') })
+  assert.deepEqual(await step.undo(), { ok: false, message: 'No room.', keep: true })
+  assert.deepEqual([first.said, second.said, told], [['undo'], ['undo'], []])
+  assert.deepEqual(await step.undo(), { ok: true, message: null })
+  assert.deepEqual([first.said, second.said, told], [['undo'], ['undo', 'undo'], ['undone']], 'the first is not asked again')
+  assert.deepEqual(await step.undo(), { ok: false, message: null }, 'taken back already')
+  assert.deepEqual([first.said.length, second.said.length, told], [1, 2, ['undone']])
+  assert.deepEqual([(await step.redo()).ok, first.said.at(-1), second.said.at(-1), told.at(-1)], [true, 'redo', 'redo', 'redone'])
+  // back already by another way, or a board that is gone, which says so: nothing is left to offer
+  const there = [], one = (answer) => together([board(answer)], { undone: () => there.push(1), redone() {} }).undo()
+  assert.equal((await one({ ok: false, message: null })).ok, false)
+  assert.equal((await one({ ok: false, message: 'Gone.' })).message, 'Gone.')
+  assert.equal(there.length, 2)
 })
