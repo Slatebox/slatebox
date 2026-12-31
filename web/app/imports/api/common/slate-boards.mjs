@@ -18,7 +18,7 @@
 // place stays as an empty one: creative = { revision, model: { version: 1, kind: 'workshop' } }, no workshop. With no board
 // left, creative is null. boardSeq says that main was given out.
 
-import { workshopOrigin } from './workshop-look.mjs'
+import { cardsMade, workshopOrigin } from './workshop-look.mjs'
 import { MAIN_BOARD, boardIdPattern, boardNumber as order, furtherBoards as further, isBoard } from './first-board.mjs'
 
 export { MAIN_BOARD, boardIdPattern }
@@ -208,7 +208,7 @@ export function mainOriginSet(slate) {
  */
 export function furtherBoardSet(slate, id, workshop, origin, now = Date.now()) {
   return {
-    [boardPaths(id).root]: { revision: 0, model: { version: 1, kind: 'workshop', workshop }, origin: { x: origin.x, y: origin.y }, createdAt: now },
+    [boardPaths(id).root]: { revision: 0, model: { version: 1, kind: 'workshop', workshop }, origin: { x: origin.x, y: origin.y }, createdAt: now, cards: cardsMade(slate?.nodes) },
     boardSeq: order(id),
     boardsRevision: boardsCounter(slate) + 1,
     ...(!slate?.creative && { creative: emptyPlace(0) }),

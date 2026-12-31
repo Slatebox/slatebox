@@ -4,7 +4,7 @@
 // Pure: the presenter, whoever follows it and the server's plan read the same boards from here. No board says which answer
 // is right: every chip waits in the tray, wherever the quiz's author left it.
 import { quizAnswerRule, quizStageBoard, rulebookLoaded, workshopNodeIds, workshopToSlate } from 'slateboxjs/workshops/model'
-import { cardsPredateLook, workshopNoteStyle, workshopStyle } from '../workshop-look.mjs'
+import { boardsStyle, workshopNoteStyle } from '../workshop-look.mjs'
 import { slateBoards } from '../slate-boards.mjs'
 import { checkQuestions, unansweredBoard } from './check-taking.mjs'
 import { questionNoteId } from './question-note.mjs'
@@ -71,17 +71,18 @@ const meet = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y +
 /**
  * A slate's notes with every quiz among its boards as one board per question, where the quiz stood; under everything else
  * where they would lie over another note there. `nodes`: every note, the boards' own included; `boards`: [{ id, workshop,
- * origin }], origin found from the quiz's own notes when it is not known. → the notes, or null when no board is a quiz.
+ * origin }], origin found from the quiz's own notes when it is not known; `style`: (board) → the style it is drawn in. → the notes, or null when no board is a quiz.
  */
 export function withQuestions(nodes, boards, { style } = {}) {
   let all = nodes, any = false
-  for (const { id = MAIN, workshop, origin } of boards) {
+  for (const board of boards) {
+    const { id = MAIN, workshop, origin } = board
     const asked = askedBoards(workshop, id)
     if (!asked.length) continue
     const own = new Set(boardNotes(workshop, id)), at = origin ?? boxOf(all.filter((node) => own.has(node.options?.id))) ?? { x: 40, y: 40 }
     all = all.filter((node) => !own.has(node.options?.id))
     let stands
-    try { stands = asked.map((one) => stand(one, style)) } catch { return null }
+    try { stands = asked.map((one) => stand(one, style?.(board))) } catch { return null }
     const placed = rows(stands, at), box = boxOf(placed), others = all.map((node) => boxOf([node])).filter(Boolean)
     const under = others.some((other) => meet(box, other)) ? Math.max(...others.map((other) => other.y + other.height)) + GAP - box.y : 0
     all = [...all, ...moved(placed, 0, under)]
@@ -90,12 +91,9 @@ export function withQuestions(nodes, boards, { style } = {}) {
   return any ? all : null
 }
 
-/** The style a slate's boards are drawn in, from its own notes (slate-preview.mjs). */
-export const boardsStyle = (own, slate) => workshopStyle(own, { plainCards: cardsPredateLook(slate) })
-
 /** A stored slate as it is presented, for a plan made without a browser: its quizzes one question at a time. `drawn`: its notes with its boards' (slatePreview). */
 export function askedSlate(slate, drawn) {
-  const boards = slateBoards(slate).map(({ id, model, origin }) => ({ id, workshop: model.workshop, origin }))
+  const boards = slateBoards(slate).map((board) => ({ ...board, workshop: board.model.workshop }))
   if (!boards.some(({ id, workshop }) => askedBoards(workshop, id).length)) return null
   return withQuestions(drawn, boards, { style: boardsStyle(slate.nodes ?? [], slate) })
 }

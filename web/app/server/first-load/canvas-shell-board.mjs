@@ -70,8 +70,8 @@ const FURTHER_BOARDS = Array.from({ length: 63 }, (_, i) => `b${i + 2}`)
  */
 export const SHELL_BOARD_FIELDS = Object.freeze(Object.fromEntries([
   'options.isPublic', 'options.isPrivate', 'options.isUnlisted', 'options.containerStyle.backgroundColor', 'options.workshopOrigin', 'options.openOn',
-  'created', 'projectId', 'creative.model',
-  ...FURTHER_BOARDS.flatMap((id) => [`boards.${id}.model`, `boards.${id}.origin`]),
+  'created', 'projectId', 'creative.model', 'creative.cards', 'creative.learn',
+  ...FURTHER_BOARDS.flatMap((id) => [`boards.${id}.model`, `boards.${id}.origin`, `boards.${id}.cards`, `boards.${id}.learn`]),
   ...NOTE_FIELDS.map((field) => `nodes.options.${field}`),
   'nodes.relationships.associations',
 ].map((path) => [path, 1])))

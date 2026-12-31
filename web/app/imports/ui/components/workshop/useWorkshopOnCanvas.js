@@ -9,7 +9,7 @@ import { markOwnChange } from '../../common/ownChange.mjs'
 import { boardsSettled, boardStands } from '../../common/boardPlaces.mjs'
 import { boardDrawn, hiddenSettled, hideInFiles, seenAgain, unseenAgain } from '../../common/hiddenNotes.mjs'
 import { solidsHere } from '../../../api/common/solids/flag.mjs'
-import { columnLayout, workshopStyle } from '../../../api/common/workshop-look.mjs'
+import { columnLayout, drawnStyles, workshopStyle } from '../../../api/common/workshop-look.mjs'
 import { canvasReserve } from '../../../api/client/canvas-reserve.mjs'
 import { PHONE_VIEW, boardViewBox, isPhoneView, phoneBoardFrame } from '../../../api/common/workshop-phone-view.mjs'
 import { boardNeedsRules, fitsTaller } from '../../../api/common/workshop-phone-view.mjs'
@@ -208,7 +208,7 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
   const playRef = useRef(null)
   const placing = useRef(null)
   const refit = useRef(null)
-  placing.current = { origin: placeAt, onPlaced: main ? onPlaced : null }
+  placing.current = { origin: placeAt, stored: main ? origin : state?.origin, onPlaced: main ? onPlaced : null }
   const serialRef = useRef(serial)
   serialRef.current = serial
   const avoidRef = useRef(avoid)
@@ -554,8 +554,11 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
     const layoutFor = width => kit ? kits.boardLayoutFor(width) : columnLayout(width, first.model.workshop)
     let board
     ensureBoardChromeStyles()
-    // Cards are drawn as this slate's own notes are; on a slate made before the card look, as they were then.
-    const style = workshopStyle(engine.freeNodes?.() ?? [], { plainCards })
+    // Cards are drawn in the look the board was made in, whatever is drawn beside it since; on a slate made before the
+    // card look, as they were then. (placing.stored: its place as the slate has it)
+    const style = workshopStyle(engine.freeNodes?.() ?? [], { plainCards, board: { cards: first.cards, learn: first.learn, origin: placing.current.stored } })
+    if (!drawnStyles.has(engine)) drawnStyles.set(engine, new Map())
+    drawnStyles.get(engine).set(boardId, style)
     roundCards.current = ((style.card?.cornerRadius ?? style.cornerRadius) ?? 0) > 0
     try {
       board = attachWorkshop(engine, drawnModel(first.model.workshop), {
@@ -984,7 +987,8 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
     const kit = boardKind ? kits.kitFor(boardKind) : null
     import('./laneAdd.mjs').then(({ attachLaneAdd }) => {
       if (gone) return
-      const style = workshopStyle(engine.freeNodes?.() ?? [], { plainCards })
+      // (a card added now looks as the board's others do)
+      const style = drawnStyles.get(engine)?.get(boardId) ?? workshopStyle([], { plainCards })
       laneAdd.current = attachLaneAdd({
         engine, board: controller, kit, names: workshopNodeIds.of(main ? undefined : boardId),
         look: (next, name) => (kit ? kit.notes(next, controller.layout, controller.origin, style) : workshopToSlate(next, { native: true, layout: controller.layout, style }).nodes)

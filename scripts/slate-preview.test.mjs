@@ -152,11 +152,71 @@ test('cards are drawn as the slate’s own notes: the first note with words on i
   const sticky = [{ options: { text: 'Hi', backgroundColor: '#fdeea6', fontColor: '#1b1f1d', filters: { vect: 'postItNote' } } }]
   assert.equal(workshopCardLook(sticky).effect, 'postItNote')
   assert.equal(workshopCardLook(sticky, { plainCards: true }).effect, undefined)
-  // The preview of a slate with a note draws its cards in that note's look, as the canvas does.
-  const preview = slatePreview({ ...stored(), nodes: [welcome], nativeCanvasDrawing: true })
+  // The preview of a slate with a note draws its cards in that note's colors, as the canvas does.
+  // (a board stored before its look was kept with it: the note stands on its left, so it was there first)
+  const held = { ...stored(), nodes: [welcome], nativeCanvasDrawing: true }
+  const preview = slatePreview({ ...held, options: { ...held.options, workshopOrigin: { x: 220, y: 0 } } })
   const card = preview.nodes.find(n => n.options.id === 'card-fund-1').options
   assert.equal(card.backgroundColor, '#699bc3')
   assert.equal(card.foregroundColor, 'rgba(255, 255, 255, 0.87)')
   const lane = preview.nodes.find(n => n.options.id === 'lane-reserve').options
   assert.equal(lane.foregroundColor, workshopNoteStyle.textColor)
+  // No place stored to tell by: the board's own look.
+  assert.equal(slatePreview(held).nodes.find(n => n.options.id === 'card-fund-1').options.backgroundColor, '#f0f0f0')
+})
+
+// A board keeps the look it was made in. Until 2026-12-31 its cards took the look of the slate's first note at every opening: a drawing that
+// landed beside a board gave them its title's dark fill and big letters once the slate was loaded again, and one card lay over the next.
+const TITLE = { options: { id: 'plan-titulo', text: 'PLAN DE LANZAMIENTO', xPos: 1340, yPos: -4, width: 740, height: 116, backgroundColor: '#163b5c', foregroundColor: '#ffffff', fontFamily: 'Inter', fontSize: 26, borderWidth: 0, vectorPath: 'roundedrectangle' }, relationships: { associations: [] } }
+const STICKY = { options: { id: 'mine', text: 'Our colors', xPos: 0, yPos: 40, width: 200, height: 120, backgroundColor: '#ffd1dc', foregroundColor: '#222222', fontFamily: 'Inter', fontSize: 30, borderWidth: 0, vectorPath: 'roundedrectangle' }, relationships: { associations: [] } }
+const cardsOf = (slate) => slatePreview(slate).nodes.map(({ options }) => options).filter(({ id }) => /(^|:)card-/.test(id)).map(({ id, height, backgroundColor, fontFamily, fontSize }) => ({ id, height, backgroundColor, fontFamily, fontSize }))
+const NEW = CARD_LOOK_SINCE + 864e5
+
+test('a board keeps its own look whatever is drawn beside it later, a board made before that was kept with it too', async () => {
+  const { componentPlacing } = await import('../web/app/imports/api/common/component-add.mjs'), week = () => ({ version: 1, title: 'Lanzamiento', lanes: [{ id: 'a', label: 'Preparación' }, { id: 'b', label: 'Listo' }], cards: [{ id: 'c1', label: 'Definir la propuesta de valor', laneId: 'a' }, { id: 'c2', label: 'Preparar la ficha en tiendas', laneId: 'a' }] })
+  const made = componentPlacing({ nodes: [] }, week()), slate = { created: NEW, options: { workshopOrigin: made.origin }, nodes: [], creative: made.set.creative }
+  const old = structuredClone(slate); delete old.creative.cards // (as every board stored until now)
+  for (const one of [slate, old]) {
+    const alone = cardsOf(one), after = cardsOf({ ...one, nodes: [TITLE] })
+    assert.equal(alone.length, 2)
+    assert.deepEqual(after, alone, 'a title drawn beside it changes nothing')
+    assert.deepEqual(cardsOf({ ...one, nodes: [TITLE], options: { workshopOrigin: { x: 3000, y: 0 } } }).map((card) => [card.fontFamily, card.fontSize]), alone.map((card) => [card.fontFamily, card.fontSize]), 'its letters are its own wherever it stands')
+  }
+  // moved past the drawing by hand: what was kept with it still says so
+  assert.deepEqual(cardsOf({ ...slate, nodes: [TITLE], options: { workshopOrigin: { x: 3000, y: 0 } } }), cardsOf(slate))
+})
+
+test('a board put on a slate that has notes takes their colors then and keeps them, never their letters or their size', async () => {
+  const { componentPlacing } = await import('../web/app/imports/api/common/component-add.mjs')
+  const board = { version: 1, title: 'Ours', lanes: [{ id: 'a', label: 'To do' }, { id: 'b', label: 'Done' }], cards: [{ id: 'c1', label: 'One', laneId: 'a' }] }
+  const first = componentPlacing({ nodes: [STICKY] }, structuredClone(board)), slate = { created: NEW, options: { workshopOrigin: first.origin }, nodes: [STICKY], creative: first.set.creative }
+  const [card] = cardsOf(slate)
+  assert.deepEqual([card.backgroundColor, card.fontFamily, card.fontSize, card.height], ['#ffd1dc', 'Manrope', 18, 76])
+  // the note changed, went, or stands behind a title now; and a second board made from here on has its own answer
+  for (const nodes of [[TITLE, STICKY], [TITLE], [], [{ ...STICKY, options: { ...STICKY.options, backgroundColor: '#000000' } }]]) assert.deepEqual(cardsOf({ ...slate, nodes }), [card])
+  // stored before it was kept: the note that was there stands on the board's left, whatever comes first now
+  const old = structuredClone(slate); delete old.creative.cards
+  assert.deepEqual(cardsOf({ ...old, nodes: [TITLE, STICKY] }), [card])
+  const second = componentPlacing({ ...slate, nodes: [TITLE] }, structuredClone(board))
+  assert.equal(second.set['boards.' + second.boardId].cards.backgroundColor, '#163b5c')
+})
+
+test('a card a person gave a look of its own keeps it', async () => {
+  const board = { version: 1, title: 'Ours', lanes: [{ id: 'a', label: 'To do' }, { id: 'b', label: 'Done' }], cards: [{ id: 'c1', label: 'One', laneId: 'a', look: { backgroundColor: '#112233', textColor: '#ffffff' } }], look: 'studio' }
+  const slate = { created: NEW, options: { workshopOrigin: { x: 40, y: 40 } }, nodes: [TITLE], creative: { revision: 0, model: { kind: 'workshop', version: 1, workshop: board } } }
+  assert.equal(cardsOf(slate)[0].backgroundColor, '#112233')
+})
+
+test('the library slates whose board was made to look like their notes keep that, the copies made until now too', async () => {
+  const { leadsCards } = await import('../web/app/imports/api/common/workshop-look.mjs'), { librarySlateContent } = await import('../web/app/server/library/slate-pack.mjs')
+  const { LIBRARY_SLATES } = await import('../web/app/imports/api/common/library-slates/index.mjs'), { applyPlanToJSON } = await import('slateboxjs/operations')
+  const withBoard = LIBRARY_SLATES.filter((entry) => typeof entry.board === 'function')
+  assert.ok(withBoard.length >= 6)
+  for (const entry of withBoard) {
+    const { slate } = librarySlateContent(entry, applyPlanToJSON), lead = slate.nodes.find(({ options }) => String(options.text ?? '').trim()).options
+    assert.ok(leadsCards(lead.id), `${entry.slug}: ${lead.id}`)
+    const now = { ...slate, created: NEW }, old = structuredClone(now); delete old.creative.cards
+    assert.equal(cardsOf(now)[0].backgroundColor, lead.backgroundColor, entry.slug)
+    assert.deepEqual(cardsOf(old), cardsOf(now), entry.slug)
+  }
 })

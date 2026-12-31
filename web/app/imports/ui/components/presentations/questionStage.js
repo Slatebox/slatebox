@@ -1,4 +1,5 @@
-import { askedBoards, boardsStyle, withQuestions } from '../../../api/common/learn/asked-boards.mjs'
+import { askedBoards, withQuestions } from '../../../api/common/learn/asked-boards.mjs'
+import { boardsStyle, drawnStyles } from '../../../api/common/workshop-look.mjs'
 import { browserPause } from '../../../api/client/boot-slices.mjs'
 import { loadSlateInSlices } from '../../../api/client/slate-load-slices.mjs'
 import { KIT_KINDS, drawBoard, loadBoardKit } from '../workshop/boardRender'
@@ -19,7 +20,8 @@ export default async function questionStage(live, workshop) {
   const json = JSON.parse(stageCopy(live) || 'null'), engine = live.v2 || live
   if (!json?.nodes) return null
   const kits = boards.filter(({ workshop: board, origin }) => KIT_KINDS.includes(board.kind) && origin)
-  const style = boardsStyle(engine.freeNodes?.() ?? [], live)
+  // (as each board is drawn on the canvas now)
+  const found = boardsStyle(engine.freeNodes?.() ?? [], live), style = (board) => drawnStyles.get(engine)?.get(board.id ?? 'main') ?? found(board)
   // (a further board's notes are named in its scope, b2:…, the first one's are not)
   const ofBoard = (id) => /^(b\d+):/.exec(id)?.[1] ?? 'main', byKit = new Set(kits.map(({ id }) => id))
   const drawnByKit = new Set(engine.nodes.allNodes.filter((node) => engine.isDerivedNode?.(node) && byKit.has(ofBoard(node.options.id))).map((node) => node.options.id))
@@ -38,7 +40,7 @@ export default async function questionStage(live, workshop) {
   try {
     slate.announce = () => {}
     await loadSlateInSlices(slate, { ...json, nodes }, { pause: browserPause(window), now: () => performance.now(), fit: false })
-    for (const { id, workshop: board, origin } of kits) await (await drawBoard(slate, board, { origin, style, ...(id !== 'main' && { scope: id }) })).whenDrawn?.()
+    for (const { id, workshop: board, origin } of kits) await (await drawBoard(slate, board, { origin, style: style({ id, origin }), ...(id !== 'main' && { scope: id }) })).whenDrawn?.()
     return { slate, close }
   } catch (error) {
     close()

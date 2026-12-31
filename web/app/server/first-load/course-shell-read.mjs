@@ -19,7 +19,7 @@ export const SHELL_ITEM_FIELDS = Object.freeze({ _id: 1, slug: 1, kind: 1, statu
   origin: 1, 'course.visibility': 1, 'course.indexable': 1, 'course.reports.open': 1 })
 /** The course slate fields the first stop is drawn from: the notes as the shell draws them, the boards, the ground. */
 export const SHELL_SLATE_FIELDS = Object.freeze(Object.fromEntries([
-  'shareId', 'options.containerStyle.backgroundColor', 'options.learn', 'options.workshopOrigin', 'creative.learn', 'creative.model', 'boards',
+  'shareId', 'options.containerStyle.backgroundColor', 'options.learn', 'options.workshopOrigin', 'creative.learn', 'creative.model', 'creative.cards', 'boards',
   ...['id', 'x', 'y', 'xPos', 'yPos', 'width', 'height', 'text', 'shape', 'shapeHint', 'vectorPath', 'backgroundColor', 'borderColor',
     'borderWidth', 'borderStyle', 'fontColor', 'foregroundColor', 'fontSize', 'fontFamily', 'fontWeight', 'fontStyle', 'textXAlign',
     'textYAlign', 'lineHeight', 'rotate', 'opacity', 'image', 'isComment', 'hidden', 'groupId', 'filters.vect', 'styleRole'].map((f) => `nodes.options.${f}`),

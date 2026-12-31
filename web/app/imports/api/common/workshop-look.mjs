@@ -3,7 +3,7 @@ import { KEPT_NOTE } from './kept-note.mjs'
 
 // How a workshop's lanes are drawn on the app's canvas: the family, size and corners of the
 // note a new slate starts with (createSlate.js), with dark text because lanes keep the
-// workshop's own pale fills. Cards are drawn as the slate's own notes (workshopStyle below).
+// workshop's own pale fills. Cards are drawn in the look their board was made in (workshopStyle below).
 export const workshopNoteStyle = {
   fontFamily: 'Manrope',
   fontSize: 18,
@@ -80,12 +80,11 @@ const followed = (nodes) => (nodes ?? []).map(node => node?.options ?? {}).find(
 // The shadows a card takes from the slate's note it follows.
 const CARD_EFFECTS = ['postItNote', 'dropShadow']
 
-// What a card looks like on this slate: the slate's own first note with words on it (the note a
-// new slate starts with, say), so a card and a note side by side are the same kind of thing, its
-// shadow included. A slate with no notes yet draws its cards in the card look (the engine's
-// DEFAULT_CARD_LOOK: the sticky paper, a 2px edge in a deeper shade of it, rounded corners, a soft
-// shadow; common/note-look.mjs), in the app's note type. A slate made before the card look
-// (`plainCards`, cardsPredateLook) draws them as it did then: the engine's plain note, no shadow.
+// What a card that follows these notes looks like: the first one with words on it, its shadow included, so a card and
+// a note side by side are the same kind of thing (which notes a board follows: workshopStyle below). With none, the card
+// look (the engine's DEFAULT_CARD_LOOK: the sticky paper, a 2px edge in a deeper shade of it, rounded corners, a soft
+// shadow; common/note-look.mjs), in the app's note type. A slate made before the card look (`plainCards`,
+// cardsPredateLook) draws them as it did then: the engine's plain note, no shadow.
 // Accepts stored notes (xPos, foregroundColor, vectorPath) and live ones (x, fontColor, shape).
 export function workshopCardLook(nodes, { plainCards = false } = {}) {
   const note = followed(nodes)
@@ -106,11 +105,53 @@ export function workshopCardLook(nodes, { plainCards = false } = {}) {
   return look || rounded ? { ...look, cornerRadius: rounded ? workshopNoteStyle.cornerRadius : 0, ...(effect && { effect }) } : undefined
 }
 
-// The style a workshop is drawn in on a slate holding `nodes`: the lanes in the app's lane style,
-// the cards as the slate's own notes. `plainCards`: the slate was made before the card look, and
-// every board on it (a kit's too) draws its cards as it did then. `cardDefault`: no note to follow, so a board made in
-// the studio look (Workshop.look) gives its cards their column's own paper.
-export function workshopStyle(nodes, { plainCards = false } = {}) {
-  const card = workshopCardLook(nodes, { plainCards })
-  return { ...workshopNoteStyle, ...(card && { card }), ...(!followed(nodes) && { cardDefault: true }), ...(plainCards && { plainCards: true }) }
+// The whole look of the first note with words among these, letters too, or null.
+const wholeLook = (nodes) => (followed(nodes) ? workshopCardLook(nodes) ?? null : null)
+
+/**
+ * What a board's cards take over from the slate it is put on, once, when it is made: the first note's colors, edge, corners and
+ * shadow, or null for the board's own look. Kept beside its model (`cards`), so nothing drawn or moved later changes it. Never
+ * the letters: a card's type and height are the board's own.
+ */
+export function cardsMade(nodes) {
+  const { fontFamily: _family, fontSize: _size, ...colors } = wholeLook(nodes) ?? {}
+  return Object.keys(colors).length ? colors : null
 }
+
+// The notes six library slates have for their board to look like (library-slates), and a lesson's question over its board (server/learn/course-pack.mjs).
+const LEADS = new Set(['sync-checkin-note-1', 'okr-key-now', 'rel-key-now', 'rfc-questions', 'retro-step-1', 'sprint-step-1'])
+/** Whether this note was made for a board's cards to look like. */
+export const leadsCards = (id) => LEADS.has(id) || /-prompt$/.test(String(id ?? ''))
+
+/**
+ * The same for a board stored before that was kept with it (2026-12-31). A course's and a library slate's board was made together
+ * with its notes to look like them: it keeps all of that. Any other takes the colors of a note that was there before it: a board is
+ * put on the right of what a slate holds, and what is drawn later comes on the board's right, so only a note wholly on its left is
+ * surely older. With none, or no place stored to tell by, the board's own look.
+ */
+function cardsBefore(nodes, { origin, learn }) {
+  if (learn) return wholeLook(nodes)
+  const lead = (nodes ?? []).find((node) => leadsCards(node?.options?.id))
+  if (lead) return wholeLook([lead])
+  return cardsMade((nodes ?? []).filter(({ options: o } = {}) => o && (o.x ?? o.xPos) + Number(o.width) <= origin?.x))
+}
+
+/** What tells how a stored board's cards look (workshopStyle `board`). `board`: as slateBoards has it; the first one's place only where the slate stored one. */
+export const boardLook = (slate, { id, cards, learn, origin }) => ({ cards, learn, origin: id === 'main' ? slate?.options?.workshopOrigin : origin })
+
+// The style a workshop is drawn in on a slate holding `nodes`: the lanes in the app's lane style, the cards in the look the
+// board was made in. `board`: the board as it is stored (boardLook); left out, one that is being made now. `plainCards`: the
+// slate was made before the card look, and every board on it (a kit's too) draws its cards as it did then. `cardDefault`: the
+// cards follow no note, so a board made in the studio look (Workshop.look) gives them their column's own paper.
+export function workshopStyle(nodes, { plainCards = false, board } = {}) {
+  const kept = !board ? cardsMade(nodes) : board.cards === undefined ? cardsBefore(nodes, board) : board.cards
+  if (!kept) return { ...workshopNoteStyle, card: workshopCardLook([], { plainCards }), cardDefault: true, ...(plainCards && { plainCards: true }) }
+  const { effect, ...look } = kept, { fontFamily, fontSize } = workshopNoteStyle
+  return { ...workshopNoteStyle, card: { fontFamily, fontSize, ...look, ...(effect && !plainCards && { effect }) }, ...(plainCards && { plainCards: true }) }
+}
+
+/** The style each of a slate's boards is drawn in, from its own notes: (board as slateBoards has it) → style. */
+export const boardsStyle = (own, slate) => (board) => workshopStyle(own, { plainCards: cardsPredateLook(slate), board: boardLook(slate, board) })
+
+/** The style each board on a canvas was drawn in: engine → Map(board id → style). */
+export const drawnStyles = new WeakMap()

@@ -7,6 +7,7 @@ import { buildAxisComponent, buildLearnComponent } from 'slateboxjs/workshops/ru
 import { besideExisting } from './conversation-preview.mjs'
 import { untitledSlateName } from './first-note-words.mjs'
 import { datedLaunchPlan } from './plan-dates.mjs'
+import { cardsMade } from './workshop-look.mjs'
 import { MAIN_BOARD, besideBoards, boardBoxes, firstPlaceFree, furtherBoardSet, mainOriginSet, nextBoardId, slateBoards } from './slate-boards.mjs'
 // Server only (the chat's Keep and exec): the room a board keeps needs the business boards' kits.
 import { boardRoom } from '../../../server/board-room.mjs'
@@ -147,7 +148,7 @@ export function componentAddition(slate, { component, topic, spec, workshop: res
 /** Where a new board goes on `slate` as it stands, its id there, and the fields that store it. */
 export function componentPlacing(slate, workshop, room = boardRoom) {
   const origin = componentPlace(slate?.nodes, slate, room)
-  if (firstPlaceFree(slate)) return { origin, boardId: MAIN_BOARD, set: firstSet(componentSet(workshop, origin)) }
+  if (firstPlaceFree(slate)) return { origin, boardId: MAIN_BOARD, set: firstSet(componentSet(workshop, origin, slate?.nodes)) }
   const boardId = nextBoardId(slate)
   return { origin, boardId, set: { nativeCanvasDrawing: true, ...mainOriginSet(slate), ...furtherBoardSet(slate, boardId, studioBoard(workshop), origin) } }
 }
@@ -170,12 +171,12 @@ export function boardNamesSlate(slate, workshop) {
 /**
  * The fields a slate gains with its first board at `origin` (its drawing keeps its notes beside it). A new board is
  * marked here as made in the studio look (the engine's Workshop.look), and keeps that mark for good: one made before
- * carries none and is drawn as it always was.
+ * carries none and is drawn as it always was. `nodes`: what is there already, whose colors its cards take (cardsMade).
  */
-export function componentSet(workshop, origin) {
+export function componentSet(workshop, origin, nodes = []) {
   return {
     nativeCanvasDrawing: true,
-    creative: { revision: 0, model: { version: 1, kind: 'workshop', workshop: studioBoard(workshop) } },
+    creative: { revision: 0, model: { version: 1, kind: 'workshop', workshop: studioBoard(workshop) }, cards: cardsMade(nodes) },
     'options.workshopOrigin': { x: origin.x, y: origin.y },
   }
 }

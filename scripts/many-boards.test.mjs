@@ -90,7 +90,7 @@ test("ids come from a counter that is never used twice, and the slate's counter 
   // A board deleted later never gives its id back: the counter says 5 though only b2 is left.
   assert.equal(nextBoardId({ ...twoBoards(), boardSeq: 5 }), "b6");
   const set = furtherBoardSet(twoBoards(), "b3", lanes("Third"), { x: 9, y: 8 }, 77);
-  assert.deepEqual(set, { "boards.b3": { revision: 0, model: model(lanes("Third")), origin: { x: 9, y: 8 }, createdAt: 77 }, boardSeq: 3, boardsRevision: 8 });
+  assert.deepEqual(set, { "boards.b3": { revision: 0, model: model(lanes("Third")), origin: { x: 9, y: 8 }, createdAt: 77, cards: null }, boardSeq: 3, boardsRevision: 8 });
   // A slate of one board keeps no such counter: its board's revision is it, as it always was.
   const one = { creative: { revision: 4, model: model(lanes("A")) } };
   assert.equal(boardsCounter(one), 4);

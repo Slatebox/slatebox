@@ -1,5 +1,5 @@
 import { workshopToSlate } from 'slateboxjs/workshops/model'
-import { cardsPredateLook, workshopOrigin, workshopStyle } from './workshop-look.mjs'
+import { boardsStyle, workshopOrigin } from './workshop-look.mjs'
 import { MAIN_BOARD, slateBoards } from './slate-boards.mjs'
 
 // A slate's notes with its boards' notes beside them, for readers that want words and places (the
@@ -24,16 +24,16 @@ export function slatePreview(slate, { layout, boardNotes } = {}) {
       // workshop's note takes another id, as it does on the canvas.
       const own = preview.nodes
       const beside = own.map(node => node?.options?.id).filter(id => typeof id === 'string')
-      // A slate made before the card look draws its cards as it did then (workshop-look.mjs cardsPredateLook).
-      const style = workshopStyle(own, { plainCards: cardsPredateLook(slate) })
+      // Each board in the look it was made in; on a slate made before the card look, as it did then.
+      const styleOf = boardsStyle(own, slate)
       // (the first board may be gone, with others still there: slate-boards.mjs)
-      const main = boards.find(board => board.id === MAIN_BOARD)?.model.workshop
-      preview.nodes = [...own, ...(main ? notesOf(main, { origin: workshopOrigin(preview.options, own), style, beside }) : [])]
+      const first = boards.find(board => board.id === MAIN_BOARD), main = first?.model.workshop
+      preview.nodes = [...own, ...(main ? notesOf(main, { origin: workshopOrigin(preview.options, own), style: styleOf(first), beside }) : [])]
       // A slate of many boards draws each further board where it sits, its notes named in its scope (b2:lane-…).
       for (const board of boards) {
         if (board.id === MAIN_BOARD) continue
         if (!board.origin) continue
-        try { preview.nodes.push(...notesOf(board.model.workshop, { origin: board.origin, style, scope: board.id })) }
+        try { preview.nodes.push(...notesOf(board.model.workshop, { origin: board.origin, style: styleOf(board), scope: board.id })) }
         catch { /* A board this build cannot draw is left off the card. */ }
       }
       preview.drawnFromModel = true
