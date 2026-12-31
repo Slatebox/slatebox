@@ -122,11 +122,22 @@ test('compare a small campaign, keep the source and metric on range changes, and
   assert.doesNotMatch(text(), /fb-wrong-user/)
 })
 
+test('made-up tags never make the answer large: 500 rows of each list at most, the most opened, and no long name', () => {
+  const rows = Array.from({ length: 20_000 }, (_, i) => ({ source: 'facebook', campaign: String(i).padStart(40, 'x'), day, step: 'landing', n: i + 1 }))
+  for (const long of ['y'.repeat(41), 'z'.repeat(1_000_000)]) rows.push({ source: 'facebook', campaign: long, day, step: 'landing', n: 90_000 }, { source: long, campaign: 'post', day, step: 'landing', n: 90_000 })
+  const activity = campaignActivity(rows, { since: day, now, subscriptions: [], signups: [] })
+  for (const { total, rows: sent } of [activity.all, activity.facebook]) {
+    assert.equal(total, 20_000, 'how many there are stays true')
+    assert.deepEqual(sent.map(row => row.landing), Array.from({ length: 500 }, (_, i) => 20_000 - i))
+  }
+  assert.ok(JSON.stringify(activity).length < 400_000, `${JSON.stringify(activity).length} letters`)
+})
+
 test('ten campaigns, then all of them: the ten are the most opened, and every count stays as it was', async () => {
   const link = i => ({ source: i % 2 ? 'facebook' : 'linkedin', campaign: 'post-' + String(i).padStart(2, '0') })
   const made = many => {
     const rows = Array.from({ length: many }, (_, i) => [
-      { ...link(i), day, step: 'landing', n: 100 - i }, { ...link(i), day, step: 'signup', n: i + 1 },
+      { ...link(i), day, step: 'landing', n: 1000 - i }, { ...link(i), day, step: 'signup', n: i + 1 },
     ]).flat()
     // (one without activity in the period is no campaign of it)
     rows.push({ source: 'facebook', campaign: 'post-before', day: '2026-01-02', step: 'landing', n: 900 })
@@ -158,6 +169,21 @@ test('ten campaigns, then all of them: the ten are the most opened, and every co
   assert.equal(shown().length, 10)
   assert.match(text(), /Showing the 10 most opened campaigns of 15\./)
   await click('All sources')
+
+  // more than the server sends: 500 of them, the most opened, and how many there are
+  const many = made(620)
+  assert.deepEqual([many.campaignActivity.all.total, many.campaignActivity.all.rows.length], [620, 500])
+  await click('Refresh')
+  await reply(requests.length - 1, many)
+  assert.match(text(), /Showing the 10 most opened campaigns of 620\./)
+  await click('Show 500')
+  assert.equal(shown().length, 500)
+  assert.match(text(), /Showing the 500 most opened campaigns of 620\./)
+  await click('Facebook')
+  assert.equal(shown().length, 310)
+  assert.doesNotMatch(text(), /Showing the/)
+  await click('All sources')
+  await click('Show the 10 most opened')
 
   // a server from before sends ten and says of how many
   const older = made(31)

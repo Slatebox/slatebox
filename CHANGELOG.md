@@ -93,6 +93,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
   name, slate or word in them. On your own server they stay in its database and never reach us; `growth.enabled: false` in its settings turns them off.
 - **Campaigns shows every tagged link.** In Growth it begins with the ten most opened, and **Show all** lists every campaign with
   activity in the period you chose, for all sources or for Facebook alone.
+- **Campaigns stays quick with very many links.** It shows the 500 most opened ones and says how many there are.
 
 #### Fixed
 

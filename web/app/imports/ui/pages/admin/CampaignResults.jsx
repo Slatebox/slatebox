@@ -24,7 +24,7 @@ const metrics = [
   ['invite', 'Invited a teammate', 'Accounts that sent a team invitation.'],
   ['paid', 'Plan, credits or key', 'A plan, credit purchase, grant or personal key can all count here. See New Pro for active customer subscriptions.'],
 ]
-// The most opened ones, until someone asks for every campaign.
+// The most opened ones, until someone asks for the rest (of very many the server sends the most opened).
 const SHORT = 10
 const campaignCount = n => Number.isFinite(n) ? count(n) : 'Unavailable'
 const number = { fontVariantNumeric: 'tabular-nums', fontWeight: 700 }
@@ -126,7 +126,7 @@ export default function CampaignResults({ activity }) {
           {ranked.map(item => <CampaignRow key={`${item.source}|${item.campaign}`} item={item} metric={metric} peak={ranked[0][metric]} />)}
         </Box>
         {every.length > SHORT && <Button size="small" color="inherit" aria-expanded={all} onClick={() => setAll(!all)} sx={{ mt: 1 }}>
-          {all ? `Show the ${SHORT} most opened` : `Show all ${count(every.length)}`}
+          {all ? `Show the ${SHORT} most opened` : `Show ${total > every.length ? '' : 'all '}${count(every.length)}`}
         </Button>}
       </>}
     </Box>

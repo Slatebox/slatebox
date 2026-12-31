@@ -3,14 +3,17 @@
 import { cleanLabel, dayOf, STEPS, togetherKind } from '../../imports/api/common/growth.mjs'
 
 const fields = new Set([...STEPS, 'first-input', 'activated', 'together'])
+// A row is some 330 bytes, and its two names 40 letters each at most (cleanLabel).
+const MOST = 500
 
 /**
  * Arrivals follow the current link. Later steps keep their first source. Joining
  * live counts slates under the owner's source. These are period totals, so one
  * row's signups divided by its landings would not be a cohort conversion rate.
  *
- * Every link with activity in the period is here, most opened first. The page
- * shows the first ten of its list until someone asks for all (CampaignResults).
+ * The links with activity in the period, most opened first: at most MOST of each
+ * list, since anyone can open a link with a tag of their own. total counts them all. The page
+ * shows the first ten until someone asks for the rest (CampaignResults).
  */
 export default function campaignActivity(rows, { since, now, subscriptions = null, signups = null }) {
   const through = dayOf(now)
@@ -57,6 +60,6 @@ export default function campaignActivity(rows, { since, now, subscriptions = nul
   const ordered = [...groups.values()].sort((a, b) =>
     b.landing - a.landing || b.signup - a.signup || b.activated - a.activated ||
     a.source.localeCompare(b.source) || a.campaign.localeCompare(b.campaign))
-  const list = rows => ({ total: rows.length, rows })
+  const list = rows => ({ total: rows.length, rows: rows.slice(0, MOST) })
   return { all: list(ordered), facebook: list(ordered.filter(row => row.source === 'facebook')) }
 }
