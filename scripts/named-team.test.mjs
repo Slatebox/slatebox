@@ -327,6 +327,11 @@ test('a team moved here with a token goes into the team the token was made in', 
   await db.users.updateOne({ _id: 'ana' }, { $set: { isOrgOwner: true, orgId: 'B' } })
   const run = async (orgId) => { const row = { ...TOK(orgId), scopes: ['team:move'] }; await keepsToken(row); return registry.run(principalFromToken({ token: row }), 'teamMove.start', {}) }
   for (const made of ['A', null, undefined]) await assert.rejects(run(made), { status: 409, code: 'team_switched' }, `made in ${made}`)
+  // a sign-in made only to move a team, before its person joined this one, is let in, and refused by the move itself
+  const moving = alone('moving', { clientId: 'slatebox-cli', resource: 'move', scopes: ['team:move'] })
+  await keepsToken(moving)
+  await assert.rejects(registry.run(principalFromToken({ token: moving }, { audiences: { move: ['teamMove.start'] } }), 'teamMove.start', {}),
+    { status: 409, code: 'team_switched', message: "This connection was made before you joined Team B, so it can't do this there. Connect it again to use it there." })
   await count('teamTransferTickets', {}, 0)
   assert.equal((await run('B')).body.into, 'your_team')
   await count('teamTransferTickets', { kind: 'move', orgId: 'B' })

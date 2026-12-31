@@ -116,12 +116,12 @@ test('two people\'s jobs in one queue: each runs as whoever asked for it', async
 test('tokens made in no team get their person\'s team once', async () => {
   await world()
   const all = async () => Object.fromEntries((await db.slateApiTokens.find({}).toArray()).map((row) => [row._id, row.orgId]))
-  const more = [['bo1', 'bo', null], ['alone1', 'alone', null], ['ended', 'bo', null, 5], ['two', 'two', null]]
-  await db.slateApiTokens.insertMany(more.map(([_id, userId, orgId, revokedAt = null]) => ({ _id, tokenHash: _id, userId, orgId, revokedAt })))
+  const more = [['bo1', 'bo', null], ['alone1', 'alone', null], ['ended', 'bo', null, 5], ['two', 'two', null], ['phone', 'bo', null]]
+  await db.slateApiTokens.insertMany(more.map(([_id, userId, orgId, revokedAt = null]) => ({ _id, tokenHash: _id, userId, orgId, revokedAt, ...(_id === 'phone' && { kind: 'oauth', resource: 'https://slatebox.example/api/v1/viewer' }) })))
   await db.users.insertMany([{ _id: 'alone' }, { _id: 'two', orgId: null, teams: [{ orgId: 'A' }, { orgId: 'B' }] }])
   const io = { users: db.users, apiTokens: db.slateApiTokens, markers: db.systemSettings, log: {} }
   assert.deepEqual(await giveTokensTheirTeam(io), { tokens: 2 })
-  assert.deepEqual(await all(), { tokA: 'A', tokB: 'B', tokNone: 'A', bo1: 'B', alone1: null, ended: null, two: null }, 'in several: the one open')
+  assert.deepEqual(await all(), { tokA: 'A', tokB: 'B', tokNone: 'A', bo1: 'B', alone1: null, ended: null, two: null, phone: null }, 'in several: the one open; the phone app keeps to none')
   await db.users.updateOne({ _id: 'alone' }, { $set: { orgId: 'B', teams: [{ orgId: 'B' }] } })
   assert.equal(await giveTokensTheirTeam(io), null, 'once: a team joined later is not given')
   assert.equal((await all()).alone1, null)

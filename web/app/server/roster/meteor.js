@@ -7,6 +7,7 @@
 // scripts/roster-*.test.mjs.
 import { hkdfSync } from 'node:crypto'
 import { intoTeam, teamExists } from '../teams/store'
+import { giveTeam } from '../migrations/token-teams-001.mjs'
 import { Meteor } from 'meteor/meteor'
 import { singleton } from '../singleton'
 import { Accounts } from 'meteor/accounts-base'
@@ -252,7 +253,7 @@ export const rosters = createRosterService({
     },
     membershipTurnedOff,
     membershipTurnedOn,
-    madeFirstTeam: (userId, orgId) => SlateApiTokens.rawCollection().updateMany({ userId, orgId: null, revokedAt: null }, { $set: { orgId } }),
+    madeFirstTeam: (userId, orgId) => giveTeam(SlateApiTokens.rawCollection(), userId, orgId),
     askedAgain: (orgId) => projectsCore.teamAskedAgain(orgId),
     adminAskedAgain: (orgId) => projectsCore.adminAskedAgain(orgId),
     endSessions: (userId) => Meteor.users.updateAsync({ _id: userId }, { $set: { 'services.resume.loginTokens': [] } }),

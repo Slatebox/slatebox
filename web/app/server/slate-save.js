@@ -13,6 +13,7 @@ import { keepsVersions } from '../imports/api/common/kept-versions-flag.mjs'
 import { isOutsideAgent } from './growth/adoption-core.mjs'
 import { agentMadeName, withAgentMade } from '../imports/api/common/agent-made.mjs'
 import { audit, auditContext, viaOf } from './audit/recorder.mjs'
+import { ownTeam } from './teams/own-team-meteor.js'
 import { slateWriteEntries } from './audit/slate-entries.mjs'
 import { releaseUploads } from './upload-removal'
 import { recipeHooks } from './recipes-hooks.mjs'
@@ -101,11 +102,19 @@ const countingFirstSlate = (core) => ({
   },
 })
 
+// A slate a token makes for its person is its own team's: they may have opened another while it was made. (In a project: the project's.)
+function inItsTeam(row) {
+  const team = row?.userId && row.orgId && !row.projectId ? ownTeam.runningTeam(row.userId) : undefined
+  if (team === undefined || team === row.orgId) return row
+  const { orgId: _open, ...rest } = row
+  return { ...rest, ...(team && { orgId: team }) }
+}
+
 // Whether whoever asked may still act is asked once more right before a slate is written (actions/registry.mjs stands).
 const stillStanding = (core) => ({
   ...core,
   async save(request) { await auditContext()?.stands?.(); return core.save(request) },
-  async create(request) { await auditContext()?.stands?.(); return core.create(request) },
+  async create(request) { await auditContext()?.stands?.(); return core.create({ ...request, row: inItsTeam(request.row) }) },
 })
 
 export const slateSaveCore = stillStanding(countingFirstSlate(createSlateSaveCore({

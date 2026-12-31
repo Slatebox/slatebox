@@ -182,18 +182,27 @@ test('each call reads who asks again: gone from the team, token ended, another t
   assert.match(await said(run(caller, 'slates.get', { shareId: 'inA' })), /^401 unauthorized/)
 })
 
-test('and once more right before a slate is written', async () => {
-  for (const [change, answer] of [[{ teams: [{ orgId: 'B', via: 'invite' }], orgId: 'B' }, /^401 /], [{ orgId: 'B' }, /^409 team_switched/]]) {
+test('and once more right before a slate is written: refused when the token ended, its person left the team or may not change the slate now', async () => {
+  const people = (change) => () => db.users.updateOne({ _id: 'dee' }, { $set: change })
+  for (const [change, answer, shareId = 'inA'] of [
+    [people({ teams: [{ orgId: 'B', via: 'invite' }], orgId: 'B' }), /^401 /], [() => db.slateApiTokens.updateOne({ _id: 'tokA' }, { $set: { revokedAt: 1 } }), /^401 /],
+    [() => {}, /^201$/, 'boInA'], [() => db.projectAccess.updateOne({ _id: 'pa1' }, { $set: { role: 'viewer' } }), /^403 /, 'boInA'], [() => db.projectAccess.deleteMany({}), /^404 /, 'boInA'],
+  ]) {
     await world()
-    // the change comes between the door and the save
-    const slow = { ...registry.get('slates.applyOperations'), load: async (...args) => { const out = await registry.get('slates.applyOperations').load(...args); await db.users.updateOne({ _id: 'dee' }, { $set: change }); return out } }
-    const one = createRegistry({ scopes: API_TOKEN_SCOPES, actions: [slow], deps: { ...deps, presence: null, suggestions: null } })
+    await db.projects.insertOne({ _id: 'driveBoA', rootId: 'driveBoA', parentId: null, ownerId: 'bo', orgId: 'A', name: 'Bo in A', depth: 0 })
+    await db.projectAccess.insertOne({ _id: 'pa1', projectId: 'driveBoA', kind: 'team', orgId: 'A', userId: null, role: 'editor' })
+    await db.slates.insertOne(slate('boInA', 'bo', { orgId: 'A', projectId: 'driveBoA' }))
+    // the change comes after everything the action itself asks, right before the write
+    const saveCore = { ...deps.saveCore, save: async (request) => { await change(); return deps.saveCore.save(request) } }
+    const one = createRegistry({ scopes: API_TOKEN_SCOPES, actions: [registry.get('slates.applyOperations')], deps: { ...deps, saveCore, presence: null, suggestions: null } })
     const before = JSON.stringify(await db.slates.find({}).toArray())
-    assert.match(await said(one.run(token(), 'slates.applyOperations', { shareId: 'inA', expectedRevision: 1, plan })), answer)
-    assert.equal(JSON.stringify(await db.slates.find({}).toArray()), before)
+    assert.match(await said(one.run(token(), 'slates.applyOperations', { shareId, expectedRevision: 1, plan })), answer)
+    assert.equal(JSON.stringify(await db.slates.find({}).toArray()) === before, !answer.test('201'))
   }
   await world()
-  await assert.rejects(withAuditContext({ principal: token(), stands: async () => { throw new Error('no') } }, () => slateSaveCore.create({ row: { shareId: 'x' } })), /no/)
+  const { suggestions } = await import('../web/app/server/agents/suggestions-meteor.js')
+  for (const write of [() => slateSaveCore.create({ row: { shareId: 'x' } }), () => suggestions.suggest(token(), {}, {}), () => suggestions.suggestBoard(token(), {}, {})])
+    await assert.rejects(withAuditContext({ principal: token(), stands: async () => { throw new Error('no') } }, write), /^Error: no$/)
 })
 
 test('made in no team: it works on what is in no team, and says where to allow it for the rest', async () => {
@@ -271,4 +280,33 @@ test('a first class of one\'s own: what was connected before goes on in its team
   await world()
   await run(token('A'), 'classes.create', { name: 'Art', ages: '13+' })
   assert.deepEqual(await teams(), { tokA: 'A', tokB: 'B', tokNone: null })
+})
+
+test('another team opened while a call runs: what it began lands in the token\'s team', async () => {
+  const opens = (id) => ({ ...registry.get(id), handler: async (...args) => { await db.users.updateOne({ _id: 'dee' }, { $set: { orgId: 'B' } }); return registry.get(id).handler(...args) } })
+  const some = () => createRegistry({ scopes: API_TOKEN_SCOPES, actions: [opens('slates.applyOperations'), opens('slates.create'), registry.get('slates.get'), registry.get('projects.create')], deps: { ...deps, presence: null, suggestions: null }, idempotency: { reserve: async () => ({ state: 'reserved' }), complete: async () => {}, release: async () => {} } })
+  await world()
+  assert.equal(await said(some().run(token(), 'slates.applyOperations', { shareId: 'inA', expectedRevision: 1, plan })), '201')
+  assert.ok((await db.slates.findOne({ shareId: 'inA' })).nodes.some((one) => one.options.id === 'n9'))
+  await world()
+  const made = (await some().run(token(), 'slates.create', { brief: 'New' }, { idempotencyKey: 'k-new' })).body
+  assert.equal((await db.slates.findOne({ shareId: made.shareId })).orgId, 'A')
+  // the next call waits, but for one of a script that began before (exec/gate.mjs); and that one too ends with the membership
+  assert.match(await said(some().run(token(), 'slates.get', { shareId: 'inA' })), /^409 team_switched/)
+  assert.equal(await said(some().run(token(), 'slates.get', { shareId: made.shareId }, { begun: true })), '200')
+  assert.equal(await said(some().run(token(), 'slates.get', { shareId: 'inB' }, { begun: true })), WHERE)
+  assert.match(await said(some().run(token(), 'projects.create', { name: 'New' }, { begun: true, idempotencyKey: 'k-p' })), /^409 team_switched/, 'what goes by the open team waits')
+  await db.users.updateOne({ _id: 'dee' }, { $set: { teams: [{ orgId: 'B', via: 'invite' }] } })
+  assert.match(await said(some().run(token(), 'slates.get', { shareId: made.shareId }, { begun: true })), /^401 /)
+})
+
+test('a role in a project, asked at the same moment by a token and by the page of its person: each has its own', async () => {
+  await world()
+  const { projectsHost } = await import('../web/app/server/projects/host.mjs')
+  const asks = { token: () => withAuditContext({ principal: token() }, () => projectsHost.api.roleFor('dee', 'driveB')), page: () => withAuditContext({ principal: page }, () => projectsHost.api.roleFor('dee', 'driveB')) }
+  for (const order of [['token', 'page'], ['page', 'token']])
+    assert.deepEqual(Object.fromEntries(await Promise.all(order.map(async (who) => [who, await asks[who]()]))), Object.fromEntries(order.map((who) => [who, who === 'page' ? 'owner' : null])), order.join())
+  // made in no team is not the page either
+  const none = withAuditContext({ principal: token('none') }, () => projectsHost.api.roleFor('dee', 'driveB'))
+  assert.deepEqual(await Promise.all([none, asks.page()]), [null, 'owner'])
 })

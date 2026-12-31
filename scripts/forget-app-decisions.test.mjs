@@ -75,7 +75,7 @@ const USES = {
   'web/app/server/agent-reach/usage-meteor.js': 'reads the app\'s name for agentClientDays',
   'web/app/server/agents/meteor.js': 'reads the app\'s name for agentFirstActions',
   'web/app/server/agents/teammate.mjs': 'execRuns of our own agent, under its task',
-  'web/app/server/attestations/core.mjs': 'asks what it may read',
+  'web/app/server/api-token-core.mjs': 'asks whether there is one, to read its team',
   'web/app/server/audit/recorder.mjs': 'auditEvents',
   'web/app/server/audit/service.mjs': 'asks whether there is one',
   'web/app/server/canva/send.mjs': 'exportFiles',
@@ -99,6 +99,7 @@ const USES = {
   'web/app/server/slate-invite-api.mjs': 'slateOperationRuns',
   'web/app/server/slate-versions/core.mjs': 'slateOperationRuns',
   'web/app/server/teams/named-team.mjs': 'asks whether there is one',
+  'web/app/server/teams/own-team.mjs': 'reads its own row, for the team it was made in',
   'web/app/server/teams/working-on-meteor.js': 'asks whether the page itself calls, or a token made in a team',
   'web/app/server/workshop-operation-api.mjs': 'slateOperationRuns, slateEvents',
 }

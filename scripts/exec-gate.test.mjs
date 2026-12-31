@@ -243,3 +243,15 @@ test("every call is the caller's own: scope and slate access come from the regis
   const theirs = gate.newContext({ execId: uuid(), principal: stranger, surface: "api", codeSha256: sha("c"), intent: "i" });
   assert.equal((await gate.call(theirs, { seq: 1, method: "slates.get", input: { shareId: "demo" } })).error.code, "not_found");
 });
+
+test("a sealed run's calls go on as part of it; a direct call, which comes from outside by itself, never says so", async (t) => {
+  const { world, principal, gate, context } = await setup(t);
+  const run = world.registry.run, asked = [];
+  world.registry.run = (...args) => { asked.push(args[3]?.begun === true); return run(...args); };
+  t.after(() => { world.registry.run = run; });
+  assert.equal((await gate.call(context(), { seq: 1, method: "slates.get", input: { shareId: "demo" } })).ok, true);
+  assert.deepEqual(asked, [true]);
+  asked.length = 0;
+  await gate.directCall(principal, "slates.applyOperations", rename("demo", ["n1"]), { idempotencyKey: "direct-1" }).catch(() => {});
+  assert.ok(asked.length > 1 && !asked.includes(true), "looked at first, then made");
+});

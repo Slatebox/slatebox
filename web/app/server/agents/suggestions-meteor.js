@@ -7,6 +7,7 @@ import { AgentPresence, AgentSuggestions } from '../../imports/api/common/models
 import { firstNameOf } from '../../imports/api/common/agent-label.mjs'
 import { editDirectlyEnabled } from '../../imports/api/common/agent-settings.mjs'
 import { deps } from '../actions/mount'
+import { auditContext } from '../audit/recorder.mjs'
 import { suggestionsReader } from '../common/outside-names-meteor'
 import { presence } from '../presence/meteor'
 import { releaseUploads } from '../upload-removal'
@@ -14,7 +15,7 @@ import { createSuggestionStore } from './suggestions.mjs'
 
 export const AgentSlateControls = new Mongo.Collection('agentSlateControls')
 
-export const suggestions = createSuggestionStore({
+const store = createSuggestionStore({
   collection: AgentSuggestions.rawCollection(),
   controls: AgentSlateControls.rawCollection(),
   identify: presence.identify,
@@ -32,6 +33,10 @@ export const suggestions = createSuggestionStore({
   presenceOwners: async (slateId) => (await AgentPresence.rawCollection().find({ slateId, agentKey: { $exists: true } }, { projection: { agentKey: 1, ownerId: 1 } }).toArray())
     .map((row) => ({ agentId: row.agentKey, ownerId: row.ownerId })),
 })
+
+// What an agent leaves on a slate for people to keep: whether it still may is asked once more, as before a save (slate-save.js).
+const stillStanding = (leave) => async (...args) => { await auditContext()?.stands?.(); return leave(...args) }
+export const suggestions = { ...store, suggest: stillStanding(store.suggest), suggestBoard: stillStanding(store.suggestBoard) }
 
 deps.suggestions = suggestions
 deps.agentOptions = { editDirectly: () => editDirectlyEnabled(Meteor.settings) }

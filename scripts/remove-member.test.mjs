@@ -20,7 +20,7 @@ const asked = []
 // what removal reaches outside the team's own rows; each has tests of its own
 meteor.mock('server/methods/business', { membersChanged() {} })
 meteor.mock('server/profile/meteor', { removePersonalData: noop })
-meteor.mock('server/audit/recorder', { audit: { record: async (row) => { audited.push(row) } } })
+meteor.mock('server/audit/recorder', { audit: { record: async (row) => { audited.push(row) } }, auditContext: () => null })
 meteor.mock('server/audit/meteor', { personLabel: () => 'Person' })
 meteor.mock('server/integrations/meteor', { removeIntegrationsOfAccount: noop })
 meteor.mock('server/methods/account-rows', { removeAccountRows: async (id) => { gone.push(id) } })

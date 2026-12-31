@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto'
 import { ActionError, problem, toActionError } from './errors.mjs'
 import { validate } from './schema.mjs'
 import { principalFromVisitor } from './principal.mjs'
+import { slateForToken } from './slate-access.mjs'
 import { audit as auditRecorder, auditContext, withAuditContext } from '../audit/recorder.mjs'
 import { aboutOf, workOn, workOnNothing } from '../teams/working-on.mjs'
 import { noTeamYet, waitsForTeam } from '../teams/named-team.mjs'
@@ -528,7 +529,7 @@ export function createRegistry({
     throw problem(409, 'team_switched', waitsForTeam({ connected, team: team?.name }))
   }
 
-  async function runAction(context, caller, id, rawInput = {}, { idempotencyKey, projectKey = null, teamId, inPage = false, file = null, ownPage = false, asSeen = false, fence = null } = {}) {
+  async function runAction(context, caller, id, rawInput = {}, { begun = false, idempotencyKey, projectKey = null, teamId, inPage = false, file = null, ownPage = false, asSeen = false, fence = null } = {}) {
     const action = byId.get(id)
     if (!action) throw problem(404, 'unknown_action', 'There is no such action.')
     const meta = {}
@@ -547,7 +548,9 @@ export function createRegistry({
       }
       const who = await standing(principal)
       principal = who.principal
-      await refuseWaiting(principal, action, { counted: true, account: who.account })
+      // begun: a script's own call (exec/gate.mjs). It began in the token's team, so another team opened meanwhile doesn't end what
+      // asks nothing of the open team (NO_TEAM_ACTIONS); the rest waits, or it would be done in that other team.
+      if (!(begun && principal.waits === 'team' && NO_TEAM_ACTIONS.has(action.id))) await refuseWaiting(principal, action, { counted: true, account: who.account })
       // A plain object only: a borrowed prototype would let fields arrive without being declared.
       const proto = rawInput && typeof rawInput === 'object' ? Object.getPrototypeOf(rawInput) : undefined
       if (proto !== Object.prototype && proto !== null)
@@ -578,8 +581,12 @@ export function createRegistry({
       // fence(slate): asked of the slate in the very save (exec/landing.mjs); no caller from outside can hand one in
       const asked = principal
       principal = await ownThings(who, action, input)
-      // Asked again right before each save (slate-save.js): they may have left the team, or opened another, while the call ran.
-      if (who.account) context.stands = async () => { const again = await standing(asked); await refuseWaiting(again.principal, action, { counted: true, account: again.account }) }
+      // Asked again right before each save (slate-save.js) and each suggestion: the token was ended, its person left the team, or
+      // may no longer change that slate. Another team opened meanwhile is no reason: what began in the token's team ends there.
+      if (who.account) context.stands = async () => {
+        const again = await standing(asked)
+        if (ctx.access?.canEdit && ctx.stored?.shareId) await slateForToken(again.principal, ctx.stored.shareId, true, deps)
+      }
       const ctx = { action, deps: fence ? { ...deps, saveCore: fencedCore(deps.saveCore, fence) } : deps, mode, now, idempotencyKey: key, projectKey, teamId, inPage, resource: null,
         // the fields the caller sent themselves, without the defaults filled in above
         given: Object.keys(given).filter((name) => given[name] !== undefined),

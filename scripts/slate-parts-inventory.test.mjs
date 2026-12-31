@@ -84,6 +84,7 @@ const GENERIC = new Map([
   ['web/app/server/slate-reports/files.mjs', 'collection(name): the slate\'s own documents, each named in purgeSelectors or in that file'],
   ['web/app/server/upload-removal.js', '.collection(n): FILE_KEY_COLLECTIONS, each opened by name elsewhere'],
   ['web/app/server/slates-opened/hidden.mjs', 'collection(name): BESIDE, what can be kept beside a slate, each opened by name elsewhere (only-opened.test.mjs names where)'],
+  ['web/app/server/teams/own-team.mjs', 'collection(name): NAMED_THINGS, what a call\'s input can name, each opened by name elsewhere (account-data.test.mjs holds it to the register)'],
   ['web/app/server/teams/unused-account.mjs', 'collection(name): OWNED, what an account can own, each opened by name elsewhere (unused-account.test.mjs holds it to account-data/register.mjs)'],
   ['web/app/server/roster/join-accounts.mjs', 'collection(name): what comes along, each opened by name elsewhere (join-accounts.test.mjs holds it to account-data/register.mjs)'],
   ['web/app/server/classroom/outside-apps-meteor.js', 'findRow(name, …): the rows an action\'s input can name (enterprise/server/student-apps.mjs ROWS), each opened by name elsewhere'],

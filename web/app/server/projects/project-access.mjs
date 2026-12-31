@@ -225,6 +225,8 @@ export function createProjectAccess({ projects, projectAccess, users, ownTeam = 
   }
 
   return {
+    /** The team this person's running call keeps to (undefined: whichever they have open). */
+    runningTeam: (userId) => ownTeam?.runningTeam(userId),
     driveOf,
     folderIds,
     shutSlates,

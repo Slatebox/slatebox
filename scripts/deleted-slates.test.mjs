@@ -216,7 +216,7 @@ test('the trash records a slate as deleted for good before anything of it is rem
 const noop = async () => {}
 meteor.mock('server/methods/business', { membersChanged() {} })
 meteor.mock('server/profile/meteor', { removePersonalData: noop })
-meteor.mock('server/audit/recorder', { audit: { record: noop } })
+meteor.mock('server/audit/recorder', { audit: { record: noop }, auditContext: () => null })
 meteor.mock('server/audit/meteor', { personLabel: () => 'Person' })
 meteor.mock('server/integrations/meteor', { removeIntegrationsOfAccount: noop })
 meteor.mock('server/methods/account-rows', { removeAccountRows: noop })

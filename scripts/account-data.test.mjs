@@ -59,6 +59,7 @@ const rowsOfInputs = () => {
 // place fails, in a file already here too, and so does one of these reading another list: say where its names are
 // written, then what becomes of them in the register.
 const { OWNED } = await import('../web/app/server/teams/unused-account.mjs')
+const { NAMED_THINGS } = await import('../web/app/server/teams/own-team.mjs')
 // with the ones a feature makes only while it is on
 const EVERY_INDEX = [...ALL_INDEXES, ...Object.values(SWITCHED_INDEXES).flat()]
 const WORKED_OUT = {
@@ -72,6 +73,8 @@ const WORKED_OUT = {
   ], () => [...INTEGRATION_ROWS, ...NAMED_ROWS].map(([name]) => name).concat(listIn('web/app/server/integrations/account-removal.mjs', 'SUGGESTIONS'))],
   // what can be kept beside a slate nothing was done on
   'web/app/server/slates-opened/hidden.mjs': [['for (const key of await collection(name'], () => BESIDE.map(([name]) => name)],
+  // what a call's input can name, and where a slate is kept
+  'web/app/server/teams/own-team.mjs': [['const one = (name, query) => collection(name'], () => [...Object.values(NAMED_THINGS).flat().map((thing) => thing.in), 'slateTrash']],
   // what an account can own, looked at before one nobody used is deleted
   'web/app/server/teams/unused-account.mjs': [['collection(name'], () => Object.keys(OWNED)],
   // what goes along when two accounts of a student become one

@@ -329,9 +329,13 @@ test('taken out by the directory and provisioned again: nothing comes back, befo
 })
 
 test('a member switched to another of their teams keeps every door that asks the slate, and an account with no list of teams works', async () => {
+  const { token } = await tokens.createApiToken({ userId: 'person', name: 'old', scopes: ['slates:read', 'slates:write'] })
+  const before = await tokens.authenticateApiRequest({ headers: { authorization: `Bearer ${token}` } })
   await db.users.updateOne({ _id: 'person' }, { $set: { orgId: 'B' } })
   const now = await doors(null)
-  assert.deepEqual(now, { ...ALL, oldToken: false, listed: false, searched: false }) // lists are of the team they are switched to
+  // lists are of the team they are switched to, and a token made there works there; one made in the slate's team still opens it
+  assert.deepEqual(now, { ...ALL, oldToken: false, newToken: false, listed: false, searched: false })
+  assert.equal((await tokens.authorizeTokenForSlate(before.token, 'share1', true)).authorized, true)
   await db.users.updateOne({ _id: 'person' }, { $set: { orgId: 'A' }, $unset: { teams: '' } })
   assert.equal(await reads(), true)
   await db.users.updateOne({ _id: 'person' }, { $set: { orgId: 'B' }, $unset: { teams: '' } })

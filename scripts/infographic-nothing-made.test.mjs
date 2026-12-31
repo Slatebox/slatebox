@@ -1664,3 +1664,32 @@ test('today\'s free requests are used up and there is a balance: an infographic 
     assert.equal(day.agentHeldMicros || 0, 0)
   }
 })
+
+test('an agent\'s infographic whose person is taken out of the team while it is made: not saved, not charged; only another team opened: saved, and charged once', async () => {
+  const { createOwnTeam } = await import('../web/app/server/teams/own-team.mjs')
+  const { auditContext } = await import('../web/app/server/audit/recorder.mjs')
+  const asked = (write) => async (...args) => { await auditContext()?.stands?.(); return write(...args) } // as slate-save.js and agents/suggestions-meteor.js
+  for (const who of ['confirmed member', 'Pro', 'own balance']) for (const shareId of ['board', undefined]) for (const stays of [true, false]) {
+    const s = await start(PAYERS[who])
+    const person = { _id: 'u1', orgId: 'A', teams: [{ orgId: 'A' }, { orgId: 'B' }] }
+    const rows = { users: () => person, slateApiTokens: () => ({ _id: 'tok', userId: 'u1', orgId: 'A' }) }
+    s.deps.ownTeam = createOwnTeam({ sameMs: 0, collection: (name) => ({ findOne: async (query) => (name === 'slates' ? s.slates.findOne(query) : rows[name]?.() ?? null) }) })
+    s.deps.saveCore = { ...s.deps.saveCore, create: asked(s.deps.saveCore.create), save: asked(s.deps.saveCore.save) }
+    s.deps.suggestions = { ...s.deps.suggestions, suggest: asked(s.deps.suggestions.suggest) }
+    answers = { ...GOOD, plan_infographic: () => { person.orgId = 'B'; if (!stays) person.teams = [{ orgId: 'B' }]; return PLAN } }
+    const label = `${who}, ${shareId ?? 'a new slate'}, ${stays ? 'another team open' : 'out of the team'}`
+    const make = () => s.registry.run({ kind: 'agent', userId: 'u1', tokenId: 'tok', teamId: 'A', scopes: ['slates:read', 'slates:write'] }, 'infographics.create', { shareId, brief: 'How our bakery bakes a croissant in 3 days' })
+    const landed = async () => await AgentSuggestions.rawCollection().countDocuments({}) + await s.slates.countDocuments({ shareId: 'newone' })
+    if (stays) {
+      await quiet(make)
+      assert.equal(await landed(), 1, label)
+      assert.deepEqual(charged(), bill(who, w.paid()), label)
+    } else {
+      const error = await said(make)
+      assert.equal(error.status, 401, label)
+      assert.equal(await landed(), 0, label)
+      assert.ok(w.paid() > 0, `${label}: it was made`)
+      assert.deepEqual(charged(), NOTHING, label)
+    }
+  }
+})

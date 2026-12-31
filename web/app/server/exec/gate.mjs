@@ -217,7 +217,7 @@ export function createGate({
     if (!probe || (additive && !audienceMatters)) return { reasons }
     let preview
     try {
-      preview = await registry.run(ctx.principal, action.id, { ...input, mode: 'preview' })
+      preview = await registry.run(ctx.principal, action.id, { ...input, mode: 'preview' }, ctx.begun ? { begun: true } : {})
     } catch {
       // The save itself answers with the same refusal.
       return { reasons }
@@ -375,7 +375,7 @@ export function createGate({
       // The call runs as the caller, marked with this run: what it saves shows on the slate as
       // this run's agent (server/presence/agentPresence.mjs).
       // execSurface: which runner (the sealed runner here, or 'local', the slatebox-mcp package's).
-      result = await withinAddresses(ctx.addresses, () => registry.run({ ...ctx.principal, runId: ctx.execId, execSurface: ctx.surface }, action.id, given, runKey ? { idempotencyKey: runKey } : {}))
+      result = await withinAddresses(ctx.addresses, () => registry.run({ ...ctx.principal, runId: ctx.execId, execSurface: ctx.surface }, action.id, given, { ...(runKey && { idempotencyKey: runKey }), ...(ctx.begun && { begun: true }) }))
     } catch (error) {
       const failure = error instanceof ActionError ? error : toActionError(error)
       // A refusal from inside an open slate (a selector that matched nothing, a conflict) can
@@ -451,8 +451,10 @@ export function createGate({
     if (!outcome.ok) (ctx.refusals ||= []).push({ method: outcome.record.method, status: outcome.record.status, code: outcome.record.code, message: outcome.failure.message, ...(outcome.failure.details?.planId && { planId: outcome.failure.details.planId }) })
   }
 
-  // A sealed run's call: state lives in ctx.
+  // A sealed run's call: state lives in ctx. The run was let in as a whole and goes on in this process (registry.mjs begun);
+  // a local run's calls and a direct one each come from outside, by themselves, and are let in one by one.
   async function call(ctx, request) {
+    ctx.begun = true
     ctx.counters.calls += 1
     return serial(ctx, async () => {
       const outcome = await step(ctx, request)

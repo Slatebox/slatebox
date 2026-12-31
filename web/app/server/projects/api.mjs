@@ -83,7 +83,9 @@ export function createProjectsApi(core, { hooks = null } = {}) {
     async roleFor(userId, projectId) {
       if (itsTeam) return roleInItsTeam(userId, projectId)
       if (typeof userId !== 'string' || !userId) return null
-      return roleTogether(JSON.stringify([userId, isOnlyKnown()]), projectId)
+      // (a token's call and the page of the same person are two askers: teams/own-team.mjs runningTeam)
+      const team = live().access.runningTeam?.(userId)
+      return roleTogether(JSON.stringify([userId, isOnlyKnown(), team === undefined ? 'open' : { team }]), projectId)
     },
     /** As roleFor, whichever of their teams they have open: for something that must be over for good, not until they switch back. */
     roleInItsTeam,

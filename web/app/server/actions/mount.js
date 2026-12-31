@@ -172,8 +172,8 @@ const PendingChatCards = new Mongo.Collection('pendingChatCards')
 const exportFiles = createExportFiles({
   collection: ExportFiles.rawCollection(),
   parentActive: exportParentActive({ tokenActive: viewParentActive({ apiTokens: SlateApiTokens, users: Meteor.users }), users: Meteor.users }),
+  // (named: asked of the token that made it, which keeps to its own team still)
   canRead: exportCanRead({
-    // by: the token that made it, which keeps to its own team still
     named: async (userId, shareId, tokenId) => (await apiTokenService.authorizeTokenForSlate({ _id: tokenId ?? null, userId, name: null }, shareId, false)).authorized,
     edits: async (userId, address, shareId) => { const found = await resolvePresentationSlate(address, userId, true); return found?.canEdit && found.slateBase.shareId === shareId },
   }),

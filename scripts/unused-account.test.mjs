@@ -10,7 +10,7 @@ import { meteor } from './meteor-stubs.mjs'
 const nothing = async () => {}
 meteor.mock('server/methods/business', { membersChanged() {} })
 meteor.mock('server/profile/meteor', { removePersonalData: nothing })
-meteor.mock('server/audit/recorder', { audit: { record: nothing } })
+meteor.mock('server/audit/recorder', { audit: { record: nothing }, auditContext: () => null })
 meteor.mock('server/audit/meteor', { personLabel: () => 'Person' })
 meteor.mock('server/integrations/meteor', { removeIntegrationsOfAccount: nothing })
 let meanwhile = nothing // what happens elsewhere between the check and the account's own delete

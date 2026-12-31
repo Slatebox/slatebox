@@ -108,7 +108,7 @@ const MUTATIONS = [
   ['live-recheck', 'server/link-protection/live-recheck.mjs', '...await projectKeys(seat.projectId)] })), readBefore(seat)]', '...await projectKeys(seat.projectId)] }))]'],
   ['live-recheck-pass', 'server/link-protection/live-recheck-meteor.js', 'ask: (...given) => onlyKnown(() => ask(...given))', 'ask'],
   ['project-prints', 'server/projects/project-prints.mjs', 'const held = await heldOf(left)', 'const held = new Map()'],
-  ['project-prints', 'server/projects/api.mjs', 'JSON.stringify([userId, isOnlyKnown()])', 'JSON.stringify([userId])'],
+  ['project-prints', 'server/projects/api.mjs', 'JSON.stringify([userId, isOnlyKnown(), ', 'JSON.stringify([userId, '],
   // what is open of projects, recipes, agents and boards (their publications as they are written)
   ['live-recheck-publications', 'server/link-protection/live-recheck-meteor.js', 'ask: async () => Boolean(await mayStill())', 'ask: async () => true'],
   ['live-recheck-publications', 'server/methods/creative-slates.js', 'opens: Boolean(opened?.slate && opened.accessLevel)', 'opens: true'],

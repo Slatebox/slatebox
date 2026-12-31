@@ -8,7 +8,7 @@ import { Projects, Slates } from '../../imports/api/common/models'
 import { auditContext } from '../audit/recorder.mjs'
 import { pageTeamOf } from '../metering/paying-team.mjs'
 import { MEMBERSHIP_FIELDS } from './memberships.mjs'
-import { isToken, keptTeam } from './own-team.mjs'
+import { keptTeam } from './own-team.mjs'
 import { workingOn } from './working-on.mjs'
 
 // The team each open page shows, by its connection: a page keeps its team until it loads again, whichever is current by now.
@@ -69,7 +69,7 @@ export const workedOn = () => thingOf(workingOn())
 /** Who asks: shown, the team the page shows (undefined: it did not say); pinned, the team a token was made in, or null. */
 export function askedFrom(user) {
   const principal = auditContext()?.principal
-  const pinned = isToken(principal) ? principal.teamId || null : keptTeam(principal) ?? null
+  const pinned = principal?.tokenId && !String(principal.tokenId).includes(':') ? principal.teamId || null : keptTeam(principal) ?? null
   return { shown: shownFor(user, principal), pinned }
 }
 

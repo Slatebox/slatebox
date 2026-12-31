@@ -14,7 +14,7 @@ const record = (name) => async (...args) => { calls.push([name, args[0]]) }
 // what removal reaches outside the team's own rows (each has tests of its own): recorded, so what ran is known
 meteor.mock('server/methods/business', { membersChanged: (orgId) => { calls.push(['membersChanged', orgId]) } })
 meteor.mock('server/profile/meteor', { removePersonalData: record('removePersonalData') })
-meteor.mock('server/audit/recorder', { audit: { record: async () => {} } })
+meteor.mock('server/audit/recorder', { audit: { record: async () => {} }, auditContext: () => null })
 meteor.mock('server/audit/meteor', { personLabel: () => 'Person' })
 meteor.mock('server/integrations/meteor', { removeIntegrationsOfAccount: record('removeIntegrationsOfAccount') })
 meteor.mock('server/methods/account-rows', { removeAccountRows: record('removeAccountRows') })
