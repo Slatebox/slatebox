@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { makeExecWorld } from "./exec-test-world.mjs";
 import "slateboxjs/workshops/behaviour";
 import { workshopLanePlaces } from "slateboxjs/workshops/model";
-import { catalog } from "slateboxjs/catalog";
+import { catalogPreset, catalog } from "slateboxjs/catalog";
 import { boardNamesSlate, componentAddition, componentPlace, noteFrames, overlapsAny, readComponentRequest, untitledSlateName } from "../web/app/imports/api/common/component-add.mjs";
 import { readFileSync } from "node:fs";
 import { catalogSamples as samples } from "slateboxjs/workshops/samples";
@@ -76,7 +76,7 @@ test("add_component saves the board beside the notes, and moves the conversation
   assert.equal(slate.creative.model.kind, "workshop");
   assert.equal(slate.creative.revision, 0);
   assert.equal(slate.creative.model.workshop.title, "Team board");
-  assert.equal(slate.creative.model.workshop.behaviour.rules.length, 3);
+  assert.deepEqual(slate.creative.model.workshop.behaviour.rules.map((rule) => [rule.kind, rule.where ?? rule.lane]), catalogPreset("team-board").behaviour.rules.map((rule) => [rule.kind, rule.where ?? rule.lane]), "with the library's own rules");
   assert.deepEqual(slate.options.workshopOrigin, { x: 1280, y: -200 });
   assert.equal(slate.nativeCanvasDrawing, true);
   assert.equal(slate.nativeConversationRevision, 3);

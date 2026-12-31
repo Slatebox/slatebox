@@ -15,11 +15,12 @@ import { proposeDirectMapEdit } from '../web/app/imports/api/common/map-direct-e
 import { boardMoves, catalogSample, freshRename, libraryTurn, listedEntries, startersFor } from '../web/app/imports/api/common/library.mjs'
 import { nativeCanvasDraft, nativeRequestKind } from '../web/app/imports/api/common/native-canvas-conversation.mjs'
 import { workshopStarters } from '../web/app/imports/api/common/workshop-starters.mjs'
+import { withStep } from './fixtures/step-board.mjs'
 
 const tim = { by: 'Tim' }
 // A team board with three cards in Review, as a team has it the day they agree "Review holds 2".
 const team = (() => {
-  const board = catalogPreset('team-board')
+  const board = withStep(catalogPreset('team-board'))
   const cards = [['billing', 'Billing', 'todo'], ['search', 'Search', 'doing'], ['export', 'Export', 'review'], ['auth', 'Auth', 'review'], ['docs', 'Docs', 'review']]
   return validateWorkshop({ ...board, cards: cards.map(([id, label, laneId]) => ({ id, label, laneId })) })
 })()
@@ -119,6 +120,15 @@ test('“what can I add?” is a catalogue turn, with no AI call', () => {
   assert.deepEqual(libraryTurn('What can I add?'), { kind: 'catalog', all: true, entries: listedEntries().map(entry => entry.id) })
   assert.deepEqual(libraryTurn('something to track deals').entries[0], 'sales-pipeline')
   assert.equal(libraryTurn('Move Billing to Done'), null)
+})
+
+test('a bin is offered for what it does, also on a board whose cards go anywhere already', () => {
+  const free = { ...team, behaviour: { ...team.behaviour, rules: team.behaviour.rules.filter(rule => rule.kind !== 'path') } }
+  const entry = listedEntries().find(item => item.id === 'team-board'), bin = startersFor(entry, free, null, { all: true }).find(item => item.rule === 'bin')
+  assert.match(bin?.text ?? '', /^Make .+ a bin$/)
+  assert.ok(bin.changes(free, say(free, bin.text).workshop), 'a card dropped there is archived')
+  // what changes nothing is no offer: that column is a bin already
+  assert.equal(bin.changes(free, free), false)
 })
 
 test('the listing gate: every edit an entry offers has a phrase that parses on its sample, and every rule kind changes the next drag', () => {

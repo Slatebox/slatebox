@@ -649,6 +649,7 @@ function change(board, message, selection) {
     if (held) throw Error(said(gone.label) + ' holds ' + held + (held === 1 ? ' card' : ' cards') + '. Move or remove ' + (held === 1 ? 'it' : 'them') + ' first.')
     if (release) throw Error('A release plan keeps the releases it came with. You can rename them and set how many points each holds.')
     if (board.lanes.length <= 2) throw Error('A workshop needs at least two columns.')
+    const before = board.lanes.map(item => item.id)
     board.lanes = board.lanes.filter(item => item !== gone)
     if (board.presentationOrder) board.presentationOrder = board.presentationOrder.filter(id => id !== gone.id)
     for (const item of board.cards) if (item.allowedLaneIds) item.allowedLaneIds = item.allowedLaneIds.filter(id => id !== gone.id)
@@ -657,7 +658,7 @@ function change(board, message, selection) {
       if (!board.signals.length) delete board.signals
     }
     // A lane removed takes the rules that named it (the reducer's remove_lane does the same).
-    if (board.behaviour) board.behaviour = rulebook().dropLane(board.behaviour, gone.id)
+    if (board.behaviour) board.behaviour = rulebook().dropLane(board.behaviour, gone.id, before)
     // A column the board weighed takes the weighing with it: the board counts cards again (the reducer does the same).
     if (board.weigh && (board.weigh.for === gone.id || board.weigh.against === gone.id)) {
       delete board.weigh

@@ -167,7 +167,9 @@ export function dragsDiffer(before, after) {
   const verdicts = board => [board, fresh(board)].flatMap(item => item.cards.flatMap(card => item.lanes.map(lane => {
     try { return workshopCandidate(item, card.id, lane.id) !== null } catch { return null }
   })))
-  return JSON.stringify(verdicts(before)) !== JSON.stringify(verdicts(after))
+  // (a card dropped on a bin goes there as before, and is archived by it)
+  const bins = board => (board.behaviour?.rules ?? []).filter(rule => rule.on && rule.kind === 'bin').map(rule => rule.lane)
+  return JSON.stringify([verdicts(before), bins(before)]) !== JSON.stringify([verdicts(after), bins(after)])
 }
 
 const tryPhrase = (board, text, selection, actor) => board.lanes[0]?.station

@@ -53,14 +53,14 @@ before(async () => {
 after(async () => { await browser?.close(); await new Promise((resolve) => { listening.close(resolve); listening.closeAllConnections() }) })
 
 /** A page with the board on it, as useWorkshopOnCanvas.js attaches it. */
-async function opened(t, { board = week(), phone = false, name = null, look = false, two = false } = {}) {
+async function opened(t, { board = week(), phone = false, name = null, look = false, two = false, step = false } = {}) {
   const context = await browser.newContext(phone ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } : { viewport: { width: 1440, height: 900 } })
   t.after(() => context.close())
   const page = await context.newPage(), wrong = []
   page.on('pageerror', (error) => wrong.push(String(error)))
   t.after(() => assert.deepEqual(wrong, [], 'the page threw nothing'))
   await page.goto(`http://127.0.0.1:${listening.address().port}/`)
-  await page.evaluate(async ({ board, phone, name, look, two }) => {
+  await page.evaluate(async ({ board, phone, name, look, two, step }) => {
     const [{ Slate }, model, , , { attachLaneAdd }, { addCardChange, newCardId, takesNewCards, withNewCard }, { ensureBoardChromeStyles }, { columnLayout, workshopStyle }] = await Promise.all([
       import('slateboxjs'), import('slateboxjs/workshops/model'), import('slateboxjs/workshops/rules'), import('slateboxjs/workshops/behaviour'),
       import('/app/imports/ui/components/workshop/laneAdd.mjs'), import('/app/imports/api/common/lane-add.mjs'), import('/app/imports/ui/components/workshop/boardChromeStyles.js'), import('/app/imports/api/common/workshop-look.mjs')])
@@ -69,6 +69,8 @@ async function opened(t, { board = week(), phone = false, name = null, look = fa
     if (name) {
       const [{ catalogPreset }, { catalogSamples }] = await Promise.all([import('slateboxjs/catalog'), import('slateboxjs/workshops/samples')])
       value = catalogPreset(name, undefined, catalogSamples)
+      // (one column at a time, where a test is about what such a board refuses: fixtures/step-board.mjs, in the page)
+      if (step && !value.behaviour.rules.some((rule) => rule.kind === 'path')) value.behaviour.rules.unshift({ id: 'steps', on: true, severity: 'refuse', set: value.behaviour.rules[0].set, kind: 'path', from: 'any', noSkip: true })
     }
     value = model.validateWorkshop(look ? model.studioBoard(value) : value)
     const boards = value.kind ? await import('slateboxjs/boards') : null, kit = value.kind ? boards.kitFor(value.kind) : null
@@ -103,7 +105,7 @@ async function opened(t, { board = week(), phone = false, name = null, look = fa
       window.second.draw(true)
       window.wrongly = wrongly
     }
-  }, { board, phone, name, look, two })
+  }, { board, phone, name, look, two, step })
   const at = (what, id) => page.evaluate(([what, id]) => {
     const { live, slate } = window
     const el = what === 'button' ? document.querySelector(`[data-add-card="${id}"]`) : slate.nodes.one((what === 'room' ? 'column-' : what + '-') + id)?.svgGroup.node
@@ -594,7 +596,7 @@ test('in the dark theme the button, its ring and the card being written read wel
 })
 
 test('while a column says why it took no card, its button is not written over it; a moment later it is back', { timeout: 60000 }, async (t) => {
-  const { page, at, press, state } = await opened(t, { name: 'team-board', look: true })
+  const { page, at, press, state } = await opened(t, { name: 'team-board', look: true, step: true })
   await press('button', 'todo')
   await page.keyboard.type('Call the landlord')
   await page.keyboard.press('Enter')

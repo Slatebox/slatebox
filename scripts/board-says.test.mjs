@@ -10,10 +10,11 @@ import { fallbackPlanOf, firstTextPlan, keywordPlan } from '../web/app/imports/a
 import { firstWorkshop } from '../web/app/server/first-slate-board.mjs'
 import * as laneChat from '../web/app/server/methods/lane-chat.mjs'
 import { moveAnywaySentence } from '../web/app/imports/api/common/move-anyway.mjs'
+import { withStep } from './fixtures/step-board.mjs'
 
 const { laneChangeTool, prepareLaneReply } = laneChat, boardForAgent = (board) => laneChat.boardForAgent(board)
 const made = (words) => firstWorkshop(firstTextPlan(words), { today: '2026-12-31' }), steps = (board) => (board.behaviour?.rules ?? []).some((rule) => rule.kind === 'path')
-const ruled = () => { const board = catalogPreset('team-board'); board.behaviour.rules = [{ ...board.behaviour.rules[0], id: 'steps', kind: 'path', from: 'any', noSkip: true }, ...board.behaviour.rules.filter((rule) => rule.kind !== 'path')]; board.cards = [{ id: 'hedge', label: 'cut the hedge', laneId: 'todo' }, { id: 'tulips', label: 'plant tulips', laneId: 'todo' }]; return validateWorkshop(board) }
+const ruled = () => { const board = withStep(catalogPreset('team-board')); board.cards = [{ id: 'hedge', label: 'cut the hedge', laneId: 'todo' }, { id: 'tulips', label: 'plant tulips', laneId: 'todo' }]; return validateWorkshop(board) }
 const said = (board, language, to = 'Done') => prepareLaneReply({ reply: 'Moved it.', ...(language && { language }), commands: [`Move ${board.cards[0].label} to ${to}`] }, board, null)
 
 test('a board made from a plain list lets a card go straight to any column', () => {

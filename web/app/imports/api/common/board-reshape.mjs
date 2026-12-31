@@ -135,7 +135,11 @@ export function reshapeWorkshop(input, asked) {
   })
   const goneLanes = board.lanes.filter(lane => !lanes.some(item => item.id === lane.id))
   let behaviour = same ? board.behaviour : undefined
-  if (behaviour) for (const lane of goneLanes) behaviour = rulebook().dropLane(behaviour, lane.id)
+  let order = board.lanes.map(lane => lane.id)
+  if (behaviour) for (const lane of goneLanes) {
+    behaviour = rulebook().dropLane(behaviour, lane.id, order)
+    order = order.filter(id => id !== lane.id)
+  }
 
   // Where each card goes: its placement, else the column its own column became, else Unsorted. A column at its limit
   // sends the rest to Unsorted, in the board's order.

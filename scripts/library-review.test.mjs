@@ -13,12 +13,13 @@ import { libraryTurn, newSlateTurn } from '../web/app/imports/api/common/library
 import { nativeRequestKind } from '../web/app/imports/api/common/native-canvas-conversation.mjs'
 import { recordedUndo, replaceWorkshop, notTheBoards } from '../web/app/server/methods/workshop-replace.mjs'
 import { playWorkshopChanges, readWorkshopChanges } from '../web/app/server/methods/workshop-play.mjs'
+import { withStep } from './fixtures/step-board.mjs'
 
 const app = path => readFileSync(new URL('../web/app/' + path, import.meta.url), 'utf8')
 const tim = { by: 'Tim' }
 const say = (board, message, selection = null) => proposeLaneReply(board, message, selection, tim)
 // The Team board preset with Search in To do.
-const team = validateWorkshop({ ...catalogPreset('team-board'), cards: [
+const team = validateWorkshop({ ...withStep(catalogPreset('team-board')), cards: [
   { id: 'billing', label: 'Billing', laneId: 'todo' }, { id: 'search', label: 'Search', laneId: 'todo' }, { id: 'export', label: 'Export', laneId: 'doing' },
 ] })
 const copy = value => JSON.parse(JSON.stringify(value))

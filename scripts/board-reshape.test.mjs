@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import 'slateboxjs/workshops/rules'
 import 'slateboxjs/workshops/behaviour'
-import { validateWorkshop } from 'slateboxjs/workshops/model'
+import { rulebook, validateWorkshop } from 'slateboxjs/workshops/model'
 import { asksReshape, reshapeBoard, reshapeWorkshop, withoutDeadKeep, workshopReshapes } from '../web/app/imports/api/common/board-reshape.mjs'
 import { proposeLaneReply } from '../web/app/imports/api/common/lane-conversation.mjs'
 import { launchPlanFromBrief } from '../web/app/imports/api/common/launch-plan-brief.mjs'
@@ -18,6 +18,7 @@ import { replaceWorkshop } from '../web/app/server/methods/workshop-replace.mjs'
 import { createWorkshopOperations } from '../web/app/server/workshop-operation-api.mjs'
 import { createSlateSaveCore } from '../web/app/server/slate-save-core.mjs'
 import prompts from '../web/app/server/ai-control/prompts/workshop.mjs'
+import { withStep } from './fixtures/step-board.mjs'
 
 const app = path => readFileSync(new URL('../web/app/' + path, import.meta.url), 'utf8')
 
@@ -25,7 +26,7 @@ const app = path => readFileSync(new URL('../web/app/' + path, import.meta.url),
 const launchPlan = () => launchPlanFromBrief('Plan a launch for day 25: Scope 2 days on Product, Design 4 days after Scope on Product, Build 6 days after Design on Engineering, QA 2 days after Build on Engineering, Launch copy 2 days on Marketing, Announce 1 day after QA on Marketing')
 // A team board (kanban) with its working agreements: one step at a time, Doing holds 3, a bin.
 const kanban = () => {
-  const board = structuredClone(catalogPreset('team-board'))
+  const board = structuredClone(withStep(catalogPreset('team-board')))
   board.cards = [
     ['Write the weekly update', 'todo'], ['Review open requests', 'todo'], ['Prep the demo', 'todo'],
     ['Fix the top customer issue', 'doing'], ['Plan next sprint', 'doing'], ['Ship onboarding', 'review'], ['Hire a designer', 'done'],
@@ -250,4 +251,23 @@ test('a reshaped board keeps the look it was made in, and one made without it ge
   const plan = launchPlan()
   assert.equal(reshapeWorkshop({ ...plan, look: 'studio' }, { as: 'lanes', lanes: ['Now', 'Next', 'Later'] }).workshop.look, 'studio')
   assert.equal(reshapeWorkshop(plan, { as: 'lanes', lanes: ['Now', 'Next', 'Later'] }).workshop.look, undefined)
+})
+
+// A rule that led through a column that goes (a gate) is mended by the columns there were, so every road that takes one away says them.
+test('a column taken away by chat, by a reshape and by a save: each tells the rulebook which columns there were', () => {
+  const hooks = rulebook(), own = hooks.dropLane, told = []
+  hooks.dropLane = (...all) => { told.push(all.slice(1)); return own(...all) }
+  try {
+    const board = kanban(), order = ['todo', 'doing', 'review', 'done', 'wont']
+    const said = proposeLaneReply(board, 'Remove lane Won\'t do').workshop
+    assert.deepEqual(said.lanes.map(lane => lane.id), order.slice(0, 4))
+    assert.deepEqual(told.splice(0), [['wont', order]])
+    const saved = replaceWorkshop(board, said, { revision: 1, userId: 'ana', actor: { by: 'Ana' } })
+    assert.deepEqual(saved.workshop.behaviour.rules, said.behaviour.rules)
+    assert.ok(told.length && told.every(([lane, before]) => lane === 'wont' && before.join() === order.join()), JSON.stringify(told))
+    told.length = 0
+    // two at once: the second is told what the first left
+    reshapeWorkshop(board, { lanes: [{ label: 'To do', from: 'todo' }, { label: 'Done', from: 'done' }, { label: 'Later' }] })
+    assert.deepEqual(told, [['doing', order], ['review', ['todo', 'review', 'done', 'wont']], ['wont', ['todo', 'done', 'wont']]])
+  } finally { hooks.dropLane = own }
 })

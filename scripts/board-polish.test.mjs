@@ -15,6 +15,7 @@ import { KIT_KINDS, PREVIEW_CAPTION_TEXT, draftShownBox, previewBoardOf, preview
 import { boardRuleChips } from '../web/app/imports/api/common/board-rules.mjs'
 import { proposeLaneEdit, proposeLaneReply } from '../web/app/imports/api/common/lane-conversation.mjs'
 import { workshopStarters } from '../web/app/imports/api/common/workshop-starters.mjs'
+import { withStep } from './fixtures/step-board.mjs'
 
 const preset = id => validateWorkshop(catalogPreset(id, undefined, catalogSamples))
 const draftOf = (id, origin) => ({ mode: 'play', component: id, format: preset(id).kind ?? 'lanes', canvas: previewCanvasOf({ mode: 'play', workshop: preset(id), ...(origin && { origin }) }) })
@@ -71,7 +72,7 @@ test('19. the chat’s “Rules” chips are the legend the board draws above it
     const board = preset(id)
     assert.deepEqual(boardRuleChips(board).map(chip => chip.text), boardLegend(board).map(item => item.text), id)
   }
-  assert.deepEqual(boardRuleChips(preset('team-board')).map(chip => chip.text), ['One column at a time', 'Won\'t do is a bin'])
+  assert.deepEqual(boardRuleChips(withStep(preset('team-board'))).map(chip => chip.text), ['One column at a time', 'Won\'t do is a bin'])
   // A Retro's rules are its counters' to say ("0 / 3"): no chips.
   assert.deepEqual(boardRuleChips(preset('retro')), [])
   assert.deepEqual(boardRuleChips(null), [])

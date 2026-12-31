@@ -68,7 +68,11 @@ function onlyTheRules(saved, next) {
 function rulesKept(stored, next) {
   let behaviour = stored.behaviour
   if (!behaviour) return undefined
-  for (const lane of stored.lanes) if (!next.lanes.some(item => item.id === lane.id)) behaviour = rulebook().dropLane(behaviour, lane.id)
+  let order = stored.lanes.map(lane => lane.id)
+  for (const lane of stored.lanes) if (!next.lanes.some(item => item.id === lane.id)) {
+    behaviour = rulebook().dropLane(behaviour, lane.id, order)
+    order = order.filter(id => id !== lane.id)
+  }
   return behaviour
 }
 

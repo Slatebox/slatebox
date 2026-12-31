@@ -22,6 +22,7 @@ import { createAppRegistry } from '../web/app/server/actions/index.mjs'
 import { buildClientManifest, TOOL_ONLY_TOOLSETS } from '../web/app/server/actions/client-render.mjs'
 import { boundActions } from '../web/app/server/actions/exec-binding.mjs'
 import { AUDIT_ACTIONS, buildEntry } from '../web/app/server/audit/events.mjs'
+import { withStep } from './fixtures/step-board.mjs'
 
 const ORG = '11111111-2222-3333-4444-555555555555'
 const TEAM = 'aaaaaaaa-0000-0000-0000-000000000001'
@@ -110,7 +111,7 @@ test('a card is named by its id or its words; two cards with the same words ask 
 function world({ issues = [], teams = [{ id: TEAM, key: 'ENG', name: 'Engineering' }], connected = true, savesQuietly = undefined, onClassSlate = undefined } = {}) {
   let t = Date.parse('2026-12-01T12:00:00.000Z')
   const clock = { now: () => t, tick: (ms) => { t += ms } }
-  const workshop = componentAddition({ nodes: [], revision: 0 }, { component: 'team-board', topic: 'Sprint' }, samples).workshop
+  const workshop = withStep(componentAddition({ nodes: [], revision: 0 }, { component: 'team-board', topic: 'Sprint' }, samples).workshop)
   const slate = { _id: 's1', shareId: 'share1', userId: 'ana', options: {}, nodes: [], creative: { model: { kind: 'workshop', workshop }, revision: 0 } }
   const moveLog = []
   const saves = []
