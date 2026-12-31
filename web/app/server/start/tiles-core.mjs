@@ -38,9 +38,10 @@ const notFound = () => fail(404, 'not_found', TILE_WORDS.notFound)
  *   loadUser(userId)          → { _id, isAnonymous? } | null
  *   profile                   About you's store: getSettings(userId), forPrompt(userId)
  *   newId()                   a tile's id (17 letters and digits)
- *   allowed(user)             → throws the meter's refusal for a build, or resolves (before the lock)
+ *   allowed(user, of)         → throws the meter's refusal for a build, or resolves (before the lock)
  *   lock(userId)              → release() | null   one build at a time per person
- *   run(user, fn)             runAIAction({ feature: 'personal.build' | 'start.build', userId }, fn)
+ *   run(user, fn, of)         runAIAction({ feature: 'personal.build' | 'start.build', userId, sameUse: of }, fn)
+ *                             of: this version of the tile, so the rest of one that stopped part way is the same build
  *   draft({ userId, brief, format, tile: { summary, name, why, facts } }) → the drafted board (workshops.js draftForTile)
  *   library                   saveMade(principal, { workshop, title, summary, madeFor: { kind: 'tile', tileId } }) → { itemId }
  *   open({ principal, itemIds, name, key }) → { shareId }   open-slate.mjs openBoardsOnNewSlate
@@ -154,7 +155,8 @@ export function createPersonalTiles(deps) {
     const pending = tile.pending?.fresh === fresh && Array.isArray(tile.pending.libraryDraftIds) ? tile.pending.libraryDraftIds.slice(0, tile.plan.boards.length) : []
     // Every board is drafted already: only the slate is left to open, so no model is asked and no use is taken.
     const drafted = pending.length === tile.plan.boards.length
-    if (!drafted) await deps.allowed(user)
+    const of = `tile-${tile._id}-${tile.built?.at ? new Date(tile.built.at).getTime() : 0}`
+    if (!drafted) await deps.allowed(user, of)
     const release = await deps.lock(user._id)
     if (!release) throw fail(409, 'busy', TILE_WORDS.busy)
     try {
@@ -167,7 +169,7 @@ export function createPersonalTiles(deps) {
           onSaved: (ids) => rows.updateOne({ _id: tile._id, userId: tile.userId }, { $set: { pending: { fresh, libraryDraftIds: [...pending, ...ids] } } }),
         })
         return [...pending, ...drafted]
-      })
+      }, of)
       let opened
       try {
         opened = await open(principal, tile, itemIds, itemIds.join('-'))

@@ -204,8 +204,18 @@ export const peoplePerAddressOf = (settings) => {
 // such as 'personal.suggest' stays one field in Mongo.
 export const allowanceField = feature => 'allowance_' + String(feature).replace(/[^A-Za-z0-9]/g, '_')
 
-/** Uses of each allowance feature (the personalization allowance's and the guest allowance's) counted on a person's day row. */
-export const allowanceUsage = (day = {}) => Object.fromEntries([...new Set([...PERSONAL_FEATURES, ...GUEST_FEATURES])].map(feature => [feature, day[allowanceField(feature)] || 0]))
+// A use may be for one thing that is made in parts (the boards of one plan: start/talk-build.mjs), asked for again when it stopped
+// part way. Its name is kept beside the use on the same row, taken and given back in the same write, so the rest is the same use.
+// of: a plain name ('talk-<slate>'), never a person's words.
+const USE_NAME = /^[A-Za-z0-9-]{1,60}$/
+const useMark = (feature, of) => (typeof of === 'string' && USE_NAME.test(of) ? `${allowanceField(feature)}_of_${of}` : null)
+
+/**
+ * Uses of each allowance feature (the personalization allowance's and the guest allowance's) counted on a person's day row.
+ * same: { feature, of }, the thing asked for now: a use already taken for it is not counted against it.
+ */
+export const allowanceUsage = (day = {}, same = null) => Object.fromEntries([...new Set([...PERSONAL_FEATURES, ...GUEST_FEATURES])].map(feature => [feature,
+  Math.max(0, (day[allowanceField(feature)] || 0) - (same?.feature === feature && day[useMark(feature, same.of)] > 0 ? 1 : 0))]))
 
 /**
  * Whether the allowance serves this request, from what route() is given (policy.mjs).
@@ -254,6 +264,12 @@ export function guestAllowanceCheck({ kind, feature, person, usage = {}, setting
 
 const refuse = code => ({ ok: false, code })
 const negate = fields => Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, -v]))
+/** The use a hold took goes back to the person's day and their network address's; one that went on with a use taken before took none. */
+async function returnUses(io, { uses, keys }, now) {
+  if (!uses) return
+  await io.add('counters', keys.day, negate(uses.day), now)
+  if (keys.address) await io.add('counters', keys.address, negate(uses.address), now)
+}
 
 /**
  * Takes one of today's uses (the person's, and their network address's share when it is known) and
@@ -264,11 +280,13 @@ const negate = fields => Object.fromEntries(Object.entries(fields).map(([k, v]) 
  * hold aside on Cloud's day as guests' spend (agentGuestHeldMicros, then agentGuestMicros once recorded: record.mjs),
  * the count the free agent allowance's guestCloudMicrosPerDay bounds, so the start page's guests, from however many
  * networks, never cost more a day than all guests may (launch/caps review 2026-12-05).
- * → { ok: true, route: 'allowance', feature, field, keys, holdMicros, leftMicros, used: false, guestShare? }
+ * of: what the use is for (useMark). Asked for again on the same day it takes no second use, the person's or the address's
+ * (`uses` is null then, and nothing goes back when it fails); what it may spend is set aside as always.
+ * → { ok: true, route: 'allowance', feature, field, uses, keys, holdMicros, leftMicros, used: false, guestShare? }
  *   | { ok: false, code: 'used-up' | 'address' | 'paused' | 'guest-cloud' }
  */
-export async function holdAllowance(io, { feature, perDay, perAddress: addressCap = null, peoplePerAddress = PEOPLE_PER_ADDRESS, keys, ceilingMicros, estimateMicros, globalCap, guestCloudMicrosPerDay = null, now }) {
-  const field = allowanceField(feature)
+export async function holdAllowance(io, { feature, of = null, perDay, perAddress: addressCap = null, peoplePerAddress = PEOPLE_PER_ADDRESS, keys, ceilingMicros, estimateMicros, globalCap, guestCloudMicrosPerDay = null, now }) {
+  const field = allowanceField(feature), mark = useMark(feature, of)
   const need = Math.max(1, estimateMicros)
   // the guest allowance names its own share per address; the personalization allowance's is PEOPLE_PER_ADDRESS people's worth
   const perAddress = Number.isInteger(addressCap) && addressCap > 0 ? addressCap : perDay * peoplePerAddress
@@ -277,30 +295,30 @@ export async function holdAllowance(io, { feature, perDay, perAddress: addressCa
   for (let attempt = 0; attempt < 5; attempt++) {
     const [day, global, place, globalDay] = (await Promise.all([io.get('counters', keys.day), io.get('counters', keys.global),
       keys.address ? io.get('counters', keys.address) : null, guestShare ? io.get('counters', keys.globalDay) : null])).map(d => d || {})
-    if ((day[field] || 0) >= perDay) return refuse('used-up')
-    if (keys.address && (place[field] || 0) >= perAddress) return refuse('address')
+    const same = Boolean(mark) && day[mark] > 0
+    if (!same && (day[field] || 0) >= perDay) return refuse('used-up')
+    if (!same && keys.address && (place[field] || 0) >= perAddress) return refuse('address')
     const globalLeft = globalCap - (global.freeMicros || 0) - (global.heldMicros || 0)
     if (globalLeft < need) return refuse('paused')
     const guestCloudLeft = guestShare ? guestCloudMicrosPerDay - (globalDay.agentGuestMicros || 0) - (globalDay.agentGuestHeldMicros || 0) : Infinity
     if (guestCloudLeft < need) return refuse('guest-cloud')
     const hold = Math.max(1, Math.min(ceilingMicros, globalLeft, guestCloudLeft))
-    if (!await io.incIf('counters', keys.day, { [field]: 1 }, [{ sum: { [field]: 1 }, max: perDay - 1 }], now)) continue
-    if (keys.address && !await io.incIf('counters', keys.address, { [field]: 1 }, [{ sum: { [field]: 1 }, max: perAddress - 1 }], now)) {
-      await io.add('counters', keys.day, negate({ [field]: 1 }), now)
+    const uses = same ? null : { day: { [field]: 1, ...(mark && { [mark]: 1 }) }, address: { [field]: 1 } }
+    if (uses && !await io.incIf('counters', keys.day, uses.day, [{ sum: { [field]: 1 }, max: perDay - 1 }], now)) continue
+    if (uses && keys.address && !await io.incIf('counters', keys.address, uses.address, [{ sum: { [field]: 1 }, max: perAddress - 1 }], now)) {
+      await io.add('counters', keys.day, negate(uses.day), now)
       continue
     }
     if (guestShare && !await io.incIf('counters', keys.globalDay, { agentGuestHeldMicros: hold }, [{ sum: { agentGuestMicros: 1, agentGuestHeldMicros: 1 }, max: guestCloudMicrosPerDay - hold }], now)) {
-      await io.add('counters', keys.day, negate({ [field]: 1 }), now)
-      if (keys.address) await io.add('counters', keys.address, negate({ [field]: 1 }), now)
+      await returnUses(io, { uses, keys }, now)
       continue
     }
     if (!await io.incIf('counters', keys.global, { heldMicros: hold }, [{ sum: { freeMicros: 1, heldMicros: 1 }, max: globalCap - hold }], now)) {
-      await io.add('counters', keys.day, negate({ [field]: 1 }), now)
-      if (keys.address) await io.add('counters', keys.address, negate({ [field]: 1 }), now)
+      await returnUses(io, { uses, keys }, now)
       if (guestShare) await io.add('counters', keys.globalDay, { agentGuestHeldMicros: -hold }, now)
       continue
     }
-    return { ok: true, route: 'allowance', feature, field, keys, holdMicros: hold, leftMicros: hold, used: false, ...(guestShare && { guestShare: true }) }
+    return { ok: true, route: 'allowance', feature, field, uses, keys, holdMicros: hold, leftMicros: hold, used: false, ...(guestShare && { guestShare: true }) }
   }
   return refuse('used-up')
 }
@@ -316,8 +334,24 @@ export async function releaseAllowance(io, hold, { ok }, now) {
   hold.leftMicros = 0
   if (left) await io.add('counters', hold.keys.global, { heldMicros: -left }, now)
   if (left && hold.guestShare) await io.add('counters', hold.keys.globalDay, { agentGuestHeldMicros: -left }, now)
-  if ((!hold.used && (!ok || hold.ownServed === true)) || (!ok && hold.nothingMade === true)) {
-    await io.add('counters', hold.keys.day, { [hold.field]: -1 }, now)
-    if (hold.keys.address) await io.add('counters', hold.keys.address, { [hold.field]: -1 }, now)
+  if ((!hold.used && (!ok || hold.ownServed === true)) || (!ok && hold.nothingMade === true)) await returnUses(io, hold, now)
+}
+
+/**
+ * The uses of today taken for something that stopped part way and of which nothing is there any more (its server went away before
+ * the first part, or the person took it off again) go back to the person, each once.
+ *   day     the person's day row    stays(of) → whether that use counts: it is whole, a part of it is still there, or nobody can tell
+ * Only while nothing of the feature is being made for them (the caller holds their build's lock). The network address's count keeps
+ * it: the row does not say from which address it was taken.
+ * → how many went back
+ */
+export async function giveBackUnkept(io, { feature, day, stays }, now) {
+  const field = allowanceField(feature), start = `${field}_of_`
+  const row = (await io.get('counters', day)) || {}
+  let back = 0
+  for (const mark of Object.keys(row).filter((key) => key.startsWith(start) && row[key] > 0)) {
+    if (await stays(mark.slice(start.length)) !== false) continue
+    if (await io.incIf('counters', day, { [field]: -1, [mark]: -1 }, [{ sum: { [mark]: -1 }, max: -1 }, { sum: { [field]: -1 }, max: -1 }], now)) back += 1
   }
+  return back
 }

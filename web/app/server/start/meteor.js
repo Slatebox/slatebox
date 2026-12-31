@@ -17,9 +17,10 @@ import { messageFiles } from '../chat-files/meteor'
 import { resolveRequestConnection, surfaceOffFor } from '../methods/ai/ai-settings'
 import { draftForTile } from '../methods/workshops'
 import { markNothingMade, partMade, runAIAction } from '../metering/context.mjs'
-import { aiRefusal } from '../metering/meteor'
+import { aiRefusal, meterIo } from '../metering/meteor'
+import { giveBackUnkept } from '../metering/allowance.mjs'
 import { aiRefusalDetails } from '../metering/refusal-pay.mjs'
-import { COPY } from '../metering/policy.mjs'
+import { COPY, dayKey } from '../metering/policy.mjs'
 import { ESTIMATES } from '../metering/prices.mjs'
 import { oneAtATime } from '../common/turns.mjs'
 import { profileStore } from '../profile/meteor'
@@ -82,8 +83,8 @@ const refusing = (fn, words) => async (...args) => {
   try { return await fn(...args) } catch (error) { throw asRefusal(error, words) }
 }
 // A guest where no meter runs (so no guest allowance) reads the start page's own words, not the board builder's.
-async function allowedFor(user, feature) {
-  const refusal = await aiRefusal(user, feature)
+async function allowedFor(user, feature, sameUse = null) {
+  const refusal = await aiRefusal(user, feature, { sameUse })
   if (!refusal) return
   const message = refusal.code === 'guest' && user?.isAnonymous && refusal.message === COPY.guestAI ? START_WORDS.guestOnly : refusal.message
   throw Object.assign(new Error(message), { status: refusal.code === 'guest' ? 403 : 402, code: refusal.code, details: aiRefusalDetails(refusal) })
@@ -96,10 +97,10 @@ export function createAppStartTiles(shared) {
     loadUser,
     profile: profileStore,
     newId: () => Random.id(),
-    allowed: (user) => allowedFor(user, buildFeature(user)),
+    allowed: (user, of) => allowedFor(user, buildFeature(user), of),
     lock: lockOn('startTileAvailableAt', 300000),
     // one build is one metered action, whatever number of boards it drafts (each board's estimate set aside)
-    run: refusing((user, fn) => runAIAction({ feature: buildFeature(user), userId: user._id, estimateMicros: (ESTIMATES['personal.build'] ?? 5000) * 4, allOrNothing: true }, fn)),
+    run: refusing((user, fn, of) => runAIAction({ feature: buildFeature(user), userId: user._id, sameUse: of, estimateMicros: (ESTIMATES['personal.build'] ?? 5000) * 4, allOrNothing: true }, fn)),
     draft: refusing((input) => draftForTile(input), DRAFT_WORDS),
     partMade,
     library: { saveMade: (principal, input) => shared.library.saveMade(principal, input) },
@@ -128,6 +129,12 @@ async function talkOf(user, shareId) {
   const talk = access.slateBase?.options?.startTalk
   // openedAt: when the slate was made, for the time to its first change (talk-build.mjs)
   return talk && typeof talk === 'object' && talk.v === 1 ? { ...talk, openedAt: access.slateBase?.created ?? null } : null
+}
+// What is left of a talk's build on a slate of theirs: in the trash nothing is; null once it is gone for good, or is no talk.
+async function leftOf(user, shareId) {
+  const slate = await Slates.findOneAsync({ shareId, userId: user._id }, { fields: { 'options.startTalk': 1, deleted: 1, creative: 1, boards: 1 } })
+  const talk = slate?.options?.startTalk
+  return talk?.v === 1 ? { talk, boards: slate.deleted === true ? [] : slateBoards(slate).map(({ id }) => id) } : null
 }
 /**
  * The fallback board on a start conversation's slate (interview-core.mjs talkFallback, talk-build.mjs guestBoard): the
@@ -201,9 +208,11 @@ function createAppTalkBuild(shared) {
   return createTalkBuild({
     loadUser,
     talkOf,
-    allowed: (user) => allowedFor(user, buildFeature(user)),
+    allowed: (user, shareId) => allowedFor(user, buildFeature(user), `talk-${shareId}`),
+    unkept: (user, stays) => giveBackUnkept(meterIo, { feature: buildFeature(user), day: `user:${user._id}:${dayKey(Date.now())}`, stays }, Date.now()),
+    leftOf,
     lock: lockOn('startTileAvailableAt', 300000),
-    run: refusing((user, fn) => runAIAction({ feature: buildFeature(user), userId: user._id, estimateMicros: (ESTIMATES['personal.build'] ?? 5000) * 2, allOrNothing: true }, fn)),
+    run: refusing((user, fn, shareId) => runAIAction({ feature: buildFeature(user), userId: user._id, sameUse: `talk-${shareId}`, estimateMicros: (ESTIMATES['personal.build'] ?? 5000) * 2, allOrNothing: true }, fn)),
     draft: refusing((input) => draftForTile(input), DRAFT_WORDS),
     partMade,
     library: { saveMade: (principal, input) => shared.library.saveMade(principal, input) },

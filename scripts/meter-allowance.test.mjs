@@ -236,7 +236,7 @@ test('the meter records allowance use, charges nothing and shows it to operators
 
 test('the Mongo glue reads and passes the allowance; self-host has no meter, so nothing changes there', async () => {
   const meteor = read('web/app/server/metering/meteor.js')
-  assert.match(meteor, /allowanceToday: allowanceUsage\(day\)/)
+  assert.match(meteor, /allowanceToday: allowanceUsage\(day, same\)/)
   assert.match(meteor, /allowanceTaken: opts\.allowanceTaken \?\? null/)
   assert.match(meteor, /allowanceSpentMicros: totals\.allowanceMicros \|\| 0/)
   assert.match(meteor, /spentOn === 'free' \|\| spentOn === 'allowance'/)

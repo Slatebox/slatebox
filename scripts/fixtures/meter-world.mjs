@@ -57,13 +57,14 @@ export async function meterWorld({ keys = {}, wallet = null, globalMonth = 0, pe
     later: (fn, ms) => { waiting.push({ fn, ms }) },
   }
   const counter = key => stores.counters.get(key) || {}
-  const usage = (id = 'u1') => {
+  // same: { feature, of }, as meteor.js usageFor takes it
+  const usage = (id = 'u1', same = null) => {
     const m = counter(`user:${id}:${monthKey(clock())}`), d = counter(`user:${id}:${dayKey(clock())}`)
     return {
       aiActionsToday: d.aiActions || 0, freeMicrosToday: (d.freeMicros || 0) + (d.heldMicros || 0),
       aiMicrosMonth: (m.aiMicros || 0) + (m.heldAiMicros || 0), voiceMinutesMonth: m.voiceMinutes || 0, videoMinutesMonth: m.videoMinutes || 0,
       // as meteor.js usageFor reads it
-      allowanceToday: allowanceUsage(d),
+      allowanceToday: allowanceUsage(d, same),
       // the free agent allowance today (agent-allowance.mjs agentUsage)
       agentToday: agentUsage(d),
       // all Slatebox staff's spend and holds this month (meteor.js staffMonthMicros, staff.mjs)
@@ -135,7 +136,7 @@ export async function meterWorld({ keys = {}, wallet = null, globalMonth = 0, pe
       const w = stores.wallets.get('user:'+id)
       const decision = await routeWithPlans({
         kind: opts.kind, ...(team && { teamId: 't1' }), person: { id, anonymous: false, emailVerified: true, ...person }, keys: { personal: keys },
-        usage: usage(id), wallets: { personal: w ? { ...w, recentTopUpMicros: 0 } : null, ...(stores.wallets.has('org:t1') && { team: { ...stores.wallets.get('org:t1'), recentTopUpMicros: 0 } }) }, global: (({ monthFreeMicros, todayFreeMicros }) => ({ monthFreeMicros, todayFreeMicros }))(global()),
+        usage: usage(id, opts.sameUse && { feature: opts.feature, of: opts.sameUse }), wallets: { personal: w ? { ...w, recentTopUpMicros: 0 } : null, ...(stores.wallets.has('org:t1') && { team: { ...stores.wallets.get('org:t1'), recentTopUpMicros: 0 } }) }, global: (({ monthFreeMicros, todayFreeMicros }) => ({ monthFreeMicros, todayFreeMicros }))(global()),
         estimateMicros: opts.estimateMicros, countsAsDraft: opts.countsAsDraft, feature: opts.feature, settings, now: clock(),
         allowanceTaken: opts.allowanceTaken ?? null,
         // as meteor.js decide passes it: only server code sets it, for a paid plan's own feature

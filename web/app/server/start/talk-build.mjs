@@ -88,6 +88,9 @@ export function drawBriefOf(plan) {
 
 // What says that the agent did not come up with the board (draftBoards' gate; workshops.js draftForTile).
 const cannotDraft = (error) => ['weak_draft', 'draft_unavailable'].includes(String(error?.code ?? error?.error ?? '').replace(/-/g, '_'))
+// How long after its last sign of life (its start, a board put on the slate) a build may still be at work: as long as one board takes.
+const AT_WORK_MS = 300000
+
 /** A board's brief as the drawing of the same thing: its stages as columns of notes, its page as a list of notes. */
 const drawnInstead = (board) => {
   const brief = String(board.brief || '').replace(/[<>]/g, '').trim()
@@ -98,9 +101,11 @@ const drawnInstead = (board) => {
  * deps: {
  *   loadUser(userId) → { _id, isAnonymous? } | null
  *   talkOf(user, shareId) → options.startTalk of a slate they may write to (openedAt: when the slate was made), or null
- *   allowed(user)                    the build meter's refusal (before the lock), or resolves
+ *   allowed(user, shareId)           the build meter's refusal, or resolves. The rest of this slate's build is the same build
+ *   unkept?(user, stays) → how many  uses of today go back for builds that stopped part way: stays(of) → whether one counts
+ *   leftOf?(user, shareId) → { talk, boards: [ids] } | null   what is on a slate of theirs (nothing, in the trash), or nobody can tell
  *   lock(userId) → release() | null  one build at a time per person
- *   run(user, fn)                    one metered build
+ *   run(user, fn, shareId)           one metered build, of this slate's plan
  *   draft(input)                     workshops.js draftForTile
  *   library: { saveMade }
  *   connectedTools?(userId) → [{ name, cardId }]     fill?(principal, { shareId })   tool-boards/core.mjs
@@ -176,7 +181,7 @@ export function createTalkBuild(deps) {
     const boards = plan.boards.filter((board) => board.kind === 'component' || board.kind === 'grid')
     // boards already added in an earlier try that stopped part way stay; only the rest are drafted and added
     const there = (one) => (Array.isArray(one?.added) ? one.added.slice(0, boards.length) : [])
-    let added = there(talk)
+    let added = there(talk), placed = []
     // The talk is over: the slate says so before the lock is let go, so another press at this moment is told it is built.
     let name = '', namedFrom = '', renamed = false
     const close = async () => {
@@ -198,10 +203,11 @@ export function createTalkBuild(deps) {
         const seen = await deps.talkOf(user, shareId)
         if (seen?.state === 'built') return answerTo(seen, ask) ?? { boards: 0, drawBrief: null, built: true }
         added = there(seen)
+        placed = Array.isArray(seen?.placed) ? [...seen.placed] : []
         if (ask) await deps.setTalk(shareId, { building: ask })
         // (all of it is there: nothing is made, and the meter isn't asked)
         if (boards.length > added.length) try {
-          await deps.allowed(user)
+          await allowedNow(user, shareId)
         } catch (refusal) {
           // (a board of their own plan is there already: no other one stands in for it)
           const kept = user.isAnonymous && !added.length ? await guestBoard(principal, user, shareId, talk) : null
@@ -209,6 +215,7 @@ export function createTalkBuild(deps) {
           return kept
         }
         if (boards.length > added.length) await deps.run(user, async () => {
+          await deps.setTalk(shareId, { workedAt: now() })
           const facts = await deps.facts(user)
           const pending = boards.slice(added.length)
           await draftBoards(deps, {
@@ -217,22 +224,23 @@ export function createTalkBuild(deps) {
             onSaved: async (ids) => {
               if (stopped) throw fail(503, 'stopping', TILE_WORDS.busy)
               const itemId = ids.at(-1), put = (async () => {
-                await deps.addBoard({ principal, shareId, itemId, key: `talk-${shareId}-${added.length}-${itemId}` })
+                const { boardId = null } = (await deps.addBoard({ principal, shareId, itemId, key: `talk-${shareId}-${added.length}-${itemId}` })) ?? {}
                 added.push(itemId)
-                await deps.setTalk(shareId, { added: [...added] })
+                if (boardId) placed.push(boardId)
+                await deps.setTalk(shareId, { added: [...added], placed: [...placed], workedAt: now() })
               })()
               adding.add(put)
               try { await put } finally { adding.delete(put) }
             },
           })
-        })
+        }, shareId)
         await close()
       } catch (error) {
         // the plan's drawing goes ahead without a board the agent cannot draft, or the first board is drawn; what is not made is named to them
         // (the agent's own failure only: a refusal, a slate that is full or gone, is said as it is)
         const drawn = !stopped && !added.length && cannotDraft(error) ? drawBrief || drawnInstead(boards[0]) : ''
         if (!drawn) {
-          if (ask && !stopped) await deps.setTalk(shareId, { building: null }).catch(() => {})
+          if (!stopped) await deps.setTalk(shareId, { workedAt: null, ...(ask && { building: null }) }).catch(() => {})
           throw error
         }
         missing = (drawBrief ? boards : boards.slice(1)).map((board) => String(board.name || '').trim()).filter(Boolean)
@@ -252,6 +260,32 @@ export function createTalkBuild(deps) {
     const kind = opened > 0 ? firstChangeKind('talk', auto === true ? 'auto' : 'press', now() - opened) : null
     if (kind) deps.event?.(user, 'first-change', kind)
     return { boards: added.length, drawBrief, ...(design && { design }), ...(missing.length && { missing }), ...(renamed === true && { name, namedFrom }), ...(sources && { sources }) }
+  }
+
+  /**
+   * Whether they may build now. Refused, their builds of today that stopped part way are looked at once: one of which nothing is on its
+   * slate any more did not make anything, so it is not counted (its server went away, or they took its board off or threw the slate away).
+   */
+  async function allowedNow(user, shareId) {
+    try {
+      await deps.allowed(user, shareId)
+    } catch (refusal) {
+      const back = await deps.unkept?.(user, (of) => counts(user, of)).catch((error) => { console.error('[start] a build that made nothing could not be given back', error?.message); return 0 }) // eslint-disable-line no-console
+      if (!back) throw refusal
+      await deps.allowed(user, shareId)
+    }
+  }
+  /**
+   * Whether a build of today counts: it is whole, a board of it is still there, or it may be at work yet (its lock lasts five minutes
+   * from its start, a long build longer) or nobody can tell. of: what the meter knows it by.
+   */
+  async function counts(user, of) {
+    const left = of.startsWith('talk-') ? await deps.leftOf?.(user, of.slice(5)) : null
+    if (!left || left.talk?.state === 'built') return true
+    const { added = [], placed = [], workedAt = null } = left.talk ?? {}
+    if (workedAt && now() - workedAt < AT_WORK_MS) return true
+    // (a board put there a moment before its server went away is not on the talk's list yet)
+    return added.length ? added.length > placed.length || placed.some((id) => left.boards.includes(id)) : left.boards.length > 0
   }
 
   /** A guest refused at Build: the job board their words name, on this slate (once), and the way on. */

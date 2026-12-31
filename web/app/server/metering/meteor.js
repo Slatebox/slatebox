@@ -109,7 +109,8 @@ const ownKeysAvailable = async () => (await meterSettings()).ownKeys
 
 // ---------- reads ----------
 // pool: a Business team's pool (pool.mjs): the month is the team's counter, the day stays the person's.
-export async function usageFor(userId, now, pool = null) {
+// same: { feature, of }, an allowance's use taken for the thing asked for now (allowance.mjs allowanceUsage)
+export async function usageFor(userId, now, pool = null, same = null) {
   const monthId = pool?.id ? poolMonthKey(pool.id, now) : `user:${userId}:${monthKey(now)}`
   const dayId = `user:${userId}:${dayKey(now)}`
   const rows = await MeterTotals.find({ _id: { $in: [monthId, dayId] } }).fetchAsync()
@@ -120,7 +121,7 @@ export async function usageFor(userId, now, pool = null) {
     aiActionsToday: day.aiActions || 0, freeMicrosToday: (day.freeMicros || 0) + (day.heldMicros || 0),
     aiMicrosMonth: (month.aiMicros || 0) + (month.heldAiMicros || 0), voiceMinutesMonth: month.voiceMinutes || 0, videoMinutesMonth: month.videoMinutes || 0,
     // the personalization allowance's uses today (UTC), by feature (allowance.mjs)
-    allowanceToday: allowanceUsage(day),
+    allowanceToday: allowanceUsage(day, same),
     // the free agent allowance today: uses and spend (agent-allowance.mjs)
     agentToday: agentUsage(day),
   }
@@ -368,7 +369,7 @@ export async function seatFor(user, now = Date.now()) {
 // The team that may pay is the one the request is for (paying-team.mjs), never simply the current one.
 // call: a call that is running asks only what it began on, until it ends: its pool, or the balance that pays for its minutes
 // (recordCallMinutes charges that one, whatever has become of its slate or of its starter's teams since).
-export async function routeFor({ user: account, kind, feature, estimateMicros, minutes, running, countsAsDraft, allowanceTaken = null, shortMicros, planPaid = false, inside = false, joined = false, call = null, now = Date.now() }) {
+export async function routeFor({ user: account, kind, feature, estimateMicros, minutes, running, countsAsDraft, allowanceTaken = null, shortMicros, planPaid = false, inside = false, joined = false, sameUse = null, call = null, now = Date.now() }) {
   const settings = await meterSettings()
   const paid = await payerOf(account)
   // the account as the paying team sees it: every read of user.orgId below is that team
@@ -389,7 +390,7 @@ export async function routeFor({ user: account, kind, feature, estimateMicros, m
     payTeam ? walletState('org:' + payTeam, now, settings) : null,
   ])
   const usageOn = async (pool) => ({
-    ...(user ? await usageFor(user._id, now, pool) : {}),
+    ...(user ? await usageFor(user._id, now, pool, sameUse && { feature, of: sameUse }) : {}),
     // a staff account's requests are bounded by all staff's spend this month (staff.mjs)
     ...(user && isStaff(user, settings.staffDomains) && { staffMonthMicros: await staffMonthMicros(now) }),
   })
@@ -668,7 +669,7 @@ installMeter(createMeter({
   async decide(opts) {
     const userId = opts.userId ?? Meteor.userId()
     const user = userId && await Meteor.users.findOneAsync(userId, userFields)
-    const { decision, paid } = await routeFor({ user, kind: opts.kind, feature: opts.feature, estimateMicros: opts.estimateMicros, countsAsDraft: opts.countsAsDraft, allowanceTaken: opts.allowanceTaken ?? null, shortMicros: opts.shortMicros, planPaid: opts.planPaid === true, inside: opts.inside === true, joined: opts.joined === true })
+    const { decision, paid } = await routeFor({ user, kind: opts.kind, feature: opts.feature, estimateMicros: opts.estimateMicros, countsAsDraft: opts.countsAsDraft, allowanceTaken: opts.allowanceTaken ?? null, shortMicros: opts.shortMicros, planPaid: opts.planPaid === true, inside: opts.inside === true, joined: opts.joined === true, sameUse: opts.sameUse ?? null })
     return { decision, userId: user?._id ?? null, address: callerAddress(), paidTeam: paid }
   },
   credentials: (keyOwner, feature, userId) => credentialsFor(keyOwner, 'ai', feature, userId),
@@ -691,7 +692,7 @@ installMeter(createMeter({
 const guestMayAsk = feature => GUEST_FEATURES.includes(feature) || AGENT_FEATURES.includes(feature)
 
 // Whether this person can start an AI request now (used to offer AI drafting at all).
-export async function canStartAI(user, feature = 'workshop') {
+export async function canStartAI(user, feature = 'workshop', { sameUse = null } = {}) {
   if (!user) return false
   // A guest uses the agent only through the guest allowance (the start page's interview and its build) and the
   // free agent allowance (agent-allowance.mjs AGENT_FEATURES), and only where the meter runs: with no meter there
@@ -706,15 +707,15 @@ export async function canStartAI(user, feature = 'workshop') {
   }
   // inside a running action the route is already decided
   if (currentAIAction()) return true
-  const { decision } = await precheck(user, feature)
+  const { decision } = await precheck(user, feature, sameUse)
   return decision.ok
 }
 
 // The route before a request starts, as the meter will take it: the free agent allowance is not given to a
 // guest or an unconfirmed member whose network address is not known (meter-core.mjs), so it is not offered.
-async function precheck(user, feature) {
+async function precheck(user, feature, sameUse = null) {
   const estimateMicros = ESTIMATES[feature] ?? ESTIMATES.workshop
-  const first = await routeFor({ user, kind: 'ai', feature, estimateMicros })
+  const first = await routeFor({ user, kind: 'ai', feature, estimateMicros, sameUse })
   const agent = first.decision.ok && first.decision.route === 'allowance' && first.decision.allowance?.agent === true
   if (agent && first.decision.allowance.tier !== 'member' && !callerAddress()) return routeFor({ user, kind: 'ai', feature, estimateMicros, allowanceTaken: 'no-address' })
   return first
@@ -722,11 +723,12 @@ async function precheck(user, feature) {
 
 // Why this person cannot start an AI request now, in the meter's own words ({ code, message }),
 // or null when they can. A conversation shows this message as it is.
-export async function aiRefusal(user, feature = 'workshop') {
-  if (await canStartAI(user, feature)) return null
+// sameUse: what it is for, where a use of today may have been taken for it already (context.mjs runAIAction).
+export async function aiRefusal(user, feature = 'workshop', { sameUse = null } = {}) {
+  if (await canStartAI(user, feature, { sameUse })) return null
   if (!user || (user.isAnonymous && (!guestMayAsk(feature) || !meterOn()))) return { code: 'guest', message: COPY.guestAI }
   if (!meterOn()) return null
-  const { decision } = await precheck(user, feature)
+  const { decision } = await precheck(user, feature, sameUse)
   // a free allowance used up: the same next step the thrown refusal carries (refusalError); every caller passes all of
   // it on (refusal-pay.mjs aiRefusalErrorArgs, aiRefusalDetails)
   if (!decision.ok && decision.allowance === 'used-up') {

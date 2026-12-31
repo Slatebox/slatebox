@@ -90,7 +90,7 @@ export function showsAnswer(error) {
 // opts: { feature, estimateMicros?, kind? ('ai' | 'imageSearch' | 'imageGeneration'), countsAsDraft?,
 //         ceilingMicros? (a request priced whole may reach this, above its feature's ceiling), perCallMicros? (what an
 //         unanswered attempt is charged, for a request of many calls), fitsHold?, freeHoldMicros?, mostMicros?, allOrNothing?,
-//         untilShown?, apart?, designs? (what comes to nothing is never charged, and brakes the next: meter-core.mjs start) }
+//         untilShown?, apart?, sameUse?, designs? (what comes to nothing is never charged, and brakes the next: meter-core.mjs start) }
 // fitsHold: fn keeps every call inside what the action holds (call-budget.mjs), so estimateMicros is only what must be
 // left to start and the hold is ceilingMicros or whatever is left. freeHoldMicros: what it sets aside on the free agent
 // allowance, instead of ceilingMicros. Before it stops for want of money it asks for more (raiseAction), up to mostMicros.
@@ -107,6 +107,8 @@ export function showsAnswer(error) {
 // decides for itself.
 // apart: someone else pays for this part (a picture in a chat turn, when an own key covers only one of the two): a request
 // of its own inside the running one, which the meter routes like any other, so each payer is charged for their part only.
+// sameUse: a plain name of the thing being made ('talk-<slate>'), for a request a daily allowance of uses pays (allowance.mjs): asked for
+// again the same day because it stopped part way, it is the same use. Whoever names it sees to it that a whole one is not asked for again.
 // whenMade: { keepMs, what? }: the person is charged only when what fn made is put on a slate (when-made.mjs): never when it
 // throws, and never when nobody used its result within keepMs. Whoever puts it there settles its bill (currentAIAction().bill).
 // what: the text it is made from, as a hash (unmade-limit.mjs pausedFor).
