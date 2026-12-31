@@ -1,6 +1,6 @@
 // Every browser test in scripts/*.spec.mjs against one finished build, with a database and a relay of its own:
 //
-//   npm run test:browser:all -- <folder of the built app> [file ...]
+//   npm run browser:all -- <folder of the built app> [file ...]
 //
 // The app is started once for nearly all of them; the few that need another kind of server (a self-hosted one, a model,
 // a relay a test may stop) get a start of their own (scripts/lib/browser-files.mjs says which, scripts/lib/browser-app.mjs
@@ -74,7 +74,7 @@ async function main() {
     'limit-minutes': { type: 'string', default: '150' }, 'hold-while': { type: 'string' }, 'hold-minutes': { type: 'string', default: '360' }, list: { type: 'boolean' },
   } })
   const [folder, ...only] = positionals
-  if (!folder && !values.list) throw new Error('which build? npm run test:browser:all -- <folder of the built app>')
+  if (!folder && !values.list) throw new Error('which build? npm run browser:all -- <folder of the built app>')
   const { run: plan, left } = planOf(browserFiles(), { given: values, only: only.map((name) => name.replace(/^scripts\//, '').replace(/\.spec\.mjs$/, '')) })
   const saysLeft = () => { if (left.length) { console.log(`\nLeft out, with the reason (${left.length}):`); for (const { name, why } of left) console.log(`  ${name}: ${why}`) } }
   if (values.list) { for (const job of plan) console.log(`${job.tag} (${job.setup}${job.alone ? ', by itself' : ''}, ${job.minutes} min)`); saysLeft(); return 0 }

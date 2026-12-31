@@ -5,7 +5,7 @@
 // Only *.spec.mjs: the *.test.mjs files beside them are node:test files, which run when they are imported,
 // so without this Playwright loads all of them and never gets to the specs.
 //
-// All of them at once, against a built app that is started for them: npm run test:browser:all (scripts/browser-all.mjs).
+// All of them at once, against a built app that is started for them: npm run browser:all (scripts/browser-all.mjs).
 //
 // Pinned: @playwright/test (root package.json, exact). Its Chromium is installed once with `npx playwright install
 // chromium` (browser-nits, huddle-editors, present-words and stylebar-map-line-frame also need firefox, browser-nits

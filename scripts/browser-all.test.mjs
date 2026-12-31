@@ -1,4 +1,4 @@
-// npm run test:browser:all (scripts/browser-all.mjs) leaves no browser test file out unsaid: every *.spec.mjs is either in
+// npm run browser:all (scripts/browser-all.mjs) leaves no browser test file out unsaid: every *.spec.mjs is either in
 // its run or on the short list with a reason, a new one is in by itself, and a file that ran nothing is a failure.
 import assert from 'node:assert/strict'
 import test from 'node:test'
@@ -15,14 +15,14 @@ const root = fileURLToPath(new URL('..', import.meta.url))
 const files = browserFiles()
 const everything = Object.fromEntries(Object.values(WHEN_GIVEN).map(({ option }) => [option, 'given']))
 
-test('every browser test file is run by test:browser:all or on its list with a reason', () => {
-  assert.equal(JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts['test:browser:all'], 'node scripts/browser-all.mjs')
+test('every browser test file is run by browser:all or on its list with a reason', () => {
+  assert.equal(JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts['browser:all'], 'node scripts/browser-all.mjs')
   const { run, left } = planOf(files, { given: everything })
   const known = new Set([...run, ...left].map(({ name }) => name))
   // wherever in the repository it stands: only scripts/ itself is read by the command
   const there = globSync('{scripts,enterprise,packages,integrations,self-host,web/app/{imports,server,client}}/**/*.spec.{mjs,js,ts}', { cwd: root, exclude: (path) => /(^|\/)(node_modules|local|dist)$/.test(typeof path === 'string' ? path : path.name) })
   const missed = there.filter((path) => path !== `scripts/${basename(path)}` || !known.has(basename(path, '.spec.mjs')))
-  assert.deepEqual(missed, [], 'npm run test:browser:all runs scripts/*.spec.mjs: move the file there, or name it in scripts/lib/browser-files.mjs with the reason')
+  assert.deepEqual(missed, [], 'npm run browser:all runs scripts/*.spec.mjs: move the file there, or name it in scripts/lib/browser-files.mjs with the reason')
   assert.deepEqual(left.map(({ name }) => name), Object.keys(NOT_RUN).sort())
   assert.ok(left.length <= 8, 'the list of files that cannot run stays short')
   for (const { name, why } of [...left, ...Object.values(WHEN_GIVEN)]) assert.match(why, /^needs .{10,}/, `${name}: say what it needs`)
@@ -40,7 +40,9 @@ test('a new file is in by itself, and its own needs are looked at', () => {
 
 test('no file in the run skips itself for want of something its start does not give', () => {
   const at = Object.fromEntries(['app', 'relay', 'mongo', 'control', 'mcp', 'model', 'shapes', 'cloud', 'before', 'behind'].map((name, n) => [name, 46000 + n]))
-  const always = ['SLATEBOX_CHROMIUM', 'SLATEBOX_MARK_PAID', 'SLATEBOX_MONGO', 'SLATEBOX_ORIGIN', 'SLATEBOX_PROMOTE', 'SLATEBOX_RELAY']
+  const always = ['SLATEBOX_CHROMIUM', 'SLATEBOX_LIVE_MONGO_URL', 'SLATEBOX_MARK_PAID', 'SLATEBOX_MONGO', 'SLATEBOX_ORIGIN', 'SLATEBOX_PROMOTE', 'SLATEBOX_RELAY']
+  const starter = readFileSync(new URL('./lib/browser-app.mjs', import.meta.url), 'utf8')
+  for (const name of always) assert.ok(starter.includes(` ${name}: `), `${name} is not given by the starter`)
   const wanting = planOf(files, { given: everything }).run.flatMap(({ name, setup }) => {
     const gives = [...always, ...Object.keys(SETUPS[setup].spec?.(at) ?? {})]
     return neededBy(textOf(name)).filter((need) => !gives.includes(need)).map((need) => `${name}: ${need}`)

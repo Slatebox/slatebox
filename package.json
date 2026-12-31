@@ -116,7 +116,7 @@
     "test:sign-on:live": "SLATEBOX_MULTI_TEAM=1 SLATEBOX_PROBE_IDP=1 SLATEBOX_LIVE_HOST=localhost node scripts/run-live.mjs scripts/team-delete-sign-on.live.test.mjs scripts/linked-owner-passkey.live.test.mjs",
     "test:sign-on-only:live": "SLATEBOX_LIVE_SSO_ONLY=1 SLATEBOX_MULTI_TEAM=1 SLATEBOX_PROBE_IDP=1 SLATEBOX_LIVE_HOST=localhost node scripts/run-live.mjs scripts/team-delete-sign-on.live.test.mjs scripts/linked-owner-passkey.live.test.mjs",
     "test:shared-links": "node --import ./scripts/one-engine.mjs --import ./scripts/enterprise-resolve.mjs --test --test-concurrency=1 scripts/held-tools.test.mjs scripts/shared-links-hidden-deck.test.mjs scripts/shared-links-versions.test.mjs scripts/shared-picture.test.mjs scripts/slate-own-picture.test.mjs scripts/shared-links-design.test.mjs scripts/shared-links-quiz.test.mjs scripts/shared-links-files.test.mjs scripts/shared-links.test.mjs scripts/shared-links-actions.test.mjs scripts/shared-links-counting.test.mjs scripts/link-tools.test.mjs scripts/shared-links-life.test.mjs scripts/shared-link-page.test.mjs scripts/shared-links-share-window.test.mjs scripts/shared-links-app.test.mjs",
-    "test:browser:all": "node scripts/browser-all.mjs"
+    "browser:all": "node scripts/browser-all.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.66.0",

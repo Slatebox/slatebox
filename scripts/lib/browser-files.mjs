@@ -1,4 +1,4 @@
-// Which browser test files `npm run test:browser:all` runs, on what kind of app, and which it does not run and why.
+// Which browser test files `npm run browser:all` runs, on what kind of app, and which it does not run and why.
 // Every scripts/*.spec.mjs is in by itself: a new file needs a line here only when it cannot use the ordinary app, takes
 // longer than MINUTES, or cannot run at all. scripts/browser-all.test.mjs (test:groups) keeps these lists true.
 import { readdirSync, readFileSync } from 'node:fs'
