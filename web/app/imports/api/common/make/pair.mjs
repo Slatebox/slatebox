@@ -83,7 +83,11 @@ const WHO = /^\s+\p{L}+\s+(?:(?:the|our|my|all|das|die|den|unser\p{L}*|el|la|los
 // a number, a day, a place, an address or a price; and what is in it or free: words that may be the design's though no comma parts them
 const FACT = /[\d@$€£"“”„«»]|\p{L}\.\p{L}|(?<!\p{L})(?:at|in|im|bei|en|à)(?!\p{L})|(?<!\p{L})(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|(?:mon|diens|donners|frei|sams|sonn)tag|mittwoch|lunes|martes|miércoles|jueves|viernes|sábado|domingo|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|tomorrow|tonight|morgen|mañana|demain)s?(?!\p{L})/iu
 const SAYS = /(?<!\p{L})(?:contain|allerg|traces?|warn|enth[aä]lt|spuren|contien|trazas|free|gratis|gratuit|kostenlos|(?:that|is|are|was|has|have|says?|notes?|notices?|reading|dass|ist|sind|hat|hinweis|que|es|son|hay|nota|est|sont)(?!\p{L}))/iu
-const HOLDS = /(?<!\p{L})(?:with|mit|con|avec)(?!\p{L})/iu, STOP = /\s*[\n\r]|[,;:(]|\s[-–—]\s/u, MORE = new RegExp(`(?<!\\p{L})${AND.replace('|,|;', '')}(?!\\p{L})`, 'iu')
+// what is eaten and who may not: the design's, and nobody has to put a comma before it
+const FOOD = /(?<!\p{L})(?:(?:pea|wal|hazel)?nuts?|almonds?|milk|dairy|eggs?|wheat|soy|sesame|gluten\p{L}*|la[ck]tos\p{L}*|vegan\p{L}*|vegetari\p{L}*|végan\p{L}*|végétari\p{L}*|halal|kosher|koscher|\p{L}*n(?:uss|üsse|üssen)|mandeln?|milch|eier|nuez|nueces|cacahuetes?|almendras?|leche|huevos?|noix|noisettes?|arachides?|amandes?|lait|œufs?)(?!\p{L})/iu
+const HOLDS = /(?<!\p{L})(?:with|mit|con|avec)(?!\p{L})/iu, STOP = /\s*[\n\r]|[,;:(]|\s*[-–—](?=\s)/u
+// any other mark: a stroke, a bullet, a small picture. What it parts nobody can say
+const MARK = /[^\p{L}\p{M}\p{N}\s'’./-]|(?<!\p{L})\/|\/(?!\p{L})/u, MORE = new RegExp(`(?<!\\p{L})${AND.replace('|,|;', '')}(?!\\p{L})`, 'iu')
 /** Where the nth letter of a text stands, spaces not counted: the same place in their text as typed and with its spaces made one. */
 function placeOf(text, nth) {
   let at = 0
@@ -114,8 +118,10 @@ export function besideOf(text) {
   const first = END.test(before), head = before.replace(first ? END : /$^/, '').trimEnd().replace(/[,;]$/, ''), carried = about && !(first && (ABOUT_IT.test(head) || FACT.test(head)))
   // ("a budget of $200": the amount is the budget's)
   const facts = /budgets?$/i.test(noun) ? clause.replace(/^\s+(?:of|von|de)\s+[$€£]?\s?\d[\d.,]*\s?(?:[$€£]|dollars?|euros?|pounds?)?/iu, ' ') : clause
-  const doubt = list || /^[:(]/.test(beyond) || (!carried && (MORE.test(clause) || SAYS.test(clause) || FACT.test(facts) || clause.trim().split(/\s+/).length > 9))
-  const name = !doubt ? clause : SAYS.test(clause) ? '' : clause.slice(0, Math.min(...[HOLDS, MORE].map((sign) => sign.exec(clause)?.index ?? clause.length))).trimEnd()
+  // (words right behind "for the team" with no mark between, as one dictates: nobody can say whose they are)
+  const behind = WHO.test(clause) && clause.replace(WHO, '').trim()
+  const doubt = list || Boolean(behind) || /^[:(]/.test(beyond) || (!carried && (MORE.test(clause) || SAYS.test(clause) || FOOD.test(clause) || FACT.test(facts) || MARK.test(facts) || clause.trim().split(/\s+/).length > 9))
+  const name = !doubt ? clause : SAYS.test(clause) || FOOD.test(clause) || MARK.test(facts) ? '' : clause.slice(0, Math.min(...[HOLDS, MORE].map((sign) => sign.exec(clause)?.index ?? clause.length))).trimEnd()
   // (designNamed knows a design by its English name)
   const answer = (words) => (designNamed(words) || !/^(?:an?|another|one|some)\s/i.test(noun) ? { part: `${noun}${name}`.replace(/\s+/g, ' '), text: words.trim() } : null)
   if (doubt) return answer(said)

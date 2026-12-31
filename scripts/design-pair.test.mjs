@@ -229,3 +229,12 @@ test('the half that asks for the board is cut out of their own words, or not at 
     ['a flyer and a board with the jobs and a poster for the door', null],
   ]) assert.equal(workPart(said), part, said)
 })
+
+test('words behind "for the team" with no mark between, as one dictates them, stay on the flyer', () => {
+  for (const [said, theirs] of [
+    ['make a flyer for our bake sale and a task board for the team cakes four dollars each', 'cakes four dollars each'],
+    ['make a flyer for our bake sale and a task board for the team dogs welcome', 'dogs welcome'],
+    ['mach einen Flyer für unser Hoffest und ein Board für das Team nur Barzahlung', 'nur Barzahlung'],
+  ]) { const beside = besideOf(said); assert.ok(beside.text.includes(theirs), said) }
+  assert.equal(besideOf('Make a flyer for our bake sale and a task board for the team').text, 'Make a flyer for our bake sale')
+})

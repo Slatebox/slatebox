@@ -99,5 +99,14 @@
   {"said":"Make a task board for the team and a flyer for our bake sale, everything contains nuts","flyer":"Make a flyer for our bake sale, everything contains nuts","named":"a task board for the team"},
   {"said":"Make a flyer for our bake sale and a task board for the team. Everything contains nuts.","flyer":"Make a flyer for our bake sale. Everything contains nuts.","named":"a task board for the team"},
   {"said":"Make a flyer for our bake sale on May 8 and a board with bake, print, clean","flyer":"as it is","named":"a board"},
-  {"said":"Make a flyer for our opening and a board with the jobs until then","flyer":"Make a flyer for our opening","named":"a board with the jobs until then"}
+  {"said":"Make a flyer for our opening and a board with the jobs until then","flyer":"Make a flyer for our opening","named":"a board with the jobs until then"},
+  {"said":"Make a flyer for our bake sale on May 8 and a task board for the team made with peanuts","flyer":"as it is","named":"a task board"},
+  {"said":"Make a flyer for our bake sale on May 8 and a task board for the team vegan cakes too","flyer":"as it is","named":"a task board"},
+  {"said":"Make a flyer for our bake sale on May 8 and a task board for the team • bring cash only","flyer":"as it is","named":"a task board"},
+  {"said":"Make a flyer for our bake sale on May 8 and a task board for the team / rain or shine","flyer":"as it is","named":"a task board"},
+  {"said":"Make a flyer for our bake sale on May 8 and a task board for the team- no dogs","flyer":"Make a flyer for our bake sale on May 8- no dogs","named":"a task board for the team"},
+  {"said":"Make a task board for the team made with egg and a flyer for our bake sale on May 8","flyer":"as it is","named":"a task board"},
+  {"said":"Mach einen Flyer für unser Fest am 8. Mai und eine Checkliste für das Team mit Erdnüssen gebacken","flyer":"as it is","named":"eine Checkliste"},
+  {"said":"Haz un volante para nuestra feria y una lista de tareas para el equipo hecho con cacahuete","flyer":"as it is","named":"una lista de tareas"},
+  {"said":"Fais un flyer pour notre fête et un tableau pour l'équipe fait avec arachides","flyer":"as it is","named":"un tableau"}
 ]
