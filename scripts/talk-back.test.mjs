@@ -83,6 +83,11 @@ test('the agent says what it changed and why, in the same call; machine words an
   assert.equal(tellOf('I moved the notes to x: 400. The heading is larger now'), 'The heading is larger now.')
   assert.equal(tellOf('Warming has reached about 1.2 degrees, so that comes first.'), 'Warming has reached about 1.2 degrees, so that comes first.')
   assert.equal(tellOf('I called applyOperations with 12 operations.'), '')
+  // (TEST, 2026-12-31: there was nothing to keep or discard, the drawing had landed)
+  assert.equal(tellOf('I\u2019ve drawn the five parts, and the order flow underneath \u2014 you can keep or discard the preview.'), 'I\u2019ve drawn the five parts, and the order flow underneath.')
+  assert.equal(tellOf('The steps run left to right. You can keep or discard it.'), 'The steps run left to right.')
+  assert.equal(tellOf('Two bins say what you can keep and what goes to the shredder.'), 'Two bins say what you can keep and what goes to the shredder.')
+  assert.equal(tellOf('The table shows what you can keep or discard after a year.'), 'The table shows what you can keep or discard after a year.')
   assert.equal(tellOf('Your changes have been saved.'), '')
   // the person's own subject may hold those words
   const theater = 'The program for the theater evening now starts with the welcome.'

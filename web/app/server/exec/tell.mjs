@@ -17,10 +17,14 @@ const said = (word, theirs) => new RegExp(`\\b${word.toLowerCase().replace(/s$/,
 const EMPTY = /^(?:sure|certainly|of course|absolutely|great(?: question| idea)?|happy to help|here you go|done|all set|i hope|let me know|feel free|would you like|do you (?:like|want)|how does (?:this|that))\b[^.!?…]*[.!?…]*$/i
 const CLAIMS = /\b(?:has|have|is|are|was|were|i(?:'|’)?ve|i)\s+(?:now\s+|been\s+|already\s+)*(?:saved|kept|published)\b/i
 
+// Keep and Discard are said by the card when something waits, and what lands on an empty slate has neither ("you can keep or discard the preview. It's on your slate now.")
+const OFFER = '(?:you can|you may|please)\\s+(?:now\\s+|then\\s+|either\\s+)?(?:keep|review|accept)\\b[^.!?…]{0,60}\\b(?:discard|the preview)\\b[^.!?…]{0,30}'
+const CHOICE = new RegExp(`(?:\\s*[—–;,:-]\\s*(?:(?:and|so)\\s+)?|\\s+(?:and|so)\\s+)${OFFER}(?=[.!?…]|$)|(?<=^|[.!?…]\\s)${OFFER}(?:[.!?…]+\\s*|$)`, 'gi')
+
 /** That as it is shown: plain words, whole sentences, at most TELL_MOST characters; '' when nothing of it can be. theirs: what the person said, and the words of the notes. */
 export function tellOf(words, theirs = '') {
   if (typeof words !== 'string') return ''
-  const plain = words.replace(/[*_`#]+/g, '').replace(/\s+/g, ' ').trim()
+  const plain = words.replace(/[*_`#]+/g, '').replace(CHOICE, '').replace(/\s+/g, ' ').trim()
   const sentences = plain.match(/[^.!?…。！？]+(?:[.!?…。！？]+["”’)]*(?=\s|$|[^\d\s])|[.!?…。！？]+(?=\d)|$)/g) ?? []
   // ("2.5 degrees" is no end of a sentence)
   const joined = sentences.reduce((all, one) => { if (all.length && /\d[.]$/.test(all.at(-1)) && /^\d/.test(one)) all[all.length - 1] += one; else all.push(one); return all }, []).map((one) => one.trim()).filter(Boolean)
