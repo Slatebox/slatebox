@@ -187,7 +187,7 @@
     "@babel/core": "^7.29.17",
     "@babel/plugin-transform-private-methods": "^7.29.17",
     "concurrently": "^10.1.0",
-    "eslint": "^8.56.0",
+    "eslint": "^10.17.0",
     "eslint-config-airbnb": "^19.0.4",
     "eslint-config-prettier": "^10.2.0",
     "eslint-plugin-import": "^2.31.0",
