@@ -10,7 +10,7 @@ import { takenDown } from '../common/slate-closed.mjs'
 import { runPlan } from '../common/slate-operation-runs.mjs'
 import { exportForSave, ownMeanwhile } from './saveSlateLite'
 import { drawStored, madeBy } from './drawStored.mjs'
-import { runDrawn } from './keptElsewhere.mjs'
+import { runDrawn, runFetched } from './keptElsewhere.mjs'
 
 /** How long the feed has, counted while the page is looked at and connected; and how long what was drawn here after that has. */
 export const FEED_MS = 3000
@@ -59,14 +59,16 @@ async function untilThere(look, ms, closed = () => false) {
 export async function standsHere({ shareId, slate, kept, ids = null, lines = 0, again = null, ms = FEED_MS }) {
   if (!slate) return { notes: null, lines: null }
   const engine = slate.v2 ?? slate, from = Date.now()
-  let want = ids?.length ? ids : null, held = kept
-  const runs = () => (held?.revisions ?? []).map((revision) => SlateOperationRuns.findOne({ slateShareId: shareId, revision })).filter(Boolean)
+  let want = ids?.length ? ids : null, held = kept, fetched = false
+  const runs = () => (held?.revisions ?? []).flatMap((revision) => SlateOperationRuns.find({ slateShareId: shareId, revision }).fetch())
+  // (a long edit comes in parts, one after the other: what it made is known once the last of them is here)
+  const isCut = (came) => came.some(({ revision, parts = 1 }) => came.filter((one) => one.revision === revision).length < parts)
   const did = ownMeanwhile(slate)
   const look = () => {
     // (what it made is what its own edit says, once that is here: an infographic's preview may be told as a blank page)
-    const made = runs().flatMap((run) => madeBy(runPlan(run)))
-    if (made.length) want = made
-    const now = standing(engine, want), whole = now.notes.length > 0 && (!want || now.notes.length === want.length)
+    const came = runs(), made = came.flatMap((run) => madeBy(runPlan(run))), cut = !fetched && isCut(came)
+    if (made.length && !isCut(came)) want = made
+    const now = standing(engine, want), whole = now.notes.length > 0 && (want ? now.notes.length === want.length : !cut)
     return { ...now, whole, all: whole && now.lines >= lines }
   }
   const first = await untilThere(look, ms, () => takenDown(slate))
@@ -97,6 +99,7 @@ export async function standsHere({ shareId, slate, kept, ids = null, lines = 0, 
     const names = (stored ?? []).map(idOf).filter((id) => !want || want.includes(id))
     if (names.length) {
       want = names
+      fetched = true
       await untilThere(look, ms, () => takenDown(slate)) // eslint-disable-line no-await-in-loop
       if (takenDown(slate)) return left
       if (standing(engine, want).notes.length) end = last ? 'again' : 'drawn'
@@ -113,7 +116,7 @@ export async function standsHere({ shareId, slate, kept, ids = null, lines = 0, 
   }
   if (takenDown(slate)) return left
   // (its edit is on this page, by this road too: a save says so, or the server takes the notes for somebody else's and an Undo is taken back)
-  if (whole()) for (const revision of held?.revisions ?? []) runDrawn(slate, revision, true)
+  if (whole()) for (const revision of held?.revisions ?? []) (fetched ? runFetched : runDrawn)(slate, revision, true)
   const went = { how, end, waitedMs: Date.now() - from }
   // Numbers alone, for the server's own count (server/metrics/connection-metrics.mjs): which of these it was, and how long they waited.
   Meteor.callAsync(CONSTANTS.methods.connection.report, { landing: { ...went, notes: want?.length ?? 0, here: standing(engine, want).notes.length } }).catch(() => {})

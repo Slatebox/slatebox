@@ -76,7 +76,7 @@ export function runsSince(shareId, since, now = Date.now) {
 export const OPENED_BEFORE = 'opened-before'
 
 /**
- * What a canvas is sent of a run. Someone who may only read the slate is not sent the words the person gave the agent,
+ * What a canvas is sent of a run. parts: how many runs of this revision there are, where it is more than one. Someone who may only read the slate is not sent the words the person gave the agent,
  * nor the notes an undo put back as they were stored (putBack): its plan draws what a reader sees.
  */
 export function runFields(canEdit) {
@@ -85,6 +85,7 @@ export function runFields(canEdit) {
     plan: 1,
     fullPlan: 1,
     revision: 1,
+    parts: 1,
     createdAt: 1,
     // (whose change it is, for somebody writing in a note it takes away: client/noteGone.js)
     ...(canEdit ? { userMessage: 1, putBack: 1, 'agent.name': 1 } : {}),

@@ -67,6 +67,6 @@ test('the page takes the revision when the last run is drawn, and says it is beh
 
 test('the listener reports a run only when the whole of it was drawn, and the canvas shows the notice by the hook', () => {
   const app = (path) => readFileSync(new URL('../web/app/imports/ui/' + path, import.meta.url), 'utf8')
-  assert.match(app('components/SlateOperationListener.jsx'), /if \(plan === runPlan\(run\) && outcome === 'finished'\) runDrawn\(slate, run\.revision, own\)/)
+  assert.match(app('components/SlateOperationListener.jsx'), /if \(plan === runPlan\(run\) && outcome === 'finished'\) partDrawn\(slate, run, own\)/)
   assert.match(app('pages/Canvas.jsx'), /const newerDrawing = useKeptElsewhere\(\{/)
 })

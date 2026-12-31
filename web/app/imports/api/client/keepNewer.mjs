@@ -17,7 +17,7 @@ import { notesNamed } from '../common/own-words.mjs'
 import { baseWith, CHECKED, checkedName, checkedOf, ROOM_LIMITS, stillShown } from '../common/room-check.mjs'
 import { ownPatch } from '../common/heard-changes.mjs'
 import { baseStandsOn, foldIntoBase, propertiesOf, savePatch } from '../common/slate-save-patch.mjs'
-import { runDrawn } from './keptElsewhere.mjs'
+import { partDrawn } from './keptElsewhere.mjs'
 import { getOpenPage } from './offlineDevice'
 import { askedAt } from './ownRuns.mjs'
 import { drawnOn, drewChange, exportForSave, lacking, unansweredFor } from './saveSlateLite.js'
@@ -693,6 +693,6 @@ export async function holdBack({ slate, plan, run, own, ask, edits, queue }) {
   follow().catch((error) => console.warn('An agent\'s edit was not compared:', error?.message ?? error)) // eslint-disable-line no-console
   if (cut.plan.operations.length) return cut.plan
   // (nothing else in it: the page has it)
-  runDrawn(slate, run.revision)
+  partDrawn(slate, run)
   return null
 }

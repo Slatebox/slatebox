@@ -10,7 +10,7 @@ import test, { beforeEach } from 'node:test'
 
 const APP = new URL('../web/app/imports/', import.meta.url).href
 const world = globalThis.__stands = { observer: null, runs: [], call: null, draw: null, connected: true }
-const RUNS = 'export const SlateOperationRuns = { find: () => ({ observe(observer) { globalThis.__stands.observer = observer; return { stop() {} } } }), findOne: ({ revision }) => globalThis.__stands.runs.find((run) => run.revision === revision) }'
+const RUNS = 'export const SlateOperationRuns = { find: ({ revision }) => ({ fetch: () => globalThis.__stands.runs.filter((run) => run.revision === revision), observe(observer) { globalThis.__stands.observer = observer; return { stop() {} } } }) }'
 const STANDINS = {
   react: 'export default { useMemo: (make) => make(), useCallback: (one) => one, useRef: (current) => ({ current }), useEffect: (run) => { run() } }',
   'meteor/meteor': `const w = globalThis.__stands
@@ -45,7 +45,7 @@ const { savePatch } = await import('../web/app/imports/api/common/slate-save-pat
 const { showingPreview } = await import('../web/app/imports/api/common/conversation-preview.mjs')
 const { withStored } = await import('../web/app/imports/api/client/drawStored.mjs')
 const { standsHere } = await import('../web/app/imports/api/client/standsHere.mjs')
-const { ownRunsDrawn } = await import('../web/app/imports/api/client/keptElsewhere.mjs')
+const { ownRunsDrawn, runsDrawn } = await import('../web/app/imports/api/client/keptElsewhere.mjs')
 const { expectOwnRuns } = await import('../web/app/imports/api/client/ownRuns.mjs')
 const { keptReply } = await import('../web/app/imports/api/common/chat-words.mjs')
 
@@ -296,6 +296,72 @@ test('... and where each reading is overtaken, or the next one fails, it ends: t
     nothingToSave()
   }
 })
+
+// (as the server sends an import, or an undo, of more than 50 operations: one revision, a run for each part. slate-import-core.mjs)
+const inParts = (run, n) => {
+  const { operations } = run.plan, at = (i) => Math.floor((i * operations.length) / n)
+  return Array.from({ length: n }, (_, i) => ({ ...run, _id: `${run._id}-${i}`, parts: n, plan: { ...run.plan, operations: operations.slice(at(i), at(i + 1)) } }))
+}
+const many = ['a', 'b', 'c', 'd', 'e', 'f']
+const long = () => ({ message: 'Drew it.', operations: [...many.map((id, i) => add(id, i * 200)), ...many.slice(1).map((id, i) => ({ kind: 'connect_nodes', from: { ids: [many[i]] }, to: { ids: [id] } }))] })
+for (const n of [2, 4, 7]) {
+  test(`an edit of one's own in ${n} parts is drawn whole, for its person and on a teammate's page, and the page has it once the last is drawn`, async () => {
+    for (const own of [true, false]) {
+      open()
+      const run = save(long()), parts = inParts(run, n)
+      if (own) expectOwnRuns(slate, Promise.resolve({ revision: run.revision }), (one) => one.revision)
+      send(parts[0])
+      await until(() => slate.steps.length === 1)
+      await wait(60)
+      assert.equal(runsDrawn(slate).has(run.revision), false, 'not yet: the rest is on its way')
+      assert.equal(ownRunsDrawn(slate).has(run.revision), own, 'whose it is, is known: an Undo now takes back what stands')
+      parts.slice(1).forEach(send)
+      await until(() => runsDrawn(slate).has(run.revision))
+      assert.deepEqual([here(), lines().length], [many, 5])
+      assert.deepEqual(slate.steps, parts.map(() => (own ? 'own' : 'others')))
+      nothingToSave()
+      send(parts[1]) // (told once more, as after a lost connection)
+      await wait(40)
+      assert.deepEqual([here(), lines().length], [many, 5])
+    }
+  })
+  test(`... taken off again before its ${n} parts came: it stays off`, async () => {
+    open()
+    const run = save(long()), kept = { revisions: [run.revision], nativeConversationRevision: 1 }
+    expectOwnRuns(slate, Promise.resolve(kept), (one) => one.revisions)
+    assert.equal((await lands({ ids: many, lines: 5 })).notes, 6)
+    slate.set({ ...slate.saved(), nodes: [] }) // (Undo)
+    inParts(run, n).forEach(send)
+    await wait(120)
+    assert.deepEqual(here(), [])
+  })
+  test(`... and what is said counts all ${n} parts: where the line is lost after the first, the rest is fetched, and drawn once`, async () => {
+    for (const ids of [many, null]) {
+      open()
+      const run = save(long()), parts = inParts(run, n), kept = { revisions: [run.revision], nativeConversationRevision: 1 }
+      expectOwnRuns(slate, Promise.resolve(kept), (one) => one.revisions)
+      send(parts[0])
+      const said = await lands({ ids, lines: 5 })
+      assert.deepEqual([said.notes, said.lines, said.end], [6, 5, 'drawn'])
+      parts.slice(1).forEach(send)
+      await wait(80)
+      assert.deepEqual([here(), lines().length], [many, 5])
+      nothingToSave()
+    }
+  })
+  test(`... and where the slate could not be read either, its ${n} parts are drawn when they come`, async () => {
+    open()
+    const run = save(long()), parts = inParts(run, n), kept = { revisions: [run.revision], nativeConversationRevision: 1 }
+    expectOwnRuns(slate, Promise.resolve(kept), (one) => one.revisions)
+    server.reads = false
+    send(parts[0])
+    const said = await lands({ ids: many, lines: 5, ms: 60 })
+    assert.ok(said.notes < 6 && said.end === 'failed', JSON.stringify(said))
+    parts.slice(1).forEach(send)
+    await until(() => runsDrawn(slate).has(run.revision))
+    assert.deepEqual([here(), lines().length], [many, 5])
+  })
+}
 
 test('notes that stood and went again, with nobody taking them away, are drawn again', async () => {
   open()

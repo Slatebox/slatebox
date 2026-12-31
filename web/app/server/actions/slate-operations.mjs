@@ -490,6 +490,7 @@ export async function applyToCanvas(principal, input, { deps, mode, now, idempot
   const [first, ...more] = taken
     ? taken.runs.map(({ plan: made, ...part }) => ({ ...splitRun(made, result.slate), ...part }))
     : [{ ...splitRun(result.materializedPlan, result.slate) }]
+  const parts = more.length ? { parts: more.length + 1 } : {}
   await deps.operationRuns.insertAsync(receiptWith({
     userId: principal.userId,
     tokenId: principal.tokenId,
@@ -497,6 +498,7 @@ export async function applyToCanvas(principal, input, { deps, mode, now, idempot
     slateShareId: slate.shareId,
     idempotencyKey: idempotencyKey || null,
     revision: saved.revision,
+    ...parts,
     ...first,
     userMessage,
     report: result.report,
@@ -515,7 +517,7 @@ export async function applyToCanvas(principal, input, { deps, mode, now, idempot
     const at = now() + index + 1
     await deps.operationRuns.insertAsync({
       userId: principal.userId, tokenId: principal.tokenId, slateId: slate._id, slateShareId: slate.shareId, idempotencyKey: null,
-      revision: saved.revision, ...part, userMessage, report: {}, stepOf, createdAt: at, ...runKept(at), ...(wordsUntil && { wordsUntil }),
+      revision: saved.revision, ...parts, ...part, userMessage, report: {}, stepOf, createdAt: at, ...runKept(at), ...(wordsUntil && { wordsUntil }),
     })
   }
   if (onApplied) await onApplied({ before, after: result.slate, revision: saved.revision })

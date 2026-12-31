@@ -157,6 +157,7 @@ export async function saveIntoSlate(principal, slate, plans, { deps, now, idempo
       slateShareId: slate.shareId,
       idempotencyKey: index === 0 ? idempotencyKey || null : null,
       revision: saved.revision,
+      ...(result.applied.length > 1 && { parts: result.applied.length }),
       ...splitRun(materializedPlan, drawn),
       userMessage,
       report,

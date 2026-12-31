@@ -7,7 +7,7 @@ const pages = new WeakMap()
 
 function of(slate) {
   let page = pages.get(slate)
-  if (!page) pages.set(slate, (page = { drawn: new Set(), own: new Set(), keeps: new Map(), hear: null }))
+  if (!page) pages.set(slate, (page = { drawn: new Set(), own: new Set(), fetched: new Set(), parts: new Map(), keeps: new Map(), hear: null }))
   return page
 }
 
@@ -27,6 +27,24 @@ export function runDrawn(slate, revision, own = false) {
  */
 export function restoreCame(slate, revision) { const page = of(slate); page.version = Math.max(page.version ?? 0, revision ?? 0) }
 export const isOvertaken = (slate, revision) => (of(slate).version ?? 0) > revision
+
+/**
+ * This page drew one run. A long edit comes as several of one revision (`parts`: how many, server/actions/slate-import-core.mjs):
+ * whose it is counts from the first of them, that the page has the edit only once all of them are drawn.
+ */
+export function partDrawn(slate, run, own = false) {
+  if (!slate || !Number.isInteger(run?.revision)) return
+  const page = of(slate), drawn = (page.parts.get(run.revision) ?? new Set()).add(run._id)
+  page.parts.set(run.revision, drawn)
+  if (own) page.own.add(run.revision)
+  if (drawn.size >= (run.parts ?? 1)) runDrawn(slate, run.revision, own)
+}
+/**
+ * This page read the stored slate and drew what its person's own edit at `revision` made (standsHere.mjs). Kept apart from what came by
+ * the feed: only this says that a run of it that comes later has nothing to draw.
+ */
+export function runFetched(slate, revision) { of(slate).fetched.add(revision); runDrawn(slate, revision, true) }
+export const isFetched = (slate, revision) => of(slate).fetched.has(revision)
 
 /** The revisions of the runs this page drew. */
 export const runsDrawn = (slate) => of(slate).drawn

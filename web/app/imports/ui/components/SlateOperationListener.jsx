@@ -14,7 +14,7 @@ import { exportForSave, lacking, ownMeanwhile, drewRestored, overtakenDone, over
 import { foldOptionsIntoBase, foldRun, optionsOfPlan, restoreOf } from '../../api/common/slate-save-patch.mjs'
 import { isOwnRun, isOwnVersion } from '../../api/client/ownRuns.mjs'
 import { takenDown } from '../../api/common/slate-closed.mjs'
-import { isOvertaken, ownRunsDrawn, restoreCame, runDrawn } from '../../api/client/keptElsewhere.mjs'
+import { isFetched, isOvertaken, partDrawn, restoreCame } from '../../api/client/keptElsewhere.mjs'
 import { takeDownPreviewsOf } from '../../api/common/conversation-preview.mjs'
 import { takeDownGhostsOf } from '../../api/common/suggestion-ghosts.mjs'
 
@@ -153,7 +153,7 @@ export default function SlateOperationListener({ slate, revision = 0, projectKey
           const bubble = bubbleOfPlan(runPlan(run))
           const own = !bubble && await isOwnRun(slate, run)
           // (drawn here already from the stored slate, for this came too late (standsHere.mjs): what its person did with it since stays, an Undo too)
-          if (own && !run.later && ownRunsDrawn(slate).has(run.revision) && (await import('../../api/client/drawStored.mjs')).fetchedWith(runPlan(run))) return
+          if (own && !run.later && isFetched(slate, run.revision) && (await import('../../api/client/drawStored.mjs')).fetchedWith(runPlan(run))) return
           // (a font from after this page was opened: the plan kept without it)
           const plan = await knowsFonts(runPlan(run)) ? runPlan(run) : run.plan
           if (!plan.operations.length && !run.putBack) return
@@ -254,7 +254,7 @@ export default function SlateOperationListener({ slate, revision = 0, projectKey
             keep?.foldAgain(slate, fold, settings)
           }
           // All of it is on this page: a Keep on another page asks nothing more of this one (keptElsewhere.mjs).
-          if (plan === runPlan(run) && outcome === 'finished') runDrawn(slate, run.revision, own)
+          if (plan === runPlan(run) && outcome === 'finished') partDrawn(slate, run, own)
         })
       },
     }
