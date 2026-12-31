@@ -91,6 +91,14 @@ test('what their words point at: the thing is not here, or it is', () => {
   assert.equal(says('Chart our sales numbers', AUTO_GO), true)
 })
 
+test('"our" and "my" are something missing only where it is what gets drawn; work about it is drawn at once', () => {
+  const says = (content) => pointsAtMissing([{ role: 'user', content }])
+  for (const words of ['Track our customer emails from new to answered', 'A board to sort my photos by year and place', 'Where should our data go when a customer signs up', 'Plan how we collect our documents for the tax office', 'A weekly plan to answer my emails in the morning',
+    'Retro for our team: what went well with our code and what did not', 'Map who reads our reports and why', 'Checklist for moving our files to Google Drive', 'Kanban for our articles from idea to published', 'Plan für meine Notizen in der Schule, nach Fach sortiert',
+    'Ein Board für unsere Artikel von der Idee bis zum Druck', 'Un tablero para organizar mis fotos por año', 'Create a slate roadmap']) assert.equal(says(words), false, words)
+  for (const words of ['Visualize my spreadsheet', 'Compare our offers', 'A mind map of my notes', 'Vergleiche unsere Angebote', 'Resume mis notas', 'Make a slate']) assert.equal(says(words), true, words)
+})
+
 test('just draw an example: one, named as an example on the slate and by its title', async () => {
   assert.equal(isGoOn(EXAMPLE_NOW), true)
   const history = [{ role: 'user', content: 'Draw this email as our hall.' }, { role: 'assistant', content: 'Which email?' }]
