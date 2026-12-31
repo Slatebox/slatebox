@@ -10,7 +10,7 @@ const DESIGNS = new Set(MAKE.filter(({ group }) => group === 'designs').map(({ i
 // English, German, Spanish and French, as people name them
 const BOARD = 'boards?|kanban|trackers?|planner|to-?do lists?|task lists?|checklists?|budgets?|rotas?|rosters?|(?:sign-?up|sign-?in|guest) (?:sheets?|lists?)|spreadsheets?|\\p{L}*tafel|\\p{L}*aufgaben\\p{L}*|\\p{L}*checkliste|gästeliste|tablero|(?:lista de )?tareas|tableau|tâches'
 // what may as well stand on the design itself, after "with": "a poster with the date and a list of the bands", "a map and a plan of the site"
-const LIST = 'plans?|roadmaps?|agendas?|flow ?charts?|mind ?maps?|diagrams?|lists?|timetables?|schedules?|calendars?|programs?|programmes?|\\p{L}*plan|\\p{L}*liste|\\p{L}*kalender|listas?|horarios?|calendarios?|listes?|planning|calendriers?|programa|programm'
+const LIST = 'plans?|roadmaps?|agendas?|flow ?charts?|mind ?maps?|diagrams?|lists?|timetables?|schedules?|calendars?|program(?:me)?s?|\\p{L}*plan|\\p{L}*liste|\\p{L}*kalender|listas?|horarios?|calendarios?|listes?|planning|calendriers?|programa|programm'
 const A = '(?:an?|the|our|one|another|some|eine?n?|die|den|das|una?|la|el|une?|le)'
 const AND = '(?:and|plus|also|as well as|und|sowie|dazu|y|et|&|,|;)'
 const second = (words) => new RegExp(`(?<!\\p{L})${AND}\\s*(?:also\\s+|auch\\s+|también\\s+|aussi\\s+)?${A}\\s+(?:(?!${A}\\s|for\\s|of\\s|with\\s|für\\s|para\\s|pour\\s)[\\p{L}'’-]+\\s+){0,3}?(?:${words})(?![\\p{L}-])`, 'iu')
