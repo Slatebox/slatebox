@@ -25,7 +25,7 @@ const SENDER = {
   'web/app/server/roster/student-marks.mjs': 1, // whose saves carry a student's mark
   'web/app/server/growth/adoption-core.mjs': 5, // whether an account has made something itself
   'web/app/server/slate-save-core.mjs': 12, // writes the row, and finds a save sent twice by its name and its sender
-  'enterprise/server/recipes/ownership.mjs': 2, // whether a note was changed by another than the recipe
+  'enterprise/server/recipes/ownership.mjs': 3, // whether a note, or a card of a board, was changed by another than the recipe: only its own token makes it the recipe's
 }
 // file → how often it names the log. These open it, or list it; who saved is read, if at all, in the files above.
 const OPENS = {
