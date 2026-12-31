@@ -160,6 +160,7 @@ BoardSourceCard.what = 'Where these cards come from'
 import QuestionHere from '../components/learn/QuestionHere'
 import useComponentTaking, { useFurtherChecks } from '../components/learn/useComponentTaking'
 import { asksHere } from '../../api/common/learn/check-taking.mjs'
+import { NOT_SAVED_GONE, dropAnswers } from '../../api/common/learn/own-placements.mjs'
 import { SHEET_SETTLE_MS, drillHint, linkOrigins, slateLinkOf, stackFor, trailFocusAllows, trailKey, trailLabel } from '../../api/common/slate-links.mjs'
 import { followWebLink } from '../../api/common/web-link.mjs'
 import { askOfLink } from '../../api/common/ask-links.mjs'
@@ -1740,6 +1741,8 @@ export default function Canvas() {
       if (waits) Object.assign(told, confirmToOpen(waits.address))
       else if (teamName) told.message = formerTeamMessage(teamName)
     }
+    // answers to this slate's quiz that wait here have nowhere to go now
+    if (told.action === 'OK' && !waits && dropAnswers({ storage: browserStorage('localStorage'), userId: Meteor.userId(), shareId: id })) told.message = `${told.message} ${NOT_SAVED_GONE}`
     const pressed = await confirmService.show({
       theme,
       title: told.title,

@@ -58,6 +58,9 @@ export const BROWSER_STORAGE = Object.freeze([
   e('slatebox:copied-notes', 'local', 'device', false, ['sign-out']),
   // where the canvas looked at a kept preview, for the reload a Keep makes (api/client/kept-view.mjs): a box, no words
   e('slatebox:kept-view', 'session', 'slate', false, ['taken', 'expiry', 'tab']),
+  // a learner's placements in a quiz, until the server has them (learn/own-placements.mjs): ids, a week at most; what waits is asked
+  // about at a Sign out as other changes are
+  e('slatebox:answers:', 'local', 'person', true, ['sign-out', 'gone', 'expiry', 'taken'], { by: 'forgetWordsHere' }),
   // where somebody last looked on a slate that opens at its beginning (api/client/last-view.mjs): boxes, no words
   e('slatebox:last-view', 'local', 'person', false, ['sign-out', 'session-end']),
   // a guest's session, until their slates have come over to the account that took over (api/common/guest-owed.mjs)

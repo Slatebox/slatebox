@@ -364,9 +364,11 @@ const samePlacements = (a, b) => JSON.stringify(a ?? []) === JSON.stringify(b ??
  * learner's latest placements are sent on it. Any other refusal puts the chips back where the server has them.
  *
  * send({ attemptId, rev, placements }) -> attempt; reread() -> attempt; onShown(attempt) after every change of what to
- * draw; onRefused(error) when a move did not go through.
+ * draw; onRefused(error) when a move did not go through; onWaiting({ attemptId, before, placements }) at every change of what
+ * the server does not have yet (`before`: what it may hold, its last answer first), and onWaiting(null) once it has all of it
+ * or refused it (own-placements.mjs keeps it).
  */
-export function createAnswerSync({ send, reread, onShown = () => {}, onRefused = () => {} } = {}) {
+export function createAnswerSync({ send, reread, onShown = () => {}, onRefused = () => {}, onWaiting = () => {} } = {}) {
   let server = null
   let local = null
   // a round 2 board's own answer beside the placements (component-taking.mjs: { response, drawn }), sent with them
@@ -376,6 +378,14 @@ export function createAnswerSync({ send, reread, onShown = () => {}, onRefused =
   let sentNow = null
   const sameAnswer = (a, ax, b, bx) => samePlacements(a, b) && JSON.stringify(ax?.response ?? null) === JSON.stringify(bx?.response ?? null)
   const current = () => (server && local ? { ...server, placements: local, ...(extra || {}) } : server)
+  // the placements last said to wait: a reset leaves them waiting, and only their own answer settles them
+  let waits = null
+  const wait = () => {
+    waits = local
+    onWaiting({ attemptId: server.attemptId, before: [server.placements ?? [], ...(sentNow ? [sentNow.placements] : [])], placements: local })
+  }
+  const settle = (sent) => { if (waits && samePlacements(waits, sent)) { waits = null; onWaiting(null) } }
+  const letGo = (sent) => { const last = local ?? sent; local = null; extra = null; settle(last) }
   const pump = () => {
     if (flying || !local || !server || server.state !== 'open') return flying
     flying = (async () => {
@@ -387,16 +397,18 @@ export function createAnswerSync({ send, reread, onShown = () => {}, onRefused =
           server = await send({ attemptId: server.attemptId, rev: server.rev, placements: sent, ...(sentExtra || {}) })
           if (sameAnswer(local, extra, sent, sentExtra)) { local = null; extra = null }
           if (local && sameAnswer(local, extra, server.placements, server)) { local = null; extra = null }
+          sentNow = null
+          if (local) wait()
+          else { settle(sent); settle(server?.placements) }
           onShown(current())
           tries = -1
         } catch (error) {
           if (error?.error === 'stale' && tries < 2) {
-            try { server = await reread() } catch (again) { local = null; extra = null; onShown(current()); onRefused(again); break }
-            if (server?.state !== 'open') { local = null; extra = null; onShown(current()); onRefused(error); break }
+            try { server = await reread() } catch (again) { letGo(sent); onShown(current()); onRefused(again); break }
+            if (server?.state !== 'open') { letGo(sent); onShown(current()); onRefused(error); break }
             continue
           }
-          local = null
-          extra = null
+          letGo(sent)
           onShown(current())
           onRefused(error)
           break
@@ -417,6 +429,7 @@ export function createAnswerSync({ send, reread, onShown = () => {}, onRefused =
       if (!server || server.state !== 'open') return false
       local = placements
       extra = own
+      wait()
       onShown(current())
       pump()
       return true

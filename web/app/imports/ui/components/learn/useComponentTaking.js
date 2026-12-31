@@ -9,6 +9,7 @@ import { LANE_DROP_KINDS, delightContext, delightFor, delightKindOf, dropDelight
 import { VISITOR_WORDS, answeredCount, checkErrorWords, checkQuestions, checkStageView, createAnswerSync, nextQuestionIndex, placementsAfterMove, PRACTICE_WORDS, questionDone, questionsLeft, questionsLeftWords, questionType, startingBoard, submitWord, takesCheck } from '../../../api/common/learn/check-taking.mjs'
 import { answeredOnce, answerShape, answersWhenWhole, applyResponse, componentErrorWords, courseAttempt, courseTransport, earlierOnBoard, isGraded, isRound2, responseAnswered, responseOfBoard, reopenedAttempt, retriesOnMove, revealChanges, round2Qid, ONCE_WORDS, wantsTally, withoutTruth, withTally, withTruth, writeRule, wrongWords } from '../../../api/common/learn/component-taking.mjs'
 import { hintShape, practiceHint, shuffledForAttempt } from '../../../api/common/learn/assessment.mjs'
+import { NOT_SAVED, laidOn, ownPlacements } from '../../../api/common/learn/own-placements.mjs'
 import { callKept, watchLeave } from '../../../api/client/leaveSave'
 import createAnonymousUser from '../../../api/client/createAnonymousUser'
 import { guestRefusal } from '../../../api/common/guest-refusal.mjs'
@@ -34,6 +35,7 @@ const MAIN_BOARD = 'main'
 const once = (method, input) => Meteor.callAsync(method, input, { idempotencyKey: Random.id(24) })
 // a course answer outlives the page: sent again over HTTP if the page goes before it is answered (leaveSave.js)
 const kept = (method, input) => callKept(method, input, { idempotencyKey: Random.id(24) })
+const browserStorage = () => { try { return window.localStorage } catch { return null } }
 
 // Effects play once the chip has come to rest in its slot (the engine's glide is 160 ms) and the board is redrawn.
 const SETTLE_MS = 220
@@ -220,6 +222,11 @@ export default function useComponentTaking({ source = null, shareId = null, boar
   // The learner's answers on their way to the server: a drop is drawn where they let go at once, and stays there
   // while its answer is on the way (createAnswerSync). One answer in flight at a time.
   const syncRef = React.useRef({ key: null, sync: null, transport: null })
+  // A slate's check: whose attempt is open here, and what this browser keeps of it (own-placements.mjs). `laying`: kept answers
+  // are on their way to the server, and what it says of them is said as that.
+  const ownRef = React.useRef({ kept: null, laying: false })
+  const pageRef = React.useRef(null)
+  pageRef.current ??= Random.id(8)
   if (syncRef.current.key !== sourceKey) {
     const transport = course
       ? courseTransport({
@@ -236,7 +243,12 @@ export default function useComponentTaking({ source = null, shareId = null, boar
         send: course ? (input) => transport.send(input) : (input) => once('learn.answer', { shareId: fromRef.current.shareId, ...on, ...input }),
         reread: course ? async () => courseAttempt(from.componentId, boardRef.current, null) : () => once('learn.startAttempt', { shareId: fromRef.current.shareId, ...on }),
         onShown: (next) => show(next),
-        onRefused: (error) => refused(error),
+        onRefused: (error) => { if (ownRef.current.laying) { ownRef.current.laying = false; setSaid(NOT_SAVED) } else refused(error) },
+        ...(!course && { onWaiting: (answers) => {
+          const own = ownRef.current
+          if (answers && Meteor.userId() === own.userId) own.kept?.keep(answers)
+          if (!answers) own.kept?.settled()
+        } }),
       }),
     }
   }
@@ -264,16 +276,33 @@ export default function useComponentTaking({ source = null, shareId = null, boar
   // told how to answer, and what comes back of this attempt is not theirs)
   const visiting = React.useRef(visitor)
   visiting.current = visitor
+  // Answers this browser still keeps go on the attempt they were given in: drawn at once and sent as a move is.
+  const layOwn = async () => {
+    const own = ownRef.current, attempt = sync.current(), answers = own.kept?.waiting()
+    if (!answers || !attempt) return
+    const here = attempt.attemptId === answers.attemptId
+    // (submitted since: whether they are in it)
+    const all = here ? null : await Meteor.callAsync('learn.attempts', { shareId: slateId, ...on }).catch(() => null)
+    if (ownRef.current !== own || (!here && !all)) return
+    const theirs = here ? attempt : all.attempts.find((one) => one.attemptId === answers.attemptId)
+    const { placements, lost } = laidOn(answers, theirs?.placements, boardRef.current, { closed: !here })
+    if (here && placements !== attempt.placements) { own.laying = true; sync.move(placements) } else own.kept.drop(answers)
+    if (lost) setSaid(NOT_SAVED)
+    if (own.laying) { await sync.idle(); own.laying = false }
+  }
   const start = React.useCallback(async (fresh = false) => {
     try {
       if (course) sync.reset(courseAttempt(from.componentId, boardRef.current, fresh ? null : from.saved ?? null))
       else {
+        const userId = Meteor.userId()
         const attempt = await once('learn.startAttempt', { shareId: slateId, ...on })
         if (visiting.current) return
+        ownRef.current = { userId, kept: ownPlacements({ storage: browserStorage(), userId, shareId: slateId, boardId, page: pageRef.current }), laying: false }
         sync.reset(attempt)
       }
       setSaid('')
       setWrong(null)
+      if (!course) await layOwn()
     } catch (error) { if (!visiting.current) refused(error) }
   }, [sourceKey, sync])
   React.useEffect(() => {
@@ -367,6 +396,7 @@ export default function useComponentTaking({ source = null, shareId = null, boar
       return false
     }
     setSaid('')
+    ownRef.current.laying = false
     if (isRound2(whole)) {
       // a round 2 board: its own answer, read off the board as the learner drew it, goes with the placements (a flow's
       // slots, a ranking's column); it is sent once whole (component-taking.mjs responseComplete)

@@ -9,7 +9,7 @@ import { bringOwed, owedTokens } from './guest-handover'
 import { forgetGuestsHere } from '../common/guest-owed.mjs'
 import { forgetPlace } from '../common/signin-place.mjs'
 import { forgetHeard } from '../common/heard-marks.mjs'
-import { CONVERSATIONS_GO, forgetAtSessionEnd, forgetNobodysWords, forgetWhoLeft, forgetWordsHere, hasConversations, noteGuest, wordsBack } from '../common/clear-browser-storage.mjs'
+import { CONVERSATIONS_GO, forgetAtSessionEnd, forgetNobodysWords, forgetWhoLeft, forgetWordsHere, hasAnswers, hasConversations, noteGuest, wordsBack } from '../common/clear-browser-storage.mjs'
 import { forgetDrafts } from '../../ui/components/comment-drafts.mjs'
 import {
   afterLogout, clearSession, clearSignedOut, forgetMember, isSignedOut, markSignedOut, mayStartGuest, noAccountPath, noAccountTarget,
@@ -42,7 +42,8 @@ const within = (ms, work, otherwise) => {
   const late = new Promise(resolve => { timer = setTimeout(resolve, ms, otherwise) })
   return Promise.race([Promise.resolve().then(work).catch(() => otherwise), late]).finally(() => clearTimeout(timer))
 }
-const unsavedHere = () => within(LOOK_LIMIT_MS, async () => Boolean(getOpenPage()?.changed() || (await deviceSlates.waitingFor(Meteor.userId())).length), false)
+const answersWait = () => hasAnswers(storage(), deviceUserId())
+const unsavedHere = () => within(LOOK_LIMIT_MS, async () => Boolean(getOpenPage()?.changed() || answersWait() || (await deviceSlates.waitingFor(Meteor.userId())).length), false)
 
 const ASK = 'You have changes that are not saved yet. Signing out deletes them from this browser.'
 // (a guest's slates that did not come over yet: guest-owed.mjs)
@@ -68,6 +69,8 @@ export async function mayLeave() {
   let unsaved = await unsavedHere()
   if (unsaved && online) {
     await within(SAVE_LIMIT_MS, async () => (await import('./offlineCanvas')).sendAllKept())
+    // (an answer to the quiz open here is on its way by itself)
+    for (let i = 0; i < 20 && answersWait(); i += 1) await new Promise(resolve => { setTimeout(resolve, 100) }) // eslint-disable-line no-await-in-loop
     unsaved = await unsavedHere()
   }
   const why = [owedTokens().length && OWED, unsaved && ASK].filter(Boolean)
