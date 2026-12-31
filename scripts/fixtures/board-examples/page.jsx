@@ -6,6 +6,7 @@ import { createRoot } from 'react-dom/client'
 import { createTheme, ThemeProvider } from '@mui/material/styles'
 import { Slatebox } from 'slateboxjs'
 import CanvasCornerDock from '@app/imports/ui/components/CanvasCornerDock.jsx'
+import UndoRedoControls from '@app/imports/ui/components/UndoRedoControls.jsx'
 import BoardSourceCard from '@app/imports/ui/components/source/BoardSourceCard.jsx'
 import useBoard from '@app/imports/ui/components/workshop/useWorkshopOnCanvas.js'
 
@@ -29,6 +30,8 @@ function Page() {
   return <div style={{ position: 'absolute', inset: 0 }}>
     <div id="slateCanvas" style={{ width: '100%', height: '100%' }} />
     <CanvasCornerDock />
+    {/* (where the app says what an undo could not do) */}
+    {canvas && <UndoRedoControls slate={canvas} />}
     {now.sources && <BoardSourceCard shareId="s1" sources={now.sources} boards={now.two ? [board, second] : [board]} slate={() => canvas} />}
   </div>
 }
