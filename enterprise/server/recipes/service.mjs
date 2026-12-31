@@ -55,6 +55,7 @@ import { ARCHITECTURE, COMPANION_BRANCH, COMPANION_FOLDER, DIAGRAMS_AS_CODE, MAX
 import { pastedSecretProblem, SECRET_FORMATS } from '/imports/api/common/pasted-secret.mjs'
 import { ownSignInProblem } from '/server/metering/key-box.mjs'
 import { infraProvider } from '../../common/recipes/infra-providers.mjs'
+import { boardThatHolds } from './reconcile.mjs'
 
 export const ROLE_RANK = Object.freeze({ none: 0, viewer: 1, commenter: 2, editor: 3, manager: 4, owner: 5 })
 export const HOOK_LIMITS = Object.freeze({ perScope: 10, urlChars: 2000 })
@@ -835,6 +836,21 @@ export function createRecipeService(deps) {
     async tellsRun(userId, instanceId, runId) {
       const [instance, run] = await Promise.all([instances.findOne({ _id: instanceId }), runs.findOne({ _id: runId }, { projection: { slates: 1 } })])
       return Boolean(instance) && toldTo(sightOf(userId), instance, run || {})
+    },
+
+    /**
+     * Whether the last run left a board of this recipe without its data, and the next run mends it: 'new' (the board refused the
+     * recipe's columns: it gets another) or 'again' (a full board none of whose cards the recipe knew: it goes on), else null.
+     * Read off the run's own log, so it is said of a run from before 2.101.1 too; a run that went well says nothing.
+     */
+    async boardCall(userId, instanceId, runId) {
+      const [instance, run] = await Promise.all([instances.findOne({ _id: instanceId }), runs.findOne({ _id: runId }, { projection: { slates: 1, log: 1 } })])
+      const said = new Set((run?.log || []).map((line) => line?.code))
+      if (!instance || !(said.has('board_refused') || said.has('board_full')) || !(await toldTo(sightOf(userId), instance, run))) return null
+      const rows = await notes.find({ instanceId, slateId: { $in: Object.values(instance.slateMap || {}) }, kind: { $in: ['board', 'card'] } }, { projection: { slateId: 1, kind: 1, key: 1, boardKey: 1, hash: 1 } }).toArray()
+      const without = rows.filter((row) => row.kind === 'board' && !rows.some((card) => card.kind === 'card' && card.slateId === row.slateId && card.boardKey === row.key))
+      if (said.has('board_refused') && without.some((row) => row.hash && boardThatHolds(row.hash) !== row.hash)) return 'new'
+      return said.has('board_full') && without.length ? 'again' : null
     },
 
     /** Runs of a recipe as its live list gives them to this person now (meteor.js runsFor): stored rows, their words only if told. */

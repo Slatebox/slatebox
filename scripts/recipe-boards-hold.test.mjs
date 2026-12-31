@@ -6,7 +6,7 @@ import { test } from 'node:test'
 import { RENDER_COMPONENTS } from '../enterprise/recipes/_shared/render-input.mjs'
 import { recipeTokenId } from '../enterprise/server/recipes/principal.mjs'
 import { boardThatHolds, fitLanes } from '../enterprise/server/recipes/reconcile.mjs'
-import { lastRunLine } from '../enterprise/client/recipes/recipesModel.mjs'
+import { boardCall, lastRunLine } from '../enterprise/client/recipes/recipesModel.mjs'
 import { runNote } from '../enterprise/server/recipes/runner.mjs'
 import { recipeBoards } from './fakes/recipe-boards.mjs'
 
@@ -155,4 +155,35 @@ test('a board that refuses an update: the run is not done, and its person reads 
   assert.equal(run.state, 'partial')
   const note = runNote(run.run.log)
   assert.match(note.text, /^The Plan board does not show the newest cards: it refused them \(This board is read only\)\.$/)
+})
+
+test('a last run from 2.101.0 that left the board without the data says so, with what helps; a good run takes it away', async () => {
+  const { s, slateId, want } = await withSamples()
+  const [id] = s.ids
+  const last = async (codes) => {
+    const { lastRun, state } = await s.world.store.instances.findOne({ _id: id })
+    if (codes) await s.world.store.runs.updateOne({ _id: lastRun.runId }, { $set: { log: codes.map((code) => ({ at: new Date(), level: 'warn', code, msg: 'x' })) } })
+    const call = await s.world.service.boardCall('ana', id, lastRun.runId)
+    return boardCall({ _id: id, state, lastRun, ...(call && { boardCall: { runId: lastRun.runId, call } }) }, { canRun: true })
+  }
+  assert.equal(await last(), null)
+  assert.deepEqual(await last(['board_refused']), { text: 'The last run couldn’t put your data on the board. Run it again to get it on a new one.', action: 'Run it again' })
+  await s.go()
+  assert.equal(await last(), null)
+  assert.equal(await last(['board_refused']), null, 'a refusal of a board that holds them: another run is no help')
+  // a board that stood full: a full one the recipe knows is only full
+  want.now = [{ key: 'plan', title: 'Plan', lanes: WEEKS, cards: [...Array(30)].map((_, n) => ({ key: `n${n}`, label: `Task ${n}`, lane: 'w1' })) }]
+  await s.go()
+  assert.ok(s.cards(slateId, 'b2').length === 24 || s.cards(slateId).length === 24)
+  assert.equal(await last(), null)
+  await s.world.store.notes.deleteMany({ instanceId: id, kind: 'card' })
+  assert.match((await last(['board_full'])).text, /Run it again to bring the board up to date\.$/)
+})
+
+test('the words on the card: only of the last run, not while one is under way, and the button for whoever may run it', () => {
+  const instance = { state: 'active', lastRun: { runId: 'r1' }, boardCall: { runId: 'r1', call: 'new' } }
+  assert.equal(boardCall(instance).action, null)
+  assert.doesNotMatch(boardCall(instance).text, /run it/i)
+  assert.deepEqual(boardCall(instance, { elsewhere: true }), { text: 'The last run couldn’t put your data on the board. On a computer, run it again to get it on a new one.', action: null })
+  for (const more of [{ running: true }, { state: 'paused' }, { lastRun: { runId: 'r2' } }, { boardCall: null }]) assert.equal(boardCall({ ...instance, ...more }, { canRun: true }), null)
 })

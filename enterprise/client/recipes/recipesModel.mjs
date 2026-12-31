@@ -156,6 +156,21 @@ export function lastRunLine(lastRun, now = Date.now()) {
   return note && lastRun.note.action === 'told' ? `${line} · ${note}` : line
 }
 
+const BOARD_CALLS = Object.freeze({ new: 'to get it on a new one', again: 'to bring the board up to date' })
+/**
+ * The last run left a board without the recipe's data, and another run helps (service.mjs boardCall): its words, and the button
+ * for whoever may run it here (canRun; elsewhere: they may, but a phone runs none). Nothing while a run is under way, nor of any
+ * run but the last.
+ * → { text, action } or null
+ */
+export function boardCall(instance, { canRun = false, elsewhere = false } = {}) {
+  const { runId, call } = instance?.boardCall || {}
+  if (!BOARD_CALLS[call] || instance.state !== 'active' || instance.running || runId !== instance.lastRun?.runId) return null
+  const what = 'The last run couldn’t put your data on the board.'
+  if (canRun) return { text: `${what} Run it again ${BOARD_CALLS[call]}.`, action: 'Run it again' }
+  return { text: elsewhere ? `${what} On a computer, run it again ${BOARD_CALLS[call]}.` : what, action: null }
+}
+
 /**
  * The buttons a run's note offers (runner.mjs NOTE_CODES): out of agent credits, Add your own key and Top up
  * (both on the Credits tab); a repository the GitHub App cannot read, its access on GitHub (githubUrl, when known).

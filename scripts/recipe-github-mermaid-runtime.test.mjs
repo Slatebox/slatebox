@@ -1102,6 +1102,15 @@ test('what a recipe says of a slate goes to a reader of its project who may open
   assert.deepEqual([theirs.runs.runs[0].state, theirs.runs.runs[0].log, theirs.runs.runs[0].error], ['done', [], { code: 'failed' }])
   assert.deepEqual(await live('lee'), { words: [], note: false, kept: false }); assert.deepEqual(await live('ana'), { words: ['Checkout flow'], note: true, kept: false })
   assert.deepEqual([await w.service.tellsRun('lee', id, row._id), await w.service.tellsRun('ana', id, row._id)], [false, true])
+  // nor that it left a board without its data (service.boardCall)
+  const [{ slateMap }, { log }] = [await instanceOf(w, id), await w.store.runs.findOne({ _id: row._id })]
+  await w.store.runs.updateOne({ _id: row._id }, { $set: { log: [{ code: 'board_refused' }] } })
+  await w.store.instances.updateOne({ _id: id }, { $set: { slateMap: { map: 'S9' } } })
+  await w.store.notes.insertOne({ _id: 'asked', instanceId: id, slateId: 'S9', kind: 'board', key: 'board:plan', hash: 'launch-plan' })
+  assert.deepEqual([await w.service.boardCall('lee', id, row._id), await w.service.boardCall('ana', id, row._id)], [null, 'new'])
+  await w.store.notes.deleteOne({ _id: 'asked' })
+  await w.store.instances.updateOne({ _id: id }, { $set: { slateMap } })
+  await w.store.runs.updateOne({ _id: row._id }, { $set: { log } })
   await assert.rejects(w.service.preview(lee, id), { status: 403 })
   // its person is told all of it, as before
   assert.deepEqual(words(await asked(ana)), WORDS)

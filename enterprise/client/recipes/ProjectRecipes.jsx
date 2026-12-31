@@ -56,7 +56,7 @@ import { describeSpec as describeLines, specChanges } from '/imports/api/common/
 import { RecipesOffSwitch } from './RecipesAdmin'
 import { AutoApplySwitch, RecipeCardFrame, RecipeCardLines, RECIPE_GRID_SX } from './RecipeCardParts'
 import {
-  INTEGRATION_WORDS, CREDITS_ACTION, CREDITS_PAUSED_LINE, canPause, canTakeOver, connectGithub, canResume, creditsPaused, customManifestOf, downloadName, grantsOf, instanceChip, formatTokens, groupCatalog, nextRunLine, githubReady, offersSchedule, outputsLine, recipeErrorWords, runStatusLine, runsFor, waitsOnRun, withLatestRun, scheduleOf, scheduleZoneWords, updateLine, validateConfig, validateCron, withSchedule, withoutEmptyMaps,
+  INTEGRATION_WORDS, CREDITS_ACTION, boardCall, CREDITS_PAUSED_LINE, canPause, canTakeOver, connectGithub, canResume, creditsPaused, customManifestOf, downloadName, grantsOf, instanceChip, formatTokens, groupCatalog, nextRunLine, githubReady, offersSchedule, outputsLine, recipeErrorWords, runStatusLine, runsFor, waitsOnRun, withLatestRun, scheduleOf, scheduleZoneWords, updateLine, validateConfig, validateCron, withSchedule, withoutEmptyMaps,
   studentSavesLine, syncsToLine, writePermissionText, recipePullRequest,
 } from './recipesModel.mjs'
 import { nestUnderParents, parentIdOf, recipeListName } from '../../common/recipes/sync-naming.mjs'
@@ -163,7 +163,8 @@ const DETAIL_TABS = [['runs', 'Runs'], ['settings', 'Settings'], ['hooks', 'Webh
 
 const browserZone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' } catch { return 'UTC' } }
 
-function RecipeDetails({ instance, title = null, manifest, canEdit, initial, onClose }) {
+// live: the recipe as the project's list has it now (instance is as it was when this opened)
+function RecipeDetails({ instance, live = instance, title = null, manifest, canEdit, elsewhere = false, initial, onClose }) {
   const [tab, setTab] = useState(initial || 'runs')
   const [got, setGot] = useState(null)
   const [config, setConfig] = useState(instance.config || {})
@@ -175,6 +176,13 @@ function RecipeDetails({ instance, title = null, manifest, canEdit, initial, onC
   const canSchedule = offersSchedule(manifest) && !instance.spec
   const [errors, setErrors] = useState({})
   const [note, setNote] = useState('')
+  const call = boardCall(live, { canRun: canEdit, elsewhere })
+  const [asked, setAsked] = useState(false)
+  const [runNote, setRunNote] = useState('')
+  async function runAgain() {
+    setAsked(true); setRunNote('')
+    try { await recipesApi.run({ instanceId: instance._id, reason: 'Run now' }); setRunNote('Started. It shows below.') } catch (e) { setRunNote(recipeErrorWords(e)) } finally { setAsked(false) }
+  }
   const load = () => recipesApi.get({ instanceId: instance._id }).then(setGot, () => setGot({}))
   React.useEffect(() => { load() }, [instance._id]) // eslint-disable-line react-hooks/exhaustive-deps
   // The live list carries no settings: they come with recipes.get.
@@ -200,6 +208,13 @@ function RecipeDetails({ instance, title = null, manifest, canEdit, initial, onC
       <DialogTitle id="recipe-details-title">{title || instance.name}</DialogTitle>
       <DialogContent dividers sx={{ display: 'grid', gap: 2, alignContent: 'start', minHeight: 360 }}>
         {connectGithub(instance) && <Typography variant="body2" color="warning.main">{connectGithub(instance)}</Typography>}
+        {call && (
+          <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap', alignItems: 'center' }} data-recipe-board-call={instance._id}>
+            <Typography variant="body2" color="warning.main">{call.text}</Typography>
+            {call.action && <Button size="small" variant="contained" disableElevation disabled={asked} onClick={runAgain}>{call.action}</Button>}
+          </Box>
+        )}
+        {runNote && <Typography role="status" variant="body2">{runNote}</Typography>}
         <Box role="tablist" aria-label="Recipe" sx={{ display: 'flex', gap: 0.5, borderBottom: 1, borderColor: 'divider' }}>
           {tabs.map(([id, label]) => <ProjectTab key={id} id={`recipe-${id}`} selected={tab === id} onSelect={() => setTab(id)}>{label}</ProjectTab>)}
         </Box>
@@ -355,6 +370,7 @@ function InstanceCard({ instance: listed, shownName = null, manifest, role, onSe
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState('')
   const [sheet, setSheet] = useState(null)
+  const call = boardCall(instance, { canRun: canEdit, elsewhere: phone && (mine || manager) })
   const newer = useLibraryUpdate(instance)
   const chip = instanceChip(instance)
   async function act(fn, done = '') {
@@ -379,6 +395,7 @@ function InstanceCard({ instance: listed, shownName = null, manifest, role, onSe
       {syncsToLine(instance.repoSync) && <Typography variant="caption" color="text.secondary" sx={{ minWidth: 0, overflowWrap: 'anywhere' }} data-recipe-syncs-to={instance._id}>{syncsToLine(instance.repoSync)}</Typography>}
       {/* its Sync to GitHub pull request: waiting for this person to review and merge it, or merged */}
       <PullRequestCall call={recipePullRequest(instance)} id={instance._id} />
+      {call && <Typography variant="body2" color="warning.main" data-recipe-board-call={instance._id}>{call.text}</Typography>}
       {creditsPaused(instance) && <Typography variant="body2" color="warning.main" data-recipe-credits-paused={instance._id}>{CREDITS_PAUSED_LINE}</Typography>}
       {/* paused, the line above says it already */}
       {instance.state === 'active' && connectGithub(instance) && <Typography variant="body2" color="warning.main" data-recipe-connect-github={instance._id}>{connectGithub(instance)}</Typography>}
@@ -387,7 +404,7 @@ function InstanceCard({ instance: listed, shownName = null, manifest, role, onSe
       )}
       <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }}>
         {instance.state === 'draft' && canEdit && !instance.companionOf && <Button size="small" variant="contained" disableElevation onClick={() => onSetUp(instance)}>Finish setting up</Button>}
-        {instance.state === 'active' && canEdit && <Button size="small" variant="outlined" disabled={busy} onClick={() => act(() => recipesApi.run({ instanceId: instance._id, reason: 'Run now' }), 'Started. It shows in Runs.')}>Run now</Button>}
+        {instance.state === 'active' && canEdit && <Button size="small" variant={call ? 'contained' : 'outlined'} disableElevation disabled={busy} onClick={() => act(() => recipesApi.run({ instanceId: instance._id, reason: 'Run now' }), 'Started. It shows in Runs.')}>{call?.action || 'Run now'}</Button>}
         {instance.state === 'active' && editor && syncsSlates(manifest, instance) && (
           <Button size="small" variant="outlined" disabled={busy} data-recipe-save-now={instance._id}
             onClick={() => act(() => recipesApi.saveNow({ instanceId: instance._id }), 'Saving to the repository now. It shows in Runs.')}>Save to repo now</Button>
@@ -489,7 +506,7 @@ export default function ProjectRecipes({ projectId, project, role }) {
         </Box>
       )}
       {ready && instances.length === 0 && <RecipeCards recipes={recipes} projectId={projectId} editor={adder} />}
-      {open && <RecipeDetails instance={open.instance} title={shownName(open.instance)} manifest={open.instance.spec ? customManifestOf(open.instance) : byId.get(open.instance.recipeId)} initial={open.tab}
+      {open && <RecipeDetails instance={open.instance} live={instances.find((i) => i._id === open.instance._id)} elsewhere={phone && (open.instance.ownerId === Meteor.userId() || atLeast(role, 'manager'))} title={shownName(open.instance)} manifest={open.instance.spec ? customManifestOf(open.instance) : byId.get(open.instance.recipeId)} initial={open.tab}
         canEdit={!phone && (open.instance.ownerId === Meteor.userId() || atLeast(role, 'manager'))} onClose={() => setOpen(null)} />}
     </Box>
   )

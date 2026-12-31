@@ -790,6 +790,13 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
         if (told && lastRuns.get(id) === lastRun.runId) this.changed('recipeInstances', id, { lastRun })
       }).catch(() => {}) // (gone or stopped)
     }
+    // and whether it left a board without the recipe's data, for the card and the recipe's page
+    const tellBoard = (id, { runId }) => {
+      lastRuns.set(id, runId)
+      service.boardCall(this.userId, id, runId).then((call) => {
+        if (call && lastRuns.get(id) === runId) this.changed('recipeInstances', id, { boardCall: { runId, call } })
+      }).catch(() => {}) // (gone or stopped)
+    }
     for (const { ownerId } of await collections.recipeInstances.find({ projectId }, { fields: { ownerId: 1 } }).fetchAsync()) {
       if (ownerId && !names.has(ownerId)) await nameOf(ownerId).catch(() => null)
     }
@@ -797,6 +804,7 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
       // A run under way holds the instance's lock: the card says so (running), never the lock itself.
       const { lock, ...rest } = given
       const fields = 'lock' in given ? { ...rest, running: Boolean(lock?.runId) } : rest
+      if (fields.lastRun?.runId) tellBoard(id, fields.lastRun)
       if (fields.lastRun?.note) {
         tellNote(id, fields.lastRun)
         fields.lastRun = { ...fields.lastRun, note: null }

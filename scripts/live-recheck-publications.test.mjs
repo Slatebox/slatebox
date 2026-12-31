@@ -44,7 +44,8 @@ const common = { Meteor, Projects, Organizations, ...recheck, ...names, publishS
 // (a class's own rules: scripts/student-outside-apps.test.mjs)
 // (which runs somebody is told of: scripts/recipe-github-mermaid-runtime.test.mjs)
 let told = () => true
-const service = { tellsRun: async (...asked) => told(...asked), shownRuns: async (userId, instanceId, rows) => rows.map(({ note, ...run }) => (told(userId, instanceId, run._id) ? { ...run, note } : run)) }
+let refusedRun = null
+const service = { boardCall: async (userId, _id, runId) => (told(userId, _id, runId) && runId === refusedRun ? 'new' : null), tellsRun: async (...asked) => told(...asked), shownRuns: async (userId, instanceId, rows) => rows.map(({ note, ...run }) => (told(userId, instanceId, run._id) ? { ...run, note } : run)) }
 const recipes = { ...common, followShown, service, classSlates: { inClassProject: async () => false }, on: async () => true, firstName: async () => 'Ana', store: { instances: db.recipeInstances }, createLiveGate, liveDriveIds, switches: { ownerPaused: async () => false, orgRecipesOff: async () => false } }
 for (const name of ["'recipes.forProject'", "'recipes.liveProjects'", "'recipes.runsFor'", "'recipes.notesOn'"]) publish('enterprise/server/recipes/meteor.js', name, recipes)
 publish('enterprise/server/meteor.js', "'connectors.forSlate'", {
@@ -276,6 +277,7 @@ test('recipes.runsFor and recipes.forProject: what a run said is asked about eac
   await db.recipeInstances.updateOne({ _id: 'r1' }, { $set: { lastRun: { at: 1, runId: 'run', outcome: 'failed', note } } })
   await meteor.observed()
   assert.deepEqual([words(runs), words(cards)], [['run'], ['r1']])
+  assert.equal(cards.page.get('r1').boardCall, undefined)
   // a slate they may not open comes into its settings while the page is open: the next run is told without its words, and so is the one before
   shut.add('ana run').add('ana later')
   await db.recipeRuns.insertOne({ _id: 'later', instanceId: 'r1', mode: 'run', created: 2, state: 'failed', note })
@@ -283,6 +285,13 @@ test('recipes.runsFor and recipes.forProject: what a run said is asked about eac
   await meteor.observed()
   assert.deepEqual([[...runs.page.keys()].sort(), words(runs), words(cards)], [['later', 'run'], [], []])
   assert.equal(cards.page.get('r1').lastRun.outcome, 'failed')
+  // a run that left a board without its data (service.boardCall): said on the card, to whoever is told of that run
+  for (const [runId, call] of [['later', undefined], ['last', { runId: 'last', call: 'new' }]]) {
+    refusedRun = runId
+    await db.recipeInstances.updateOne({ _id: 'r1' }, { $set: { lastRun: { at: 3, runId, outcome: 'done', note: null } } })
+    await meteor.observed()
+    assert.deepEqual(cards.page.get('r1').boardCall, call)
+  }
   await db.recipeRuns.deleteOne({ _id: 'run' }); await meteor.observed()
   assert.deepEqual([...runs.page.keys()], ['later'])
   runs.stop(); cards.stop(); assert.equal(meteor.watches(), 0)
