@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { createDynamicImportCache, cacheKey, acceptsBrotli, acceptsGzip, DYNAMIC_IMPORT_PATH } from '../web/app/server/launch/dynamic-import-cache.mjs'
 import { publicFileCacheControl, staticCacheHandler, FONT_CACHE, ASSET_CACHE } from '../web/app/server/launch/static-cache.mjs'
-import { mountCourseRoutes } from '../web/app/server/learn/course-og.mjs'
+import { mountCourseRoutes, pictureKeeper } from '../web/app/server/learn/course-og.mjs'
 import { busyHandler, busyPage, createBusyGate, isPageLoad } from '../web/app/server/launch/busy.mjs'
 import { ensureLaunchIndexes, LAUNCH_INDEXES } from '../web/app/server/migrations/launch-indexes-001.mjs'
 
@@ -230,6 +230,14 @@ test('an item\'s share picture in the library is no public file: it keeps the ti
     assert.deepEqual(await ask('/library/a-board/og.png', { 'if-none-match': '"1"' }), [304, 'public, max-age=300'])
   } finally { server.close() }
   assert.equal(publicFileCacheControl('/library/budget-still.svg'), ASSET_CACHE)
+})
+
+test('a share picture that is asked for often is drawn once, however many others are drawn meanwhile', async () => {
+  const drawn = [], kept = pictureKeeper({ keep: 3 }), ask = (key) => kept(key, async () => { drawn.push(key); return { png: key } })
+  for (const other of ['a', 'b', 'c', 'd', 'e']) { await ask('often'); await ask(other) }
+  assert.deepEqual(drawn, ['often', 'a', 'b', 'c', 'd', 'e'])
+  await ask('a')
+  assert.equal(drawn.length, 7, 'the one nobody asked for made room')
 })
 
 test('the busy page: only page loads, after two slow windows, until the loop is calm', () => {

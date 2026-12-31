@@ -244,7 +244,7 @@ export function pictureTurns({ atOnce = 2, waiting = 60 } = {}) {
 const together = pictureTurns()
 
 /**
- * Pictures made once: kept(key, draw) → what draw made, from memory when it was made already (the newest `keep`). One
+ * Pictures made once: kept(key, draw) → what draw made, from memory when it was made already (the `keep` asked for last). One
  * asked for while it is being drawn waits for that drawing; one that failed is not drawn again for a while (rememberedMs).
  */
 export function pictureKeeper({ keep = 120, now = Date.now, turn = together } = {}) {
@@ -257,7 +257,11 @@ export function pictureKeeper({ keep = 120, now = Date.now, turn = together } = 
     if (map.size > keep) map.delete(map.keys().next().value)
   }
   return (key, draw) => {
-    if (made.has(key)) return made.get(key)
+    if (made.has(key)) {
+      const out = made.get(key)
+      put(made, key, out)
+      return out
+    }
     if (drawing.has(key)) return drawing.get(key)
     if (failed.get(key)?.until > now()) return Promise.reject(failed.get(key).error)
     const job = (async () => {
