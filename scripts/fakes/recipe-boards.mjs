@@ -10,7 +10,7 @@ import * as testGraph from '../fixtures/recipes/test-graph.mjs'
 import { createRecipeWorld } from './recipe-world.mjs'
 import { recipeTokenId } from '../../enterprise/server/recipes/principal.mjs'
 import { boardOffSet, boardPaths, slateBoards } from '../../web/app/imports/api/common/slate-boards.mjs'
-import { componentAddition } from '../../web/app/imports/api/common/component-add.mjs'
+import { componentAddition, samplesOn } from '../../web/app/imports/api/common/component-add.mjs'
 import { diffSlate } from '../../web/app/server/slate-save-core.mjs'
 import { moveAnnotation } from '../../web/app/server/workshop-move-log.mjs'
 
@@ -40,16 +40,16 @@ export async function recipeBoards({ boards, recipes = 1 }) {
   const world = createRecipeWorld({ recipes: [{ manifest: testGraph.manifest, run }], vendors: { github: { tree: async () => ({ nodes: [], edges: [], sha: 'a' }) } } })
   const docs = world.projects.slates
   const { adapter, events } = world.slates
-  const hooks = { before: null, after: null }
+  const hooks = { before: null, after: null, take: null }
   const agent = (principal) => ({ kind: 'agent', userId: principal.userId, tokenId: principal.tokenId })
 
   function save(slateId, actor, set) {
     const slate = docs.get(slateId)
-    const { properties } = diffSlate(slate, copy(set))
+    const { properties, fields } = diffSlate(slate, copy(set))
     const moved = moveAnnotation(slate, set, actor.userId)
     for (const [path, value] of Object.entries(copy(set))) put(slate, path, value)
     slate.revision = (slate.revision ?? 0) + 1
-    events.push({ slateId, revision: slate.revision, actor, properties, ...moved })
+    events.push({ slateId, revision: slate.revision, actor, properties, fields, ...moved })
   }
   const boardOf = (slateId, boardId = 'main') => slateBoards(docs.get(slateId)).find((b) => b.id === boardId)
   function edit(slateId, boardId, edits, actor, expected) {
@@ -79,20 +79,23 @@ export async function recipeBoards({ boards, recipes = 1 }) {
       if (!board) return null
       const { workshop } = board.model
       return {
-        boardId: board.id, revision: board.revision ?? 0, title: String(workshop.title || ''),
+        boardId: board.id, revision: board.revision ?? 0, slateRevision: docs.get(slateId).revision, title: String(workshop.title || ''),
         lanes: workshop.lanes.map((l) => ({ id: l.id, label: String(l.label || '') })),
         cards: workshop.cards.map((c) => ({ id: c.id, label: String(c.label || c.title || ''), laneId: c.laneId, ...(c.look && { look: c.look }) })),
         rules: (workshop.behaviour?.rules || []).map((rule) => ({ id: rule.id, kind: rule.kind })),
       }
     },
-    async takeBoard(principal, slateId, boardId) {
+    samplesOn: async (slateId, boardId, component) => samplesOn(boardOf(slateId, boardId)?.model.workshop, component, catalogSamples),
+    async takeBoard(principal, slateId, boardId, expected) {
+      if (hooks.take) await hooks.take()
+      if (docs.get(slateId).revision !== expected) throw Object.assign(new Error('The slate changed since you read it.'), { status: 409, code: 'slate_changed' })
       save(slateId, agent(principal), boardOffSet(docs.get(slateId), boardId))
     },
     async boardEdits(principal, slateId, boardId, edits, expected) {
       if (hooks.before) await hooks.before()
-      const revision = edit(slateId, boardId, edits, agent(principal), expected)
+      const saved = edit(slateId, boardId, edits, agent(principal), expected)
       if (hooks.after) await hooks.after()
-      return revision
+      return saved
     },
   })
 
@@ -118,8 +121,21 @@ export async function recipeBoards({ boards, recipes = 1 }) {
     },
     slateId: async (id = ids[0]) => (await world.store.instances.findOne({ _id: id })).slateMap.map,
     boardIds: (slateId) => slateBoards(docs.get(slateId)).map((b) => b.id),
+    /** A board's whole record: its model, revision and place. */
+    whole: (slateId, boardId = 'main') => { const { id, revision, model, origin } = boardOf(slateId, boardId); return { id, revision, model, origin } },
     board: (slateId, boardId = 'main') => boardOf(slateId, boardId)?.model.workshop ?? null,
     cards: (slateId, boardId = 'main') => (boardOf(slateId, boardId)?.model.workshop.cards ?? []).map((c) => c.label),
+    /** A person deletes a board. older: as a slate kept it before the numbers given out were kept: the first place is given again. */
+    deleteBoard(slateId, boardId = 'main', { older = false } = {}) {
+      const { boardSeq, ...set } = boardOffSet(docs.get(slateId), boardId)
+      save(slateId, { kind: 'person', userId: 'bo' }, older ? set : { ...set, boardSeq })
+    },
+    /** A person adds a board from the library. → its id */
+    ownBoard(slateId, component = 'team-board') {
+      const made = componentAddition(docs.get(slateId), { component, topic: 'Ours' }, catalogSamples)
+      save(slateId, { kind: 'person', userId: 'bo' }, made.set)
+      return made.boardId
+    },
     person: (slateId, edits, boardId = 'main') => edit(slateId, boardId, edits, { kind: 'person', userId: 'bo' }),
     add: (principal, slateId, input) => adapter.addBoard(principal, slateId, input),
     /** Edits the recipe's own token made, past its runs (a board as an older version left it). */

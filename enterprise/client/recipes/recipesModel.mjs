@@ -143,7 +143,7 @@ export function runStatusLine(instance, now = Date.now()) {
   return lastRunLine(instance?.lastRun, now)
 }
 
-/** "2 min ago · 3 notes changed" for an instance card; a run's note (runner.mjs runNote) says why it was partial or failed. */
+/** "2 min ago · 3 notes changed" for an instance card; a run's note (runner.mjs runNote) says why it was partial or failed, or what a good run did that its person should know. */
 export function lastRunLine(lastRun, now = Date.now()) {
   if (!lastRun?.at) return 'No runs yet'
   const when = ago(lastRun.at, now)
@@ -152,7 +152,8 @@ export function lastRunLine(lastRun, now = Date.now()) {
   if (lastRun.outcome === 'failed') return note ? `${when} · failed: ${note}` : `${when} · failed (Runs says why)`
   if (lastRun.outcome === 'skipped') return `${when} · skipped`
   const line = `${when} · ${changed ? `${plural(changed, 'note')} changed` : 'nothing changed'}`
-  return lastRun.outcome === 'partial' ? `${line} · done in part${note ? `: ${note}` : ''}` : line
+  if (lastRun.outcome === 'partial') return `${line} · done in part${note ? `: ${note}` : ''}`
+  return note && lastRun.note.action === 'told' ? `${line} · ${note}` : line
 }
 
 /**

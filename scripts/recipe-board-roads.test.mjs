@@ -233,6 +233,19 @@ road('somebody adds a card just after the recipe saved', [B('one', C(1), C(2))],
   await t.go()
   return { off: { main: [words(3)] } }
 })
+road('a person takes a card off while the recipe works, and its new card on that number still follows the source', [B('one', C(1), C(2))], async (t) => {
+  t.set(B('one', C(2), C(3)))
+  t.s.hooks.before = () => {
+    t.s.hooks.before = null
+    t.person([t.takeOff(words(1))])
+  }
+  await t.go()
+  assert.equal(t.id(words(3)), 'card-1')
+  await t.go()
+  t.set(B('one', C(2)))
+  await t.go()
+  return { off: { main: [words(3)] } }
+})
 road('two new cards with the same words', [B('one', C(1), C(2))], async (t) => {
   t.set(B('one', { key: 'x', label: 'Same', lane: 'todo' }, { key: 'y', label: 'Same', lane: 'done' }))
   await t.go(3)
@@ -280,9 +293,14 @@ async function forget(s) {
 const kept = async (s) => (await s.world.store.notes.find({ kind: 'card', owner: 'recipe' }).toArray()).length
 
 test('a full board that lost all its rows (24 cards, none known) wakes at its next run, and stays awake', async () => {
-  const want = { top: 24 }
+  const want = { top: 22 }
   const s = await recipeBoards({ boards: () => [{ key: 'changes', title: 'What changed', cards: newest(want.top) }] })
   const slateId = await s.slateId()
+  for (const top of [23, 24]) {
+    want.top = top
+    await s.go()
+  }
+  assert.deepEqual([s.whole(slateId).revision, s.cards(slateId).length], [3, 24])
   await forget(s)
   want.top = 60 // (it stood still for 36 changes: not one of its cards is wanted any more)
   const [run] = await s.go()

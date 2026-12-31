@@ -109,12 +109,13 @@ const LOG_READS = 20
 // Log lines whose words the run's person should see where the run is shown (the wizard, the recipe's card and
 // status), with the action that helps: out of agent credits (Add your own key / Top up) and a repository the
 // GitHub App cannot read (give it access). DOGFOOD-ARCH-2/3, 2026-12-05.
-export const NOTE_CODES = Object.freeze({ out_of_credits: 'credits', ai_allowance: 'credits', agent_refused: 'credits', repo_unreadable: 'github-access', person_cannot_write: 'github-write', connect_to_write: 'github-write', saved_meanwhile: 'again', board_refused: 'board', board_full: 'board', board_changing: 'again', preview_time: 'preview', preview_first_pass: 'preview' })
+export const NOTE_CODES = Object.freeze({ out_of_credits: 'credits', ai_allowance: 'credits', agent_refused: 'credits', repo_unreadable: 'github-access', person_cannot_write: 'github-write', connect_to_write: 'github-write', saved_meanwhile: 'again', board_refused: 'board', board_full: 'board', board_changing: 'again', board_beside: 'told', board_theirs: 'told', preview_time: 'preview', preview_first_pass: 'preview' })
 
 /** The note a run ends with: its first log line NOTE_CODES names, in words, or null. */
 export function runNote(log) {
-  // a note with an action that helps (credits, GitHub access) before a preview's own (first pass, out of time)
-  const line = (log || []).find((l) => l && NOTE_CODES[l.code] && NOTE_CODES[l.code] !== 'preview') || (log || []).find((l) => l && NOTE_CODES[l.code])
+  // a note about something missing (credits, GitHub access, a board) before a preview's own (first pass, out of time) and before
+  // one that only tells (nothing is missing)
+  const line = (log || []).find((l) => l && NOTE_CODES[l.code] && !['preview', 'told'].includes(NOTE_CODES[l.code])) || (log || []).find((l) => l && NOTE_CODES[l.code])
   if (!line) return null
   const more = (log || []).filter((l) => l && l.code === line.code).length - 1
   return { text: `${line.msg}${more > 0 ? ` (and ${more} more)` : ''}`, action: NOTE_CODES[line.code] }
@@ -637,21 +638,57 @@ export function createRunner(deps) {
     return out
   }
 
+  /** The slate's log to its end, oldest first; null where it cannot be read whole (it proves nothing then). */
+  async function wholeLog(slateId) {
+    const log = []
+    for (let n = 0; n < LOG_READS; n += 1) {
+      const part = await slates.events(slateId, log.at(-1)?.revision ?? -1)
+      if (!part.length) return log
+      log.push(...part)
+    }
+    return null
+  }
+
+  /** Whether the slate's first board is one this recipe put there: the last to put a board in that place, or take one off, was its token. */
+  const putByRecipe = (log, instance) => log?.findLast((row) => row.fields?.includes('creative'))?.actor?.tokenId === recipeTokenId(instance._id)
+
+  /** The recipe lets go of a board (its row, and the rows of its cards and lanes): the next one it adds is new to it. */
+  async function letGo(instance, slateId, boardKey) {
+    await store.notes.deleteMany({ instanceId: instance._id, slateId, boardKey, kind: { $in: ['card', 'lane'] } })
+    await store.notes.deleteMany({ instanceId: instance._id, slateId, key: boardKey, kind: 'board' })
+  }
+
   /**
-   * Until 2.101.1 a recipe could get a board that refuses its columns, and the board's sample cards stood there instead of the
-   * recipe's. It is given up for one that holds them: taken off (kept for Undo) while nobody has changed it, else left to the
-   * people who did. → the board to go on with, or null for a new one
+   * The board to go on with, or null for a new one. Two are let go of:
+   * - the slate's first board, when somebody put another in its place since the last run (its id is given again) and no card of the
+   *   recipe stands on it: theirs;
+   * - one that refuses the recipe's columns, so that the library's sample cards stood there instead of the recipe's (until 2.101.1).
+   *   It is taken off (kept for Undo) only when it is the very board the recipe put there, holds exactly the samples and was never
+   *   changed. Any doubt: it stays, and the new one is beside it.
    */
-  async function givenUp({ instance, principal, slateId, board, boardKey, current, log }) {
+  async function ownBoard({ instance, principal, slateId, board, boardKey, current, log }) {
     const row = await store.notes.findOne({ instanceId: instance._id, slateId, kind: 'board', key: boardKey })
-    if (!row || !row.hash || boardThatHolds(row.hash) === row.hash) return current
-    if (await store.notes.findOne({ instanceId: instance._id, slateId, kind: { $in: ['card', 'lane'] }, boardKey })) return current // (it took the recipe's cards)
-    const untouched = current.revision === 0
-    if (untouched) await slates.takeBoard(principal, slateId, current.boardId)
-    await store.notes.deleteOne({ _id: row._id })
-    log('info', 'board_replaced', untouched
-      ? `The ${board.title || 'board'} board held only sample cards and could not take this recipe's columns: a new board is in its place.`
-      : `The ${board.title || 'board'} board could not take this recipe's columns. It stays as people left it, and the recipe's cards are on a new board beside it.`)
+    if (!row) return current
+    const kept = await store.notes.find({ instanceId: instance._id, slateId, kind: { $in: ['card', 'lane'] }, boardKey }).toArray()
+    const first = current.boardId === MAIN_BOARD
+    if (first && kept.length && !kept.some((k) => k.kind === 'card' && current.cards.some((c) => c.id === k.noteId && (!k.wrote || k.wrote.label === c.label)))) {
+      const since = instance.lastRun?.revisionBySlate?.[slateId] ?? -1
+      const put = (await slates.events(slateId, since)).filter((e) => e.fields?.includes('creative'))
+      if (put.length && !putByRecipe(put, instance)) {
+        await letGo(instance, slateId, boardKey)
+        log('info', 'board_theirs', 'The earlier board has cards of your own and is left alone. The recipe\'s cards are on a new board beside it.')
+        return null
+      }
+    }
+    if (!row.hash || boardThatHolds(row.hash) === row.hash || kept.length) return current // (kept: it took the recipe's cards)
+    const put = !first || putByRecipe(await wholeLog(slateId), instance)
+    const samples = put ? await slates.samplesOn(slateId, current.boardId, row.hash) : 'other'
+    const off = samples === 'same' && current.revision === 0
+    if (off) await slates.takeBoard(principal, slateId, current.boardId, current.slateRevision)
+    await letGo(instance, slateId, boardKey)
+    if (off) log('info', 'board_replaced', `The ${board.title || 'board'} board held only example cards. A new one with your cards is in its place.`)
+    else if (samples !== 'other') log('info', 'board_beside', 'Your cards are on a new board. The earlier one held example cards; you can delete it.')
+    else log('info', 'board_theirs', 'The earlier board has cards of your own and is left alone. The recipe\'s cards are on a new board beside it.')
     return null
   }
 
@@ -663,7 +700,10 @@ export function createRunner(deps) {
     const touched = changedByPeople(current, owned, desired)
     if (current.boardId !== MAIN_BOARD) return touched // (the log names no card of a further board, and its ids are other cards' there)
     const since = instance.lastRun?.revisionBySlate?.[slateId] ?? -1
-    for (const [id, props] of touchedSince(await slates.events(slateId, since), slateId, since, recipeTokenId(instance._id))) touched.set(id, new Set([...(touched.get(id) || []), ...props]))
+    // (what was done to a card before the board was read that the recipe's own then came on, was done to another of that number)
+    const later = (row, id) => !(Number.isInteger(owned.get(id)?.drawnAt) && owned.get(id).drawnAt >= row.revision)
+    const log = (await slates.events(slateId, since)).map((row) => ({ ...row, properties: (row.properties || []).filter(([id]) => later(row, id)), moves: (row.moves || []).filter((move) => later(row, move.card || move.cardId || move.id)) }))
+    for (const [id, props] of touchedSince(log, slateId, since, recipeTokenId(instance._id))) touched.set(id, new Set([...(touched.get(id) || []), ...props]))
     return touched
   }
 
@@ -676,15 +716,9 @@ export function createRunner(deps) {
     const cards = (current.cards || []).filter((c) => !owned.has(c.id))
     const words = new Set((board.cards || []).map((c) => boardText(c.label)))
     if (!cards.length || (goneOver && !cards.some((c) => words.has(c.label)))) return new Map()
-    const log = []
-    let whole = current.boardId !== MAIN_BOARD
-    for (let n = 0; n < LOG_READS && !whole; n += 1) {
-      const part = await slates.events(slateId, log.at(-1)?.revision ?? -1)
-      log.push(...part)
-      whole = !part.length
-    }
-    const known = whole ? cardsByLog(log, recipeTokenId(instance._id)) : new Map()
-    return new Map(cards.map((c) => [c.id, known.get(c.id) ?? (whole && !goneOver ? 'before' : 'person')]))
+    const log = current.boardId === MAIN_BOARD ? await wholeLog(slateId) : []
+    const known = cardsByLog(log || [], recipeTokenId(instance._id))
+    return new Map(cards.map((c) => [c.id, known.get(c.id) ?? (log && !goneOver ? 'before' : 'person')]))
   }
 
   /**
@@ -709,8 +743,10 @@ export function createRunner(deps) {
     if (together.length) log('info', 'board_columns', `The ${board.title || 'board'} board holds ${board.lanes.length} columns: ${together.join(', ')} are together in Other.`)
     const boardKey = `board:${board.key}`
     let current = await slates.board(slateId, boardKey, instance._id)
-    if (current) current = await givenUp({ instance, principal, slateId, board, boardKey, current, log })
+    if (current) current = await ownBoard({ instance, principal, slateId, board, boardKey, current, log })
     if (!current) {
+      // (a board somebody deleted: what the recipe knew of its cards is of that board)
+      await letGo(instance, slateId, boardKey)
       await slates.addBoard(principal, slateId, { key: boardKey, component: boardThatHolds(board.component), title: board.title, instanceId: instance._id })
       current = await slates.board(slateId, boardKey, instance._id)
       if (!current) {
@@ -750,7 +786,7 @@ export function createRunner(deps) {
       const laneOf = new Map(made.filter((e) => e.kind === 'add_card').map((e) => [e.key, e.lane]))
       const added = matchNewItems(made, current, after).map((item) => ({
         _id: boardItemRowId(instance._id, slateId, boardKey, item.id), instanceId: instance._id, slateId, noteId: item.id, key: item.key, kind: item.kind, owner: 'recipe', personProps: [],
-        ...(item.kind === 'card' ? { hash: wanted.get(item.key)?.hash, wrote: { label: wanted.get(item.key)?.label, lane: laneOf.get(item.key) } } : { hash: contentHash(item.key) }),
+        ...(item.kind === 'card' ? { hash: wanted.get(item.key)?.hash, wrote: { label: wanted.get(item.key)?.label, lane: laneOf.get(item.key) }, drawnAt: current.slateRevision ?? null } : { hash: contentHash(item.key) }),
         gone: false, pending: false, updated: new Date(clock()),
       }))
       const out = [...done.map(([, row]) => row), ...added]

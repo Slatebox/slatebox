@@ -40,6 +40,8 @@ import { presence } from '/server/presence/meteor'
 import { loadMasterKey, open as openSealed, seal } from '/server/metering/vault.mjs'
 import { SlateEvents } from '/server/slate-save.js'
 import { slateBoards } from '/imports/api/common/slate-boards.mjs'
+import { samplesOn } from '/imports/api/common/component-add.mjs'
+import { catalogSamples } from 'slateboxjs/workshops/samples'
 import { firstNameOf } from '/imports/api/common/agent-label.mjs'
 import { AgentSuggestions, Messages, Organizations, Projects, SlateAccess, Slates } from '/imports/api/common/models'
 import { recipeLinkSharing } from '/server/methods/general-slate-link.mjs'
@@ -130,7 +132,7 @@ function slatesAdapter() {
       return slate ? Object.fromEntries(await commentedNotes(deps, slate, { userId })) : {}
     },
     async events(slateId, since) {
-      return SlateEvents.rawCollection().find({ slateId, revision: { $gt: since ?? -1 } }, { sort: { revision: 1 }, limit: 2000, projection: { slateId: 1, revision: 1, actor: 1, properties: 1, moves: 1 } }).toArray()
+      return SlateEvents.rawCollection().find({ slateId, revision: { $gt: since ?? -1 } }, { sort: { revision: 1 }, limit: 2000, projection: { slateId: 1, revision: 1, actor: 1, properties: 1, fields: 1, moves: 1 } }).toArray()
     },
     async waiting(slateId, principal) {
       const slate = await slateRow(slateId)
@@ -214,17 +216,23 @@ function slatesAdapter() {
       const board = slate && slateBoards(slate).find((b) => b.id === row.noteId)
       if (!board) return null
       const w = board.model.workshop
-      return { boardId: board.id, revision: board.revision ?? 0, lanes: (w.lanes || []).map((l) => ({ id: l.id, label: String(l.label || '') })), cards: (w.cards || []).map((c) => ({ id: c.id, label: String(c.label || c.title || ''), laneId: c.laneId })), rules: (w.behaviour?.rules || []).map((r) => ({ id: r.id, kind: r.kind })) }
+      return { boardId: board.id, revision: board.revision ?? 0, slateRevision: slate.revision ?? 0, lanes: (w.lanes || []).map((l) => ({ id: l.id, label: String(l.label || '') })), cards: (w.cards || []).map((c) => ({ id: c.id, label: String(c.label || c.title || ''), laneId: c.laneId })), rules: (w.behaviour?.rules || []).map((r) => ({ id: r.id, kind: r.kind })) }
     },
     async addBoard(principal, slateId, { key, component, title, instanceId }) {
       const read = await slateRow(slateId)
       const { body } = await registry.run(principal, 'slates.applyOperations', { shareId: read.shareId, plan: { message: `Add ${title}`, operations: [{ kind: 'add_component', component, topic: boardText(title, BOARD_TEXT.title), expectedRevision: read.revision ?? 0 }] }, mode: 'save' }, { idempotencyKey: `${principal.runId}:${slateId}:board:${key}` })
       if (body?.boardId) await store.notes.updateOne({ _id: `${instanceId}:${slateId}:${body.boardId}` }, { $set: { instanceId, slateId, noteId: body.boardId, key, kind: 'board', owner: 'recipe', personProps: [], hash: component, gone: false, pending: false, updated: new Date() } }, { upsert: true })
     },
-    // A board the recipe added and nobody changed goes the way a person's delete does: kept for Undo.
-    async takeBoard(principal, slateId, boardId) {
+    /** What a board still has of the library's samples of this component: 'same', 'touched' or 'other' (component-add.mjs). */
+    async samplesOn(slateId, boardId, component) {
+      const slate = await slateRow(slateId)
+      return samplesOn(slateBoards(slate).find((b) => b.id === boardId)?.model.workshop, component, catalogSamples)
+    },
+    // A board the recipe added and nobody changed goes the way a person's delete does: kept for Undo. expectedRevision: the slate's
+    // as it was read; anything saved in between refuses it (slate_changed), so nobody's change goes with the board.
+    async takeBoard(principal, slateId, boardId, expectedRevision) {
       const { shareId } = await slateRow(slateId)
-      await registry.run({ ...principal, direct: true }, 'slates.applyOperations', { shareId, plan: { message: 'Put a board with the recipe\'s own columns in its place', operations: [{ kind: 'delete_board', boardId }] }, mode: 'save' }, { idempotencyKey: `${principal.runId}:${slateId}:${boardId}:away` })
+      await registry.run({ ...principal, direct: true }, 'slates.applyOperations', { shareId, expectedRevision, plan: { message: 'Put a board with the recipe\'s own columns in its place', operations: [{ kind: 'delete_board', boardId }] }, mode: 'save' }, { idempotencyKey: `${principal.runId}:${slateId}:${boardId}:away:${expectedRevision}` })
     },
     // expectedRevision: the board's, as the run read it. Somebody saved in between: refused (slate_changed), as another card may
     // have a card's number by now. → the board's revision after it

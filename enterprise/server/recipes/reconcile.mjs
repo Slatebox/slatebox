@@ -1213,15 +1213,16 @@ const TAKES_ANY_LANES = Object.freeze(['team-board', 'now-next-later', 'retro', 
 /** The library's board a recipe's cards go on: the one asked for where it can hold the recipe's own columns, else a team board. */
 export const boardThatHolds = (component) => (TAKES_ANY_LANES.includes(component) ? component : 'team-board')
 
-/** A recipe's board with no more columns than a board holds: the last ones share "Other". → { board, together: labels in it } */
+/** A recipe's board with no more columns than a board holds: the last ones share "Other" (its own, when it has one). → { board, together: labels in it } */
 export function fitLanes(board) {
   const lanes = board.lanes || []
   if (lanes.length <= BOARD_LANE_LIMIT) return { board, together: [] }
-  const rest = lanes.slice(BOARD_LANE_LIMIT - 1)
+  const other = lanes.find((l) => boardText(l.label).toLowerCase() === 'other') || { key: 'other-columns', label: 'Other' }
+  const named = lanes.filter((l) => l !== other)
+  const rest = named.slice(BOARD_LANE_LIMIT - 1)
   const shared = new Set(rest.map((l) => l.key))
-  const other = 'other-columns'
   return {
-    board: { ...board, lanes: [...lanes.slice(0, BOARD_LANE_LIMIT - 1), { key: other, label: 'Other' }], cards: (board.cards || []).map((card) => (shared.has(card.lane) ? { ...card, lane: other } : card)) },
+    board: { ...board, lanes: [...named.slice(0, BOARD_LANE_LIMIT - 1), other], cards: (board.cards || []).map((card) => (shared.has(card.lane) ? { ...card, lane: other.key } : card)) },
     together: rest.map((l) => l.label),
   }
 }
@@ -1404,7 +1405,7 @@ export function changedByPeople(current, owned, desired = {}) {
  */
 export function matchNewItems(edits, before, after) {
   const known = new Set([...(before?.cards || []).map((c) => c.id), ...(before?.lanes || []).map((l) => l.id)])
-  for (const edit of edits) if (edit.kind === 'remove_card') known.delete(edit.card)
+  for (const edit of edits) if (edit.kind === 'remove_card') known.delete(edit.card?.id ?? edit.card)
   for (const edit of edits) if (edit.kind === 'remove_lane') known.delete(edit.lane)
   const out = []
   for (const edit of edits) {

@@ -93,7 +93,7 @@ export function runLine(run, { slates, inbound = false } = {}) {
     const why = run.note?.text || ''
     if (slates === undefined) return 'Building your slates…'
     if (slates === null) return 'It\'s on. Open the project to see what it made.'
-    if (slates.length) return run.state === 'partial' && why ? `Your slates are ready. ${why}` : 'Your slates are ready.'
+    if (slates.length) return (run.state === 'partial' || run.note?.action === 'told') && why ? `Your slates are ready. ${why}` : 'Your slates are ready.'
     if (inbound) return `It's on. ${WAITS_FOR_POST}`
     return why ? `It's on, but the first run made nothing: ${why}` : 'It\'s on, but the first run made nothing. See Runs in the project for what happened.'
   }

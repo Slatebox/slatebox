@@ -6,11 +6,13 @@ import { test } from 'node:test'
 import { RENDER_COMPONENTS } from '../enterprise/recipes/_shared/render-input.mjs'
 import { recipeTokenId } from '../enterprise/server/recipes/principal.mjs'
 import { boardThatHolds, fitLanes } from '../enterprise/server/recipes/reconcile.mjs'
+import { lastRunLine } from '../enterprise/client/recipes/recipesModel.mjs'
 import { runNote } from '../enterprise/server/recipes/runner.mjs'
 import { recipeBoards } from './fakes/recipe-boards.mjs'
 
 const WEEKS = [{ key: 'w1', label: 'Week of Jan 4' }, { key: 'w2', label: 'Week of Jan 11' }]
 const TASKS = [{ key: 't1', label: 'Print the badges · Ana', lane: 'w1' }, { key: 't2', label: 'Book the hall · Bo', lane: 'w2' }]
+const TOLD = 'Your cards are on a new board. The earlier one held example cards; you can delete it.'
 const laneNames = (board) => board.lanes.map((l) => l.label)
 const codes = (run) => run.run.log.map((l) => l.code)
 
@@ -52,16 +54,83 @@ test('a board that stands with its samples since 2.101.0: the next run puts the 
   assert.deepEqual([codes(next).includes('board_replaced'), s.cards(slateId, id).length], [false, 2])
 })
 
-test('people worked on the samples: their board stays as it is, and the recipe\'s cards are beside it', async () => {
+test('a person touched one of the samples (as a customer\'s board stands): it stays to the letter, and theirs is on a new board beside it', async () => {
+  for (const [how, touch] of Object.entries({
+    reworded: (card) => ({ kind: 'rename_card', card: { id: card.id }, label: 'Our own launch day' }),
+    moved: (card, lanes) => ({ kind: 'move_card', card: { id: card.id }, lane: lanes.find((l) => l.id !== card.laneId).id }),
+  })) {
+    const { s, slateId } = await withSamples()
+    const { cards, lanes } = s.board(slateId)
+    s.person(slateId, [touch(cards[0], lanes)])
+    assert.equal(s.whole(slateId).revision, 1)
+    const theirs = structuredClone(s.whole(slateId))
+    const [run] = await s.go()
+    assert.equal(run.state, 'done', how)
+    assert.deepEqual(runNote(run.run.log), { text: TOLD, action: 'told' }, how)
+    assert.match(lastRunLine({ at: new Date(), outcome: run.state, changed: 2, note: run.run.note }), /2 notes changed · Your cards are on a new board\./)
+    assert.deepEqual([laneNames(s.board(slateId, 'b2')), s.cards(slateId, 'b2')], [['Week of Jan 4', 'Week of Jan 11'], TASKS.map((c) => c.label)], how)
+    for (const next of await s.go(2)) assert.deepEqual([next.state, runNote(next.run.log)], ['done', null], `${how}: said once`)
+    assert.deepEqual([s.whole(slateId), s.boardIds(slateId), s.cards(slateId, 'b2').length], [theirs, ['main', 'b2'], 2], how)
+    s.deleteBoard(slateId)
+    for (const next of await s.go(2)) assert.deepEqual([next.state, runNote(next.run.log)], ['done', null], how)
+    assert.deepEqual([s.boardIds(slateId), s.cards(slateId, 'b2')], [['b2'], TASKS.map((c) => c.label)], `${how}: goes on with the new one`)
+  }
+})
+
+test('a person added a card of theirs beside the samples: the board stays, and nobody is told to delete it', async () => {
   const { s, slateId } = await withSamples()
-  s.person(slateId, [{ kind: 'rename_card', card: { id: s.board(slateId).cards[0].id }, label: 'Our own launch day' }])
-  const theirs = structuredClone(s.board(slateId))
+  s.person(slateId, [{ kind: 'add_card', lane: { id: s.board(slateId).lanes[0].id }, label: 'Our own launch day' }])
+  const theirs = structuredClone(s.whole(slateId))
   const [run] = await s.go()
-  assert.match(run.run.log.find((l) => l.code === 'board_replaced').msg, /stays as people left it/)
-  assert.deepEqual(s.board(slateId), theirs)
+  assert.match(runNote(run.run.log).text, /^The earlier board has cards of your own and is left alone\./)
+  assert.deepEqual([s.whole(slateId), s.cards(slateId, 'b2')], [theirs, TASKS.map((c) => c.label)])
+})
+
+test('what is missing is told before what is only good to know', () => {
+  const beside = { code: 'board_beside', msg: TOLD }
+  for (const code of ['board_refused', 'out_of_credits']) assert.equal(runNote([beside, { code, msg: 'missing' }]).text, 'missing')
+})
+
+test('an own board in the place of the samples somebody deleted is never taken off', async () => {
+  for (const older of [true, false]) {
+    const { s, slateId } = await withSamples()
+    s.deleteBoard(slateId, 'main', { older })
+    const own = s.ownBoard(slateId, 'launch-plan') // the very same samples, put there by a person
+    assert.equal(own, older ? 'main' : 'b2')
+    const samples = structuredClone(s.whole(slateId, own))
+    assert.equal(samples.revision, 0)
+    const [run] = await s.go(2)
+    assert.doesNotMatch(runNote(run.run.log)?.text ?? '', /delete/, 'nobody is told to delete their own')
+    assert.deepEqual(s.whole(slateId, own), samples)
+    assert.deepEqual(s.boardIds(slateId).filter((id) => id !== own).map((id) => s.cards(slateId, id)), [TASKS.map((c) => c.label)])
+  }
+})
+
+test('somebody saves on the samples just before they are taken off: nothing is taken, the new board is beside it', async () => {
+  const { s, slateId } = await withSamples()
+  s.hooks.take = () => {
+    s.hooks.take = null
+    s.person(slateId, [{ kind: 'rename_card', card: { id: s.board(slateId).cards[0].id }, label: 'Our own launch day' }])
+  }
+  const [run] = await s.go()
+  assert.equal(runNote(run.run.log).text, TOLD)
+  assert.ok(s.cards(slateId).includes('Our own launch day'))
   assert.deepEqual(s.cards(slateId, 'b2'), TASKS.map((c) => c.label))
-  await s.go(2)
-  assert.deepEqual([s.board(slateId), s.boardIds(slateId), s.cards(slateId, 'b2').length], [theirs, ['main', 'b2'], 2])
+})
+
+test('a person deletes the recipe\'s board: it comes back whole; puts an own one there: that is left alone', async () => {
+  for (const older of [true, false]) for (const own of [true, false]) {
+    const s = await recipeBoards({ boards: () => [{ key: 'plan', title: 'Plan', lanes: WEEKS, cards: TASKS }] })
+    const slateId = await s.slateId()
+    s.deleteBoard(slateId, 'main', { older })
+    const theirs = own ? s.ownBoard(slateId) : null
+    if (own) s.person(slateId, [{ kind: 'add_card', lane: { id: s.board(slateId, theirs).lanes[0].id }, label: 'Ours' }], theirs)
+    const before = own && structuredClone(s.whole(slateId, theirs))
+    await s.go(3)
+    const recipes = s.boardIds(slateId).filter((id) => id !== theirs)
+    assert.deepEqual(recipes.map((id) => s.cards(slateId, id)), [TASKS.map((c) => c.label)], `older ${older}, own ${own}`)
+    if (own) assert.deepEqual(s.whole(slateId, theirs), before)
+  }
 })
 
 test('more columns than a board holds: the last share Other, no card is left out, and the run says so', async () => {
@@ -73,6 +142,8 @@ test('more columns than a board holds: the last share Other, no card is left out
   assert.deepEqual(s.cards(slateId), cards.map((c) => c.label))
   assert.match(s.first[0].run.log.find((l) => l.code === 'board_columns').msg, /holds 5 columns: Week 5, Week 6, Week 7, Week 8 are together in Other/)
   assert.deepEqual(fitLanes({ lanes: lanes.slice(0, 5), cards }).together, [], 'five are a board\'s own')
+  const own = fitLanes({ lanes: [{ key: 'o', label: 'other' }, ...lanes], cards })
+  assert.deepEqual([own.board.lanes.map((l) => l.label), own.board.cards.at(-1).lane], [['Week 1', 'Week 2', 'Week 3', 'Week 4', 'other'], 'o'], 'its own Other takes the rest')
 })
 
 test('a board that refuses an update: the run is not done, and its person reads what is missing', async () => {

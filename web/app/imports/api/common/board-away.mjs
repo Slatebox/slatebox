@@ -9,6 +9,7 @@ export const BOARD_AWAY_WORDS = Object.freeze({
   undo: 'Undo',
   label: 'Delete the board',
   gone: 'This board is off the slate already.',
+  changed: 'The slate changed since you read it. Read it again, then delete the board.',
   taken: 'Something else stands where that board was, so it stays off.',
   full: 'This slate holds as many boards as it can now, so the board stays off. Delete another one first.',
   late: 'That board was deleted too long ago to bring it back.',

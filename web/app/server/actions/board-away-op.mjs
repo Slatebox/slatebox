@@ -37,7 +37,7 @@ export async function applyDeleteBoard(principal, input, { deps, mode, resource:
     return answer(202, slate.revision ?? 0, `Suggested on the slate: ${summary}, for a person there to keep or discard. Nothing is deleted until then.`, { outcome: 'suggested', suggestion })
   }
   try {
-    const { id, revision } = await deps.boardsAway.take({ slate, boardId: board.id, actor: principal, sure: true, source: 'operations' })
+    const { id, revision } = await deps.boardsAway.take({ slate, boardId: board.id, actor: principal, sure: true, source: 'operations', expectedRevision: input.expectedRevision })
     if (kind === 'direct') await deps.suggestions.boardApplied(principal, slate, { board: { boardId: board.id, title, cards }, away: id, revision, message, identity: who })
     return answer(201, revision, message, { outcome: 'saved' })
   } catch (error) {

@@ -132,9 +132,10 @@ const cardRef = (edit) => (typeof edit.card === 'object' && edit.card ? edit.car
 
 /**
  * The edits that take a board save back, from the board before it (card edits only: a fresh board's
- * lanes stay as the agent named them). add_card's comes once the card's id is known (made).
+ * lanes stay as the agent named them). add_card's comes once the card's id is known (made); a card taken
+ * away comes back with the key it had (owned).
  */
-function inverseOf(edits, before, made = []) {
+function inverseOf(edits, before, made = [], owned = new Map()) {
   const out = []
   const card = (id) => before.cards.find((c) => c.id === id)
   for (const edit of edits) {
@@ -146,7 +147,7 @@ function inverseOf(edits, before, made = []) {
       if (was) out.push({ kind: 'move_card', card: { id: was.id }, lane: { id: was.laneId } })
     } else if (edit.kind === 'remove_card') {
       const was = card(cardRef(edit))
-      if (was) out.push({ kind: 'add_card', lane: { id: was.laneId }, label: was.label || 'Card', key: edit.key ?? null, was: was.id })
+      if (was) out.push({ kind: 'add_card', lane: { id: was.laneId }, label: was.label || 'Card', key: edit.key ?? owned.get(was.id)?.key ?? null, was: was.id })
     }
   }
   for (const item of made) if (item.kind === 'card') out.push({ kind: 'remove_card', card: { id: item.id } })
@@ -254,7 +255,7 @@ export function createLivePipeline({ slates, presence = null, ai, store, config,
           }
           const addedCards = made.filter((m) => m.kind === 'card').length
           out.cards += addedCards
-          out.boardSaves.push({ key: board.key, boardId, receiptId: saved.receiptId, boardRevision: saved.boardRevision, inverse: inverseOf(edits, current, made), cards: cardsOf(edits, made), addedKeys: made.filter((m) => m.kind === 'card').map((m) => m.key) })
+          out.boardSaves.push({ key: board.key, boardId, receiptId: saved.receiptId, boardRevision: saved.boardRevision, inverse: inverseOf(edits, current, made, owned), cards: cardsOf(edits, made), addedKeys: made.filter((m) => m.kind === 'card').map((m) => m.key) })
         }
         await store.notes.saveBoard(session.id, session.slateId, board.key, updates, result.ownedRemovals)
       } catch (error) {
@@ -447,7 +448,9 @@ export function createLivePipeline({ slates, presence = null, ai, store, config,
       const present = new Set(current.cards.map((c) => c.id))
       // a card someone changed since (or took away) is theirs: its edit is not taken back
       const theirs = (id) => (others.has(id) && takesOwnership(others.get(id))) || (!present.has(id))
-      const inverse = saved.inverse.filter((edit) => (edit.kind === 'add_card' ? !present.has(edit.was) : !theirs(cardRef(edit))))
+      // (a card this undo takes away frees its number: the one that had it before comes back)
+      const freed = new Set(saved.inverse.filter((edit) => edit.kind === 'remove_card' && !theirs(cardRef(edit))).map(cardRef))
+      const inverse = saved.inverse.filter((edit) => (edit.kind === 'add_card' ? !present.has(edit.was) || freed.has(edit.was) : !theirs(cardRef(edit))))
       if (strict && inverse.length < saved.inverse.length) return { ok: false, code: 'changed' }
       if (!inverse.length) continue
       const sent = inverse.map(({ key: _k, was: _w, ...edit }) => edit)
@@ -469,13 +472,24 @@ export function createLivePipeline({ slates, presence = null, ai, store, config,
           updates.push({ ...row, owner: 'person', personProps: [...new Set([...(row.personProps || []), 'undone'])], updated: new Date(now()) })
         }
       }
-      const back = matchNewItems(inverse.filter((e) => e.kind === 'add_card'), current, after)
-      for (const item of back) {
-        const was = inverse.find((e) => e.kind === 'add_card' && e.key === item.key)
-        const row = was && [...owned.values()].find((r) => r.noteId === was.was)
-        if (row) updates.push({ ...row, noteId: item.id, owner: 'recipe', personProps: [], updated: new Date(now()) })
+      const adds = inverse.filter((e) => e.kind === 'add_card')
+      const left = [...adds]
+      const back = []
+      for (const item of matchNewItems(inverse, current, after)) {
+        if (item.kind !== 'card') continue
+        const label = after.cards.find((c) => c.id === item.id)?.label
+        const at = left.findIndex((e) => (e.key ?? null) === (item.key ?? null) && e.label === label)
+        if (at >= 0) back.push({ ...item, was: left.splice(at, 1)[0].was })
       }
-      const gone = back.map((item) => inverse.find((e) => e.kind === 'add_card' && e.key === item.key)?.was).filter(Boolean)
+      const again = new Set(back.map((item) => item.id))
+      // an undone card whose number the old one has again is remembered by its key
+      for (const [n, row] of updates.entries()) if (again.has(row.noteId)) updates[n] = { ...row, noteId: `gone:${row.key}` }
+      for (const item of back) {
+        const row = owned.get(item.was)
+        if (item.key) updates.push({ instanceId: session.id, slateId: session.slateId, noteId: item.id, key: item.key, kind: 'card', owner: 'recipe', personProps: [], hash: contentHash(item.key), gone: false, pending: false, updated: new Date(now()) })
+        else if (row && !freed.has(item.was)) updates.push({ ...row, noteId: item.id, owner: 'recipe', personProps: [], updated: new Date(now()) })
+      }
+      const gone = back.map((item) => item.was).filter(Boolean)
       await store.notes.saveBoard(session.id, session.slateId, saved.key, updates, gone)
     }
     const ids = [...(receipt.operationRunIds || [])].reverse()

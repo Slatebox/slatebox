@@ -54,10 +54,10 @@ export function createBoardsAway({ rows, saveCore, standing, othersIn, newId, no
       return Object.fromEntries(slateBoards(slate).map((board) => [board.id, awayRefusal({ slate, board, userId, ...is })]))
     },
     /**
-     * Takes a board off. sure: they were asked and said yes.
+     * Takes a board off. sure: they were asked and said yes. expectedRevision: only while the slate is at this revision.
      * → { asks: { title, cards } } when others worked on it and nobody was asked yet, else { id, boardId, title, revision }
      */
-    async take({ slate, boardId, actor, conditions = conditionsOf(slate, actor), sure = false, source = 'workshop' }) {
+    async take({ slate, boardId, actor, conditions = conditionsOf(slate, actor), sure = false, source = 'workshop', expectedRevision }) {
       const board = boardOn(slate, boardId)
       if (!board) throw refusal('gone', SAID.gone)
       const no = await mayNot(slate, board, actor.userId)
@@ -66,20 +66,21 @@ export function createBoardsAway({ rows, saveCore, standing, othersIn, newId, no
       if (!sure && await othersIn({ slate, board, userId: actor.userId, notes: cardNotesOf(board) })) return { asks: { title, cards: board.model.workshop.cards?.length ?? 0 } }
       const id = newId()
       const drop = () => rows.deleteOne({ _id: id }).catch(() => {})
-      let saved
+      let saved, changed = false
       try {
         saved = await saveCore.save({
           slateId: slate._id, actor, source, conditions,
           build: async (current) => {
             const kept = storedBoard(current, boardId)
-            if (!kept) return null
+            changed = expectedRevision !== undefined && (current.revision ?? 0) !== expectedRevision
+            if (!kept || changed) return null
             // (what is kept is the board this very write takes off: the save core makes both again when the slate moved)
             await rows.replaceOne({ _id: id }, { slateId: slate._id, boardId, by: actor.userId ?? null, at: new Date(now()), ...kept }, { upsert: true })
             return { set: boardOffSet(current, boardId), inc: { nativeConversationRevision: 1 } }
           },
         })
       } catch (error) { await drop(); throw error }
-      if (!saved.saved) { await drop(); throw refusal('gone', SAID.gone) }
+      if (!saved.saved) { await drop(); throw changed ? refusal('changed', SAID.changed) : refusal('gone', SAID.gone) }
       return { id, boardId, title, revision: saved.revision }
     },
     /** Puts a board back as it was, for whoever took it off (anyone: for anybody who may change the slate). → { boardId, title, revision } */

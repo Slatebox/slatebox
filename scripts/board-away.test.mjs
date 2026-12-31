@@ -414,6 +414,20 @@ test('an agent let to edit directly deletes it at once, as one step anybody ther
   assert.deepEqual((await at.slate()).boards.b2.model, was.boards.b2.model)
 })
 
+test('an agent that names the revision it read deletes only the board it read: whatever was saved since stays', async () => {
+  const at = await withAgent(), read = await at.slate()
+  const ask = (slate, deps = {}) => applyDeleteBoard(at.agent, { expectedRevision: read.revision, plan: { message: '', operations: [{ kind: 'delete_board', boardId: 'b2' }] } }, { deps: { boardsAway: at.away, suggestions: at.suggestions, ...deps }, mode: 'save', resource: slate }, { kind: 'direct', who: { agentId: 'claude', label: 'Claude' } })
+  const somebody = () => at.saveCore.save({ slateId: 's', actor: at.ann, source: 'autosave', build: () => ({ set: { 'options.name': 'Q4' } }) })
+  // saved between the check and the delete
+  // (a board nobody deleted is never said to be gone)
+  const no = { status: 409, code: 'slate_changed', message: SAID.changed }
+  await assert.rejects(ask(read, { boardsAway: { ...at.away, mayNot: async (...args) => { await somebody(); return at.away.mayNot(...args) } } }), no)
+  // and before it
+  await assert.rejects(ask(await at.slate()), no)
+  assert.deepEqual(slateBoards(await at.slate()).map(({ id }) => id), ['main', 'b2'])
+  assert.equal(await at.rows.countDocuments({}), 0)
+})
+
 test('an agent is told no as its person would be, tries it first without a change, and names a board that is there', async () => {
   const at = await withAgent({ ofClass: true })
   await at.slates.updateOne({ _id: 's' }, { $set: { userId: 'teacher' } })

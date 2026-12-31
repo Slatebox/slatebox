@@ -298,7 +298,10 @@ export function createPipelineStore({ ledger, notes, receipts }, { now = Date.no
           const { _id, expiresAt, ...fields } = row
           await upsert(notes, { _id: `${sessionId}:${slateId}:${boardKey}:${row.noteId}` }, { $set: { ...fields, boardKey, instanceId: sessionId, slateId }, $setOnInsert: { expiresAt: keep() } })
         }
-        if (removals.length) await notes.deleteMany({ instanceId: sessionId, slateId, boardKey, kind: { $in: ['card', 'lane'] }, noteId: { $in: removals } })
+        // (not a row just written: a board gives the number of a card taken away to the next one)
+        const written = new Set(updates.map((row) => row.noteId))
+        const gone = removals.filter((id) => !written.has(id))
+        if (gone.length) await notes.deleteMany({ instanceId: sessionId, slateId, boardKey, kind: { $in: ['card', 'lane'] }, noteId: { $in: gone } })
       },
     },
     receipts: {

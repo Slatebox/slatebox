@@ -124,6 +124,21 @@ export function namedBoard(workshop, topic) {
 }
 
 /**
+ * What a board still has of the samples the library gives this component: 'same', exactly those cards and columns, by id and words;
+ * 'touched', no card but those, some of them in their own words (somebody changed, moved or took off others); 'other'.
+ */
+export function samplesOn(workshop, component, samples = {}) {
+  let made = null
+  try { made = catalogPreset(component, undefined, samples) } catch { /* Not one of the library's. */ }
+  if (!workshop?.cards?.length || !made?.cards?.length) return 'other'
+  const said = (items) => (items || []).map(({ id, label, title, laneId }) => [id, label ?? title ?? '', laneId ?? null])
+  if (JSON.stringify([said(workshop.cards), said(workshop.lanes)]) === JSON.stringify([said(made.cards), said(made.lanes)])) return 'same'
+  const words = new Map(said(made.cards))
+  const cards = said(workshop.cards)
+  return cards.every(([id]) => words.has(id)) && cards.some(([id, label]) => words.get(id) === label) ? 'touched' : 'other'
+}
+
+/**
  * What adding `component` to `slate` stores: `{ workshop, origin, boardId, set }`, or `{ refused: reason }`
  * when the slate holds the most boards one slate holds (8 for now: the honest sentence). A slate's first
  * board is its board "main" (creative); each further one is boards.<id> beside the others (slate-boards.mjs).
