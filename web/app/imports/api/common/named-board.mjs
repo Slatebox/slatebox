@@ -10,6 +10,7 @@ import { nativeRequestKind } from './native-canvas-conversation.mjs'
 import { noteRequest, noteRequestProblem } from './note-requests.mjs'
 import { readMake } from './make/read.mjs'
 import { MAKE } from './make/list.mjs'
+import { asksPair } from './make/pair.mjs'
 import { MESSAGE_MAX, fitsWords } from './words-limit.mjs'
 
 const DESIGNS = new Set(MAKE.filter(({ group }) => group === 'designs').map(({ id }) => id))
@@ -31,7 +32,15 @@ const CHANGES = /^(?:please )?(?:turn|convert|change|move|rename|delete|remove|s
 // "Set up a smart task board for …", "Erstelle ein Kanban-Board für …": a board of tasks by its name, asked for as the thing to make
 const MAKES = `^(?:(?:please|bitte|can you|could you|por favor|kannst du|i need|we need|i want|we want|i(?:'|’)?d like|ich brauche|wir brauchen|quiero|necesito|let(?:'|’)?s|help me|give (?:me|us))[, ]+)*(?:(?:set up|setup|make|create|build|start|add|prepare|erstelle?|mach|baue?|crea|haz|prepara|crée|créez|fais|faites|crie|faça|fai)(?: (?:me|us|mir|uns))? )?`
 const TASKS = '(?:smart (?:[\\p{L}-]+ ){0,2}board|(?:smart )?(?:task|to-?do|scrum|sprint|kanban)[ -]board|kanban|aufgaben-?(?:board|tafel)|tablero (?:kanban|de tareas)|tableau (?:kanban|de tâches)|quadro (?:kanban|de tarefas))'
-const TASK_BOARD = new RegExp(`${MAKES}${A} ${FEW}${TASKS}${E}`, 'iu')
+// (the board itself, not a picture of one, and not one that is there: "make our task board blue")
+const THING = "(?:(?!(?:of|about|from|for|on|in|von|über|de|sobre|sur|di)\\s)[\\p{L}\\p{N}'’-]+ ){0,4}?"
+const GOES_ON = '(?=\\s*(?:$|[.,:;!?])|\\s+(?:for|with|about|to|on|that|where|of|and|so|in|by|für|mit|zum|zur|über|para|con|sobre|pour|avec|com|per)(?!\\p{L}))'
+const TASK_BOARD = new RegExp(`${MAKES}${A} ${THING}${TASKS}${E}${GOES_ON}`, 'iu')
+// "Set up a board for the move with columns for each room": columns they leave to the agent to name
+const WITH_COLUMNS = new RegExp(`${MAKES}${A} ${THING}${BOARD}${E}${GOES_ON}[^.!?]*${B}${COLUMN}${E}`, 'iu')
+// "a board with To do, Doing and Done", "a board: To do, Doing, Done": columns by the names columns carry
+const JUST_NAMES = new RegExp(`${B}${BOARD}${E}(?::| (?:with|mit|con|avec|com)(?!\\p{L})) *(.+)$`, 'iu')
+const HAS_ALREADY = new RegExp(`${B}${BOARD} (?:has|have|had|hat|tiene|a|ha|tem)(?!\\p{L})`, 'iu')
 
 // "Make a board with the columns Ideas, Now and Later": that and nothing about its cards
 const ALONE = new RegExp(`${MAKES}(?:${A} )?${BOARD}(?: (?:with|mit|con|avec|com))?(?: (?:the|den|las|les|as|le|\\p{L}+))? ${COLUMN}${E}`, 'iu')
@@ -69,21 +78,23 @@ export function askedBoard(message) {
   const said = oneLine(message)
   if (!said || !fitsWords(said, MESSAGE_MAX) || /[→]|->/.test(said) || noteRequest(said) || noteRequestProblem(said)) return null
   if (nativeRequestKind(said) !== 'draw' || HOW.test(said) || CHANGES.test(said) || TURNED_DOWN.test(said)) return null
-  // a drawing or a design beside it: the whole sentence is the agent's
+  // a board they have already, or a drawing or a design beside it: the whole sentence is the agent's
+  if (HAS_ALREADY.test(said) || asksPair(said)) return null
   if (wantsDrawingToo(said) || namedKinds(said).some((kind) => kind.board !== 'component' && !kind.weak) || readMake(said).kinds.some((id) => DESIGNS.has(id))) return null
   const words = said.replace(NO_BOARD, ' ')
   const plain = namesColumns(String(message))
   if (plain) return plain.length <= 5 ? { columns: plain, alone: true } : null
   const found = ASKED.test(words) || HEADED.test(words) ? listed(NAMED.exec(words)?.[1] ?? '') : []
   const before = found.length < 2 && ASKED.test(words) ? listed(BEFORE.exec(words)?.[1] ?? '') : []
-  const names = found.length > 1 ? found : before
+  const just = found.length < 2 && before.length < 2 ? listed(JUST_NAMES.exec(words)?.[1] ?? '') : []
+  const names = found.length > 1 ? found : before.length > 1 ? before : namesColumns(just.join(', ')) ? just : []
   const own = new Set(names.map((name) => name.toLocaleLowerCase())).size === names.length
   if (names.length > 1) {
     if (!own || names.length > 5) return null
     if (DOUBTFUL.test(words) && !new RegExp(`${B}${BOARD}${E}`, 'iu').test(words) && !namesColumns(names.join(', '))) return null
     return { columns: names, ...(ALONE.test(said) && said.replace(/[\s."”]+$/u, '').endsWith(names.at(-1)) && { alone: true }) }
   }
-  return TASK_BOARD.test(words) ? { columns: null } : null
+  return TASK_BOARD.test(words) || WITH_COLUMNS.test(words) ? { columns: null } : null
 }
 
 /** Whether, on this slate, these words are made as a real board: it holds none yet, and is no smart component being built (builder-freeform.mjs). */

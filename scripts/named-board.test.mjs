@@ -31,13 +31,18 @@ const YES = [
  ['I need a hiring board with columns: Applied, Interview, Offer, Hired', 'Applied|Interview|Offer|Hired'],
  ['Make a board with three columns: Now, Next, Later', 'Now|Next|Later'],
  ['Our sprint board with the columns To do, Doing, Review and Done. Put the login bug in Doing.', 'To do|Doing|Review|Done'],
+ ['Create a board with To do, Doing, Done', 'To do|Doing|Done'], ['Make a board: To do, Doing, Done, with cards for the bake sale', 'To do|Doing|Done'], ['Make a Kanban with To do / Doing / Done for my thesis', 'To do|Doing|Done'],
+ ['Set up a board for our move with columns for each room', null], ['Make a board with columns for Monday to Friday', null], ['Haz un tablero de tareas para la boda', null], ['Crée un tableau kanban pour le déménagement', null],
+ ['Quiero un tablero con tres columnas: Ideas, En curso, Listo', 'Ideas|En curso|Listo'], ['Give me a task board for my wedding with 8 cards', null],
  ['A volunteer board with lanes Monday, Tuesday and Wednesday, four people in each', 'Monday|Tuesday|Wednesday'],
 ]
 const NO = ['Make a table with the columns Name, Price and Date', 'Fais un tableau avec les colonnes Nom, Prix et Date', 'Faça um quadro com as colunas Nome, Preço e Data', 'Draw a white board on a wall with a cat', 'Draw our board of directors with the columns Chair, Member',
  'How do I make a board with the columns To do and Done?', 'What is a kanban board?', 'Explain a task board', 'Draw a flowchart of how a card moves across a board with the columns To do, Doing and Done', 'Our sprint board with To do, Doing and Done, and a drawing of how a card moves',
  'Make a flyer for it and a board with the jobs until then', 'Make a flyer and a board with the columns To do, Doing and Done', 'Not a board, just notes about the columns Doric, Ionic and Corinthian', 'Draw a Greek temple with the columns Doric, Ionic and Corinthian',
  'Add a column called Blocked', 'Turn this into a board with the columns A, B and C', 'Draw a circuit board with three lanes', 'Make a mind map of our task board', 'Draw our onboarding with lanes for HR, IT and the manager', 'Add notes about our board meeting', 'Plan the board game night',
- 'Make a board with the columns One, Two, Three, Four, Five and Six', 'A mood board for the bakery', 'Make a dashboard with columns Sales and Costs', 'Compare a kanban board and a scrum board', 'Draw the floor plan with columns every 3 m']
+ 'Make a board with the columns One, Two, Three, Four, Five and Six', 'A mood board for the bakery', 'Make a dashboard with columns Sales and Costs', 'Compare a kanban board and a scrum board', 'Make our task board blue', 'Make a picture of a kanban board', 'Design a task board icon', 'Write a note about the new kanban board', 'Our board has the columns To do and Done. Add a drawing of it', 'Zeichne eine Tabelle mit den Spalten Name, Preis',
+ 'Please make a kanban for the launch and a mind map of the risks', 'I need a poster and a task board for the team with To do, Doing and Done', 'Make a comparison with the columns Slatebox, Miro and Mural',
+ 'Draw the floor plan with columns every 3 m']
 
 test('a board is asked for, and its columns are the names they gave it, in six languages', () => {
   for (const [words, columns] of YES) assert.deepEqual(askedBoard(words)?.columns, columns && columns.split('|'), words)
