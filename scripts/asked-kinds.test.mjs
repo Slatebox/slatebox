@@ -6,7 +6,7 @@ import { test } from 'node:test'
 import { renderExecTool } from '../web/app/server/actions/client-render.mjs'
 import { createCanvasConversation, sessionPrincipal } from '../web/app/server/exec/conversation.mjs'
 import { EXEC_LIMITS } from '../web/app/server/exec/limits.mjs'
-import { pagesContext } from '../web/app/server/exec/design-draft.mjs'
+import { designContext, designWarning, pagesContext } from '../web/app/server/exec/design-draft.mjs'
 import { readOwnFacts, ownOfDraft, turnBy } from '../web/app/server/own-facts.mjs'
 import { pointsBy } from '../web/app/server/methods/presentationPoints.mjs'
 import { designOf } from '../web/app/imports/api/common/design/request.mjs'
@@ -149,6 +149,15 @@ test('a sentence the agent left out comes in the language they wrote in, and nev
   // and then nothing is hung on the answer
   const own = readOwnFacts({ ownFacts: 'examples' }, 'Сделай доску с нашими задачами').own
   assert.equal(turnBy(own, { reply: 'Готово.', workshop: { cards: [{ id: 'a', label: 'Одна' }], lanes: [] } }, { cards: [], lanes: [] }).reply, 'Готово.')
+})
+
+test('what to check on a design is said in the language it was asked for in', () => {
+  const said = (words, ...texts) => designWarning(texts.map((text, i) => ({ options: { id: `n${i}`, text } })), designContext(designOf('flyer'), words, null, NOW))
+  assert.equal(said('Make a flyer for our bake sale, call 612-555-0142', 'Bake sale'), 'Check it before you use it: 612-555-0142 is not on it.')
+  assert.equal(said('Mach einen Flyer für unser Sommerfest, Telefon 612-555-0142', 'Sommerfest'), 'Bitte vor dem Verwenden prüfen: nicht auf der Seite: 612-555-0142.')
+  assert.equal(said('Haz un volante para la feria, teléfono 612-555-0142', 'Feria'), 'Revísalo antes de usarlo: no está en la página: 612-555-0142.')
+  assert.equal(said('Fais une affiche pour la kermesse, téléphone 612-555-0142', 'Kermesse'), 'Vérifiez avant de l’utiliser : absent de la page : 612-555-0142.')
+  assert.equal(said('Faça um cartaz para a nossa feira, telefone 612-555-0142', 'Feira'), 'Confira antes de usar: não está na página: 612-555-0142.')
 })
 
 test('through the chat: a German request, and the agent left its sentence out', async (t) => {

@@ -178,7 +178,8 @@ test('what they gave that stands only on the board beside a flyer is not on the 
   for (const [lang, asked, columns, line] of [['pt', 'Faça um panfleto para a feira de bolos, 612-555-0142. Contém nozes. E um quadro para a equipe.', ['A fazer', 'Em andamento', 'Feito'], 'Contém nozes'], ['en', 'Un volantino per la vendita di torte, 612-555-0142.', ['Da fare', 'In corso', 'Fatto'], null], ['en', 'Een flyer voor de taartverkoop, 612-555-0142.', ['Te doen', 'Bezig', 'Klaar'], null]]) {
     const theirs = contextOf(designOf('flyer'), asked, null, NOW), names = Object.fromEntries(['To do', 'Doing', 'Done'].map((name, i) => [name, columns[i]]))
     const its = [...board, ...on([['612-555-0142'], ...(line ? [[line]] : [])], 896, 420)].map((one) => (names[one.text] ? { ...one, text: names[one.text] } : one))
-    assert.match(designWarning(drawn([...FLYER, ...its]), theirs), /612-555-0142 stands only on what is beside it/, columns[0])
+    // (in Portuguese to somebody who wrote Portuguese)
+    assert.match(designWarning(drawn([...FLYER, ...its]), theirs), lang === 'pt' ? /só está no que fica ao lado: 612-555-0142/ : /612-555-0142 stands only on what is beside it/, columns[0])
     if (line) assert.match(designSafety(drawn([...FLYER, ...its]), theirs, lang), /falta .*nozes/i)
   }
   // and one nobody gave is named wherever it stands
