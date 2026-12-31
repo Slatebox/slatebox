@@ -61,7 +61,7 @@ export const NARROW_SCREEN = 'narrow (a phone, about 400 points wide): keep the 
 export const PICTURE_CHOICE = 'You choose what this request gets. If the thing to draw is something a person would want to look at (an animal, a person, a place, food, an everyday object), call exec with the one line `return await slatebox.drawings.create({ describe: \'picture\' })` and nothing else: Slatebox then draws it as a full-color picture. If it is something a team writes down or works with (a log, a list, a document, a diagram, a plan, a process, a network, a part of software), or you are not sure, make it as notes with applyOperations.'
 
 // waiting: the preview the request is about, not yet on the slate (exec/waiting.mjs)
-export function chatPrompts({ board, shareId, message, history = [], selection = null, view = null, picture = false, designs = null, actions = null, files = null, waiting = null }) {
+export function chatPrompts({ board, shareId, message, history = [], selection = null, view = null, picture = false, designs = null, actions = null, files = null, waiting = null, language = '' }) {
   // (all that is sent of the talk, talk-sent.mjs: what was said earlier still holds)
   const turns = history.flatMap((turn, i) => [
     { role: 'user', content: String(turn.message) },
@@ -77,7 +77,7 @@ export function chatPrompts({ board, shareId, message, history = [], selection =
       ? (notes => notes && { selected: notes })(selectedNotesContext(board, selection, selectedFacts))
       : selection && { selected: { kind: selection.kind, label: selection.label.replace(/[<>]/g, ''),
         ...(selection.kind === 'line' && typeof selection.id === 'string' && { connectorId: selection.id.replace(/[<>]/g, '').slice(0, 200) }) } }),
-    ...(view?.narrow === true && { screen: NARROW_SCREEN }), ...(picture && { pictureOrNotes: PICTURE_CHOICE }), ...(leftOutLine(history) && { earlierLeftOut: leftOutLine(history) }), ...(designs && (designs.settled ? { design: designLines(designs.settled) } : { newPage: designs.place })), ...(actions && { pageInView: actions.place }), ...(waiting && { waitingPreview: waiting.data }), request: message })
+    ...(view?.narrow === true && { screen: NARROW_SCREEN }), ...(picture && { pictureOrNotes: PICTURE_CHOICE }), ...(leftOutLine(history) && { earlierLeftOut: leftOutLine(history) }), ...(designs && (designs.settled ? { design: designLines(designs.settled) } : { newPage: designs.place })), ...(actions && { pageInView: actions.place }), ...(waiting && { waitingPreview: waiting.data }), ...(language && { language }), request: message })
   // files attached to this message come after it, as parts of their own: words as data, pictures and PDFs as what they are
   return [...turns, { role: 'user', content: files?.parts.length ? [{ type: 'text', text: asked }, ...files.parts] : asked }]
 }
@@ -167,18 +167,18 @@ function linksIn(words) {
   const own = ownPart(words)
   return READ_LINKS.test(own) ? words : own
 }
-export function infographicCall({ shareId, message, selection = null, files = null }) {
+export function infographicCall({ shareId, message, selection = null, files = null, language = '' }) {
   const words = String(message ?? '').trim()
-  const first = words.split(/\n\s*\n/)[0].trim()
+  const first = words.split(/\n\s*\n/)[0].trim(), room = 4000 - (language ? language.length + 2 : 0)
   const urls = [...new Set(linksIn(words).match(/https:\/\/[^\s<>"')\]]+/g) || [])].map((u) => u.replace(/[.,;:!?]+$/, '')).filter((u) => u.length >= 9 && u.length <= 2000).slice(0, 3)
   // the shape they asked for ("as a story", "on an A4 page"), where a frame has it
   const frame = frameAsked(words)
   const noteIds = selection?.kind === 'notes' && Array.isArray(selection.ids) ? selection.ids.filter((id) => typeof id === 'string' && id).slice(0, 200) : []
   return {
     shareId: String(shareId),
-    brief: first.slice(0, 4000) || words.slice(0, 4000),
+    brief: [first.slice(0, room) || words.slice(0, room), language].filter(Boolean).join('\n\n'),
     // (what a file they attached says is text they gave)
-    ...((files?.words || first.length < words.length || first.length > 4000) && { text: [...(first.length < words.length || first.length > 4000 ? [words] : []), ...(files?.words ? [files.words] : [])].join('\n\n').slice(0, 40000) }),
+    ...((files?.words || first.length < words.length || first.length > room) && { text: [...(first.length < words.length || first.length > room ? [words] : []), ...(files?.words ? [files.words] : [])].join('\n\n').slice(0, 40000) }),
     ...(urls.length && { urls }),
     ...(noteIds.length && { noteIds }),
     ...(frame && { frame }),
@@ -324,9 +324,9 @@ export async function execChat(options) {
     return first.drawing
   }
 }
-async function drafted({ first, model, manifest, tool, shareId, board, message, history, selection = null, view = null, picture = false, run, attempts = 3, looks = 1, judge = null, redrafts = 1, repair = null, designs = null, actions = null, files = null, waiting = null }) {
+async function drafted({ first, model, manifest, tool, shareId, board, message, history, selection = null, view = null, picture = false, run, attempts = 3, looks = 1, judge = null, redrafts = 1, repair = null, designs = null, actions = null, files = null, waiting = null, language = '' }) {
   const system = chatSystemPrompt(manifest, shareId, { designs })
-  let prompts = chatPrompts({ board, shareId, message, history, selection, view, picture, designs, actions, files, waiting })
+  let prompts = chatPrompts({ board, shareId, message, history, selection, view, picture, designs, actions, files, waiting, language })
   let design = designs?.settled ?? null
   const names = Boolean(designs && !design), speaks = withTell(tool), withKind = designs ? withDesign(speaks, names) : speaks, asked = actions ? actions.tool(withKind) : withKind
   const echo = () => ({ ...(design && names && { design: design.labels }), ...(design?.workedOut.length && { workedOut: design.workedOut }) })
@@ -344,7 +344,7 @@ async function drafted({ first, model, manifest, tool, shareId, board, message, 
   const infographic = wanted && !(designs && !infographicAsk(message.replace(/\bposters?\b/gi, '')))
   // (a picture or a PDF only the agent can read: it asks for the infographic with what it read there)
   if (infographic && !(files?.parts.length > 1)) {
-    const input = infographicCall({ shareId, message, selection, files })
+    const input = infographicCall({ shareId, message, selection, files, language })
     const intent = 'Make the infographic the person asked for'
     const code = `return await slatebox.infographics.create(${JSON.stringify(input)})`
     last = await run(intent, code, { wallMs: INFOGRAPHIC_WALL_MS })

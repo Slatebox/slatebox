@@ -1,3 +1,7 @@
+// The language of a plan (2026-12-31): propose_plan on a new slate has a `language`, so the drawing beside a German board is German too.
+// start:talkFirst, :talkSite and :talkPlan were captured again, here and in start-talk-designs.golden.json, with
+// `node --import ./scripts/one-engine.mjs --import ./scripts/enterprise-resolve.mjs scripts/ai-request-golden.mjs --prompts`. The same capture
+// holds two texts that had changed without one: tool.talk_plan's shorter body and exec.chat.system's lines about a drawn poll.
 // 3D on by default (feat/3d-on-by-default-1225, 2026-12-25): the sites are asked as a server nobody has set up asks them, which
 // has 3D now. Captured again: exec:first, exec:fix and exec:noChange (a note's solid, the slate's space3d and a least size of 2,
 // in the exec client's typings), the seven presentation plan and refine sites (presentation.depth, and a step's lift), and

@@ -22,8 +22,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ### Added
 
-- **Slatebox answers in your language.** Write in German, French or any other language, and the questions, the board and its cards come in that
-  language too. Ask for another one ("in English please") and you get that.
+- **Slatebox answers in your language.** Write in German, French or any other language, and the questions, the board with its cards and
+  the drawing beside it come in that language too. Ask for another one ("in English please") and you get that.
 - **An app you gave less than it asked for stays connected.** When you untick a permission and the app repeats its whole list as it
   renews, it is given what you ticked and never more. Before, it was refused.
 - **Report a slate, off until you turn it on.** With `public.slateReports.on`, anyone who can open somebody else's slate can

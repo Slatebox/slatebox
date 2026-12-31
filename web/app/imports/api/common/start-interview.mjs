@@ -13,6 +13,7 @@
 import { tidyText } from './personal-facts.mjs'
 import { sensitive, questionCount } from './interview.mjs'
 import { designHere } from './design/flag.mjs'
+import { languageName } from './plan-language.mjs'
 import { infographicsHere } from './infographics/flag.mjs'
 import { WORDS_MAX, fitsWords } from './words-limit.mjs'
 import { agentOutWords } from './agent-out-words.mjs'
@@ -213,7 +214,8 @@ export function readPlan(args, { slateMode = false } = {}) {
   const held = fields.filter(([, text]) => planSensitive(text)).map(([label]) => label)
   if (held.length) problems.push(`Leave out anything sensitive of the person's own (sign-in details, health, their own pay, debts, bank accounts or cards, identity numbers): ${held.join(', ')} ${held.length === 1 ? 'mentions' : 'mention'} some. A team's or a group's numbers (revenue, budgets, targets, dues, prizes) are fine.`)
   if (problems.length) return { plan: null, summary: '', problems: [...new Set(problems)] }
-  return { plan: { title, blurb, icon, boards, ...(readLine && { read: readLine }), ...(next && { next }) }, summary, problems: [] }
+  const language = slateMode ? languageName(raw.language) : ''
+  return { plan: { title, blurb, icon, boards, ...(language && { language }), ...(readLine && { read: readLine }), ...(next && { next }) }, summary, problems: [] }
 }
 
 /**

@@ -91,8 +91,10 @@ export const TALK_ASK_PARAMETERS = Object.freeze({
 /** Slate mode's plan parameters with the board kinds this server offers (slateBoardKinds). */
 export const talkPlanParameters = (kinds = SLATE_BOARD_KINDS, designs = designHere()) => Object.freeze({
   ...PLAN_PARAMETERS,
+  required: [...PLAN_PARAMETERS.required, 'language'],
   properties: {
     ...PLAN_PARAMETERS.properties,
+    language: { type: 'string', minLength: 2, maxLength: 40, description: 'The language of everything on the slate, by its English name (German): the one the person writes in, or the one they ask for.' },
     read: { type: 'string', maxLength: START_LIMITS.read },
     next: { type: 'string', maxLength: START_LIMITS.next },
     boards: {

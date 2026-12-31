@@ -40,7 +40,7 @@
         },
         {
           "name": "propose_plan",
-          "description": "Propose what Slatebox builds on this slate: title (a few words), blurb (one line), icon (one of ship, week, deals, golive, feedback, lookback, money, plan, trophy, group, checklist, leaf), summary (what they told you, nothing sensitive), read (optional: one line on what the site they named says), next (optional: one refining question), and boards: one to 3, each with kind (component, grid, slate, infographic; at most one slate or infographic), name (two to four words), brief (what to build: for a slate, the drawing in plain words starting with Draw, with its parts and their roles; for an infographic, what it is about and who it is for; for a component, its lanes, cards and rules) and why (one line naming what they said that it fits). Promise only what a board holds when it opens: its lanes or page, its cards, its limits and rules. Never say it comes with voting, a timer, owners, reminders or follow-up tracking; when they asked for a vote or a timer, say they can start one on the slate.",
+          "description": "Propose a short title, one-line blurb, icon (ship, week, deals, golive, feedback, lookback, money, plan, trophy, group, checklist, leaf), summary (their words, nothing sensitive), optional read (one line on their site), optional next (one question) and 1 to 3 boards. Each needs kind (component, grid, slate, infographic, at most one slate or infographic), name (2 to 4 words), why (one line tying it to their request) and brief. For a slate, start the brief with Draw and name parts and roles. Give a component’s lanes, cards and rules and, for an infographic, what it is about and who it is for. Promise only what a board holds on opening. Never say it comes with voting, a timer, owners, reminders or follow-up tracking. If they asked for a vote or a timer, say they can start one on the slate. People can edit the drawing together. A drawn poll, form or button cannot collect answers, count votes, register people or take payments.",
           "parameters": {
             "type": "object",
             "additionalProperties": false,
@@ -49,7 +49,8 @@
               "blurb",
               "icon",
               "summary",
-              "boards"
+              "boards",
+              "language"
             ],
             "properties": {
               "title": {
@@ -163,6 +164,12 @@
                     }
                   }
                 }
+              },
+              "language": {
+                "type": "string",
+                "minLength": 2,
+                "maxLength": 40,
+                "description": "The language of everything on the slate, by its English name (German): the one the person writes in, or the one they ask for."
               },
               "read": {
                 "type": "string",
@@ -247,7 +254,7 @@
         },
         {
           "name": "propose_plan",
-          "description": "Propose what Slatebox builds on this slate: title (a few words), blurb (one line), icon (one of ship, week, deals, golive, feedback, lookback, money, plan, trophy, group, checklist, leaf), summary (what they told you, nothing sensitive), read (optional: one line on what the site they named says), next (optional: one refining question), and boards: one to 3, each with kind (component, grid, slate, infographic; at most one slate or infographic), name (two to four words), brief (what to build: for a slate, the drawing in plain words starting with Draw, with its parts and their roles; for an infographic, what it is about and who it is for; for a component, its lanes, cards and rules) and why (one line naming what they said that it fits). Promise only what a board holds when it opens: its lanes or page, its cards, its limits and rules. Never say it comes with voting, a timer, owners, reminders or follow-up tracking; when they asked for a vote or a timer, say they can start one on the slate.",
+          "description": "Propose a short title, one-line blurb, icon (ship, week, deals, golive, feedback, lookback, money, plan, trophy, group, checklist, leaf), summary (their words, nothing sensitive), optional read (one line on their site), optional next (one question) and 1 to 3 boards. Each needs kind (component, grid, slate, infographic, at most one slate or infographic), name (2 to 4 words), why (one line tying it to their request) and brief. For a slate, start the brief with Draw and name parts and roles. Give a component’s lanes, cards and rules and, for an infographic, what it is about and who it is for. Promise only what a board holds on opening. Never say it comes with voting, a timer, owners, reminders or follow-up tracking. If they asked for a vote or a timer, say they can start one on the slate. People can edit the drawing together. A drawn poll, form or button cannot collect answers, count votes, register people or take payments.",
           "parameters": {
             "type": "object",
             "additionalProperties": false,
@@ -256,7 +263,8 @@
               "blurb",
               "icon",
               "summary",
-              "boards"
+              "boards",
+              "language"
             ],
             "properties": {
               "title": {
@@ -370,6 +378,12 @@
                     }
                   }
                 }
+              },
+              "language": {
+                "type": "string",
+                "minLength": 2,
+                "maxLength": 40,
+                "description": "The language of everything on the slate, by its English name (German): the one the person writes in, or the one they ask for."
               },
               "read": {
                 "type": "string",
@@ -435,7 +449,7 @@
       "functions": [
         {
           "name": "propose_plan",
-          "description": "Propose what Slatebox builds on this slate: title (a few words), blurb (one line), icon (one of ship, week, deals, golive, feedback, lookback, money, plan, trophy, group, checklist, leaf), summary (what they told you, nothing sensitive), read (optional: one line on what the site they named says), next (optional: one refining question), and boards: one to 3, each with kind (component, grid, slate, infographic; at most one slate or infographic), name (two to four words), brief (what to build: for a slate, the drawing in plain words starting with Draw, with its parts and their roles; for an infographic, what it is about and who it is for; for a component, its lanes, cards and rules) and why (one line naming what they said that it fits). Promise only what a board holds when it opens: its lanes or page, its cards, its limits and rules. Never say it comes with voting, a timer, owners, reminders or follow-up tracking; when they asked for a vote or a timer, say they can start one on the slate.",
+          "description": "Propose a short title, one-line blurb, icon (ship, week, deals, golive, feedback, lookback, money, plan, trophy, group, checklist, leaf), summary (their words, nothing sensitive), optional read (one line on their site), optional next (one question) and 1 to 3 boards. Each needs kind (component, grid, slate, infographic, at most one slate or infographic), name (2 to 4 words), why (one line tying it to their request) and brief. For a slate, start the brief with Draw and name parts and roles. Give a component’s lanes, cards and rules and, for an infographic, what it is about and who it is for. Promise only what a board holds on opening. Never say it comes with voting, a timer, owners, reminders or follow-up tracking. If they asked for a vote or a timer, say they can start one on the slate. People can edit the drawing together. A drawn poll, form or button cannot collect answers, count votes, register people or take payments.",
           "parameters": {
             "type": "object",
             "additionalProperties": false,
@@ -444,7 +458,8 @@
               "blurb",
               "icon",
               "summary",
-              "boards"
+              "boards",
+              "language"
             ],
             "properties": {
               "title": {
@@ -558,6 +573,12 @@
                     }
                   }
                 }
+              },
+              "language": {
+                "type": "string",
+                "minLength": 2,
+                "maxLength": 40,
+                "description": "The language of everything on the slate, by its English name (German): the one the person writes in, or the one they ask for."
               },
               "read": {
                 "type": "string",

@@ -20,6 +20,7 @@ import { designHere } from '../../imports/api/common/design/flag.mjs'
 import { infographicsHere } from '../../imports/api/common/infographics/flag.mjs'
 import { TILE_WORDS } from '../../imports/api/common/personal-tiles.mjs'
 import { repairComponent } from '../../imports/api/common/builder-freeform.mjs'
+import { writtenIn } from '../../imports/api/common/plan-language.mjs'
 import { buildProblems } from '../personal/core.mjs'
 import { firstChangeKind } from '../../imports/api/common/growth.mjs'
 import { keywordPlan, slateNameOf } from '../../imports/api/common/first-slate.mjs'
@@ -31,11 +32,11 @@ const fail = (status, code, message, details) => new StartError(code, message, s
  * Shared by a tile's build (tiles-core.mjs) and a start conversation's (this file).
  * → the library item ids, in the boards' order. `onSaved(ids)` runs after each one is kept.
  */
-export async function draftBoards({ draft, library, partMade }, { principal, user, boards, summary, facts = '', madeFor, skip = 0, fallbackTitle = 'Board', onSaved = null }) {
+export async function draftBoards({ draft, library, partMade }, { principal, user, boards, summary, facts = '', language = '', madeFor, skip = 0, fallbackTitle = 'Board', onSaved = null }) {
   const ids = []
   for (const [index, board] of boards.entries()) {
     if (index < skip) continue
-    const workshop = await draft({ userId: user._id, brief: board.brief, format: board.kind, tile: { summary, name: board.name, why: board.why, facts } })
+    const workshop = await draft({ userId: user._id, brief: [board.brief, writtenIn(language)].filter(Boolean).join('\n\n'), format: board.kind, tile: { summary, name: board.name, why: board.why, facts } })
     const problems = buildProblems(workshop, board.kind, board.brief)
     // the gate's words are written for the agent: the person reads plain ones, the detail stays in details
     if (problems.length) throw fail(422, 'weak_draft', TILE_WORDS.weakDraft, { problems, board: index })
@@ -118,7 +119,7 @@ export function createTalkBuild(deps) {
           const facts = await deps.facts(user)
           const pending = boards.slice(added.length)
           await draftBoards(deps, {
-            principal, user, boards: pending, summary: talk.summary || plan.blurb, facts, fallbackTitle: plan.title,
+            principal, user, boards: pending, summary: talk.summary || plan.blurb, facts, language: plan.language, fallbackTitle: plan.title,
             madeFor: { kind: 'tile', tileId: `talk-${shareId}` },
             onSaved: async (ids) => {
               const itemId = ids.at(-1)

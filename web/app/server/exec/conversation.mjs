@@ -37,6 +37,7 @@ import { PLAN_OPERATIONS } from '../infographics/land.mjs'
 import { createDesigns, designFrame, designPages, designProblem, designWarning, fitDesignPlan } from './design-draft.mjs'
 import { isCreditNote as isIconCredits } from '../../imports/api/common/vendor-icons/legend.mjs'
 import { isPictureCredits } from '../../imports/api/common/picture-credit.mjs'
+import { drawingLanguage } from '../../imports/api/common/plan-language.mjs'
 import { INFOGRAPHIC_PREFIX } from '../../imports/api/common/infographics/prefix.mjs'
 
 const isCreditNote = (id) => isIconCredits(id) || isPictureCredits(id)
@@ -535,6 +536,8 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
         actions,
         files,
         waiting: parts ? { ...waiting, data: { ...waiting.data, parts } } : waiting,
+        // the drawing a talk's plan asked for is in that plan's language (a design keeps the person's own words)
+        language: settled ? '' : drawingLanguage(board, message),
         // a drawing whose notes are placeholders ("placeholder" five times, "Goal 1/2/3") or leave bracketed blanks
         // ("Owners: Product [Name]", "[Metric 1]") is drafted again, once
         judge: async (drawn, design) => {
