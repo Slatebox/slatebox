@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
 import { meteor } from './meteor-stubs.mjs'
+import { keepTokens } from './token-rows.mjs'
 
 meteor.Meteor.settings.public = { ...meteor.Meteor.settings.public }
 const { settings } = meteor.Meteor
@@ -41,6 +42,7 @@ beforeEach(async () => {
   delete settings.public.slateVersions
   meteor.resetDb()
   await db.users.insertMany(['owner', 'other'].map((_id) => ({ _id, emails: [{ address: `${_id}@x.example`, verified: true }], profile: { firstName: _id } })))
+  await keepTokens(db, agent)
 })
 
 const back = (userId, slateId, versionId) => registry.run({ kind: 'person', userId, tokenId: null, tokenName: null, scopes: ['slates:read', 'slates:write'] }, 'versions.restore', { shareId: `share-${slateId}`, versionId }, { confirm: true })
