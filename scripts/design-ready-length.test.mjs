@@ -1,5 +1,6 @@
 // However long the text is that somebody pastes, their finished pages are there at once: what reads their words reads them in a straight
-// line, and of more than a page can be made of none is tried (ready/length.mjs). In processor time, so that the machine's other work is not counted.
+// line, and of more than a page can be made of none is tried (ready/length.mjs). Everybody else's requests wait as long as one stretch of
+// that work lasts, so the longest stretch without a pause counts, not only the whole. In processor time, so that the machine's other work is not counted.
 import './fixtures/studio-on.mjs'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -45,32 +46,49 @@ const design = (text, kind = 'event-flyer') => designContext(designOf(kind), tex
 // wishes.mjs make such gaps themselves, where they leave out what was pasted: they take a text as it is)
 const bare = (text) => ({ ...design('Make a flyer'), words: text, turns: [text] }), handed = (text) => bare(design(text).words)
 const spent = (run) => { const from = process.cpuUsage(); run(); return process.cpuUsage(from).user / 1000 }
-async function made(text, kind) {
-  const from = process.cpuUsage(), asked = design(text, kind), served = servedBy(asked)
-  if (!served) return { ms: process.cpuUsage(from).user / 1000, state: null }
+/** The processor time a run takes, and the longest stretch of it in which nothing else gets its turn. */
+async function stretches(run) {
+  const now = () => process.cpuUsage().user / 1000, from = now()
+  let last = from, longest = 0, on = true
+  const turn = () => { const at = now(); longest = Math.max(longest, at - last); last = at; if (on) setImmediate(turn) }
+  setImmediate(turn)
+  const given = await run()
+  on = false
+  await pause()
+  return { ...given, ms: now() - from, longest }
+}
+// (a picture is made by another process and a page is shown through the database: both let others have their turn)
+const pause = () => new Promise((go) => { setImmediate(go) }), HANDS = { ask: async () => null, picture: async () => { await pause(); return null }, pixels: async () => null }
+const inTime = ({ ms, longest }, what) => {
+  assert.ok(longest < STRETCH_MS, `${what}: ${Math.round(longest)} ms without a pause`)
+  assert.ok(ms < LONGEST_MS, `${what}: ${Math.round(ms)} ms`)
+}
+const made = (text, kind) => stretches(async () => {
+  const asked = design(text, kind), served = servedBy(asked)
+  if (!served) return { state: null }
   const given = pastedIn(asked, served), shown = []
   madeByRule(given, served)
-  const { state } = await makeReady({ ask: async () => null, picture: async () => null, pixels: async () => null, publish: async (page) => { shown.push(page) } }, { design: given, anyKind: true, config: designConfig({}, {}), routes: { idea: null }, served, now: NOW })
-  return { ms: process.cpuUsage(from).user / 1000, state, shown: shown.length }
-}
+  const { state } = await makeReady({ ...HANDS, publish: async (page) => { shown.push(page); await pause() } }, { design: given, anyKind: true, config: designConfig({}, {}), routes: { idea: null }, served, now: NOW })
+  return { state, shown: shown.length }
+})
 // (well over what it takes: a machine with other work is slower at this too)
-const LONGEST_MS = 1500, GROWS = 6
+const STRETCH_MS = 500, LONGEST_MS = 1500, GROWS = 6
 
 test('a text as long as a page takes, whatever stands in it, is laid out at once', async () => {
   for (const [kind, text] of [['event-flyer', TEXTS.prose(400)], ['resume', RESUME(1200)]]) await made(text, kind)
   for (const n of [MESSAGE_MAX, READ_MOST - 60]) {
-    for (const [name, text] of Object.entries(TEXTS)) { const { ms } = await made(text(n)); assert.ok(ms < LONGEST_MS, `${name}, ${n} letters: ${Math.round(ms)} ms`) }
-    const { ms, state, shown } = await made(RESUME(n), 'resume')
-    assert.ok(state === 'made' && shown > 0, `a resume of ${n} letters is laid out: ${state}`)
-    assert.ok(ms < LONGEST_MS, `a resume of ${n} letters: ${Math.round(ms)} ms`)
+    for (const [name, text] of Object.entries(TEXTS)) inTime(await made(text(n)), `${name}, ${n} letters`)
+    const resume = await made(RESUME(n), 'resume')
+    assert.ok(resume.state === 'made' && resume.shown > 0, `a resume of ${n} letters is laid out: ${resume.state}`)
+    inTime(resume, `a resume of ${n} letters`)
   }
 })
 
 test('of more than that no finished page is tried, and that is known at once', async () => {
   for (const n of [READ_MOST + 1, 20000, 100000]) for (const [name, text] of [...Object.entries(TEXTS).filter(([name]) => !/blanks|ends/.test(name)), ['resume', RESUME]]) {
-    const { ms, state } = await made(text(n), name === 'resume' ? 'resume' : undefined)
-    assert.equal(state, null, `${name}, ${n} letters`)
-    assert.ok(ms < LONGEST_MS, `${name}, ${n} letters: ${Math.round(ms)} ms`)
+    const none = await made(text(n), name === 'resume' ? 'resume' : undefined)
+    assert.equal(none.state, null, `${name}, ${n} letters`)
+    inTime(none, `${name}, ${n} letters`)
   }
   assert.ok(servedBy(design(RESUME(READ_MOST), 'resume')) && !servedBy(design(RESUME(READ_MOST + 1), 'resume')), 'the last letter that is read')
   assert.ok(readable('a'.repeat(WORD_MOST)) && !readable(`an ${'a'.repeat(WORD_MOST + 1)}`) && readable(`see https://example.com/${upTo('a1-', 600)}`), 'a word, and an address')
@@ -79,17 +97,15 @@ test('of more than that no finished page is tried, and that is known at once', a
 test('a page that stands is changed as quickly by a long message, and so is one that was made of many words', async () => {
   const sale = await pageOf({ template: 'event/sale-window', words: 'Flyer for our bake sale on Saturday, June 5 at 10 am at Town Hall.', kind: 'flyer', now: NOW }), { plans, record } = putOn(sale, { x: 0, y: 0, id: 'page' })
   const { nodes } = plans.reduce((slate, plan) => applyPlanToJSON(slate, structuredClone(plan)).slate, { options: {}, nodes: [] })
-  const change = async (message, was) => {
-    const from = process.cpuUsage(), asked = { ...designContext(designOf('design'), message, { nodes }, NOW, [{ message: was.words }]), page: was.page, again: { record: was, pageId: 'page', parts: [{ part: 'title', text: 'Cake sale' }], nodes } }
-    const { state } = await makeReady({ ask: async () => null, picture: async () => null, pixels: async () => null, publish: async () => {} }, { design: asked, config: designConfig({}, {}), routes: { idea: { none: true } }, served: servedAgain(was), now: NOW, count: 1 })
+  const change = (message, was) => stretches(async () => {
+    const asked = { ...designContext(designOf('design'), message, { nodes }, NOW, [{ message: was.words }]), page: was.page, again: { record: was, pageId: 'page', parts: [{ part: 'title', text: 'Cake sale' }], nodes } }
+    const { state } = await makeReady({ ...HANDS, publish: pause }, { design: asked, config: designConfig({}, {}), routes: { idea: { none: true } }, served: servedAgain(was), now: NOW, count: 1 })
     assert.ok(state, message.slice(0, 40))
-    return process.cpuUsage(from).user / 1000
-  }
+  })
   await change('Call it Cake sale', record)
   // (a message with a word of thousands of letters in it is no change of the page: the agent draws what it says)
   for (const [name, text] of [...Object.entries(TEXTS).filter(([name]) => !/^one /.test(name)), ['a resume', RESUME]]) for (const [message, words] of [[text(MESSAGE_MAX), record.words], ['Call it Cake sale', text(MESSAGE_MAX)]]) {
-    const ms = await change(message, { ...record, words })
-    assert.ok(ms < LONGEST_MS, `${name}, ${message.length} letters: ${Math.round(ms)} ms`)
+    inTime(await change(message, { ...record, words }), `${name}, ${message.length} letters`)
   }
   assert.match(readFileSync(new URL('../web/app/server/methods/canvas-conversation.js', import.meta.url), 'utf8'), /&& readable\(message\) \? await designPages\.layout\(/)
 })
