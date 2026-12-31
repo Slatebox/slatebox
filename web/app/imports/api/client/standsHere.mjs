@@ -6,6 +6,7 @@ import { Meteor } from 'meteor/meteor'
 import CONSTANTS from '../common/constants'
 import { SlateOperationRuns } from '../common/models'
 import { foldRun } from '../common/slate-save-patch.mjs'
+import { takenDown } from '../common/slate-closed.mjs'
 import { runPlan } from '../common/slate-operation-runs.mjs'
 import { exportForSave, ownMeanwhile } from './saveSlateLite'
 import { drawStored, madeBy } from './drawStored.mjs'
@@ -27,7 +28,7 @@ export function standing(engine, ids = null) {
 }
 
 /** Until all of `want` stands, or nothing more of it has come for `ms`. → { all, whole: whether every note stood at some time, gone: whether what stood went again } */
-async function untilThere(look, ms) {
+async function untilThere(look, ms, closed = () => false) {
   let [waited, last, most, stood] = [0, '', 0, false]
   for (let at = Date.now(); ;) {
     const { all, whole, notes, lines } = look()
@@ -36,7 +37,7 @@ async function untilThere(look, ms) {
     if (all) return { all, whole: stood }
     const now = `${notes.length}:${lines}`
     if (now !== last) { last = now; waited = 0 }
-    if (waited >= (whole ? Math.min(LINES_MS, ms) : ms)) return { all, whole: stood, gone: most > 0 && !notes.length }
+    if (closed() || waited >= (whole ? Math.min(LINES_MS, ms) : ms)) return { all, whole: stood, gone: most > 0 && !notes.length }
     await pause(LOOK_MS) // eslint-disable-line no-await-in-loop
     // (a tab nobody looks at draws nothing, and a page without its server hears nothing: neither says that it will not come)
     const [was, away] = [at, globalThis.document?.visibilityState === 'hidden' || Meteor.status?.().connected === false]
@@ -48,7 +49,8 @@ async function untilThere(look, ms) {
 /**
  * slate: the page's (null: no canvas is shown). kept: what .land or .keep answered. ids: the notes it put there, or null where the page was not told which. lines: how many lines.
  * again(): the same draft put there once more → what .land answers, or null.
- * → { notes, lines } as they stand here (null: this page shows no canvas), and how it went where the feed did not bring them:
+ * → { notes, lines } as they stand here (null: this page shows no canvas, or it was closed or made anew meanwhile, which reads the slate as
+ *   it is stored: nothing is known of it here, and nothing went wrong), and how it went where the feed did not bring them:
  *   { how, end, waitedMs, kept } how: 'late' (the feed never came), 'refused' (it came and was not drawn), 'emptied' (it stood and went),
  *   'missing' (not stored either); end: 'came', 'drawn', 'again' or 'failed' (then nothing may be said to be here).
  */
@@ -65,11 +67,13 @@ export async function standsHere({ shareId, slate, kept, ids = null, lines = 0, 
     const now = standing(engine, want), whole = now.notes.length > 0 && (!want || now.notes.length === want.length)
     return { ...now, whole, all: whole && now.lines >= lines }
   }
-  const first = await untilThere(look, ms)
+  const first = await untilThere(look, ms, () => takenDown(slate))
   const told = () => { const { notes, lines: at } = look(); return { notes: notes.length, lines: at } }
   const whole = () => look().whole
   // (it stood, and then its person changed something: what is gone since is theirs to take away)
   const theirs = did().length > 0 && first.whole
+  const left = { notes: null, lines: null }
+  if (takenDown(slate)) return left
   if (first.all || whole() || theirs) return told()
   let [how, end] = ['late', 'failed']
   const came = runs().length > 0
@@ -80,16 +84,19 @@ export async function standsHere({ shareId, slate, kept, ids = null, lines = 0, 
   const draw = async () => {
     const before = new Map((exportForSave(slate).nodes ?? []).map((note) => [idOf(note), JSON.stringify(note)]))
     const stored = await drawStored(slate, { read: async () => (await Meteor.callAsync(CONSTANTS.methods.slates.open, { shareId }))?.slateBase ?? null, exported: exportForSave, anew: want ?? [], as: 'own' })
+    if (takenDown(slate)) return null
     if (slate.saveBase) foldRun(slate.saveBase, { plan: null, before, after: exportForSave(slate).nodes ?? [] })
     return stored?.nodes ?? null
   }
   for (const last of [false, true]) {
     const stored = await draw().catch((error) => { console.warn('The saved drawing was not drawn.', error?.message ?? error); return null }) // eslint-disable-line no-await-in-loop, no-console
+    if (takenDown(slate)) return left
     // (which notes it is, is what is stored: a plan may have made fewer than its preview showed)
     const names = (stored ?? []).map(idOf).filter((id) => !want || want.includes(id))
     if (names.length) {
       want = names
-      await untilThere(look, ms) // eslint-disable-line no-await-in-loop
+      await untilThere(look, ms, () => takenDown(slate)) // eslint-disable-line no-await-in-loop
+      if (takenDown(slate)) return left
       if (standing(engine, want).notes.length) end = last ? 'again' : 'drawn'
       break
     }
@@ -98,9 +105,11 @@ export async function standsHere({ shareId, slate, kept, ids = null, lines = 0, 
     const put = again && await again().catch(() => null) // eslint-disable-line no-await-in-loop
     if (!put) break
     held = put
-    await untilThere(look, ms) // eslint-disable-line no-await-in-loop
+    await untilThere(look, ms, () => takenDown(slate)) // eslint-disable-line no-await-in-loop
+    if (takenDown(slate)) return left
     if (whole()) { end = 'again'; break }
   }
+  if (takenDown(slate)) return left
   const went = { how, end, waitedMs: Date.now() - from }
   // Numbers alone, for the server's own count (server/metrics/connection-metrics.mjs): which of these it was, and how long they waited.
   Meteor.callAsync(CONSTANTS.methods.connection.report, { landing: { ...went, notes: want?.length ?? 0, here: standing(engine, want).notes.length } }).catch(() => {})

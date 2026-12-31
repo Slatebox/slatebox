@@ -848,9 +848,10 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       here.catch(()=>{}) // (a Keep that is refused is said below)
       // The page hears of the Keep before it is saved: the change it saves is drawn here as its person's own step.
       onKeeping?.(keeping,here)
-      const kept=await keeping,there=await here
+      const kept=await keeping
       // a guest's first Keep on this slate is when the save nudge asks (GuestSaveNudge, once per slate)
       markAgentKept(shareId)
+      const there=await here
       if(notHere(there)) return notYetHere(draft,there)
       const said=await isOn(asItStands(draft,there),kept)
       savedSince(there)

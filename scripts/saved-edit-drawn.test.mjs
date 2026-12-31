@@ -225,6 +225,26 @@ test('the server has nothing of it either: the same drawing is put there once mo
   }
 })
 
+test('left, or the canvas made anew, before the notes stand: nothing is said to be missing, and no failure is counted', async () => {
+  // while the feed is waited for, while the slate is read, and once the server had nothing of it
+  for (const [when, given] of [['waiting', {}], ['reading', {}], ['again', { again: async () => { slate._destroyed = true; return { revisions: [3] } } }]]) {
+    open()
+    if (when !== 'again') save(asked())
+    const { call } = world, there = lands(given)
+    if (when === 'waiting') setTimeout(() => { slate._destroyed = true; slate.set({ ...slate.saved(), nodes: [] }) }, 40)
+    if (when === 'reading') world.call = (name, ...more) => { if (name === 'slates.open') { slate._destroyed = true; slate.set({ ...slate.saved(), nodes: [] }) } return call(name, ...more) }
+    assert.deepEqual([when, await there, reports], [when, { notes: null, lines: null }, []])
+  }
+  // the same for an edit the engine refused, on anybody's page
+  open()
+  const run = save(asked()), { call } = world
+  world.call = (name, ...more) => { if (name === 'open') slate._destroyed = true; return call(name, ...more) }
+  send({ ...run, plan: twice(run.plan) })
+  await until(() => slate._destroyed)
+  await wait(60)
+  assert.deepEqual([reports, slate.behind], [[], undefined])
+})
+
 test('a tab nobody looks at, and a page without its server, are not taken for a drawing that will not come', async () => {
   open()
   const run = save(asked())

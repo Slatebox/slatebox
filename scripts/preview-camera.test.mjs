@@ -154,7 +154,7 @@ test('wired: both conversations keep a drawing in place, the page keeps the view
   const canvas = read('pages/Canvas.jsx')
   assert.match(read('common/keptDrawing.mjs'), /const drawn = keepView\(\)/)
   assert.equal(canvas.match(/if ?\(Array\.isArray\(kept\?\.revisions\)\) \{ keptDrawing\(/g).length, 2)
-  assert.equal(canvas.match(/onKeeping=\{asked ?=> ?(?:\{[^}]*)?expectOwnRuns\(/g).length, 2)
+  assert.equal(canvas.match(/onKeeping=\{(?:asked|\(asked, there=asked\)) ?=> ?(?:\{[^}]*)?expectOwnRuns\(/g).length, 2)
   const board = read('components/workshop/WorkshopConversation.jsx')
   assert.ok(board.indexOf('onKept?.({ revisions: kept.revisions') < board.indexOf('setTimeout(reloadPage, 50)'), 'a drawing kept beside a board opens no page again')
   const drawn = read('components/workshop/useWorkshopOnCanvas.js')

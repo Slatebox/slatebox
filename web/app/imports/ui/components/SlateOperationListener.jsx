@@ -213,6 +213,7 @@ export default function SlateOperationListener({ slate, revision = 0, projectKey
             try {
               const { drawStored, madeBy, isHere } = await import('../../api/client/drawStored.mjs')
               const stored = await drawStored(slate, { read: async () => (await canvas.current.reopen())?.slateBase ?? null, exported: exportForSave, plan: runPlan(run), as: own ? 'own' : 'others' })
+              if (takenDown(slate)) return // (closed, or made anew from the stored slate, meanwhile)
               const made = madeBy(runPlan(run)), here = isHere(slate, made)
               // (numbers alone, for the server's own count: server/metrics/connection-metrics.mjs)
               Meteor.callAsync(CONSTANTS.methods.connection.report, { landing: { how: 'refused', end: stored ? 'drawn' : 'failed', waitedMs: Date.now() - from, notes: made.length, here } }).catch(() => {})
