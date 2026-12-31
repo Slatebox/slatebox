@@ -131,7 +131,8 @@ export function foundUsCardDue({ member, student = false, ask, cloud, privacy = 
  * covered the only way to start (TEST walk 2026-12-13, 390 px). It waits, still due, until the person is past the start
  * page: on their slate, the library, My slates.
  */
-const FOUND_US_HELD = [/^\/new(\/|$)/, /^\/start$/, /^\/canvas\/new$/, /^\/signup(\/|$)/]
+// (/teach is one too: the card came up there and stood beside the code a teacher's class was joining by, 2026-12-30)
+const FOUND_US_HELD = [/^\/new(\/|$)/, /^\/teach(\/|$)/, /^\/start$/, /^\/canvas\/new$/, /^\/signup(\/|$)/]
 export function foundUsHeldOn(pathname = '') {
   return FOUND_US_HELD.some((re) => re.test(String(pathname || '')))
 }
@@ -141,10 +142,12 @@ export function foundUsHeldOn(pathname = '') {
  * after a new account's first slate, over an empty or untouched board, and on a phone it covered most of it. Of 38
  * accounts with a slate, 14 had not changed a thing on theirs. It never comes beside another of the canvas's cards either
  * (corner-dock.mjs GROWTH_CARDS). Everywhere else (the library, My slates) it shows as before.
- * madeOn: the slate they made something on (ui/common/useQuestionTurn.js); cards: the growth cards up now.
+ * madeOn: the slate they made something on (ui/common/useQuestionTurn.js); cards: the growth cards up now. onStage: somebody
+ * presents, or people are joining by phone, on this screen: others look at it, so it waits on every page.
  */
 export const FOUND_US_PAUSE_MS = 15 * 1000
-export function foundUsWaits({ pathname = '', madeOn = null, cards = [] } = {}) {
+export function foundUsWaits({ pathname = '', madeOn = null, cards = [], onStage = false } = {}) {
+  if (onStage) return true
   const shareId = foundUsSlate(pathname)
   return Boolean(shareId) && (madeOn !== shareId || cards.some((card) => card !== 'foundUs'))
 }

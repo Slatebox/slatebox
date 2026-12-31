@@ -45,7 +45,7 @@ export function linkedWords(search = '') {
   } catch {
     return ''
   }
-  const raw = params.get('say') ?? params.get('q') ?? ''
+  const raw = params.get('say') ?? params.get('q') ?? params.get('prompt') ?? ''
   const plain = [...raw.replace(/\r\n?/g, '\n')].map((ch) => {
     const code = ch.codePointAt(0)
     return (code < 32 && code !== 10) || code === 127 ? ' ' : ch

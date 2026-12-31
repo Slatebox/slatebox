@@ -3,9 +3,11 @@
 // account), has paused, and no other card is up in the canvas's corner. What an agent made for them alone, saved by itself on
 // their empty slate (landed.mjs) or built from the start talk (Canvas.jsx startBuilt), is nothing they made. On every other page: at once. Never while a dialog is open: it would hide the card.
 import { useEffect, useState } from 'react'
+import { useAtomValue } from 'jotai'
 import { FOUND_US_PAUSE_MS, foundUsSlate, foundUsWaits } from '../../api/common/found-us.mjs'
 import { handsBusy } from '../../api/client/hands.mjs'
 import { useGrowthUp } from '../components/CanvasCornerDock'
+import { openRoom, presentersOnScreen } from '../jotai/atoms'
 import { OWN_USE_EVENT, onOwnChange } from './ownChange.mjs'
 import useDialogOpen from './useDialogOpen'
 
@@ -16,11 +18,19 @@ const madeKey = (shareId) => 'slatebox:made-something:' + shareId
 // second to come must not wait for another change
 let last = null
 
+/** Whether others look at this screen now: somebody presents on it, or people join its room by phone. */
+export function useOnStage() {
+  const presenters = useAtomValue(presentersOnScreen)
+  const room = useAtomValue(openRoom)
+  return presenters > 0 || Boolean(room)
+}
+
 /** asking: whether there is something to ask at all (a dialog is only looked for then). */
 export default function useQuestionTurn(pathname, asking) {
   const shareId = foundUsSlate(pathname)
   const [madeOn, setMadeOn] = useState(last)
   const cards = useGrowthUp()
+  const onStage = useOnStage()
   useEffect(() => {
     if (!shareId) return undefined
     if (last === shareId) { setMadeOn(shareId); return undefined }
@@ -39,7 +49,7 @@ export default function useQuestionTurn(pathname, asking) {
     window.addEventListener('keydown', typed, true)
     return () => { clearTimeout(timer); stop(); window.removeEventListener(OWN_USE_EVENT, used); window.removeEventListener('keydown', typed, true) }
   }, [shareId])
-  const waits = foundUsWaits({ pathname, madeOn, cards })
+  const waits = foundUsWaits({ pathname, madeOn, cards, onStage })
   const dialog = useDialogOpen(Boolean(asking) && !waits)
   return !waits && !dialog
 }

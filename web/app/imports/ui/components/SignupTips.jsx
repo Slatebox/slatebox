@@ -13,7 +13,7 @@ import { CornerDockItem, DOCK_ORDER } from './CanvasCornerDock'
 import { registrationDetails } from '../jotai/atoms'
 import { useLocation } from '../router'
 import { onHandsOff } from '../../api/client/hands.mjs'
-import useQuestionTurn from '../common/useQuestionTurn'
+import useQuestionTurn, { useOnStage } from '../common/useQuestionTurn'
 import { useReleaseHold } from '../../api/client/release-hold.mjs'
 
 // Share the post-signup slot with the optional referral survey. Registration and
@@ -41,6 +41,7 @@ function Invitation({ id, due, welcome, children }) {
   // On a slate it waits as the question does, until they have made something there (useQuestionTurn). Its turn come, it
   // keeps it: the next card never takes it away while they answer.
   const [mine, setMine] = useState(false)
+  const onStage = useOnStage()
   const turn = useQuestionTurn(useLocation().pathname, due && phase === 'check' && !mine)
   useEffect(() => { if (due && turn) setMine(true) }, [due, turn])
   useReleaseHold(['ask', 'saving', 'error'].includes(phase)) // (offered once, and what is chosen is only here)
@@ -111,7 +112,8 @@ function Invitation({ id, due, welcome, children }) {
     return subscribe ? join() : decline()
   }
   if (!due || phase === 'done') return children
-  if (phase === 'check') return null
+  // (others look at this screen: out of the way until that is over)
+  if (phase === 'check' || onStage) return null
   const busy = phase === 'saving'
   const hasChoices = !!(answers.role || answers.goal || subscribe)
   const card = <Paper role="region" aria-label={welcome ? 'Your Slatebox goals' : 'Slatebox email tips'} elevation={4} data-signup-tips={phase}

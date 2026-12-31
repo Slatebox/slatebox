@@ -76,7 +76,7 @@
       var path = location.pathname, search = new URLSearchParams(location.search)
       var opening = /^\/(new|start|canvas)(\/|$)/.test(path)
       if (opening) line.textContent = 'Opening your slate…'
-      if (!/^\/(new|start|canvas\/new)\/?$/.test(path) || search.get('say') || search.get('q')) return
+      if (!/^\/(new|start|canvas\/new)\/?$/.test(path) || search.get('say') || search.get('q') || search.get('prompt')) return
       try { if (sessionStorage.getItem('slatebox.welcomed') === '1') return } catch (e) {}
       var WELCOMES = {
         'Hacker News': { refs: ['hn', 'show-hn', 'showhn', 'hackernews', 'hacker-news'], hosts: ['news.ycombinator.com'] },

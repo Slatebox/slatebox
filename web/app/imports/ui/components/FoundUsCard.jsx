@@ -20,7 +20,7 @@ import {
 } from '../../api/common/found-us.mjs'
 import { useLocation } from '../router'
 import { onHandsOff } from '../../api/client/hands.mjs'
-import useQuestionTurn from '../common/useQuestionTurn'
+import useQuestionTurn, { useOnStage } from '../common/useQuestionTurn'
 import SignupTips from './SignupTips'
 import { CornerDockItem, DOCK_ORDER } from './CanvasCornerDock'
 
@@ -58,6 +58,7 @@ function ReferralSurvey() {
   const [other, setOther] = useState('')
   const asked = useRef(false)
   // on a slate: once they have made something there, and no other card or dialog is up
+  const onStage = useOnStage()
   const turn = useQuestionTurn(pathname, !asked.current && user?.ask === 'due')
   useReleaseHold(phase && phase !== 'thanks') // (it is asked once: a reload would lose it)
   const due = !asked.current && foundUsCardDue({
@@ -83,7 +84,8 @@ function ReferralSurvey() {
     return () => clearTimeout(timer)
   }, [phase])
 
-  if (!phase) return null
+  // up already when a room opens or somebody presents: out of the way until that is over
+  if (!phase || onStage) return null
   const close = () => {
     if (phase === 'ask') call({ step: 'skip' }).catch(() => {})
     setPhase(null)

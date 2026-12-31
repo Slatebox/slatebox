@@ -43,17 +43,18 @@ const h = React.createElement
 
 const pass = async (ms) => { for (let gone = 0; gone < ms; gone += 250) await act(async () => { mock.timers.tick(250) }) }
 const card = () => document.querySelector('[data-found-us-card]')
-async function open(path, beside = () => null, stored = {}) {
+async function open(path, beside = () => null, stored = {}, first = () => {}) {
   localStorage.clear(); calls.length = 0
   for (const [key, value] of Object.entries(stored)) localStorage.setItem(key, value)
   win.history.replaceState(null, '', path)
   mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: clock += 3_600_000 })
   const host = document.createElement('div')
   document.body.appendChild(host)
-  const root = createRoot(host)
-  const draw = (other) => act(async () => { root.render(h(Provider, { store: createStore() }, h(BrowserRouter, null, other, h(FoundUsCard)))) })
+  const root = createRoot(host), store = createStore()
+  first(store)
+  const draw = (other) => act(async () => { root.render(h(Provider, { store }, h(BrowserRouter, null, other, h(FoundUsCard)))) })
   await draw(beside())
-  return { draw, done: async () => { await act(async () => root.unmount()); host.remove(); mock.timers.reset() } }
+  return { draw, store, done: async () => { await act(async () => root.unmount()); host.remove(); mock.timers.reset() } }
 }
 const tips = () => document.querySelector('[data-signup-tips]')
 const shown = (el) => { for (let at = el; at && at !== document.body; at = at.parentElement) if (getComputedStyle(at).display === 'none') return false; return Boolean(el) }
@@ -132,6 +133,25 @@ test('what an agent made for them and saved by itself is nothing they made; Shar
   await pass(FOUND_US_PAUSE_MS + 3000)
   assert.ok(card())
   await done()
+})
+
+test('it waits on every page while people join by phone or somebody presents, also when it is up already', async () => {
+  const { openRoom, presentersOnScreen } = await import('../web/app/imports/ui/jotai/atoms.js')
+  for (const [path, set] of [['/library', (store, on) => store.set(openRoom, on ? 'room1' : null)], ['/library', (store, on) => store.set(presentersOnScreen, on ? 1 : 0)]]) {
+    const before = await open(path, () => null, {}, (store) => set(store, true))
+    await pass(30_000)
+    assert.ok(!card() && !calls.length, 'the class sees this screen')
+    await act(async () => set(before.store, false))
+    await pass(3000)
+    assert.ok(card(), 'its turn once that is over')
+    await act(async () => set(before.store, true))
+    assert.ok(!card(), 'and out of the way when it starts again')
+    await act(async () => set(before.store, false))
+    assert.ok(card(), 'not lost: it is asked once')
+    await before.done()
+  }
+  const { foundUsHeldOn } = await import('../web/app/imports/api/common/found-us.mjs')
+  assert.equal(foundUsHeldOn('/teach'), true)
 })
 
 test('off the canvas it comes as before, and the rule reads as plain data', async () => {

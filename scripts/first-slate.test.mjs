@@ -412,6 +412,10 @@ test('a link that says what they want (?say=) opens the first run with their wor
   assert.equal(linkedWords('say=Plan+a+launch'), 'Plan a launch')
   assert.equal(linkedWords('?q=mind%20map%20of%20my%20thesis&utm_source=chatgpt.com'), 'mind map of my thesis')
   assert.equal(linkedWords('?say=first&q=second'), 'first')
+  // ?prompt=, as other tools' links name it: the same field, the same rules, and never before the two of ours
+  assert.equal(linkedWords('?prompt=how%20orders%20ship'), 'how orders ship')
+  assert.equal(linkedWords('?q=first&prompt=second'), 'first')
+  assert.equal(creationRoute({ search: '?prompt=how%20orders%20ship', member: true }), 'first')
   assert.equal(linkedWords('?say=a%0D%0Ab%00c%09d'), 'a\nb c d')
   assert.equal(linkedWords('?say=%20%20'), '')
   assert.equal(linkedWords(''), '')
