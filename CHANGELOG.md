@@ -31,6 +31,9 @@ shipped early. The next release is 2.0.0, which is above both lines.
   something out asks once first, and says what happens to the people who have it. The page also says which kinds are public at once.
 - **Admin's overview shows the new counts.** Videos, presentation copies, Ask Slatebox and new people were counted since 2.100.0, but
   their cards didn't appear.
+- **A board you present in dark mode can be read.** Its name, its dates and the words on its columns were light on the presentation's light
+  background, and the columns were almost gone. It now looks as it does in light mode, for you, for everybody who follows and on a
+  published page.
 
 ### Security
 

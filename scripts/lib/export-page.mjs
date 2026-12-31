@@ -115,10 +115,10 @@ const PAGE = `<!doctype html><html><head><meta charset="utf-8"><link rel="icon" 
 <body><div id="slate"></div><div id="dialog"></div><div id="stage"></div><script type="module" src="/entry.js"></script></body></html>`
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.woff2': 'font/woff2' }
 
-/** → { page(): a tab with window.openSlate, window.follow and window.playTalk, errors, graphics: the renderer's name, close() } */
-export async function openExportPage() {
+/** more: what a check of its own adds to the page's code, as (the app's imports/ui folder) => code. → { page(): a tab with window.openSlate, window.follow and window.playTalk, errors, graphics: the renderer's name, close() } */
+export async function openExportPage({ more = null } = {}) {
   const { work, remove } = workFolder('export-page-')
-  writeFileSync(join(work, 'entry.jsx'), ENTRY)
+  writeFileSync(join(work, 'entry.jsx'), ENTRY + (more ? more(UI) : ''))
   writeFileSync(join(work, 'meteor.mjs'), 'export const Meteor = globalThis.Meteor\n')
   writeFileSync(join(work, 'random.mjs'), 'export const Random = { id: () => crypto.randomUUID() }\n')
   writeFileSync(join(work, 'tracker.mjs'), 'export const useTracker = (read) => read()\nexport const Tracker = { autorun: (fn) => fn({ stop() {} }), nonreactive: (fn) => fn() }\n')

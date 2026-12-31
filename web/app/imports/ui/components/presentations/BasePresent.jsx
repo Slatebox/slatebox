@@ -50,7 +50,7 @@ import { DRAWING_LEFT_OUT, slateDrawingOf } from './slateDrawing.mjs'
 import { contrast } from '../../common/canvasTheme.mjs'
 import { CAPTION_BY_CLOSE, LOGO, NAME_GIVES_WAY, NARROW_BAR, ONE_ROW, PHONE_QUERY, barGlass, besidePanelSx, captionPlaceSx, phoneBarSx } from './presenterBar.mjs'
 import { layoutBoxes, litWithGround, slateNoteBoxes } from './presentationDim.mjs'
-import { plainColor } from '../../../api/common/svg-values.mjs'
+import { darkBackground, plainColor } from '../../../api/common/svg-values.mjs'
 import { solidsHere } from '../../../api/common/solids/flag.mjs'
 import { wholeSteps } from './smallTalk.mjs'
 
@@ -1265,6 +1265,8 @@ const BasePresent = forwardRef(
             ...(asked?.stage && { background: asked.ground }),
           }}
           data-presentation-style={dress?.id}
+          // (a light one: the dark canvas's colors, which a frame gives a drawing in dark mode, are for a dark one. canvasTheme.mjs shownStyle)
+          data-board-ground={dress && !darkBackground(dress.ground) ? dress.ground : undefined}
         >
           {isLive ? (
             <div style={asked?.stage ? { position: 'absolute', ...asked.stage, borderRadius: 12, overflow: 'clip', boxShadow: '0 1px 6px rgba(0,0,0,.18)' } : { display: 'contents' }}>

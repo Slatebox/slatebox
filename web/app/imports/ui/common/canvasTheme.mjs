@@ -403,6 +403,15 @@ function setCanvasTokens(el, dark) {
 }
 
 /**
+ * The background a slate's drawing is seen on in `el`: that of a presentation's stage in a light style, which lies over the slate's
+ * (BasePresent.jsx data-board-ground), else the slate's own. Whoever paints for a background asks here.
+ */
+export function shownStyle(el, getContainerStyle) {
+  const stage = el.querySelector('[data-board-ground]')?.getAttribute('data-board-ground')
+  return stage ? { backgroundColor: stage } : getContainerStyle?.()
+}
+
+/**
  * Theme the canvas element `el`: mark it `data-sb-canvas="dark"` (main.css paints the dark canvas,
  * the minimap, the zoom controls, the board's ink and its lanes from that) when `mode` is dark and
  * the slate follows the theme, and keep its ink lifted while notes are drawn, edited and recoloured.
@@ -415,7 +424,7 @@ export function themeCanvas(el, { mode, getContainerStyle }) {
   let frame = 0
   const flush = () => {
     frame = 0
-    const containerStyle = getContainerStyle?.()
+    const containerStyle = shownStyle(el, getContainerStyle)
     const scheme = canvasMode(mode, containerStyle)
     setMinimapTokens(el, containerStyle)
     // The app's mode, for the canvas's own controls (the minimap's frame), whatever the slate's background.
@@ -438,7 +447,7 @@ export function themeCanvas(el, { mode, getContainerStyle }) {
     if (records.some((r) => r.type === 'childList' || r.attributeName !== 'style' || r.target === el)) schedule()
   })
   observer.observe(el, { subtree: true, childList: true, attributes: true,
-    attributeFilter: ['style', 'fill', 'stroke', 'opacity', 'fill-opacity'] })
+    attributeFilter: ['style', 'fill', 'stroke', 'opacity', 'fill-opacity', 'data-board-ground'] })
   flush()
   return () => {
     observer.disconnect()
