@@ -60,7 +60,7 @@
               },
               "elsewhere": {
                 "type": "boolean",
-                "description": "true only when the request is not about this board or its cards: another drawing, a comparison, a plan or notes beside it. Then no commands."
+                "description": "true only when the request is not about this board or its cards: another drawing, a comparison, a plan or notes beside it. Then no commands. A request that names a card or a column of this board is about the board, also when the board cannot do it (a photo on a card): say so in the reply and leave this out."
               },
               "reshape": {
                 "type": "object",

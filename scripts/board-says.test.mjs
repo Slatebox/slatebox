@@ -11,7 +11,7 @@ import { firstWorkshop } from '../web/app/server/first-slate-board.mjs'
 import * as laneChat from '../web/app/server/methods/lane-chat.mjs'
 import { moveAnywaySentence } from '../web/app/imports/api/common/move-anyway.mjs'
 
-const { prepareLaneReply } = laneChat, boardForAgent = (board) => laneChat.boardForAgent(board)
+const { laneChangeTool, prepareLaneReply } = laneChat, boardForAgent = (board) => laneChat.boardForAgent(board)
 const made = (words) => firstWorkshop(firstTextPlan(words), { today: '2026-12-31' }), steps = (board) => (board.behaviour?.rules ?? []).some((rule) => rule.kind === 'path')
 const ruled = () => { const board = catalogPreset('team-board'); board.cards = [{ id: 'hedge', label: 'cut the hedge', laneId: 'todo' }, { id: 'tulips', label: 'plant tulips', laneId: 'todo' }]; return validateWorkshop(board) }
 const said = (board, message, to = 'Done') => prepareLaneReply({ reply: 'Moved it.', commands: [`Move ${board.cards[0].label} to ${to}`] }, board, null, message)
@@ -62,4 +62,8 @@ test('a move the rules refuse is asked about in the language of the request', ()
   assert.match(said(board, 'Sposta la prima scheda nell’ultima colonna').reply, /Move it anyway\?$/, 'a language that is not one of ours: English, never a neighbor’s')
   assert.match(moveAnywaySentence('A', 'Doing', 'Doing holds 3. It has 3.', 'de'), /„Doing“ fasst 3 Karten, darin sind 3\./)
   assert.equal(moveAnywaySentence('A', 'Done', 'Done needs an owner. A has none.', 'es'), '«A» no puede ir a «Done» según las reglas de este tablero. ¿Moverla de todos modos?', 'no English sentence in a Spanish line')
+})
+
+test('what names a card or a column is about the board, also what it cannot do', () => {
+  assert.match(laneChangeTool.parameters.properties.elsewhere.description, /names a card or a column of this board is about the board, also when the board cannot do it/)
 })

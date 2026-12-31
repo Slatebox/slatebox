@@ -22,7 +22,7 @@ export const laneChangeTool = {
         why:{type:'string', minLength:1, maxLength:300},
       }},
       // A request that is not about this board: the slate's own conversation draws it (slate-ask.mjs drawnInstead).
-      elsewhere:{type:'boolean', description:'true only when the request is not about this board or its cards: another drawing, a comparison, a plan or notes beside it. Then no commands.'},
+      elsewhere:{type:'boolean', description:'true only when the request is not about this board or its cards: another drawing, a comparison, a plan or notes beside it. Then no commands. A request that names a card or a column of this board is about the board, also when the board cannot do it (a photo on a card): say so in the reply and leave this out.'},
       // THIS board in a new structure (a quarter timeline, roadmap lanes, a kanban), every card kept (board-reshape.mjs).
       reshape:{type:'object', additionalProperties:false, required:['lanes'], properties:{
         as:{type:'string', enum:['same','lanes'], description:'same keeps the board kind; lanes makes it plain columns (a launch plan as a kanban, roadmap or timeline).'},
