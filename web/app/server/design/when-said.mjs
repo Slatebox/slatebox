@@ -35,7 +35,8 @@ function tonguesFit(text) {
 }
 export const tongueSaid = (text) => { const fit = tonguesFit(text); return fit.length === 1 ? fit[0] : null }
 // (words of no other language here; "on", "me", "no" and "come" are French or Italian too)
-const ASKS = /(?<!\p{L})(?:make|create|design|draw|build|write|give|need|want|please|can you|could you)(?!\p{L})/iu
+// "Design a flyer" is an English request. "Un design pour mon café" uses design as a noun.
+const ASKS = /(?<!\p{L})(?:make|create|(?<!(?:^|[^\p{L}])(?:un|le|ce|du|mon|notre|votre)\s+)design|draw|build|write|give|need|want|please|can you|could you)(?!\p{L})/iu
 const ENGLISH = set('the and for our your with of from this that they she his her is are at by to in we us it until every')
 const ENGLISH_THINGS = set('open closed free night nights morning evening afternoon sale class classes school church street kids friends lunch dinner supper starts starting soon moved back join see bring trivia bingo music live show party movie game games practice meeting workshop drinks jam book books room hall yard house shop trash pickup rehearsal choir tryouts tacos beer wine food happy hour story time tickets test exam due rent special tap')
 // (a word English has not borrowed: "vélo", not "café" and not "Beyoncé")

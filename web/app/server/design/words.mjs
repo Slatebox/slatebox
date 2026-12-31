@@ -255,7 +255,11 @@ export function namesIn(text) {
     if (all.filter((word) => /^\p{Lu}/u.test(word)).length > all.length * 0.7) continue // all capitals, or a title: no telling
     for (const word of all.slice(1)) if (/^\p{Lu}\p{Ll}{2,}/u.test(word)) { const name = word.replace(/[^\p{L}\p{N}'-]+$/u, '').replace(/['’]s$/, ''); if (!PLACES.test(name) && !DAYS.some((day) => day.test(plain(name)))) out.push(name) }
   }
-  return [...new Set(out)]
+  // "Mon-Fri" is an opening range, not a third missing name alongside Monday and Friday.
+  return [...new Set(out)].filter((name) => {
+    const parts = plain(name).split('-')
+    return parts.length !== 2 || !parts.every(part => DAYS.some(day => day.test(part)))
+  })
 }
 
 /** Names that stand side by side in the request, as one: Dana, Reyes → Dana Reyes. */

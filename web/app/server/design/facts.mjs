@@ -5,7 +5,7 @@
 // words beside it. A value on the page is turned round only when three things hold: the words beside it there are not the
 // ones beside it in the request, it has words of its own there, and those words have another value of the same sort. So a
 // value set alone, or one the request says little about, is never called wrong. Pure.
-import { daysMeant, monthsIn, surelyDays, weekdaysIn } from './given.mjs'
+import { daysMeant, monthsIn, surelyDays, weekdaysIn, weekdaysNamed } from './given.mjs'
 import { isEnglish } from './when-said.mjs'
 
 const plain = (text) => String(text ?? '').normalize('NFKD').replace(/\p{M}+/gu, '').toLowerCase().replace(/[’‘`´]/g, "'")
@@ -233,14 +233,12 @@ export function daysLeftOut(pieces, said, dates = []) {
     if (a !== undefined && b !== undefined) for (let i = a; i !== b; i = (i + 1) % 7) on.add(i)
   }
   const adjacentDate = /^s?[\s,.]*(?:the\s+|(?!(?:ore|alle|dalle|from|starting|vanaf|desde|depuis)\s)\p{L}{3,9}\.?\s+)?(\d{1,2})(?![\d:])(?!\s*(?:am|pm|-|–|to|(?:a|à|às|até|bis|tot|alle)\s?\d|(?:h|hrs|uhr|uur|noon|midnight|horas|heures|o['’]clock)(?!\p{L})))/iu
-  const mentions = [...text.matchAll(/\p{L}+/gu)]
-  const shortAt = new Map(short.map(({ index, day }) => [index, day]))
-  const sourceDays = weekdaysIn(text)
+  const mentions = [...weekdaysNamed(text), ...short]
   const out = []
   for (const [i, name] of WEEK.entries()) {
     if (on.has(i) || dates.some((date) => date.weekday === i && numbers.has(date.day))) continue
-    const omitted = mentions.some(({ 0: word, index }) => {
-      if (shortAt.get(index) !== i && !(/^(?:sun|mon|sat|wed)$/i.test(word) ? sourceDays : weekdaysIn(word)).has(i)) return false
+    const omitted = mentions.some(({ word, index, day }) => {
+      if (day !== i) return false
       if (NEEDED.test(text.slice(0, index))) return false
       // A date printed next to the day can stand in for it, but a missing date cannot.
       const date = adjacentDate.exec(text.slice(index + word.length))?.[1]

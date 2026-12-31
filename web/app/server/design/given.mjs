@@ -50,7 +50,8 @@ const DAY_OF = Object.freeze(Object.fromEntries(WEEKDAYS.flatMap((names, i) => n
 const alternatives = (names) => [...names].sort((a, b) => b.length - a.length).join('|')
 const DAY_WORDS = alternatives(Object.keys(DAY_OF))
 const MONTH_WORDS = alternatives(Object.keys(MONTH_OF))
-const WEEKDAY = new RegExp(`(?<![\\p{L}])(${DAY_WORDS})s?(?![\\p{L}-])`, 'giu')
+// Keep both ends of "Mon-Fri", but leave compounds like "sun-dried" alone.
+const WEEKDAY = new RegExp(`(?<![\\p{L}])(${DAY_WORDS})s?(?!\\p{L}|-(?!(?:${DAY_WORDS})s?(?!\\p{L})))`, 'giu')
 
 /** Misspelled weekdays count as the day they mean: "saterday", "wensday". One letter added, missing or changed. */
 function nearWeekday(word) {
@@ -79,15 +80,25 @@ function aSunday(words, at) {
   return /^\.?\s*(?:\d|$|[,;)!?\n]|noon|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\p{L}*\s+\d)/iu.test(after) || /^\.?\s*(?:[-–—/&+]|and|or|to|thru|through)\s*(?:mon|tue|wed|thu|fri|sat)/iu.test(after)
     || /(?:^|[^\p{L}])(?:mon|tue|tues|wed|thu|thur|thurs|fri|sat|(?:mon|tues|wednes|thurs|fri|satur)days?)\.?\s*(?:[-–—/&+,]|and|or|to|thru|through)\s*$/iu.test(before) || /(?:^|[^\p{L}])(?:every|this|next|on)\s+$/iu.test(before)
 }
+/** Name, number and offset together so that a date or deadline applies to its own weekday. */
+export function weekdaysNamed(text) {
+  const words = String(text ?? '').normalize('NFC')
+  const found = []
+  Array.from(words.matchAll(WEEKDAY)).forEach(({ 0: word, 1: name, index }) => {
+    const key = name.toLowerCase()
+    if (key !== 'sun' || aSunday(words, index)) found.push({ word, day: DAY_OF[key], index })
+  })
+  Array.from(words.matchAll(/[\p{L}\p{N}]+/gu)).forEach(({ 0: word, index }) => {
+    const key = word.toLowerCase()
+    if (DAY_OF[key] !== undefined) return
+    const day = nearWeekday(key)
+    if (day !== null) found.push({ word, day, index })
+  })
+  return found
+}
 /** The weekdays named in some words, by number (0 is Sunday). */
 export function weekdaysIn(text) {
-  const words = String(text ?? '')
-  const days = new Set([...words.matchAll(WEEKDAY)].filter((match) => match[1].toLowerCase() !== 'sun' || aSunday(words, match.index + match[0].toLowerCase().indexOf('sun'))).map((match) => DAY_OF[match[1].toLowerCase()]))
-  for (const word of tokensOf(words)) {
-    const day = DAY_OF[word] === undefined ? nearWeekday(word) : null
-    if (day !== null) days.add(day)
-  }
-  return days
+  return new Set(weekdaysNamed(text).map(({ day }) => day))
 }
 function without(text, found) {
   if (!found.length) return text

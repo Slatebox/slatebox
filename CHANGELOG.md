@@ -25,6 +25,10 @@ or new Pro subscriptions. Switch to Facebook to see how individual posts did. Op
 a campaign to see how many of its signup accounts edited or shared a slate, including
 work they did as guests. This report uses existing Slatebox Cloud counts.
 
+Design Studio understands more ways to write opening days. Give it “ouvert lun-ven”
+and it can flag a missing Monday or Friday. Write “mon café” and it recognizes the
+French word for “my.” A deadline for the flyer stays separate from the day of the event.
+
 ## [2.97.0] - 2026-12-31
 
 ### Highlights

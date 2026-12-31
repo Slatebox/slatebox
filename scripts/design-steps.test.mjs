@@ -143,21 +143,45 @@ test('one line of ours is allowed without a fact in it, and marked', async () =>
   assert.ok(!only.shown.some((version) => version.words.some((word) => word.by === 'ours')), 'they said nothing else goes on it')
 })
 
-test('facts turned round twice end the run with nothing shown; a name left out is told', async () => {
+// Run the real page builder with the same text offered on every turn.
+function draftText(ask, texts) {
   const answer = (texts) => () => ({ toolCall: { name: 'design_ideas', arguments: { question: '', words: texts.map((text, i) => ({ n: i + 1, text, by: 'them', level: i ? 'small' : 'headline' })), ideas: [{ move: 'type', idea: 'x', picture: '', touch: '', empty: '', type: 'block', colors: { page: '#14264a', words: '#ffffff', main: '#eda31d', second: '#7d1f1a', loud: '#ffd34d' }, art: { left: 0, top: 0, width: 100, height: 50, off: [] }, places: [] }] } }, message: { content: '' }, usage: { inputTokens: 3000, outputTokens: 900 } })
-  const one = (ask, texts) => make(ask, { overrides: { idea: answer(texts) }, config: { ideas: 1, looks: false } })
+  return make(ask, { overrides: { idea: answer(texts) }, config: { ideas: 1, looks: false } })
+}
+
+test('design drafts keep opening days, distinguish French mon and reject an invented Monday', async () => {
+  for (const [ask, texts, left] of [
+    ['Menu de mon café', ['Menu de mon café'], []],
+    ['Fais un design pour mon anniversaire', ['Mon anniversaire'], []],
+    ['Menu de mon café, ouvert lun-ven', ['Menu de mon café', 'Ouvert lun-ven'], []],
+    ['Menu de mon café, ouvert lun-ven', ['Menu de mon café'], ['Monday', 'Friday']],
+    ['Open Mon-Fri 9-5', ['Open', '9-5'], ['Monday', 'Friday']],
+    ['Unser Fest, So, 20 Uhr', ['Unser Fest', '20 Uhr'], ['Sunday']],
+    ['Bake sale Mon 5 pm', ['Bake sale', '5 pm'], ['Monday']],
+    ['Please have it ready by Mon. Sale sat evening.', ['Sale sat evening'], []],
+  ]) {
+    const { result, shown } = await draftText(ask, texts)
+    assert.equal(result.state, 'made', ask)
+    assert.deepEqual(result.left, left, ask)
+    assert.deepEqual(shown.at(-1).left, left, ask)
+  }
+  const { result, shown } = await draftText('Menu de mon café', ['Menu de mon café', 'Monday'])
+  assert.deepEqual([result.state, result.reason, shown.length], ['none', 'words', 0])
+})
+
+test('facts turned round twice end the run with nothing shown; a name left out is told', async () => {
   const club = 'A flyer for our swim club open day, Sunday June 7. This is not a free event. No dogs allowed'
   const cafe = 'A menu for our cafe: latte 4.50, muffin 3.25, soup 7'
   for (const [ask, texts, said] of [
     [club, ['Swim club open day', 'Sunday, June 7', 'This is a free event', 'Dogs allowed'], /says the opposite/],
     [cafe, ['Cafe menu', 'Latte 7', 'Muffin 4.50', 'Soup 3.25'], /in the wrong place/],
   ]) {
-    const { result, shown, model } = await one(ask, texts)
+    const { result, shown, model } = await draftText(ask, texts)
     assert.deepEqual([result.state, result.reason, shown.length, model.sent.length], ['none', 'words', 0, 2], ask)
     assert.match(model.sent[1].info.text, said)
   }
-  assert.equal((await one(club, ['Swim club open day', 'Sunday, June 7', 'This is not a free event', 'No dogs allowed'])).result.state, 'made')
-  const talk = await one(REQUESTS.talk, ['Boring is fast', 'June 12, 6 pm', 'Room 204'])
+  assert.equal((await draftText(club, ['Swim club open day', 'Sunday, June 7', 'This is not a free event', 'No dogs allowed'])).result.state, 'made')
+  const talk = await draftText(REQUESTS.talk, ['Boring is fast', 'June 12, 6 pm', 'Room 204'])
   assert.deepEqual([talk.result.state, talk.result.left, talk.shown.at(-1).left], ['made', ['Dana Reyes'], ['Dana Reyes']])
   assert.match(talk.model.sent[1].info.text, /Dana Reyes/, 'asked for once first')
 })

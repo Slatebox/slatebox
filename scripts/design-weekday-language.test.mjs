@@ -116,3 +116,26 @@ test('a date can cover a weekday, but an omitted date or a time alone cannot', (
     assert.deepEqual(review(request, words).left.filter(item => /day$/.test(item)), expected, request)
   }
 })
+
+test('a delivery deadline and a printed date never stand in for a different event day', () => {
+  for (const [request, page, missing] of [
+    ['Please have it ready by Mon. Sale sat evening.', 'Sale sat evening', []],
+    ['Please have it ready by Mon. Sale sat evening.', 'Sale', ['Saturday']],
+    ['Yoga class. Need it by Thu. Sat from 7.', 'Yoga class. Sat from 7.', []],
+    ['Mon July 6, Wed at 5', 'July 6', ['Wednesday']],
+    ['Bingo on Wed, games in the sun', 'Bingo on Wed', []],
+    ['Concert on Wednesday, need the flyer by Wed', 'Concert', ['Wednesday']],
+  ]) assert.deepEqual(daysLeftOut([page], request), missing, request)
+})
+
+test('both ends of an opening range are dates, and design can be a French noun', () => {
+  for (const [words, days] of [
+    ['Open Mon-Fri 9-5', [1, 5]], ['Sun-Fri 10–2', [0, 5]],
+    ['Sun-dried tomatoes', []], ['Fais un design pour mon anniversaire', []],
+    ['Le design de mon café', []], ['Design a poster for Mon 5 pm', [1]],
+  ]) {
+    assert.deepEqual(daysLeftOut([], words), days.map(day => WEEK[day]), words)
+    assert.deepEqual(daysLeftOut([words], words), [], words)
+    assert.deepEqual(daysMeant(words), new Set(days), words)
+  }
+})
