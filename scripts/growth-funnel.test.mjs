@@ -967,3 +967,96 @@ test('new Pro reports exclude keys, comp access, staff and accounts later identi
   const people=collection([{_id:'new',source:'chatgpt.com'},{_id:'probe',source:'existing',probe:true}])
   assert.deepEqual(await proSummary({users,people,since:'2026-12-01',now:Date.now(),staff:()=>false}),[{source:'chatgpt.com',count:1}])
 })
+
+test('campaigns keep the Facebook filter ahead of the top-ten limit and hold separate sources apart', async () => {
+  const { campaignActivity } = await import('../web/app/server/growth/campaigns.mjs')
+  const day = '2026-12-30', now = Date.parse(day + 'T20:00:00Z')
+  const tagged = { day, source: 'facebook', campaign: 'fb-flyer-01', step: 'landing', n: 3 }
+  const rows = [
+    ...Array.from({ length: 12 }, (_, i) => ({ ...tagged, source: 'site', campaign: 'site-' + i, n: 100 + i })),
+    { ...tagged, source: 'newsletter', n: 20 }, tagged,
+    { ...tagged, step: 'visit', n: 2 }, { ...tagged, step: 'slate', n: 2 },
+    { ...tagged, step: 'first-input', n: 2 }, { ...tagged, step: 'activated', n: 1 },
+    { ...tagged, step: 'signup', n: 1 }, { ...tagged, step: 'share', n: 1 },
+    { ...tagged, step: 'together', kind: 'guest', n: 2 }, { ...tagged, step: 'together', kind: 'member', n: 1 },
+    { ...tagged, step: 'together', kind: 'invalid', n: 10 }, { ...tagged, step: 'return', n: 1 },
+    { ...tagged, step: 'paid', kind: 'ownkey', n: 1 }, { ...tagged, step: 'paid', n: 1 },
+    { ...tagged, campaign: 'fb-layers-01', step: 'activated', n: 1 },
+    { ...tagged, campaign: null }, { ...tagged, source: 'bad@name.test' }, { ...tagged, campaign: 'bad@name.test' },
+    { ...tagged, step: 'constructor' }, { ...tagged, step: '__proto__' }, { ...tagged, n: -9 },
+    { ...tagged, day: '2026-12-29' }, { ...tagged, day: '2026-12-31' }, { ...tagged, probe: true },
+  ]
+  const actual = campaignActivity(rows, { since: day, now, subscriptions: [
+    { source: 'newsletter', campaign: tagged.campaign, count: 1 },
+    { source: 'facebook', campaign: 'fb-opening-01', count: 1 },
+  ] })
+  assert.equal(actual.all.total, 16)
+  assert.equal(actual.all.rows.length, 10)
+  assert.ok(actual.all.rows.every(row => row.source === 'site'))
+  assert.equal(actual.facebook.total, 3)
+  assert.deepEqual(actual.facebook.rows[0], {
+    source: 'facebook', campaign: 'fb-flyer-01', landing: 3, visit: 2, 'first-input': 2, slate: 2,
+    activated: 1, signup: 1, share: 1, invite: 0, together: 3, return: 1, paid: 1, pro: 0, cohort: null,
+  })
+  assert.equal(actual.facebook.rows.find(row => row.campaign === 'fb-opening-01').pro, 1)
+  assert.equal(campaignActivity([tagged], { since: day, now }).all.rows[0].pro, null, 'billing read unavailable')
+  assert.equal(campaignActivity([], { since: day, now }).facebook.total, 0)
+})
+
+test('campaign signup outcomes compare the same accounts, including guest edits, without returning profile data', async () => {
+  const { campaignActivity } = await import('../web/app/server/growth/campaigns.mjs')
+  const since = '2026-12-23', day = '2026-12-30', now = Date.parse(day + 'T20:00:00Z')
+  const tag = { source: 'facebook', campaign: 'fb-week-01' }
+  const rows = [
+    { ...tag, step: 'signup', day, n: 8 }, { ...tag, step: 'activated', day, n: 12 },
+    { ...tag, source: 'newsletter', step: 'landing', day, n: 20 },
+  ]
+  const signups = [
+    { ...tag, interests: { role: 'example' }, steps: { signup: since, activated: '2026-12-20', share: day } },
+    { ...tag, steps: { signup: day, activated: day, share: '2026-12-31' } },
+    { ...tag, steps: { signup: day, activated: 'bogus' } },
+    { ...tag, steps: { signup: '2026-12-22', share: day } },
+    { ...tag, steps: { signup: '2026-12-31', activated: day } },
+    { ...tag, probe: true, steps: { signup: day } }, { ...tag, steps: { activated: day } },
+    { ...tag, source: 'newsletter', steps: { signup: day, share: day } },
+    { ...tag, campaign: 'unrelated', steps: { signup: day } },
+  ]
+  const activity = campaignActivity(rows, { since, now, signups })
+  assert.equal(activity.all.total, 2)
+  assert.equal(activity.facebook.rows[0].signup, 8, 'the historical total stays independent of the retained cohort')
+  assert.deepEqual(activity.facebook.rows[0].cohort, { accounts: 3, edited: 2, shared: 1 })
+  assert.deepEqual(activity.all.rows[0].cohort, { accounts: 1, edited: 0, shared: 1 })
+  assert.doesNotMatch(JSON.stringify(activity), /interests|example|steps|unrelated/)
+  assert.deepEqual(campaignActivity(rows, { since, now, signups: [] }).facebook.rows[0].cohort,
+    { accounts: 0, edited: 0, shared: 0 })
+  assert.equal(campaignActivity(rows, { since, now, signups: null }).facebook.rows[0].cohort, null)
+})
+
+test('new Pro by campaign is read with the source snapshot and never includes a key, trial or account detail', async () => {
+  const { proBreakdown } = await import('../web/app/server/growth/pro-summary.mjs')
+  const pro = { status: 'active', subscriptionId: 'sub-test' }
+  const since = '2026-12-01', now = Date.parse('2026-12-30T20:00:00Z')
+  let found = 0, peopleReads = 0
+  const users = { find(query) {
+    found += 1
+    assert.deepEqual(query['pro.created'], { $gte: Date.parse(since + 'T00:00:00Z'), $lte: now })
+    return { toArray: async () => [
+      { _id: 'first', pro }, { _id: 'second', pro }, { _id: 'other', pro },
+      { _id: 'key' }, { _id: 'trial', pro: { ...pro, status: 'trialing' } },
+      { _id: 'comp', pro: { ...pro, source: 'comp' } }, { _id: 'probe', pro },
+      { _id: 'staff', pro }, { _id: 'untracked', pro },
+    ] }
+  } }
+  const people = { find(query, opts) {
+    peopleReads += 1
+    assert.deepEqual(opts.projection, { source: 1, campaign: 1, probe: 1 })
+    assert.deepEqual(query._id.$in, ['first', 'second', 'other', 'probe', 'untracked'])
+    return { toArray: async () => ['first', 'second', 'other', 'probe'].map(_id => ({
+      _id, source: _id === 'other' ? 'email' : 'facebook', campaign: 'feb-launch', probe: _id === 'probe',
+    })) }
+  } }
+  const result = await proBreakdown({ users, people, since, now, staff: user => user._id === 'staff' })
+  assert.deepEqual([found, peopleReads], [1, 1])
+  assert.deepEqual(result.bySource, [{ source: 'facebook', count: 2 }, { source: 'email', count: 1 }, { source: 'unattributed', count: 1 }])
+  assert.deepEqual(result.byCampaign, [{ source: 'facebook', campaign: 'feb-launch', count: 2 }, { source: 'email', campaign: 'feb-launch', count: 1 }])
+})

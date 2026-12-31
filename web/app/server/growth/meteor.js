@@ -1,5 +1,6 @@
 import { interestSummary } from '../../imports/api/common/onboarding-interests.mjs'
-import { proSummary } from './pro-summary.mjs'
+import { proBreakdown } from './pro-summary.mjs'
+import { campaignActivity } from './campaigns.mjs'
 // The Meteor side of the growth funnel (funnel-core.mjs): its three collections, the browser's
 // visit report (growth.visit) and opt-out (growth.forget), the hooks other server code calls when a
 // step happens (growthStep), and the admin Growth page's read (admin.growth). Slatebox Cloud only:
@@ -470,11 +471,15 @@ Meteor.methods({
     })
     const emails = await tips.summary(weeks).catch(() => null)
     const summary = growthSummary(rows, { now, weeks })
-    const subscriptions = await proSummary({users:Meteor.users.rawCollection(),people,since:summary.since,now,
+    const pro = await proBreakdown({users:Meteor.users.rawCollection(),people,since:summary.since,now,
       staff:user=>isStaff(user,staffDomains)}).catch(()=>null)
-    const onboarding = await people.find({ probe:{$ne:true}, 'steps.signup':{$gte:summary.since} },
-      {projection:{_id:0,interests:1}}).toArray().then(interestSummary).catch(()=>null)
-    return { on: true, emails, onboarding, ...summary, subscriptions, ...(live && { live }), ...(visibility && { visibility }) }
+    const subscriptions = pro?.bySource ?? null
+    const signups = await people.find({ probe: { $ne: true }, 'steps.signup': { $gte: summary.since } },
+      { projection: { _id: 0, interests: 1, source: 1, campaign: 1, 'steps.signup': 1, 'steps.activated': 1, 'steps.share': 1 } },
+    ).toArray().catch(() => null)
+    const onboarding = signups && interestSummary(signups)
+    const activity = campaignActivity(rows, { since: summary.since, now, subscriptions: pro?.byCampaign, signups })
+    return { on: true, emails, onboarding, ...summary, subscriptions, campaignActivity: activity, ...(live && { live }), ...(visibility && { visibility }) }
   },
 })
 
