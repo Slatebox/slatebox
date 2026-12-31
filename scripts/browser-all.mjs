@@ -136,6 +136,7 @@ async function main() {
     const json = join(dir, 'report.json'), pictures = join(dir, 'pictures')
     const env = {
       ...app.env(job.name), PLAYWRIGHT_JSON_OUTPUT_NAME: json, PLAYWRIGHT_JSON_OUTPUT_FILE: json, SLATEBOX_PW_OUT: join(dir, 'traces'), SLATEBOX_CLEANUP_LOG: join(dir, 'accounts.jsonl'),
+      SLATEBOX_FAILURE_PICTURES: 'on', // the app is this run's own, also where its address has another name
       SLATEBOX_SHOTS: pictures, SLATEBOX_CARD_SHOTS: pictures, PROJECT_PAGE_SHOTS: pictures, PROJECT_LINK_SHOTS: pictures, SIGNIN_PLACE_SHOTS: pictures,
       NODE_OPTIONS: APP_IMPORTS.includes(job.name) ? `--import ${here}/one-engine.mjs --import ${here}/enterprise-resolve.mjs` : '',
     }
