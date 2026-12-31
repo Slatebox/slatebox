@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { agentColor } from '../agentPresenceAtoms.mjs'
 import { onItsNote } from '../../../api/common/note-suggestions.mjs'
-import { showSuggested, withoutOutline, writesIn } from '../../common/suggestedNote.mjs'
+import { previewOf, showSuggested, withoutOutline, writesIn } from '../../common/suggestedNote.mjs'
 
 const TICK = 200
 
@@ -27,7 +27,7 @@ export default function SuggestedNotes({ engine, groups, pointed = null, onChang
         const o = engine?.getNode?.(id)?.options
         if (!o) continue
         const about = JSON.stringify([o.x, o.y, o.width, o.height, o.rotate, o.text, o.backgroundColor, o.fontColor, o.borderColor, o.shape])
-        next[id] = { about, still: !last[id] || last[id].about === about, held: held.has(id), writes: writesIn(engine, id) }
+        next[id] = { about, still: !last[id] || last[id].about === about, held: held.has(id), writes: writesIn(engine, id), asked: Boolean(previewOf(engine, id)) }
       }
       const same = JSON.stringify(next) === JSON.stringify(last)
       last = next
@@ -42,6 +42,7 @@ export default function SuggestedNotes({ engine, groups, pointed = null, onChang
   useEffect(() => withoutOutline(others), [others.join()]) // eslint-disable-line react-hooks/exhaustive-deps
   return groups.map((group) => {
     const row = onItsNote(group, pointed, (id) => Boolean(now[id]?.held), (id) => writesIn(engine, id)), its = now[group.nodeId]
-    return row && its?.still ? <OnItsNote key={group.nodeId} engine={engine} row={row} about={its.about} /> : null
+    // (what this person asked for waits on the note, conversation-preview.mjs: it is what they look at, unless they point at a row)
+    return row && its?.still && (!its.asked || row.itemId === pointed) ? <OnItsNote key={group.nodeId} engine={engine} row={row} about={its.about} /> : null
   })
 }

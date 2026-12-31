@@ -396,3 +396,30 @@ test('with a note selected the keys of a row are the row’s: Enter keeps, Delet
   expect(await page.evaluate(() => window.heard)).toEqual(['Control', 'z', 'Escape', 'Tab'])
   expect(await page.evaluate(() => window.page.engine.getSelectedNodes().length)).toBe(0)
 })
+
+// What the person asked Ask Slatebox to change on the same note: it is what they are asked to keep, so it is what they see there.
+const asks = (page, text) => page.evaluate((words) => {
+  const one = JSON.parse(window.page.engine.exportJSON()).nodes.find(({ options }) => options.id === 'n1')
+  window.page.ask(words && { canvas: { nodes: [], links: [], changed: [{ options: { ...one.options, text: words, backgroundColor: '#ff8a8a' }, relationships: { associations: [] } }] } })
+}, text)
+/** What lies on top at the note: its preview, a suggestion, or the note itself. */
+const onTop = (page) => page.evaluate(() => [...document.querySelectorAll('[data-node-id]')].filter((one) => one.dataset.nodeId.includes('n1') && Number(getComputedStyle(one).opacity) > 0.5 && getComputedStyle(one).visibility !== 'hidden').at(-1)?.dataset.nodeId)
+for (const order of ['the row first', 'the preview first', 'two rows first']) {
+  test(`a preview on a note with a row (${order}): the preview is what is seen, a row shows its change when pointed at`, async ({ browser }) => {
+    const page = await open(browser, DESK), rows = order === 'two rows first' ? [WORDS, MOVE] : [WORDS], preview = 'preview-n1'
+    if (order === 'the preview first') await asks(page, 'As I asked')
+    await set(page, rows)
+    if (order !== 'the preview first') await asks(page, 'As I asked')
+    await expect.poll(() => onTop(page)).toBe(preview)
+    // fitted anew while it waits: drawn again, still on top
+    await asks(page, 'As I asked, fitted'); await page.waitForTimeout(700)
+    expect(await onTop(page)).toBe(preview)
+    await page.locator('[data-note-row]').first().hover()
+    await expect.poll(() => onTop(page)).toMatch(/^suggested-/)
+    await page.mouse.move(5, 5)
+    await expect.poll(() => onTop(page)).toBe(preview)
+    await asks(page, null)
+    if (order !== 'two rows first') await expect.poll(() => onTop(page)).toMatch(/^suggested-/)
+    await page.context().close()
+  })
+}

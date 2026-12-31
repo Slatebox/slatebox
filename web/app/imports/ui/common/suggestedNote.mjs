@@ -2,11 +2,15 @@
 // note itself steps back and the changed one is drawn in its new place, as a native note nobody can touch and nothing saves (as a
 // conversation preview is). What is drawn is what Keep would store: the same operation, on a copy of the note.
 import { compat } from 'slateboxjs'
+import { previewId } from '../../api/common/conversation-preview.mjs'
 
 export const SUGGESTED_PREFIX = 'suggested-'
 const inert = Object.freeze({ canMove: false, canResize: false, canRotate: false, canDelete: false, canDuplicate: false,
   canConnect: false, canEditText: false, canSelect: false, persist: false, exportable: false })
 const NONE = () => {}
+
+/** The note as this person's own preview shows it (useConversationPreview.js), while one waits on it. */
+export const previewOf = (engine, nodeId) => engine?.nodes?.one?.(previewId(nodeId)) ?? null
 
 /** Whether this person has the note's words open. */
 export const writesIn = (engine, nodeId) => Boolean(engine?.getNode?.(nodeId)?.editor?.isInlineEditing?.())
@@ -58,7 +62,7 @@ export function showSuggested(engine, item, color) {
     const its = drawn.svgGroup?.node
     if (!its) return
     // (right over its note, under what lies on that: a page of a design goes on under its words)
-    note.svgGroup?.node?.after(its)
+    (previewOf(engine, item.nodeId) ?? note).svgGroup?.node?.after(its)
     its.style.pointerEvents = 'none'
     its.setAttribute('data-suggested-note', item.nodeId)
     its.setAttribute('aria-hidden', 'true')

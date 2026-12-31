@@ -7,6 +7,7 @@ import { ThemeProvider } from '@mui/material/styles'
 import { Slate, compat } from 'slateboxjs'
 import { createAgentSuggestions } from 'slateboxjs/suggestions'
 import { applyPlanToJSON } from 'slateboxjs/operations'
+import useConversationPreview from '@app/imports/ui/components/useConversationPreview.js'
 import NoteRows from '@app/imports/ui/components/suggestions/NoteRows.jsx'
 import KeepBar from '@app/imports/ui/components/suggestions/KeepBar.jsx'
 import { updateOps } from '@app/imports/api/common/suggestion-keep.mjs'
@@ -48,6 +49,10 @@ function show({ actions: waiting }, foot) {
 function Over() {
   const [list, setList] = useState([])
   change = setList
+  // (what this person asked Ask Slatebox for, waiting on the canvas)
+  const [asked, setAsked] = useState(null)
+  window.page.ask = setAsked
+  useConversationPreview(engine, asked)
   const may = at.get('edit') !== '0', look = useMemo(() => theme, [])
   if (at.get('rows') === '0') return null
   return <ThemeProvider theme={look}>
