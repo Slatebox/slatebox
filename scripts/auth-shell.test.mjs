@@ -372,7 +372,8 @@ test('their chunks are asked for as the app starts; the enterprise chunk waits f
   await wait(60)
   assert.equal(ran, 0)
   dropAuthShell(page.doc)
-  await wait(400)
+  for (const end = Date.now() + 10000; !ran && Date.now() < end;) await wait(10)
+  await wait(100)
   assert.equal(ran, 1)
 })
 

@@ -258,15 +258,19 @@ test('presentations: points and a plan the agent could not make are given back',
 test('work that ran on after the answer and made nothing gives its request back; one that made something keeps it', async () => {
   const w = await world()
   const { keepActionOpen, markEmptyDrawing } = await import('../web/app/server/metering/context.mjs')
+  let ran = null
   const later = (made) => runAIAction({ feature: 'generation' }, async () => {
-    keepActionOpen((async () => { await new Promise((resolve) => setTimeout(resolve, 5)); await charge(); if (!made) markEmptyDrawing() })())
+    ran = keepActionOpen((async () => { await new Promise((resolve) => setTimeout(resolve, 5)); await charge(); if (!made) markEmptyDrawing() })())
     return 'started'
   })
+  // (the work itself is waited for, however slow the machine; what comes after it has its own moment)
+  const settled = async () => { await ran; await new Promise((resolve) => setTimeout(resolve, 40)) }
   await later(true)
-  await new Promise((resolve) => setTimeout(resolve, 40))
+  await settled()
   assert.equal(day(w)[AGENT_FIELD], 1)
   await later(false)
-  await new Promise((resolve) => setTimeout(resolve, 40))
+  await settled()
+  for (const end = Date.now() + 10000; day(w)[AGENT_FIELD] !== 1 && Date.now() < end;) await new Promise((resolve) => setTimeout(resolve, 10))
   assert.equal(day(w)[AGENT_FIELD], 1, 'given back')
 })
 

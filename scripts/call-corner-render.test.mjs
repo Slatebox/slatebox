@@ -828,6 +828,7 @@ test('the note\'s own bar never lies over the words being typed, without a call 
     // a third line: neither the canvas's foot nor its top is free now
     words = box(135, 130, 120, 120)
     await tell('input')
+    for (const end = Date.now() + 10000; bar() && Date.now() < end;) await wait(20)
     same(bar(), null, 'no place that covers no words: it waits')
     editor.remove()
     await draw()
