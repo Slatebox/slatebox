@@ -434,9 +434,9 @@ test('the contract and the changelog tell of it; turned off, the actions say no 
   const lists = ({ tools }) => JSON.stringify([...['core', 'all', 'off'].map((typed) => [listedTools(tools, { typed }), instructionsFor(tools, typed)]), directoryTools(tools).map(({ served }) => served)])
   assert.equal(lists(on), lists(off), 'the listed tools say the same on every server')
   const repo = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
-  const upcoming = repo('CHANGELOG.md').split(/^## \[/m)[1].split(/^- /m).filter((one) => /version/i.test(one) && /slate/i.test(one))
-  assert.ok(upcoming.length)
-  assert.equal(upcoming.filter((one) => /saves earlier versions by itself[^]*Every ten minutes[^]*for three days/.test(one)).length, 1)
+  // a release moves its lines from Unreleased to its version, so they are looked for in the whole changelog
+  const told = repo('CHANGELOG.md').split(/^- /m)
+  assert.equal(told.filter((one) => /saves earlier versions by itself[^]*Every ten minutes[^]*for three days/.test(one)).length, 1)
   for (const path of ['packages/slatebox-mcp/generated/slatebox.d.ts', 'web/app/server/actions/generated/openapi.json']) for (const text of [/every ten minutes; after/, /kept as a version first/]) assert.match(repo(path), text, path)
 })
 
