@@ -18,6 +18,8 @@ export const laneChangeTool = {
         component:{type:'string', minLength:1, maxLength:60, description:'A catalog component id, such as sales-pipeline, budget, team-board or launch-plan.'},
         why:{type:'string', minLength:1, maxLength:300},
       }},
+      // A request that is not about this board: the slate's own conversation draws it (slate-ask.mjs drawnInstead).
+      elsewhere:{type:'boolean', description:'true only when the request is not about this board or its cards: another drawing, a comparison, a plan or notes beside it. Then no commands.'},
       // THIS board in a new structure (a quarter timeline, roadmap lanes, a kanban), every card kept (board-reshape.mjs).
       reshape:{type:'object', additionalProperties:false, required:['lanes'], properties:{
         as:{type:'string', enum:['same','lanes'], description:'same keeps the board kind; lanes makes it plain columns (a launch plan as a kanban, roadmap or timeline).'},
@@ -114,7 +116,7 @@ function recommendOf(input) {
 
 export function prepareLaneReply(input, workshop, selection) {
   const recommend = recommendOf(input)
-  const commands = input?.commands
+  const commands = input?.elsewhere === true && !input.commands?.length ? undefined : input?.commands
   if (typeof input?.reply !== 'string' || !input.reply.trim() || input.reply.length > 1200 ||
       (commands !== undefined && (!Array.isArray(commands) || commands.length < 1 || commands.length > 12))) throw Error('Invalid workshop proposal.')
   // THIS board in a new structure: every card kept, then the limits and rules said for the new columns (commands, by
@@ -122,8 +124,8 @@ export function prepareLaneReply(input, workshop, selection) {
   if (input.reshape !== undefined) return reshapeReply(input, workshop)
   // A reply that only recommends another kind of board: words and the component, no proposal (and so no Keep in its words).
   if (commands === undefined) {
-    if (!input?.recommend) throw Error('Invalid workshop proposal.')
-    return { reply: withoutDeadKeep(input.reply), workshop: null, ...(recommend && { recommend }) }
+    if (!input?.recommend && input?.elsewhere !== true) throw Error('Invalid workshop proposal.')
+    return { reply: withoutDeadKeep(input.reply), workshop: null, ...(recommend ? { recommend } : input.elsewhere === true && { elsewhere: true }) }
   }
   let next = workshop
   let override = null

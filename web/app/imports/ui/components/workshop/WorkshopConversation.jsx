@@ -32,7 +32,7 @@ import { TOLD } from '../design/tellChat.mjs'
 import { isGuestRefusal } from '../../../api/common/guest-save.mjs'
 import { isAgentLimitRefusal } from '../../../api/billing/next-step.mjs'
 import { nativeRequestKind } from '../../../api/common/native-canvas-conversation.mjs'
-import { asksForDrawingKind, asksForSlateDrawing, slateAskAfterRefusal, unaskedRename } from '../../../api/common/slate-ask.mjs'
+import { asksForDrawingKind, asksForSlateDrawing, drawnInstead } from '../../../api/common/slate-ask.mjs'
 import { asksReshape } from '../../../api/common/board-reshape.mjs'
 import ChatTurn, { ChatWait, Told } from '../ChatTurn'
 import PreviewCard, { Answers, Drop, Keep, KeepRow, Play, PreviewChanges, UndoChange } from '../PreviewCard'
@@ -501,12 +501,10 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
       const answer = await viaAgent(Meteor.callAsync('workshops.laneChat', { shareId, revision, selection: context, message, history: spoken(history), ...boardOf(board) }))
       const named = answer?.recommend && lib?.catalogEntry(answer.recommend.component)
       if (named && !answer.workshop) return { reply: answer.reply, catalog: [named.id], adds: named.addSay[0] }
-      // The board's turn changed nothing and named no board that would ("This needs a different kind of board"): a request
-      // that is not about this board is drawn beside it by the slate's conversation, so it never ends in a refusal.
-      if (answer && !answer.workshop && answer.reply && slateAskAfterRefusal(message, model)) return drawOnSlate(message)
-      // The board's turn proposed only a new name for the board, which the person did not ask for ("AWS architecture for an
-      // e-commerce site" came back as a rename of the launch plan, canvas effort A/B 2026-12-05): drawn on the slate instead.
-      if (answer?.workshop && unaskedRename(message, model, answer.workshop) && slateAskAfterRefusal(message, model)) return drawOnSlate(message)
+      // The agent said the request is not about this board, or made only a new name of it that nobody asked for ("AWS architecture
+      // for an e-commerce site" renamed the launch plan, 2026-12-05): the slate draws it beside the board, so it never ends in a
+      // refusal. Any other answer in words is the answer.
+      if (drawnInstead(answer, message, model)) return drawOnSlate(message)
       return answer
     }
   }

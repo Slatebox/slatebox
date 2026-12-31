@@ -112,8 +112,18 @@ export function asksForSlateDrawing(message, board) {
 }
 
 /**
- * After the board's own agent turn answered in words only (no change, no other board named): whether the request is
- * one to draw on the slate instead, so a launch visitor's own ask never ends on "this board can't" (growth tick 62).
+ * After the board's own agent turn: whether its slate draws the request instead. An answer in words is drawn only when the agent
+ * marked it as one that is not about this board (`elsewhere`, lane-chat.mjs), never by the words of the request: those were read
+ * in English only, and a right answer in German was thrown away for a drawing that failed (TEST, 2026-12-31).
+ */
+export function drawnInstead(answer, message, board) {
+  if (!answer) return false
+  if (!answer.workshop) return Boolean(answer.reply) && answer.elsewhere === true
+  return unaskedRename(message, board, answer.workshop) && slateAskAfterRefusal(message, board)
+}
+
+/**
+ * Whether a request the board's turn made a mere new name of is one to draw on the slate (growth tick 62).
  * Not a question about the board, not a change to one of its lanes or cards, not "turn this into …", and a request
  * of a few words at least. The slate's conversation still answers a question in words.
  */
@@ -129,7 +139,7 @@ export function slateAskAfterRefusal(message, board) {
  * architecture for an e-commerce site" came back as "Proposed renaming the board to 'AWS architecture for an e-commerce
  * site'"). `before` and `after` are the workshop model before and as proposed.
  */
-const asksToName = /\b(?:re-?name|retitle|title|call(?:ed)?|name(?:d)?)\b/i
+const asksToName = /\b(?:re-?name|retitle|title|call(?:ed)?|name(?:d|n|ns)?|(?:um)?benenn\p{L}*|nenne?|titel|nombres?|renombra\p{L}*|llama\p{L}*|t[ií]tulo|renomme\p{L}*|appelle\p{L}*|nom|titre|rinomina\p{L}*|nome)(?!\p{L})/iu
 export function unaskedRename(message, before, after) {
   if (!before || !after || asksToName.test(String(message ?? ''))) return false
   if (String(after.title ?? '') === String(before.title ?? '')) return false

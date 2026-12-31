@@ -3,7 +3,7 @@
 import { strict as assert } from 'node:assert'
 import fs from 'node:fs'
 import test from 'node:test'
-import { asksForDrawingKind, asksForSlateDrawing, slateAskAfterRefusal, talksAboutBoard, unaskedRename } from '../web/app/imports/api/common/slate-ask.mjs'
+import { asksForDrawingKind, asksForSlateDrawing, drawnInstead, slateAskAfterRefusal, talksAboutBoard, unaskedRename } from '../web/app/imports/api/common/slate-ask.mjs'
 
 // The launch plan a ?ref=hn visitor opens on (server/first-slate-board.mjs), as far as this reads it.
 const plan = {
@@ -53,7 +53,7 @@ test('the workshop conversation draws such a request on the slate before any boa
   // restated 2026-12-05 (growth tick 62): the same import, now with slateAskAfterRefusal beside it
   // restated 2026-12-05 (fix/hn-slate-routing): the same import, now with unaskedRename beside it
   // restated 2026-12-06 (fix/launch-paste-and-mcp-answer): the same import, now with asksForDrawingKind beside it
-  assert.match(page, /import \{ asksForDrawingKind, asksForSlateDrawing, slateAskAfterRefusal, unaskedRename \} from '\.\.\/\.\.\/\.\.\/api\/common\/slate-ask\.mjs'/)
+  assert.match(page, /import \{ asksForDrawingKind, asksForSlateDrawing, drawnInstead \} from '\.\.\/\.\.\/\.\.\/api\/common\/slate-ask\.mjs'/)
   // the lane board: after the library's own turn, before the catalogue suggestion and workshops.laneChat
   const lane = page.indexOf('if (asksForSlateDrawing(message, model)) return drawOnSlate(message)\n      // The board in focus')
   assert.ok(lane > 0, 'the lane path checks it')
@@ -121,10 +121,11 @@ test('the workshop conversation draws a refused request on the slate, after a na
   const page = fs.readFileSync(new URL('../web/app/imports/ui/components/workshop/WorkshopConversation.jsx', import.meta.url), 'utf8')
   // restated 2026-12-05 (fix/hn-slate-routing): the same import, now with unaskedRename beside it
   // restated 2026-12-06 (fix/launch-paste-and-mcp-answer): the same import, now with asksForDrawingKind beside it
-  assert.match(page, /import \{ asksForDrawingKind, asksForSlateDrawing, slateAskAfterRefusal, unaskedRename \} from '\.\.\/\.\.\/\.\.\/api\/common\/slate-ask\.mjs'/)
+  assert.match(page, /import \{ asksForDrawingKind, asksForSlateDrawing, drawnInstead \} from '\.\.\/\.\.\/\.\.\/api\/common\/slate-ask\.mjs'/)
   const turn = page.indexOf("const answer = await viaAgent(Meteor.callAsync('workshops.laneChat', { shareId, revision, selection: context")
   const named = page.indexOf('if (named && !answer.workshop) return { reply: answer.reply, catalog: [named.id]', turn)
-  const after = page.indexOf('if (answer && !answer.workshop && answer.reply && slateAskAfterRefusal(message, model)) return drawOnSlate(message)', turn)
+  // restated 2026-12-31: by the answer's own mark (drawnInstead, below), no longer by English words in the request
+  const after = page.indexOf('if (drawnInstead(answer, message, model)) return drawOnSlate(message)', turn)
   assert.ok(turn > 0 && named > turn, 'the board turn, then a board it names')
   assert.ok(after > named, 'then the slate, for a refusal in words')
   assert.ok(after < page.indexOf('return answer', after) && page.indexOf('return answer', after) > 0, 'before the words are shown')
@@ -216,9 +217,38 @@ test('a rename the person did not ask for is not the answer to a drawing ask', (
   assert.equal(unaskedRename('x', null, renamed), false)
   const page = fs.readFileSync(new URL('../web/app/imports/ui/components/workshop/WorkshopConversation.jsx', import.meta.url), 'utf8')
   const turn = page.indexOf("const answer = await viaAgent(Meteor.callAsync('workshops.laneChat', { shareId, revision, selection: context")
-  const rename = page.indexOf('if (answer?.workshop && unaskedRename(message, model, answer.workshop) && slateAskAfterRefusal(message, model)) return drawOnSlate(message)', turn)
+  const rename = page.indexOf('if (drawnInstead(answer, message, model)) return drawOnSlate(message)', turn)
   assert.ok(turn > 0 && rename > turn, 'after the board turn')
   assert.equal(page.indexOf('return answer', turn) > rename, true, 'before the proposal is shown')
+})
+
+// TEST, 2026-12-31: "Verschiebe die erste Karte in die letzte Spalte" was answered rightly by the board's agent, in words (this board moves
+// a card one column at a time). The page knew only English words for "this is about the board", threw the answer away, asked for a drawing
+// of the same sentence and ended in "I couldn't fit that onto the canvas".
+test('whether the slate draws it instead is what the agent said of its answer, in any language', async () => {
+  const { prepareLaneReply } = await import('../web/app/server/methods/lane-chat.mjs')
+  const words = (reply, more = {}) => ({ reply, workshop: null, ...more })
+  for (const [said, reply] of [
+    ['Verschiebe die erste Karte in die letzte Spalte', 'Karten wandern hier Spalte für Spalte.'],
+    ['Mueve la primera tarjeta a la última columna', 'Aquí las tarjetas avanzan de columna en columna.'],
+    ['Warum steht nichts unter Fertig?', 'Weil noch nichts fertig ist.'],
+    ['Move the first card to the last column', 'Cards move one column at a time here.'],
+  ]) assert.equal(drawnInstead(words(reply), said, plan), false, said)
+  for (const said of ['Vergleiche Postgres und Mongo für unsere App', 'Retro for our last sprint', 'Un esquema de cómo llega un pedido']) {
+    const answer = prepareLaneReply({ reply: 'That is not on this board.', elsewhere: true }, plan)
+    assert.deepEqual(answer, { reply: 'That is not on this board.', workshop: null, elsewhere: true })
+    assert.equal(drawnInstead(answer, said, plan), true, said)
+  }
+  assert.equal(prepareLaneReply({ reply: 'Not here.', elsewhere: true, commands: [] }, plan).elsewhere, true, 'an empty list of commands is none')
+  assert.throws(() => prepareLaneReply({ reply: 'Words alone are no proposal.' }, plan))
+  assert.throws(() => prepareLaneReply({ reply: 'Neither is this.', elsewhere: false }, plan))
+  // a change it proposes is about the board, whatever else it says
+  assert.equal(drawnInstead({ reply: 'Moved.', workshop: { ...plan, cards: [] }, elsewhere: true }, 'Verschiebe die Karte', plan), false)
+  assert.equal(drawnInstead(null, 'Retro for our last sprint', plan), false)
+  // a new name nobody asked for is drawn, one asked for in their own language is a new name
+  const named = (title) => ({ reply: 'Renamed.', workshop: { ...plan, title } })
+  assert.equal(drawnInstead(named('AWS architecture for an e-commerce site'), 'AWS architecture for an e-commerce site', plan), true)
+  for (const [said, title] of [['Benenne das Board in Frühlingsplan um', 'Frühlingsplan'], ['Gib dem Plan einen besseren Namen', 'Start im Frühling'], ['Cambia el nombre a Plan de primavera', 'Plan de primavera']]) assert.equal(drawnInstead(named(title), said, plan), false, said)
 })
 
 // review of fix/hn-slate-routing (2026-12-05): drawing words that reshape the board itself, "plan" as a verb, and two
