@@ -31,7 +31,7 @@ function Account({ id, user, refresh }) {
   const [busy, setBusy] = React.useState(false)
   const [error, setError] = React.useState('')
   const name = shownName(user) || user.username
-  const primary = user.emails.find(mail => mail.verified) || user.emails[0]
+  const primary = user.emails[0]
   const remove = async () => {
     setBusy(true)
     setError('')

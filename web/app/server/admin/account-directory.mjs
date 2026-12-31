@@ -1,5 +1,6 @@
 // Server admin only. Search and the chart use the same day boundary and address rules.
 // Keep text, names and addresses out of dashboard responses, URLs and caches.
+import { isThrowaway } from './throwaway-mail.mjs'
 import { accountKind } from './account-kind.mjs'
 import { namePart } from '../../imports/api/common/person-name.mjs'
 
@@ -64,14 +65,19 @@ export async function accountPage(users, { query, kind, page }) {
   }
 }
 
+// Put the address that explains the account's label first. A confirmed disposable
+// address can sit alongside an unconfirmed work address. Keep both in Details.
+const rank = mail => (isThrowaway(mail.address.trim()) ? 2 : 0) + (mail.verified ? 0 : 1)
+
 export function directoryPerson(user, kind, turnedOff) {
   const { _id, emails, profile, username, createdAt } = user
   return {
     _id,
     profile: { firstName: namePart(profile?.firstName), lastName: namePart(profile?.lastName) },
     username: namePart(username),
-    emails: Array.isArray(emails) ? emails.filter(mail => typeof mail?.address === 'string' && mail.address)
-      .map(mail => ({ address: mail.address, verified: mail.verified === true })) : [],
+    emails: Array.isArray(emails) ? emails.filter(mail => typeof mail?.address === 'string' && mail.address.trim())
+      .map(mail => ({ address: mail.address, verified: mail.verified === true }))
+      .sort((a, b) => rank(a) - rank(b)) : [],
     createdAt: createdAt instanceof Date ? createdAt : null,
     kind,
     roster: user.createdByRoster === true,

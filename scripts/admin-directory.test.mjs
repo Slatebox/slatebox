@@ -116,6 +116,11 @@ test('a second address, an email confirmation or an odd old record does not bias
   assert.deepEqual(ids(await search({ kind: 'test' })), ['single'])
   const stats = foldPeople(await users.aggregate(peoplePipeline(now)).toArray(), now)
   assert.deepEqual(stats.daily.at(-1), { day, signups: 5, verified: 1, throwaway: 1 })
+  const mixed = async () => (await search({ search: 'mixed' })).rows[0]
+  assert.deepEqual((await mixed()).emails, [address('unverified@company.io'), address('x@example.net', true)])
+  assert.deepEqual((await search({ search: 'malformed' })).rows[0].emails, [])
   await users.updateOne({ _id: 'mixed' }, { $set: { 'emails.1.verified': true } })
   assert.deepEqual(ids(await search({ kind: 'verified' })), ['mixed', 'relay'])
+  assert.deepEqual((await mixed()).emails, [address('unverified@company.io', true), address('x@example.net', true)])
+  assert.equal((await users.findOne({ _id: 'mixed' })).emails[0].address, 'x@example.net', 'presentation order never changes account data')
 })
