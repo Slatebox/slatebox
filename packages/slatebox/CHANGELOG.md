@@ -13,12 +13,22 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.9.35] - 2026-12-31
+
+### Highlights
+
 - New installs get Slatebox 2.101.1 (`ghcr.io/slatebox/slatebox@sha256:27fc0499…`, built and signed by GitHub from the
   v2.101.1 tag), in place of 2.100.0. Its settings and commands are the same.
 
-### Fixed
+#### Fixed
 
 - An install made with `--no-auto-updates` stays without automatic updates when you upgrade it. Turn them on with `npx slatebox updates enable`.
+
+### Fixed
+
+- **slatebox:** --no-auto-updates is kept by every later command ([b61d5b7b](https://github.com/Slatebox/slatebox/commit/b61d5b7b3d22a9e17eab6067cc8dd23b1c8d7bf9))
+- **slatebox:** --no-auto-updates is kept where nothing else changes, and on the data of an install put away ([498264c8](https://github.com/Slatebox/slatebox/commit/498264c806b0fc580665253a3074df6e54615b7e))
+- **slatebox:** install the signed 2.101.1 image ([2df7e9db](https://github.com/Slatebox/slatebox/commit/2df7e9db1e194e2332bc2456fa9fd25e29700e23))
 
 ## [0.9.34] - 2026-12-31
 
@@ -1236,7 +1246,8 @@ First release of `npx slatebox`. Installs the self-host image 0.1.0, pinned by d
 
 _Not tagged:_ `0.0.0-stage` (2026-11-24) only reserved the package name on npm.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox%400.9.34...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox%400.9.35...HEAD
+[0.9.35]: https://github.com/Slatebox/slatebox/compare/slatebox%400.9.34...slatebox%400.9.35
 [0.9.34]: https://github.com/Slatebox/slatebox/compare/slatebox%400.9.33...slatebox%400.9.34
 [0.9.33]: https://github.com/Slatebox/slatebox/compare/slatebox%400.9.32...slatebox%400.9.33
 [0.9.32]: https://github.com/Slatebox/slatebox/compare/slatebox%400.9.31...slatebox%400.9.32
