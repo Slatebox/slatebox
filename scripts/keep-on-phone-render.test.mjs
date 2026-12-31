@@ -217,6 +217,26 @@ test('Keep all sends the marks of what is drawn, answer by answer; Discard all s
   assert.deepEqual(sent(), [{ shareId: 'share', decision: 'discard', actionId: 'b' }])
 })
 
+test('its keys are its own: with a note selected Enter and Delete are not the note’s, Enter held down presses once, and Undo still reaches the page', async (t) => {
+  const { engine, button } = await onPhone(t)
+  await ready()
+  engine.selectNodes([engine.getNode('mine')])
+  const heard = [], hear = ({ key }) => heard.push(key)
+  win.document.addEventListener('keydown', hear); t.after(() => win.document.removeEventListener('keydown', hear))
+  const down = (key, more = {}) => { const event = new win.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...more }); button('keep').focus(); button('keep').dispatchEvent(event); return event.defaultPrevented }
+  assert.deepEqual([down('Enter'), down('Enter', { repeat: true })], [false, true], 'the browser presses the button the first time, and not again')
+  for (const key of [' ', 'Delete', 'Backspace', 'a', 'ArrowLeft']) down(key)
+  assert.deepEqual([heard.splice(0), Boolean(engine.getNode('mine')), engine.getNode('mine').options.x], [[], true, 40])
+  down('Tab'); down('z', { metaKey: true }); down('z', { ctrlKey: true }); down('Escape')
+  assert.deepEqual(heard, ['Tab', 'z', 'z', 'Escape'])
+  // the canvas is pressed: the keyboard is no longer on the button
+  button('keep').focus()
+  button('discard').dispatchEvent(new win.Event('pointerdown', { bubbles: true }))
+  assert.ok(win.document.activeElement === button('keep'))
+  engine.element.dispatchEvent(new win.Event('pointerdown', { bubbles: true }))
+  assert.ok(win.document.activeElement === win.document.body)
+})
+
 test('never two bars: it waits while Ask Slatebox is open, in 3D, and beside the conversation’s own bar', async (t) => {
   const { element, bar } = await onPhone(t)
   const store = getDefaultStore()

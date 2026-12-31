@@ -136,6 +136,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
   Keep an agent’s page and the notes on it one by one, in any order: each note ends where the agent put it, and Undo puts all of it back.
   When two people press **Keep** at the same moment, the second one now reads that it has been kept already.
   Keeping an agent’s new notes no longer selects one of them.
+  In the bar at the foot of a phone or a narrow window, the keyboard presses **Keep all** and **Discard all** also while a note is selected.
+  Enter opened the note's words instead, and held down it could keep the next agent's changes too.
 - **3D shows the second agent’s change too.** When two agents suggested something for the same note and you kept one, 3D no longer offered the
   other, though the slate did. Now both do, and a note you changed by hand since still stays yours.
 - **On a phone, nothing ends under the zoom bar.** A new drawing of a few steps is shown whole, and a long one from its start. Fit

@@ -18,6 +18,7 @@ import { shownBox } from '../../../api/client/shown-box.mjs'
 import { useBottomTurn } from '../../../api/client/bottom-popups.mjs'
 import { keepBarAgent, keepBarPlace } from '../../../api/common/keep-bar.mjs'
 import { useOtherKeep } from './otherKeep.mjs'
+import { ownKeys, useKeysBack } from './ownKeys.mjs'
 import './keep-bar.css'
 
 // What stands along the canvas's lower edge.
@@ -60,6 +61,7 @@ export default function KeepBar({ element, actions, decide, show }) {
   const turn = useBottomTurn('suggestion', wanted), up = wanted && turn
   const place = usePlace(element, up), placed = Boolean(place)
   const [bar, setBar] = useState(null)
+  useKeysBack(bar)
   const [busy, setBusy] = useState(false)
   const since = useRef(0)
   useEffect(() => { since.current = performance.now() }, [id, placed])
@@ -92,7 +94,7 @@ export default function KeepBar({ element, actions, decide, show }) {
     <span className="sb-keep-said" role="status" aria-live="polite">{said}</span>
     {up && <section ref={setBar} className="sb-keep-bar" aria-label={`Changes from ${label}`} data-keep-bar-for={id} data-placed={placed ? 'yes' : 'no'} data-line={place?.line ? '' : undefined}
       style={{ ...barColors(theme), left: place?.left ?? 12, right: place?.right ?? 12, bottom: place?.bottom ?? 12 }}
-      onPointerDown={stop} onMouseDown={stop} onTouchStart={stop} onDoubleClick={stop} onWheel={stop}>
+      onPointerDown={stop} onMouseDown={stop} onTouchStart={stop} onDoubleClick={stop} onWheel={stop} onKeyDown={ownKeys}>
       <div className="sb-keep-who">
         <Hexagon color={agentColor(agent.colorIndex)} size={18} style={{}} />
         <p><b>{label}</b><span>{changes}</span></p>
