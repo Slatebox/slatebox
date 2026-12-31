@@ -504,6 +504,66 @@ test('beside one board too, another thing is the slate\'s own, however they begi
   assert.equal(named('canvasConversation.preview')[1][2], 'actually ' + THING)
   await settle(() => button('Keep changes'))
 })
+// TEST, 2026-12-31: a first request in German for a drawing and a board: the board came, and the drawing's words went to the board's agent.
+const PLANNED = {
+  German: 'Draw zeichne den Umzug unseres Teams von Jira zu Linear: die Phasen, die \u00dcbergaben und wer sie macht',
+  Spanish: 'Draw la mudanza de nuestro equipo de Jira a Linear: las fases, las entregas y qui\u00e9n las hace',
+  French: 'Draw les \u00e9tapes du lancement de notre application, de la version b\u00eata au jour du lancement',
+  Japanese: 'Draw \u5f15\u3063\u8d8a\u3057\u5f53\u65e5\u306e\u6d41\u308c',
+  // English, naming two parts of the board and its own words, and one that reads like a card of the page's own
+  English: 'Draw how the columns of our board move from Plan to Ship',
+  'like a share': 'Draw who may share this slate and export it',
+}
+const beside = async (t, more = {}, { again = false } = {}) => {
+  calls.length = 0
+  if (!again) localStorage.clear()
+  const host = document.createElement('div'), root = createRoot(host)
+  document.body.appendChild(host)
+  const leave = async () => { await act(async () => root.unmount()); host.remove() }
+  t.after(leave)
+  await act(async () => root.render(React.createElement(MemoryRouter, null, React.createElement(BoardPanel, { ...panels[1][2], board: map, boards: [map], ...more }))))
+  return leave
+}
+const asks = () => calls.filter(([name]) => /\.preview$|Chat$/.test(name))
+const lanes = { ...map, model: createLaneWorkshop() }
+for (const [language, text] of Object.entries(PLANNED)) {
+  for (const [kind, one] of [['a map', map], ['a board of lanes', lanes]]) {
+    test(`the drawing a start page planned beside ${kind} is drawn on the slate: ${language}`, async (t) => {
+      await beside(t, { board: one, boards: [one], planned: text })
+      await act(async () => getDefaultStore().set(agentStarterRun, { nonce: language + kind, shareId: 'share1', text, quiet: true }))
+      await settle(() => asks().length)
+      assert.deepEqual(asks().map(([name, , words]) => [name, words]), [['canvasConversation.preview', text]])
+      await settle(() => button('Keep changes'))
+    })
+  }
+}
+test('the plan\'s drawing that failed is drawn on the slate when it is asked again, on a page opened anew too', async (t) => {
+  const was = answers['canvasConversation.preview'], text = PLANNED.German
+  t.after(() => { answers['canvasConversation.preview'] = was })
+  answers['canvasConversation.preview'] = async () => { throw Object.assign(new Error('no'), { error: 'unavailable', reason: 'The agent could not do that.' }) }
+  const leave = await beside(t, { planned: text })
+  await act(async () => getDefaultStore().set(agentStarterRun, { nonce: 'again', shareId: 'share1', text, quiet: true }))
+  await settle(() => button('Try again'))
+  await leave()
+  await beside(t, { planned: text }, { again: true })
+  await settle(() => button('Try again'))
+  answers['canvasConversation.preview'] = was
+  await act(async () => { button('Try again').dispatchEvent(new win.MouseEvent('click', { bubbles: true })) })
+  await settle(() => button('Keep changes'))
+  assert.deepEqual(asks().map(([name, , words]) => [name, words]), [['canvasConversation.preview', text]])
+})
+// The opposite: only the plan's own words, whole, are the slate's. What a person says of the board is asked of the board first.
+for (const text of ['Verschiebe die Karte Entwurf in die letzte Spalte', 'Mueve la tarjeta Borrador a la \u00faltima columna', 'D\u00e9place la carte Brouillon dans la derni\u00e8re colonne', 'Why is this board so full?', PLANNED.German + ', bitte in der letzten Spalte']) {
+  test(`on a slate whose plan had a drawing, the board is still asked first: ${text}`, async (t) => {
+    answers['workshops.laneChat'] = async () => ({ reply: 'Which card do you mean?' })
+    t.after(() => { delete answers['workshops.laneChat'] })
+    await beside(t, { board: lanes, boards: [lanes], planned: PLANNED.German })
+    await settle(() => document.querySelector('textarea[aria-label="Message Slatebox"]'))
+    await say(text)
+    await settle(() => asks().length)
+    assert.equal(asks()[0][0], 'workshops.laneChat')
+  })
+}
 for (const [where, View, given, made, kept] of [['a board that is kept brings another panel', Panel, panels[0][2], { mode: 'play' }, { kept: true }], ['a Keep that opens the page again', BoardPanel, panels[1][2], {}, {}]])
   test(`${where}: what was asked for next is in the message box there`, async (t) => {
     const was = answers['canvasConversation.keep']

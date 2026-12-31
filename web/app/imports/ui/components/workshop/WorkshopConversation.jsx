@@ -164,11 +164,13 @@ function loadHistory(key, drawingKey, keep, { justMade = false } = {}) {
  */
 // `firstRun`: the slate's options.firstRun (the first run made it): its planned starters until the first message.
 // `creationBrief`: the words a slate was made from ("You asked for: …").
+// `planned`: the drawing the start page's plan asked for, in the plan's own words (options.startTalk.drawBrief). In any language, and
+// however often it is asked again, those words are drawn on the slate: nothing here reads them as a change to a board.
 // `canvasBar`: while the conversation is out of sight (closed with a preview waiting, or covered by the settings), the
 // element over the canvas where the preview's own Keep and Discard are drawn (PreviewBar); `onOpen` brings it back. `away`: it was closed
 // (nobody talks with it then).
 const NO_NODES = () => ''
-export default function WorkshopConversation({ board: shown, boards: all, onChangeBoard, onDeleteBoard = null, onKept, onKeeping = null, shareId, onClose, onPreview, onStay = null, readNodes, library = null, firstRun = null, isOwner = true, creationBrief = null,
+export default function WorkshopConversation({ board: shown, boards: all, onChangeBoard, onDeleteBoard = null, onKept, onKeeping = null, shareId, onClose, onPreview, onStay = null, readNodes, library = null, firstRun = null, isOwner = true, creationBrief = null, planned = null,
   canvasBar = null, away = false, onOpen = null, onCanvasKey = null, selection: pressedOn = null, slateNow = null, readFrame = null }) {
   const { useDesignTalk, besideBoard } = held.ask ?? NO_ASK
   // The talk this slate began with (its first words, what was asked, the plan): the beginning of this same conversation.
@@ -181,6 +183,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   const { model, revision, preview, setPreview, selection, save, toCanvas, reshape: saveReshape } = board
   const full = boards.length >= MAX_BOARDS
   const map = Boolean(model.lanes[0].station)
+  const ofPlan = words => Boolean(planned) && words === planned
   const storageKey = (map ? 'slatebox-map-studio:' : 'slatebox-workshop-studio:') + Meteor.userId() + ':' + shareId
   const keep = turns => turns.slice(-2 * TALK_KEPT).map(({ role, content, files, shownFiles, quiet, preview: shownHere, answers, batch, either, stopped, catalog, opens, adds, boards: asked, again, choices, pay, feedback, example, routed, pendingPreview, kept, agent, id, design: ofDesign, retry, signIn }) => ({ role, content: role === 'user' ? content : content.slice(0, map ? 800 : 1000),
     // The files sent with it; words of the page's own (the plan's drawing), sent and never shown; the turn a preview stands in; a question
@@ -409,7 +412,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     }
     // Notes and steps for the slate are drawn through exec (canvasConversation.*); an interactive
     // route keeps its own methods (nativeCanvas.*).
-    const via = revise ? revise.via : page || files?.length || nativeRequestKind(message) === 'draw' ? 'canvasConversation' : 'nativeCanvas'
+    const via = revise ? revise.via : page || files?.length || ofPlan(message) || nativeRequestKind(message) === 'draw' ? 'canvasConversation' : 'nativeCanvas'
     const about = { ...(!revise && !does && noNotes(readNodes?.()) && { lands: Random.id() }), ...(design.on && via === 'canvasConversation' && await seenHere({ page, does })), ...(files?.length && { files }), ...(revise && { revise: revise.id }) }
     const seen = Object.keys(about).length ? about : null
     let before
@@ -595,6 +598,8 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     try { return await runWords(words, chosenId, more) } finally { if (sendingNo.current === no && mounted.current) setSending(null) }
   }
   async function runWords(said, chosenId, more) {
+    // the plan's own drawing: a thing of its own on the slate, whatever its words are like (said here once, for every reader below)
+    if (!chosenId && !drawing && !preview && ofPlan(said)) more = { ...more, notFeedback: true, fresh: true, apart: true }
     const { notFeedback = false, waits = 0, quiet = false, batch = null, fresh = false, press = false } = more
     // going on with what landed is their word that it stays: what waited for that (the save card, Bring a teammate) may ask now
     if (!more.anew) { if (['here', 'changed'].includes(landed.on?.phase)) markAgentKept(shareId); landed.over() }

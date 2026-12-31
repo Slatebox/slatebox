@@ -662,6 +662,9 @@ test('Build it and Keep draw in place: no reload, the drawing brief handed over 
   const built = canvas.slice(canvas.indexOf('const startBuilt = (out) =>'), canvas.indexOf('const startBuilt = (out) =>') + 900)
   // Restated (chat that flows, 2026-12-26): the plan's own words are sent and never shown as the person's.
   assert.match(built, /setStartDraw\(\{ shareId: id, text: out\.drawBrief, quiet: true, nonce: Date\.now\(\) \}\)/)
+  // the board's chat is told which words are the plan's drawing, from the slate itself (a page opened again too)
+  assert.match(built, /startTalk, drawBrief, \.\.\.\(design && \{ design \}\) \}/)
+  assert.match(canvas, /<WorkshopConversation [^]*? planned=\{nativeBoard\?\.options\?\.startTalk\?\.drawBrief \?\? null\}/)
   assert.match(built, /startTalk: \{ \.\.\.board\.options\?\.startTalk, state: 'built' \}/)
   assert.match(built, /if \(out\?\.boards > 0\) setAwaitingOwn\(true\)/)
   // a Keep that added boards: drawn from the live record (takeBoard), never "a teammate updated this slate"

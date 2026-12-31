@@ -2381,7 +2381,8 @@ export default function Canvas() {
     if (out?.name && slate.current?.options?.name === out.namedFrom) takeBoardName(out.name)
     setNativeBoard(board => board && { ...board, options: { ...board.options, startTalk: { ...board.options?.startTalk, state: 'built' } } })
     if (out?.drawBrief) {
-      if (out.design) setNativeBoard(board => board && { ...board, options: { ...board.options, startTalk: { ...board.options?.startTalk, drawBrief: out.drawBrief, design: out.design } } })
+      const { drawBrief, design } = out
+      setNativeBoard(board => board && { ...board, options: { ...board.options, startTalk: { ...board.options?.startTalk, drawBrief, ...(design && { design }) } } })
       setNativeChatOpen(true)
       setChatMinimised(false)
       // (its words are the plan's, never shown as something the person said)
@@ -3270,7 +3271,7 @@ export default function Canvas() {
           : workshopSlate
           ? <React.Suspense fallback={<ConversationRoom />}><WorkshopConversation key={id} shareId={id} board={current} boards={boards} onChangeBoard={changeBoard} onDeleteBoard={canChangeBoards ? boardAway.remove : null} library={libraryRequest}
               isOwner={Boolean(viewer.userId && viewer.userId === (nativeBoard?.userId ?? slate.current?.userId))}
-              firstRun={nativeBoard?.options?.firstRun ?? null} creationBrief={nativeBoard?.options?.firstRun ? nativeBoard.options.creationBrief ?? null : null}
+              firstRun={nativeBoard?.options?.firstRun ?? null} creationBrief={nativeBoard?.options?.firstRun ? nativeBoard.options.creationBrief ?? null : null} planned={nativeBoard?.options?.startTalk?.drawBrief ?? null}
               onKeeping={asked => expectOwnRuns(slate.current, asked, kept => kept?.revisions)}
               onKept={kept => {
                 // an agent change kept by this person: no Make your own slate on this board (own-slate-step.mjs)
