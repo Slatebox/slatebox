@@ -126,8 +126,10 @@ export default function KeepBar({ engine = null, element, actions, decide, show 
             const { words, whole, fits } = says(one), { yes, no } = buttonsFor(one.items), whose = `${one.count > 1 ? 'suggestions' : 'the suggestion'} from ${one.label}: ${whole}`
             return <div key={one.agentId} className="sb-keep-row" data-keep-row={one.agentId} data-looked={looking === one.agentId ? '' : undefined} data-many={one.count > 1 ? '' : undefined}>
               {named(one, looking === one.agentId ? whole : words, whole)}
-              {fits === 'yes' && button(yes, 'sb-keep-main', 'keep', press(() => decide('keep', one)), removeSays(one.items, one.label) ?? `${yes} ${whose}`)}
-              {button(fits === 'yes' ? no : 'OK', 'sb-keep-other', 'discard', press(() => decide('discard', one)), fits === 'yes' ? `${no} ${whose}` : `OK. ${one.label}: ${words}`)}
+              <div className="sb-keep-two">
+                {fits === 'yes' && button(yes, 'sb-keep-main', 'keep', press(() => decide('keep', one)), removeSays(one.items, one.label) ?? `${yes} ${whose}`)}
+                {button(fits === 'yes' ? no : 'OK', 'sb-keep-other', 'discard', press(() => decide('discard', one)), fits === 'yes' ? `${no} ${whose}` : `OK. ${one.label}: ${words}`)}
+              </div>
               {one.sets && <p className="sb-keep-sets" data-keep-bar-sets="">{one.sets}</p>}
             </div>
           })}

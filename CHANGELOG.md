@@ -20,6 +20,184 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Added
+
+- **Your team's logo from the first draft.** Say "with our logo" when you ask for a design, and the logo from your team's brand kit is on it when it
+  comes, where its colors are easy to see. The reply names the file it took.
+- **"Our" means the team the slate belongs to.** If you are in two teams, "put our logo on it", "use our brand" and "apply our brand kit" take the
+  kit of the slate's own team, whichever team you have open, and so does your agent. On a slate of a team you are not in, nothing comes by
+  itself, and the chat says why.
+- **A presentation keeps the look of its slate's team.** The bar's colors, the logo and the background of a published presentation come from the team
+  the slate belongs to, and no longer change when its owner opens another team. Presenting in the app shows the same.
+- **A board of your real work.** Build an idea about GitHub, Linear or Jira, or type "a board of my open PRs" in Ask Slatebox or where a
+  new slate starts, and the board opens with your own items: pull requests you opened or are asked to review, and issues assigned to
+  you, each in the lane its real state is in, with a link back. Slatebox reads them with your own connection and changes nothing
+  there. If you have several organizations, choose one beside the board. "Keep this board up to date" reads the tool again when
+  you open the slate. When a tool cannot be read, the board says so. The same holds in the board
+  builder and for boards an outside agent drafts. An idea says before you press what it will read.
+- **Ask for a newsletter and get one you can print.** Newsletters, flyers, invitations, posts, menus, covers and cards now begin as finished
+  pages of our own. The agent picks three that fit and puts your words in their places; it never makes up a date, a price or a name, and
+  every sentence it writes is held against what you told it: a story, a promise or a thank-you you never mentioned leaves the page. What
+  you have not said yet stands there in a lighter color. The reply names it in one line, and a press takes you to it. A menu with no dishes
+  yet shows examples over the price 0.00 for you to type over. Change any of it by saying so: "the time is 9 to 1", "drop the price", "make
+  it a poster".
+- **Look through the finished pages.** Press **Look through finished pages** on the start page, open **Designs** in the library, or say
+  "Show me your newsletters" in Ask Slatebox. Newsletters, flyers, invitations, posts, menus, covers, cards, business cards and resumes,
+  each as a small picture. Press one and it opens, or lands on the slate you have open. Every word on it is a sample that says what goes
+  there. No agent runs and it costs nothing.
+- **Agents can start from the same pages.** `designs.starters` lists them with every part they have, newsletters, covers and resumes too,
+  and `designs.start` takes a `template` and your words by part.
+- **A4 where paper is A4.** A menu, a flyer, a certificate or a resume comes on A4 when your browser is set to a place that prints on it,
+  such as British English or Spanish from Spain, and on Letter in the United States, Canada or Mexico. A size you name always counts.
+- **Certificates, ready to print and sign.** Ask for "a certificate for Maya Okonkwo, beginner welding, 40 hours" or "reader of the month award
+  for Emma" and pick one of three looks: a school award, a finished course, or thanks at work, on Letter or A4. There is a line to sign on
+  and a line for the date. The date is only on it when you give one, and "leave the name empty" gives a line for the name too.
+- **Business cards and resumes, ready to hand out and to send.** Ask for "a business card for my dog walking service" or "a resume for a
+  nurse" and pick one of three finished designs. A card has a front and a back, with your trade drawn on it or lines made from your own
+  name. A resume holds your jobs, schools and skills on one page or two. The agent never adds a job, a year or a skill you did not tell it.
+- **Paste your resume and get it back finished.** Paste all of it into Ask Slatebox with "make me a resume" and pick one of three designs. Your
+  jobs stand newest first with your own years and words, beside your schools and skills, under the headings you gave them. A long one goes on
+  over as many pages as it needs, and a job that is longer than a page begins the next with its name and "(continued)". Nothing is made up, no sample stands between your words, and the reply names anything it had no place for. No
+  agent reads it and it costs nothing, so it works on a server without an agent too.
+- **A slate opens on its own team's background.** If you are in two teams, a slate and its card in My slates keep the background of the team
+  the slate belongs to, whichever team you have open, and everybody you share it with sees the same.
+- **Say what to keep off a design.** Write "don't print my number" or "leave Karen out of it", in your own words and language, and the page is made
+  without it; the reply names what was kept off. When Slatebox can't tell whether you want a number, an email or a street printed, it stays on
+  the page and the reply asks you, with two buttons: "Take it off" and "Leave it on". Typed answers work too: it stays only when you clearly
+  say so, and when it goes the reply says so and how to put it back.
+- **Your agent sees its slate after saving.** When a connected agent draws a slate, the save's answer tells it which words are hidden under
+  another note, whatever its script returned. A program that shows its model pictures also gets one of the slate.
+- **Two agents can suggest something for the same note, and you decide about each.** Every suggestion is a row of its own at the note: the
+  agent's name, what it suggests, and its own **Keep** and **Discard**. Before, the buttons lay on each other, and you could keep the change
+  you did not mean. Point at a row and the note shows that change; with only one suggestion you see it right away. Keep one and the others
+  stay. If the note is gone, the row says so. On a phone each agent has a row at the foot of the slate, and a suggestion to take a note away
+  says **Remove note**, never Keep: at the note, in the conversation, in the agent's panel and in 3D. Where other changes go along, it says how
+  many notes would go. A note you are writing in stays as you write it until you are done.
+
+### Changed
+
+- **Words that only say what goes there are named before a design goes out.** Download, Send and Publish say it when a page still reads “Your
+  name or group”: they name two of them and how many more, together with an empty photo place, in one note. One press goes to the first, one
+  goes on anyway, and you are asked once for the same page. What you typed yourself is never called a stand-in, a price of 0.00 included. When an agent makes the file,
+  its answer says so instead.
+- **A design that came to nothing costs you nothing, however many there were.** Before, that held for the first five of a day. When five of
+  yours fail in one day, or many are started and not used, new free ones go on the next, and you read which it was and what still works. With a
+  plan or a balance you are never paused. What guests on one network start and don't use is counted together, and signing in goes on at once.
+- **When @Slatebox answers a comment with a question instead of a drawing, you pay nothing for it,** as in the chat.
+- **You don't pay for what you never got.** A picture the agent couldn't draw isn't paid with the page that goes without it, and an answer
+  you were not shown because the slate had just changed costs nothing.
+
+### Fixed
+
+- **Small words stay small words in a design.** "Un anniversaire chez mon frère" no longer puts a Monday on the flyer, and short day names in
+  French, Spanish, Portuguese, German, Italian and Dutch ("mar. 5 juin", "Mo-Fr", "cerrado lun") are now noticed when a page leaves them off.
+- Ask for two slides, a carousel of five or a menu front and back, and you get that many pages, each with its own words. A page that comes out
+  empty, or with words on top of words, is made once more; if it still isn't right it is left out, and the reply says in your language which pages
+  are missing and how to ask for them, also when the agent drew one you never asked for, a cover before the others or a summary after them.
+  Where it only can't find one of your points on a page, it says so and asks you to look. Such a request isn't counted, and a second try
+  never costs you anything. Up to ten pages are made at a
+  time: say "go on with the rest" for more.
+- When Slatebox can't think a new slate through with you, it now makes the design you asked for from your own words instead of asking you to try
+  again, and says above the plan that it did. A longer wait says what is happening, and a board that is ready is named in the conversation.
+- **Ask Slatebox no longer makes up what only you know.** Asked for your tickets, your team, or what you shipped last week, it could
+  draw names and numbers that looked real. Now it works out, in any language, whether your request needs facts that are not in your
+  words, the conversation or on the slate. If so, it leaves the places empty or asks for them in one sentence, and offers to connect
+  GitHub, Linear or Jira or to put your real items on a board. Examples you ask for, and a bare sprint board, kanban or org chart, are
+  drawn and say that they are examples. Everything else is drawn as before. A flyer, a menu or another design is always made: what
+  nobody told it stays a marked place, which the answer and Download, Send, Print and Publish name. What is said of a finished design is
+  in the language you asked in. The same goes for a board's own chat, drafted boards, infographics and presentations. A list you write
+  out comes onto the slate whole: a thing the drawing left out is put with the others, and one drawn twice stands once. A board of your
+  candidates, customers or orders holds the ones you gave, or a single card that says it is an example and names nobody.
+  Self-hosted servers can turn it off (`ownFacts.on` in the settings, or `SLATEBOX_OWN_FACTS=0`).
+- **"Make a green flyer" makes it green.** A color in front of what you ask for counts now, as in "a navy business card", and so does one at
+  the end of a line. Before, only "a flyer in green" did.
+- **What you ask for in the look of a design is done, or the reply says it wasn't.** "With a dark background" or "yellow background" now gives
+  you that page, with words you can read on it. Without a logo in your team's brand kit it says how to add yours, and what a template can't do, such as two columns or a
+  typeface, is named. Before, such a wish could be passed over without a word, or be printed on the page.
+- **Type what a post or a story is about and the finished designs stay.** The ones whose picture is about it are shown in your words, and a
+  short saying gets a page where every line is larger than the last.
+- **"Change the date to January 24" no longer writes a date into another word's place.** On a page that says "Six Sunday buns", Sunday says
+  which buns they are, so the date is added as a line of its own.
+- **A line you add to a full design finds its place.** Say “add $100 reward” to a flyer whose headline fills the page, and the headline gets
+  smaller to make room. It stays the largest by far, and nothing else moves. Only when that is not enough is the line left off, and
+  the reply says so.
+- **No word left alone.** A line you add that takes two lines breaks into two of about the same length, instead of leaving one short
+  word on the second.
+- **The design studio says only what it knows.** Lines close under each other are no longer called "on top of each other", asked
+  about a print it says the page has no bleed yet, and a price list typed with commas becomes a menu instead of a task board.
+- **A design says it to its reader.** A birthday card greets, a menu has its headings, and what you tell the agent in passing is no longer a line on it.
+- **Pictures in designs you can name.** Designs use more than 280 drawings of our own, set clear of the words, and each is checked beside your
+  request before you see it.
+- **Designs are laid out like designs.** Prices stand in a column, a sale's figure is set large, the cover of a presentation is 16:9, and
+  the three to choose from are three different pages. Ask for a poster and a story, and the one you keep is made in both sizes.
+- **A name that looks like a slip is pointed out.** A design prints a name as you typed it. For one like "Marrta" or "Daneil", the reply
+  now says so, once, and you can put it right before the design goes out.
+- **"m/w/f", "mwf" and "t/th" are days.** A design for a class with days written that way is made.
+- **When Ask Slatebox is not sure of some words on a design, it names them once,** as the line has them.
+- **"It's at 5" on a design that says 10 am asks "5 am or 5 pm?",** unless your words or the kind of event say which, like dinner or tonight.
+- **A resume pasted into a business card gives a card with your name on it,** with the agent or without it. Your newest job and how to reach you stand under it, and
+  the reply says that the rest of the resume is left off. A home address stays off the card. When it
+  is not clear whose resume it is, a place is held for the name and Slatebox asks for it.
+- **What a design has no room for is named whole,** like "gluten free base +3", also when one of its words stands elsewhere on the page.
+- **"Coffee cart menu, espresso 3, cortado 3.75" makes a menu,** and a flyer, a poster, a certificate or a business card is found the same way,
+  with what goes on it right behind the name.
+- **"It's at 5 sharp" puts the "sharp" on the page,** and a day changed to "sat" is printed as "Sat".
+- **"It's all coats, not winter coats" finds its words** where the line breaks between them.
+- **Ask for a design with a picture of something and it is on the page.** "A poster with a picture of a lighthouse" shows one: ours when we have
+  it, else one the agent draws and checks. If that fails, the reply says so, and no design has an empty frame nobody asked for. "With our
+  photo" still keeps a place for yours.
+- **A design prints the facts of its own event.** A day, a time or an address that belongs to something else you mentioned stays in its
+  own sentence, and when it isn't clear, the reply asks. It no longer calls something missing that is on the page.
+  Change your mind while you write ("May 7, no wait, May 8") and only the last word counts.
+- **What you write about allergies and safety is never lost without a word.** "The letters should be big, no nuts in anything": it is on the
+  design, or the reply names it. The same goes for gluten, dairy, eggs, shellfish, vegan, halal, kosher, age limits and emergency
+  numbers, in five languages. A claim you wrote never costs you a headline, no design claims to be nut-free when you didn't write it, and
+  when it may be about your own plate alone, the reply asks you to check that it is true of everything you sell.
+- What Ask Slatebox draws reads as one would draw it: the words on a flowchart's branches ("Yes", "Lost") have room on both sides of a
+  question, a step added later gets lines that go round the other steps, and each idea of a mind map hangs on its own branch. A line the
+  agent made straight bends where it would run behind a box, and one with an arrow at both ends shows both.
+- On a slate drawn to scale, a PNG, PDF or SVG keeps every note at the size it has on the slate. Notes with large words came out taller.
+  Where your own cards and made-up ones may stand on one board, a line beside it says so in your language, and nothing clears them together.
+  Example cards the agent calls examples still go with one press, and Undo brings them back as they stood; one that somebody has renamed,
+  moved, commented or voted on stays.
+- **A board you ask for is a real board.** "Set up a task board for our opening day" and "as a board with the columns To do, Doing and Done" came as plain notes that
+  only looked like one. Now it has cards you can drag and add, and exactly the columns you name. "Board: To do, Doing, Done" makes those columns at once, without the
+  agent.
+- **Cards go where the work goes on the start page's boards.** "Our week", "My week" and "This week" let a card go straight to Done. "Client work" still
+  goes one column at a time, so nothing is done before the client has had it.
+- **A request about a card stays with its board.** "Add a photo to the first card" is answered there, also when a board can't do it, and no longer starts something
+  else on the slate now and then.
+- **A board made from your list lets a card go to any column.** It refused a move from the first column to the last by a rule nobody had asked for. Say "one column at
+  a time" or "no skipping" with the list and the board keeps to it.
+- **"Move it anyway?" is asked in your language.** Ask a board in German, Spanish, French or Portuguese for a move its rules refuse, and the question comes in
+  that language, not in English.
+- **A board's agent explains the rules in plain words.** It is told a board's rules as the sentences you read on the board, so an answer no longer holds an
+  internal name such as `noSkip`.
+- The words on a line can be read: the parts of a new drawing stand far enough apart for them, and long labels are kept to their name. Two lines between the same two parts, there and
+  back, no longer have their words on each other.
+- A first request with arrows in it, such as "basket → payment → packing", is drawn. Its words are no longer laid on the slate as text.
+- A second drawing "in the same scale" uses the measures of the first one.
+- A board whose columns are the phases of one job opens with every card in its own phase, not all of them in the first column.
+- Slatebox now either asks or draws. It asks only when something it can't do without is missing, such as the email or the numbers, and then waits for your answer. "Just draw an example" makes one that says it is an example. Everything else is drawn right away, and what Slatebox assumed is said after the drawing.
+- **A flyer and a board asked for together are a flyer and a board.** "Make a flyer for it and a board with the jobs until then" drew the
+  jobs onto the flyer, small, over its own words. The design now looks as it does when it is asked for alone and says nothing of your
+  team's tasks, and what you asked for beside it stands beside it. From the start page such a pair is planned first, so the board is one
+  your team can work on. The same goes for a poster and a plan, a menu and a timetable, an invitation and a guest list.
+  When a price, a phone number or an allergy line was drawn on the board alone, the reply says that it is missing from the flyer.
+  On a slate you have open, where finished pages answer such a request, the board is no line on the flyer, and the reply says that it isn't made yet.
+- **A recipe's board shows your data, never our samples.** A recipe that asked for a launch plan, a hiring plan, a pipeline or another board
+  with fixed columns got the board with its sample cards, and its own cards were refused. It now gets a board with its own columns. A board
+  that still holds only the samples is replaced at the recipe's next run. One that somebody changed stays as it is, with the new board beside
+  it, and the recipe's card says so. Where the last run could not put your data on a board, the card and the recipe's page say it, with
+  **Run it again** beside it.
+- **A recipe's full board no longer stands still.** When a card left a board and another came in the same run, the recipe lost track of the
+  new one. A full board ended with cards the recipe did not know and stopped changing. The next run finds its own cards again and goes on.
+- **A recipe never touches a card you wrote on.** It changes, moves or takes away only a card that it put on that board itself and that is
+  still as it left it, also on a slate with several boards and while somebody else is saving. A card you took off stays off.
+- **Undo in Slatebox Live brings a replaced card back.** When one update took a card off a board and put another in, Undo took the new one off
+  and the old one did not return, and a later update could draw the new one twice.
+- **A run says when a board refused its cards.** The recipe's card says "done in part" and names what is missing.
+
 ## [2.101.1] - 2026-12-31
 
 ### Highlights

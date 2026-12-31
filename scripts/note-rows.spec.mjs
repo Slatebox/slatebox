@@ -448,3 +448,20 @@ for (const order of ['the row first', 'the preview first', 'two rows first', 'no
     await page.context().close()
   })
 }
+
+// (their labels begin alike, "Mara's agent · …", and on a phone the end was cut off: three rows of one name)
+test('a phone tells the agents of one person apart, and the two buttons of a row stay side by side', async ({ browser }) => {
+  for (const width of [390, 360, 320]) {
+    const page = await open(browser, { width, height: 844 }), of = (one, name) => ({ ...one, label: `Mara's agent · ${name}` })
+    await set(page, [of(MOVE, 'claude-code'), of(WORDS, 'codex'), of(GOES, 'planner')])
+    await page.locator('[data-keep-bar-button="more"]').tap()
+    await page.waitForTimeout(700)
+    await shot(page, `${width}-one-person`)
+    const rows = await page.locator('[data-keep-row]').evaluateAll((all) => all.map((row) => {
+      const name = row.querySelector('.sb-keep-name b'), buttons = [...row.querySelectorAll('.sb-keep-two button')].map((one) => one.getBoundingClientRect()), bar = row.getBoundingClientRect()
+      return { name: name.textContent, whole: name.scrollHeight <= name.clientHeight + 1 && name.scrollWidth <= name.clientWidth, beside: new Set(buttons.map(({ top }) => Math.round(top))).size === 1, inside: buttons.every(({ left, right }) => left >= bar.left && right <= bar.right + .5) }
+    }))
+    expect(rows, `${width}`).toEqual(['claude-code', 'codex', 'planner'].map((name) => ({ name: `Mara's agent · ${name}`, whole: true, beside: true, inside: true })))
+    await page.context().close()
+  }
+})
