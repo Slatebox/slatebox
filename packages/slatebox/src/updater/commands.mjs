@@ -135,7 +135,12 @@ export async function enableUpdater(ctx, record, { feedUrl = null, quiet = false
 
 /** After a successful install or upgrade: the updater too, unless --no-auto-updates (only warns). */
 export async function ensureUpdater(ctx, record, flags = {}) {
-  if (!record || flags['auto-updates'] === false || record.target === 'k8s' || record.target === 'export') return null
+  if (!record || record.target === 'k8s' || record.target === 'export') return null
+  if (flags['auto-updates'] === false) {
+    // Kept, so a later upgrade doesn't put it in either. One that is there stays until `updates disable`.
+    if (!record.updates?.enabled) writeRecord(ctx.home, { ...record, updates: { ...(record.updates || {}), enabled: false } })
+    return null
+  }
   if (record.updates?.enabled === false && flags['auto-updates'] !== true) return null
   try {
     return await enableUpdater(ctx, record, { feedUrl: flags['feed-url'] || null })

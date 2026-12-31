@@ -13,6 +13,10 @@ release's highlights.
 
 ## [Unreleased]
 
+### Fixed
+
+- An install made with `--no-auto-updates` stays without automatic updates when you upgrade it. Turn them on with `npx slatebox updates enable`.
+
 ## [0.9.34] - 2026-12-31
 
 ### Highlights

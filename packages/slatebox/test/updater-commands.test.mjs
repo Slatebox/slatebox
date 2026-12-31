@@ -174,3 +174,26 @@ test('a server with data from before: enable says applying is off and how to tur
   assert.equal(on.code, 0, on.stderr)
   assert.match(on.stdout, /not applied by themselves yet .* npx slatebox updates auto on/)
 })
+
+test('--no-auto-updates is kept: a later upgrade leaves the updater out too, until it is asked for', async () => {
+  const w = world(), at = { run: w.run, home: w.home, platform: 'linux' }, dir = join(w.home, 'installs', 'slatebox')
+  const kept = () => parse(readFileSync(join(dir, 'install.yaml'), 'utf8')).updates?.enabled
+  assert.equal((await cli(['install', ...BASE, '--yes', '--no-auto-updates'], at)).code, 0)
+  assert.equal(kept(), false)
+  const next = 'slatebox-test:2'
+  w.docker.addImage(next)
+  assert.equal((await cli(['upgrade', '--to', next, '--yes'], at)).code, 0)
+  assert.equal(kept(), false)
+  // the install run again with another answer, and one put away and made again on its data
+  assert.equal((await cli(['install', ...BASE, '--image', next, '--signup', 'open', '--yes'], at)).code, 0)
+  assert.equal(kept(), false)
+  assert.equal((await cli(['uninstall', '--yes'], at)).code, 0)
+  assert.equal((await cli(['install', ...BASE, '--yes'], at)).code, 0)
+  assert.equal(kept(), false)
+  assert.ok(!existsSync(join(dir, 'updater.sh')))
+  assert.equal((await cli(['updates', 'enable'], at)).code, 0)
+  assert.equal(kept(), true)
+  // one that is running is not called off by leaving it out once
+  assert.equal((await cli(['install', ...BASE, '--yes', '--no-auto-updates'], at)).code, 0)
+  assert.equal(kept(), true)
+})
