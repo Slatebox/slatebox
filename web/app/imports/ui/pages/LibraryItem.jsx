@@ -25,7 +25,7 @@ import LibraryStill, { rememberContent } from '../components/library/gallery/Lib
 import LibraryLiveSlate from '../components/library/LibraryLiveSlate'
 import { loadingLabel } from '../components/library/playLoading.mjs'
 import { openingStep } from '../components/library/pictureStep.mjs'
-import { LIVE_SLATE_WORDS, copyNoteFor, formatChip, fullViewPath, itemSources, kindNameOf, showsLiveSlate } from '../components/library/librarySlateModel.mjs'
+import { LIVE_SLATE_WORDS, copyNoteFor, formatChip, fullViewPath, itemSources, kindNameOf, liveSlateTakesTouches, showsLiveSlate } from '../components/library/librarySlateModel.mjs'
 import AddToSlateDialog from '../components/library/gallery/AddToSlateDialog'
 import { LibraryNextSection, useLibraryNext } from '../components/library/LibraryNext'
 import { firstStepNotes } from '../components/library/previewFrame.mjs'
@@ -143,6 +143,7 @@ export default function LibraryItem() {
   const next = useLibraryNext(item)
   // one column (a phone, a narrow window): a presentation's Play and Open a copy go above its preview
   const oneColumn = useMediaQuery((theme) => theme.breakpoints.down('md'), { noSsr: true })
+  const takesTouches = liveSlateTakesTouches({ coarse: useMediaQuery('(pointer: coarse)', { noSsr: true }) })
 
   useEffect(() => {
     if (item?.kind !== 'component' || !content?.workshop) return undefined
@@ -315,7 +316,8 @@ export default function LibraryItem() {
           {live && (
             <Box sx={{ mt: 1, display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
               <Button size="small" variant="outlined" component={RouterLink} to={fullViewPath(item)} startIcon={<OpenInFullIcon aria-hidden />} data-library-full-view="">{LIVE_SLATE_WORDS.openFull}</Button>
-              <Typography variant="caption" color="text.secondary">{openingStep(content) ? LIVE_SLATE_WORDS.oneStep : LIVE_SLATE_WORDS.readOnly}</Typography>
+              <Typography variant="caption" color="text.secondary">{!takesTouches ? (openingStep(content) || firstStepNotes(content) ? LIVE_SLATE_WORDS.touchStep : LIVE_SLATE_WORDS.touch)
+                : openingStep(content) ? LIVE_SLATE_WORDS.oneStep : LIVE_SLATE_WORDS.readOnly}</Typography>
             </Box>
           )}
           {tables.length > 0 && <InfographicTables tables={tables} />}

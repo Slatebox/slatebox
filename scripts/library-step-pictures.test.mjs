@@ -8,7 +8,8 @@ import { test } from 'node:test'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { CATALOG_DECKS } from '../web/app/imports/api/common/library-decks/index.mjs'
 import { LIVE_SLATE_WORDS } from '../web/app/imports/ui/components/library/librarySlateModel.mjs'
-import { openingStep, stepFrame, stepNotes, stepPicture, stepsOf } from '../web/app/imports/ui/components/library/pictureStep.mjs'
+import { openingStep, stepFrame, stepNotes, stepPicture, stepTitles, stepsOf } from '../web/app/imports/ui/components/library/pictureStep.mjs'
+import { firstStepNotes, frameRegion, slateInSight } from '../web/app/imports/ui/components/library/previewFrame.mjs'
 import { catalogDeckContent } from '../web/app/server/library/catalog-decks.mjs'
 import { contentForReader } from '../web/app/server/library/content-for-reader.mjs'
 import { showcaseContent } from '../web/app/server/library/showcase.mjs'
@@ -46,6 +47,20 @@ test('every presentation Slatebox comes with is shown by one step: not its title
 })
 
 const note = (id, xPos, yPos, text = '') => ({ options: { id, xPos, yPos, width: 100, height: 50, text } })
+test('on a phone each of their pages draws one step, not a slate of up to 436 notes, and names every step for a screen reader', () => {
+  for (const [slug, content] of BUILTIN) {
+    const read = contentForReader(content), titles = stepTitles(read)
+    assert.equal(titles.length, stepsOf(read).length, `${slug}: each step says what it is about`)
+    assert.ok(titles.every((title) => title.length <= 120), slug)
+    const ids = openingStep(read)?.ids ?? firstStepNotes(read)
+    if (!ids) continue // it opens on an overview of the whole slate
+    const slate = openingStep(read)?.slate ?? read.slate, notes = slate.nodes.map(({ options: o }) => ({ id: o.id, x: o.xPos, y: o.yPos, width: o.width, height: o.height }))
+    const seen = slateInSight(slate, frameRegion(notes, ids, { width: 380, height: 300 })), here = new Set(seen.nodes.map((node) => node.options.id))
+    assert.ok(ids.every((id) => here.has(id)), `${slug}: all of the step`)
+    assert.ok(here.size <= 60, `${slug}: ${here.size} notes`)
+  }
+})
+
 test('a step brings its own notes and leaves the others, and what it hides, away', () => {
   const content = {
     kind: 'presentation',
@@ -85,4 +100,6 @@ test('a presentation\'s page opens on one step when words of other steps lie ove
   const page = readFileSync(new URL('../web/app/imports/ui/pages/LibraryItem.jsx', import.meta.url), 'utf8')
   assert.match(page, /openingStep\(content\) \? LIVE_SLATE_WORDS\.oneStep : LIVE_SLATE_WORDS\.readOnly/, 'the page says it is one step')
   assert.match(LIVE_SLATE_WORDS.oneStep, /Open full view shows the whole slate/)
+  assert.match(page, /\{!takesTouches \? \(openingStep\(content\) \|\| firstStepNotes\(content\) \? LIVE_SLATE_WORDS\.touchStep : LIVE_SLATE_WORDS\.touch\)/, 'and never tells a finger to drag where the box takes no touches')
+  for (const said of [LIVE_SLATE_WORDS.touchStep, LIVE_SLATE_WORDS.touch]) assert.doesNotMatch(said, /drag|pinch/)
 })

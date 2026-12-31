@@ -8,20 +8,22 @@
 // its boards drawn by the one renderer), with what neither wants: pan and zoom stay on. The engine is read-only
 // (events.isReadOnly: no note moves, opens or takes words, and a drag anywhere pans, PanZoom's view-only mouse). Nothing in it takes keyboard focus: the page's own controls keep the keys.
 // Nothing is saved and no slate document is made: the id is made up (librarySlateModel.mjs viewerSlate).
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useReducer, useRef, useState } from 'react'
 import Box from '@mui/material/Box'
 import Typography from '@mui/material/Typography'
 import { LIVE_SLATE_SLICE, LIVE_SLATE_WORDS, liveSlateTakesTouches, viewerSlate } from './librarySlateModel.mjs'
 import { loadSlateFaces } from '../presentations/slateFaces.mjs'
 import { PlayLoading } from '../SlateLoading'
 import { composeCamera } from '../../common/gpuCamera.mjs'
-import { frameRegion } from './previewFrame.mjs'
-import { openingStep } from './pictureStep.mjs'
+import { frameRegion, slateInSight } from './previewFrame.mjs'
+import { openingStep, stepTitles } from './pictureStep.mjs'
 import { openOnRegion } from '../../../api/common/open-on.mjs'
 import { isPhoneView } from '../../../api/common/workshop-phone-view.mjs'
 import { loadSlateInSlices } from '../../../api/client/slate-load-slices.mjs'
 import { followWebLink } from '../../../api/common/web-link.mjs'
 import { browserPause, runInSlices } from '../../../api/client/boot-slices.mjs'
+
+const UNSEEN = { position: 'absolute', width: '1px', height: '1px', p: 0, m: '-1px', overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap', border: 0 }
 
 /** Every focusable thing the engine drew, out of the tab order (a focused note would scroll the page under the canvas). */
 function unfocusable(root) {
@@ -42,6 +44,7 @@ function unfocusable(root) {
 export default function LibraryLiveSlate({ itemId, content, title = '', height = 480, fill = false, label = '', loadingLabel = 'Loading slate', frame: openOn = null }) {
   const hostRef = useRef(null)
   const [state, setState] = useState('drawing')
+  const [round, redraw] = useReducer((n) => n + 1, 0)
   // On a phone the box on the item page lets the page scroll past it (liveSlateTakesTouches); its full view pans.
   const [takesTouches] = useState(() => liveSlateTakesTouches({ fill, coarse: Boolean(typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches) }))
 
@@ -53,6 +56,24 @@ export default function LibraryLiveSlate({ itemId, content, title = '', height =
     const json = viewerSlate(step ? { ...content, slate: step.slate } : content, { key: itemId, title })
     if (!host) return undefined
     if (!json) { setState('empty'); return undefined }
+    const placesOf = (nodes) => nodes.map(({ options: o = {} }) => ({ id: o.id, x: o.x ?? o.xPos, y: o.y ?? o.yPos, width: o.width, height: o.height }))
+    // the frame asked for (a presentation's first step) or the page a phone opens on (open-on.mjs: a slate that names one
+    // shows it in a box as narrow as a phone), as large as the box allows; null: the whole slate
+    const regionOf = (nodes) => {
+      const notes = placesOf(nodes)
+      const page = isPhoneView(host.clientWidth) && openOnRegion(json) ? [json.options.openOn] : null
+      return frame ? frameRegion(notes, frame, { width: host.clientWidth, height: host.clientHeight })
+        : page && frameRegion(notes, page, { width: host.clientWidth, height: host.clientHeight })
+    }
+    // where nobody can move around in it (a phone's item page), only what is in sight is drawn: the rest of the slate's
+    // notes, every other step's, would be made for nobody. Full view and a mouse have the whole slate.
+    const inSight = () => (takesTouches ? json : slateInSight(json, regionOf(json.nodes)))
+    const sight = inSight()
+    // a phone turned, while it draws or later: something comes into sight that is not drawn
+    const cameIntoSight = () => {
+      const here = new Set(sight.nodes.map((node) => node.options.id))
+      return sight !== json && inSight().nodes.some((node) => !here.has(node.options.id))
+    }
     let alive = true
     let slate = null
     let watch = null
@@ -68,10 +89,10 @@ export default function LibraryLiveSlate({ itemId, content, title = '', height =
     ;(async () => {
       const [{ Slate }, { drawSlateBoards }] = await Promise.all([import('slateboxjs'), import('../workshop/boardRender'), import('../../../api/client/stickyShape')])
       if (!alive) return
-      await loadSlateFaces(json, { doc })
+      await loadSlateFaces(sight, { doc })
       if (!alive) return
       const how = {
-        name: json.options.name || title || 'Slate',
+        name: sight.options.name || title || 'Slate',
         // the keyboard and every editing tool off; the camera on
         enabled: false, showMultiSelect: false, showUndoRedo: false, showbirdsEye: false, showZoom: Boolean(fill),
         viewPort: { showCoordinates: false, allowDrag: true }, panZoom: { enabled: true },
@@ -88,7 +109,7 @@ export default function LibraryLiveSlate({ itemId, content, title = '', height =
       // slate is drawn again once it settles. Before the slate loads (it moves the <svg> into its layer).
       gpu = await composeCamera(slate, { storage: () => doc.defaultView?.localStorage })
       if (!alive) { gpu?.destroy(); gpu = null; return }
-      const { creative: _creative, boards: _boards, ...notesOnly } = json
+      const { creative: _creative, boards: _boards, ...notesOnly } = sight
       // a few notes at a time, the page getting the thread back between slices (slate-load-slices.mjs, as the canvas
       // loads a slate): one loadJSON was a 0.73 s task on a phone (4x) for a 30-note deck, the longest of the item
       // page's start (boot TBT, 2026-12-14). The camera is left alone: show() frames the slate once it is in.
@@ -99,7 +120,7 @@ export default function LibraryLiveSlate({ itemId, content, title = '', height =
       await loadSlateInSlices(slate, notesOnly, { pause, now, budget: LIVE_SLATE_SLICE.ms, fit: false })
       if (!alive) return
       // the slate's smart components as their boards, drawn by the one renderer (boardRender.js), view-only
-      try { await drawSlateBoards(slate, json, {}) } catch (error) { console.warn('A board on this slate could not be drawn.', error) } // eslint-disable-line no-console
+      try { await drawSlateBoards(slate, sight, {}) } catch (error) { console.warn('A board on this slate could not be drawn.', error) } // eslint-disable-line no-console
       try { slate.enablePanZoom?.() } catch { /* on already */ }
       try { await slate.loadAllFonts?.() } catch { /* fonts are a nicety */ }
       if (!alive) return
@@ -107,26 +128,17 @@ export default function LibraryLiveSlate({ itemId, content, title = '', height =
       const recenter = (slate.nodes?.allNodes || []).map((node) => () => { try { node.centerText?.() } catch { /* a note without words */ } })
       await runInSlices(recenter, () => {}, { pause, now, budget: LIVE_SLATE_SLICE.ms, hidden: () => Boolean(doc.hidden) })
       if (!alive) return
-      // the frame asked for (a presentation's first step) or the page a phone opens on, as large as the box allows; else
-      // the whole slate
+      if (cameIntoSight()) { redraw(); return }
       const fitWhole = slate.fitToContent?.bind(slate)
       // in the full view the zoom control stands on the canvas: the whole slate ends above it (on a phone it is a slim
       // column at the right edge), here and when somebody presses its Fit
-      const wholeAbove = (notes) => {
-        const control = canvas.querySelector('.slatebox-zoom-slider:not([data-compact])')?.getBoundingClientRect()
+      const wholeAbove = (nodes) => {
+        const control = canvas.querySelector('.slatebox-zoom-slider:not([data-compact])')?.getBoundingClientRect(), notes = placesOf(nodes)
         const foot = control?.height ? host.getBoundingClientRect().bottom - control.top + 8 : 0
         return foot > 0 ? frameRegion(notes, notes.map(({ id }) => id), { width: host.clientWidth, height: host.clientHeight }, { pad: 0.02, foot }) : null
       }
       const show = () => {
-        const notes = (slate?.nodes?.allNodes || []).map((node) => {
-          const o = node.options || {}
-          return { id: o.id, x: o.x ?? o.xPos, y: o.y ?? o.yPos, width: o.width, height: o.height }
-        })
-        // a slate that names the page it opens on shows that page in a box as narrow as a phone (open-on.mjs)
-        const page = isPhoneView(host.clientWidth) && openOnRegion(json) ? [json.options.openOn] : null
-        const region = frame ? frameRegion(notes, frame, { width: host.clientWidth, height: host.clientHeight })
-          : page ? frameRegion(notes, page, { width: host.clientWidth, height: host.clientHeight })
-          : fill && wholeAbove(notes)
+        const nodes = slate?.nodes?.allNodes || [], region = regionOf(nodes) || (fill && wholeAbove(nodes))
         if (region && slate?.fitToWidth) slate.fitToWidth(region, 0, 8)
         else fitWhole?.()
       }
@@ -143,7 +155,10 @@ export default function LibraryLiveSlate({ itemId, content, title = '', height =
         watch = new ResizeObserver(() => {
           if (first) { first = false; return }
           cancelAnimationFrame(raf)
-          raf = requestAnimationFrame(() => { try { slate?.resize?.(); show() } catch { /* gone */ } })
+          raf = requestAnimationFrame(() => {
+            if (cameIntoSight()) { redraw(); return }
+            try { slate?.resize?.(); show() } catch { /* gone */ }
+          })
         })
         watch.observe(host)
       }
@@ -161,12 +176,14 @@ export default function LibraryLiveSlate({ itemId, content, title = '', height =
       canvas.remove()
       delete host.sbLiveSlate
     }
-  }, [itemId, content])
+  }, [itemId, content, round])
 
+  // a phone's item page shows one step of a presentation and draws no other (inSight above)
+  const oneStep = !takesTouches && Boolean(openOn || openingStep(content))
   return (
     <Box
       role="region"
-      aria-label={`${label || `${LIVE_SLATE_WORDS.label}: ${title}`}. ${!takesTouches ? LIVE_SLATE_WORDS.touch : !fill && openingStep(content) ? LIVE_SLATE_WORDS.oneStep : LIVE_SLATE_WORDS.readOnly}`}
+      aria-label={`${label || `${LIVE_SLATE_WORDS.label}: ${title}`}. ${oneStep ? LIVE_SLATE_WORDS.touchStep : !takesTouches ? LIVE_SLATE_WORDS.touch : !fill && openingStep(content) ? LIVE_SLATE_WORDS.oneStep : LIVE_SLATE_WORDS.readOnly}`}
       data-library-live-slate={itemId}
       data-state={state}
       sx={{
@@ -176,6 +193,12 @@ export default function LibraryLiveSlate({ itemId, content, title = '', height =
       }}
     >
       <Box ref={hostRef} data-takes-touches={takesTouches ? 'true' : 'false'} sx={{ position: 'absolute', inset: 0, ...(!takesTouches && { pointerEvents: 'none' }) }} />
+      {/* what the other steps are about, for a screen reader: words, not drawn notes */}
+      {oneStep && (
+        <Box component="ol" aria-label={LIVE_SLATE_WORDS.steps} sx={UNSEEN} data-library-steps="">
+          {stepTitles(content).map((title, k) => <li key={`${k}-${title}`}>{title}</li>)}
+        </Box>
+      )}
       {/* while it draws: the Slatebox mark in the middle of the box, its words for a screen reader */}
       {state === 'drawing' && <PlayLoading label={loadingLabel} fixed={false} size={fill ? 96 : 72} />}
       {(state === 'failed' || state === 'empty') && (

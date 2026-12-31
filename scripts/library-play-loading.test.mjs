@@ -61,6 +61,7 @@ const ui = (path) => import(pathToFileURL(new URL(`../web/app/imports/ui/${path}
 const source = (path) => readFileSync(new URL(`../web/app/imports/ui/${path}`, import.meta.url), 'utf8')
 const { PlayLoading } = await ui('components/SlateLoading.jsx')
 const { default: LibraryLiveSlate } = await ui('components/library/LibraryLiveSlate.jsx')
+const { slateInSight } = await ui('components/library/previewFrame.mjs')
 const { default: LibraryPlay } = await ui('pages/LibraryPlay.jsx')
 const { default: LiveStage } = await ui('components/presentations/LiveStage.jsx')
 const { PLAY_BG, SHARED_READ_MS, loadingLabel, sharedItemRead } = await import('../web/app/imports/ui/components/library/playLoading.mjs')
@@ -257,6 +258,75 @@ test('the live slate draws in slices, giving the page the thread back, and frame
     if (realNow) Object.defineProperty(win.performance, 'now', realNow)
     else delete win.performance.now
   }
+})
+
+// 2026-12-30: /library/passkeys-explained, told anew, took 235 to 310 ms of a phone's thread (160 to 215 before): the page
+// drew every note of a slate that holds each step twice over, to show the first step in a box nobody can move around in.
+test('on a phone the item page draws the notes in sight only, and what a turned phone brings into sight; a mouse and the full view have the whole slate', async () => {
+  const note = (id, xPos = 0, yPos = 0, lines = []) => ({ options: { id, xPos, yPos, width: 400, height: 200, text: id }, relationships: { associations: lines.map((childId) => ({ parentId: id, childId })) } })
+  const nodes = [note('first'), note('under', 0, 260), note('beside', 560, 0, ['far']), ...Array.from({ length: 40 }, (_, i) => note(`later-${i}`, 6000 + i * 500)), note('left', -5000, 0, ['far']), note('far', 5000)]
+  const content = { kind: 'presentation', slate: { options: { name: 'T', containerStyle: {} }, nodes }, deck: { viewpoints: [{ nodeIds: ['first'], kicker: 'Two locks' }, { nodeIds: ['later-1'], narrative: 'Then the key.\nAnd more.' }] } }
+  const was = win.matchMedia, size = { clientWidth: 360, clientHeight: 300 }, resized = []
+  for (const key of Object.keys(size)) Object.defineProperty(win.HTMLElement.prototype, key, { get: () => size[key], configurable: true })
+  globalThis.ResizeObserver = class { constructor(tell) { this.tell = tell } observe() { resized.push(this.tell); this.tell() } disconnect() {} }
+  const draw = async (coarse, props = {}, during = () => {}) => {
+    win.matchMedia = (query) => ({ ...was(query), matches: coarse && /coarse/.test(query) })
+    const drawn = [], framed = []
+    globalThis.__playLoad = { slate: () => {
+      const all = []
+      drawn.push(all)
+      return { loadJSON: async (json) => { during(); for (const one of JSON.parse(json).nodes) if (!all.some((has) => has.options.id === one.options.id)) all.push(one) }, settleLoad() {}, enablePanZoom() {}, loadAllFonts: async () => {}, resize() {}, fitToWidth: (region) => framed.push(region), fitToContent() {}, destroy() {}, nodes: { allNodes: all } }
+    } }
+    const { host, done } = await mount(React.createElement(LibraryLiveSlate, { itemId: 'item-sight', content, title: 'T', frame: ['first'], ...props }))
+    const box = host.querySelector('[data-library-live-slate]'), ready = async () => { for (let i = 0; i < 400 && box.getAttribute('data-state') !== 'ready'; i += 1) await flush(); assert.equal(box.getAttribute('data-state'), 'ready') }
+    await ready()
+    return { drawn, framed, ready, done, said: box.getAttribute('aria-label'), steps: [...box.querySelectorAll('[data-library-steps] li')].map((one) => one.textContent), ids: () => drawn.at(-1).map((one) => one.options.id) }
+  }
+  try {
+    const phone = await draw(true)
+    // 'left' and 'far' hold a line that runs through the picture
+    assert.deepEqual(phone.ids().sort(), ['far', 'first', 'left', 'under'])
+    assert.match(phone.said, /^The slate: T\. One step of it is shown here\. All of its steps are in Play and in Open full view\.$/, 'a screen reader hears where the others are')
+    assert.deepEqual(phone.steps, ['Two locks', 'Then the key.'], 'and what each is about')
+    size.clientWidth = 1000
+    await act(async () => { resized[0](); await new Promise((resolve) => { win.requestAnimationFrame(resolve) }) })
+    for (let i = 0; i < 40 && phone.drawn.length < 2; i += 1) await flush()
+    await phone.ready()
+    assert.deepEqual(phone.ids().sort(), ['beside', 'far', 'first', 'left', 'under'])
+    assert.equal(phone.drawn.length, 2, 'drawn anew once')
+    size.clientWidth = 360
+    await phone.done()
+    // turned while it draws
+    const turning = await draw(true, {}, () => { size.clientWidth = 1000 })
+    assert.deepEqual([turning.ids().sort(), turning.drawn.length], [['beside', 'far', 'first', 'left', 'under'], 2])
+    size.clientWidth = 360
+    await turning.done()
+    const mouse = await draw(false)
+    assert.equal(mouse.ids().length, nodes.length, 'with a mouse one can go anywhere')
+    assert.deepEqual(mouse.steps, [], 'the notes themselves are there')
+    assert.deepEqual(phone.framed[0], mouse.framed[0], 'the same picture')
+    await mouse.done()
+    const full = await draw(true, { fill: true })
+    assert.equal(full.ids().length, nodes.length, 'the full view has it all')
+    await full.done()
+  } finally {
+    win.matchMedia = was
+    delete globalThis.ResizeObserver
+    for (const key of Object.keys(size)) delete win.HTMLElement.prototype[key]
+  }
+})
+
+test('what is in sight of a slate: its notes, a turned one by its reach, both ends of a line; a slate with a board stays whole', () => {
+  const at = (id, xPos, more = {}, lines) => ({ options: { id, xPos, yPos: 0, width: 200, height: 20, ...more }, ...(lines && { relationships: { associations: lines } }) })
+  const region = { x: 0, y: 0, width: 300, height: 200 }, ids = (slate) => slate.nodes.map((one) => one.options.id)
+  const slate = { options: { a: 1 }, nodes: [at('in', 0, {}, [{ parentId: 'in', childId: 'out' }, { parentId: 'in', childId: 'gone' }]), at('out', 900), at('away', 1200, {}, [{ parentId: 'away', childId: 'more' }]), at('more', 1500), at('level', 0, { yPos: -80 }), at('turned', 0, { yPos: -80, rotate: { rotationAngle: 90 } })] }
+  const seen = slateInSight(slate, region)
+  assert.deepEqual(ids(seen), ['in', 'out', 'turned'], 'in the slate\'s own order')
+  assert.deepEqual(seen.nodes[0].relationships.associations, [{ parentId: 'in', childId: 'out' }], 'no line to a note that is not there')
+  assert.equal(slate.nodes[0].relationships.associations.length, 2, 'the slate itself is as it was')
+  assert.equal(seen.options, slate.options)
+  for (const whole of [{ ...slate, creative: { model: {} } }, { ...slate, boards: [{}] }]) assert.equal(slateInSight(whole, region), whole)
+  assert.equal(slateInSight(slate, null), slate)
 })
 
 // Review (2026-12-14): the box closed between two slices (the reader moved on while it drew) stops the load there: no

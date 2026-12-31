@@ -75,6 +75,8 @@ export const LIVE_SLATE_WORDS = Object.freeze({
   failed: 'The slate could not be drawn.',
   empty: 'Nothing to show yet.',
   touch: 'Open full view to move around and zoom.',
+  steps: 'Its steps',
+  touchStep: 'One step of it is shown here. All of its steps are in Play and in Open full view.',
 })
 
 /**

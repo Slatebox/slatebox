@@ -6,6 +6,12 @@
 /** Its steps as the player has them: what each frames (box), hides, and brings of its own. */
 export const stepsOf = content => [content?.deck?.deck?.steps, content?.deck?.viewpoints].find(list => Array.isArray(list) && list.length) || []
 
+/** What each step is about, in a few plain words: its heading, its name, or the beginning of what is said there. */
+export const stepTitles = content => stepsOf(content).map(step => {
+  const words = [step.kicker, step.name, String(step.narrative ?? '').trim().split('\n')[0]].map(one => String(one ?? '').replace(/\s+/g, ' ').trim()).find(Boolean) || ''
+  return words.length > 120 ? `${words.slice(0, words.lastIndexOf(' ', 118) > 0 ? words.lastIndexOf(' ', 118) : 118)}…` : words
+}).filter(Boolean)
+
 const optionsOf = content => (content?.slate?.nodes || []).map(node => node?.options || {}).filter(o => o.id != null)
 const numbers = o => ({x: Number(o.xPos) || 0, y: Number(o.yPos) || 0, width: Number(o.width) || 0, height: Number(o.height) || 0})
 const meets = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
