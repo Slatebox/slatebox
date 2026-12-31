@@ -39,14 +39,20 @@ export function createSlatePictures({ slates, trash, keyOf, queue, removeNow, re
 
   // was: the slate as it was while it was public. Only such a one is ever given here: a picture on a slate that was not
   // public before stays as it is, whatever is done with the slate.
-  async function drop(stored, at, was, still) {
-    const key = fileOf(was), url = was.options.staticImage
+  async function drop(stored, at, was, still, again = true) {
+    const key = fileOf(was), url = was.options?.staticImage
+    let gone = null
     if (key) {
       // written down first, so it goes even when this server stops in between
       await queue([key], { waitMs: HOUR })
-      const gone = await stored.updateOne({ _id: was._id, [`${at}options.staticImage`]: url, ...still }, { $unset: { [`${at}options.staticImage`]: '', [`${at}options.staticImageTimestamp`]: '', [`${at}pictureFor`]: '' } })
-      if (!gone.modifiedCount) return
-      if (!await slates.findOne({ 'options.id': was.options.id, 'options.staticImage': url }, { projection: { _id: 1 } })) await removeNow(key)
+      gone = await stored.updateOne({ _id: was._id, [`${at}options.staticImage`]: url, ...still }, { $unset: { [`${at}options.staticImage`]: '', [`${at}options.staticImageTimestamp`]: '', [`${at}pictureFor`]: '' } })
+      if (gone.modifiedCount && !await slates.findOne({ 'options.id': was.options.id, 'options.staticImage': url }, { projection: { _id: 1 } })) await removeNow(key)
+    }
+    if (!gone?.modifiedCount) {
+      // (looked at once more after the change)
+      const row = again && await stored.findOne({ _id: was._id, ...still }), now = at ? row?.slate : row
+      if (now?.options?.staticImage && now.options.staticImage !== url) return drop(stored, at, { ...now, _id: was._id }, still, false)
+      if (key) return
     }
     await release(was._id)
   }

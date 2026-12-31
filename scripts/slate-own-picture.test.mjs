@@ -22,7 +22,7 @@ const { trash } = await import('../web/app/server/trash/meteor.js')
 const { removalHooks } = await import('../web/app/server/removal-hooks.mjs')
 const { createHeldSlates } = await import('../web/app/server/roster/held-slates.mjs')
 const { uploadRemoval } = await import('../web/app/server/upload-removal.js')
-const { slateOfPicture } = await import('../web/app/server/common/slate-own-picture.mjs')
+const { closing, slateOfPicture } = await import('../web/app/server/common/slate-own-picture.mjs')
 const { FILE_KEYS_001 } = await import('../web/app/server/common/file-keys.mjs')
 const { protectedOptions } = await import('../web/app/imports/api/common/protected-options.mjs')
 const { default: CONSTANTS } = await import('../web/app/imports/api/common/constants.js')
@@ -185,6 +185,38 @@ test('a picture that arrives after a change of sharing, and those taken before t
   // what a person puts at a public address themselves does not ask whether the slate is public
   assert.ok((await upload(false)).slateImageUrl)
   assert.equal((await stored()).pictureFor, 'choice')
+})
+
+test('two changes of sharing close together: the picture follows the last one, an hour later too', async () => {
+  await db.slates.insertOne(slate())
+  await closing(await stored(), async () => {
+    await db.slates.updateOne({ _id: 's1' }, { $set: { 'options.isPublic': false, 'options.isPrivate': true } })
+    await db.slates.updateOne({ _id: 's1' }, { $set: { 'options.isPublic': true, 'options.isPrivate': false } })
+  })
+  await stays('public again')
+  await db.uploadRemovals.updateMany({}, { $set: { dueAt: 0 } })
+  await uploadRemoval.sweep()
+  await stays('an hour later')
+})
+
+test('a picture stored while a class is being closed, the first one of a slate as well; one a person chose stays', async () => {
+  const later = '2026/12/30/s1_1766900000999.png'
+  for (const [what, first, pictureFor] of [['a newer one', KEY, 'link'], ['the first one', null, 'link'], ['chosen', KEY, 'choice']]) {
+    files.clear()
+    for (const key of [first, later]) if (key) files.add(key)
+    await db.slates.deleteMany({})
+    await db.uploadRemovals.deleteMany({})
+    await db.slates.insertOne(slate({}, first ? {} : { staticImage: undefined }))
+    const was = await stored()
+    await closing(was, async () => {
+      await db.slates.updateOne({ _id: 's1' }, { $set: { 'options.staticImage': `${STORE}/${later}`, pictureFor } })
+      await db.slates.updateOne({ _id: 's1' }, { $set: { 'options.isPublic': false, 'options.isPrivate': true } })
+    })
+    await db.uploadRemovals.updateMany({}, { $set: { dueAt: 0 } })
+    await uploadRemoval.sweep()
+    assert.deepEqual([...files], pictureFor === 'choice' ? [later] : [], what)
+    assert.equal((await stored()).options.staticImage, pictureFor === 'choice' ? `${STORE}/${later}` : undefined, what)
+  }
 })
 
 test('the look again after an hour', async () => {
