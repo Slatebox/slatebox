@@ -1,4 +1,5 @@
 import { catalogEntry } from 'slateboxjs/catalog'
+import { ruleSentence } from 'slateboxjs/workshops/behaviour'
 import { laneEditFormats, proposeLaneReply } from '../../imports/api/common/lane-conversation.mjs'
 import { gridEditFormats } from '../../imports/api/common/grid-chat.mjs'
 import { reshapeBoard, withoutDeadKeep } from '../../imports/api/common/board-reshape.mjs'
@@ -103,6 +104,17 @@ export function boardFull(board) {
     return held >= rule.max ? [`${label} holds ${held} of ${rule.max}: score no more cards into it`] : []
   })
   return [...lanes, ...squares]
+}
+/**
+ * The board as its agent is given it: its rules in the sentences people read, never as data, so no name of a field
+ * ("noSkip") reaches an answer. A rule without a sentence, and a board without rules, stay as they are.
+ */
+export function boardForAgent(board) {
+  if (board?.kind === 'grid' || !board?.behaviour?.rules?.length) return board
+  try {
+    const { behaviour, ...rest } = board
+    return { ...rest, rules: behaviour.rules.filter(rule => rule.on !== false).map(rule => ruleSentence(rule, board) + (rule.severity === 'warn' ? ' (a reminder: it stops nothing)' : '')) }
+  } catch { return board }
 }
 export const laneSystemValues = (board) => ({ editFormats: (board?.kind === 'grid' ? gridEditFormats : [...laneEditFormats, ...boardEditFormats(board)]).join('; ') })
 export const laneInstructions = (board) => promptText('workshop.lane.system', laneSystemValues(board))

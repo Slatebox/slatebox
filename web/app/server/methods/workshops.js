@@ -2,7 +2,7 @@ import { mapObjectSelection } from '../../imports/api/common/map-object-edits.mj
 import { Meteor } from 'meteor/meteor'
 import { validateWorkshop, workshopToSlate } from 'slateboxjs/workshops/model'
 import { rulesSetBy, withoutMoveMarks } from '../../imports/api/common/workshop-marks.mjs'
-import { boardFull, laneInstructions, laneTool, prepareLaneReply, withoutDeadKeep } from './lane-chat.mjs'
+import { boardForAgent, boardFull, laneInstructions, laneTool, prepareLaneReply, withoutDeadKeep } from './lane-chat.mjs'
 import { laneObjectSelection } from '../../imports/api/common/lane-conversation.mjs'
 import { mapChatHistory, mapChatInstructions, mapChatTool, prepareMapReply } from './map-chat.mjs'
 import { resolveCreativeSlate } from './creative-slates'
@@ -148,7 +148,7 @@ async function chatTurn(input, map, forUser = null, previewed = null, files = nu
       feature: map ? 'map-chat' : 'lane-chat', sdkChat: true, shareId,
       system: map ? mapChatInstructions() : laneInstructions(workshop),
       // what is already full on a lane board (boardFull, growth tick 60), so a proposal never lands where the rules refuse it
-      prompts: [...history, { role: 'user', content: withFiles(JSON.stringify({ [map ? 'currentMap' : 'currentWorkshop']: workshop, ...(waited && { waited }), ...(full.length && { fullNow: full }), ...(selection && {selection}), message }), files) }],
+      prompts: [...history, { role: 'user', content: withFiles(JSON.stringify({ [map ? 'currentMap' : 'currentWorkshop']: map ? workshop : boardForAgent(workshop), ...(waited && { waited }), ...(full.length && { fullNow: full }), ...(selection && {selection}), message }), files) }],
       functions: [tool], allowPlainText: true, maxResponseValidationRetries: 1,
       validateResponse: ({ message: response, toolCall }) => {
         try {
