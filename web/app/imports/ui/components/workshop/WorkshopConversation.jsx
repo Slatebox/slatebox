@@ -149,10 +149,6 @@ function loadHistory(key, drawingKey, keep, { justMade = false } = {}) {
   } catch { /* Local storage is optional. */ }
   return []
 }
-/** What the plain slate's chat keeps of one of its turns, for this panel. */
-function drawnTurn(drawingKey, id) {
-  try { return JSON.parse(localStorage.getItem(drawingKey)).filter(turn => turn?.id === id && typeof turn.message === 'string' && typeof turn.reply === 'string').flatMap(turnsOf) } catch { return [] }
-}
 
 /**
  * The slate's conversation when the slate carries a workshop: the same panel, message box and
@@ -223,8 +219,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   // An agent's answer is heard as who was asked (agentHeard), never as Slatebox's own words.
   const spoken = turns => turns.map(turn => ({ role: turn.role, content: agentHeard(turn) })).filter(turn => turn.content?.trim()).slice(map ? -8 : -10)
   // A preview does not outlive the page: a turn still waiting for Keep when it was left was never kept.
-  const drawingKey = 'slatebox:native-chat:' + Meteor.userId() + ':' + shareId
-  const [history, setHistory] = useState(() => loadHistory(storageKey, drawingKey, turns => keep(settlePreviewTurns(turns, 'discarded')), { justMade: landedOn(shareId)?.kind === 'board' && landedOn(shareId).phase === 'coming' }))
+  const [history, setHistory] = useState(() => loadHistory(storageKey, 'slatebox:native-chat:' + Meteor.userId() + ':' + shareId, turns => keep(settlePreviewTurns(turns, 'discarded')), { justMade: landedOn(shareId)?.kind === 'board' && landedOn(shareId).phase === 'coming' }))
   const [request, setRequest] = useState(() => takeAskDraft(shareId))
   // Feedback said here ("feedback: …", "I wish Slatebox could …") is answered with a card to send, never an agent call.
   const openFeedback = useSetAtom(feedbackOpenAtom)
@@ -360,7 +355,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     const one = landed.on
     if (one === landedSeen.current) return
     landedSeen.current = one
-    if (one?.kind === 'board') setHistory(prev => (prev.some(turn => turn.id === one.turn) ? prev.map(turn => (turn.id === one.turn ? { ...turn, content: one.reply } : turn)) : keep([...prev, ...drawnTurn(drawingKey, one.turn)])))
+    if (one?.kind === 'board') setHistory(prev => (prev.some(turn => turn.id === one.turn) ? prev.map(turn => (turn.id === one.turn ? { ...turn, content: one.reply } : turn)) : keep([...prev, ...(one.said && wordsBelong(one.who, Meteor.userId()) ? turnsOf(one.said) : [])])))
   }, [landed.on, landed.on?.phase])
   // A drawing proposal is drawn on the canvas while it waits for Keep or Discard.
   useEffect(() => { onPreview?.(landing ? { canvas: landing, landing: true } : drawing?.canvas && drawingStale !== 'stale' ? { canvas: drawing.canvas } : design.canvas ? { canvas: design.canvas } : null) }, [landing, drawing, drawingStale, design.canvas])

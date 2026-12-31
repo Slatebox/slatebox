@@ -891,7 +891,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
     const reply=byItself ? withLeftOut([said,...(d.warnings || []).filter(({rule})=>rule!=='said_left').map(w=>WARNINGS[w.rule]?.(w.count,w)),...(d.run ? designWordNotes(d) : [])].filter(Boolean).join(' '),[...(d.files || []),...saidLeft(d)]) : said
     // what connected tools offer after a reply (ask.suggest: "Make a Gamma deck"), under it while it is the newest
     remember({...turnOf(d),...(byItself && {pending:false,waitsFor:undefined}),reply,suggest:!d.present})
-    if(byItself) landed.put({turn:d.turn,id:d.id,via:d.via,kind:goesToBoard(d) ? 'board' : d.run ? 'design' : 'drawing',reply})
+    if(byItself) landed.put({turn:d.turn,id:d.id,via:d.via,kind:goesToBoard(d) ? 'board' : d.run ? 'design' : 'drawing',reply,...(goesToBoard(d) && {said:{...turnOf(d),reply},who:whose.current})})
     // A presentation asked for on an empty slate: its points are on the slate now, so the presentation is made of them.
     if(d.present) remember({id:'present-'+d.id,message:'',reply:'Now the presentation.',attach:{type:'sharePresent',match:{intent:'present.create',params:d.present,typed:true}}})
     // A board kept here is drawn on this page as it is (no reload): the board's own chat takes over.
@@ -920,6 +920,24 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
     requestAnimationFrame(()=>input.current?.focus())
     return replyAnswer(reply)
   }
+  // A board on its way to the slate. When it is not there after all, a board's chat may be here by now (somebody else's board came): that chat
+  // goes on with what came of it, the preview that waits or the refusal. No agent is asked again for it, and it is said once.
+  async function landBoard(d,going) {
+    const put=draft=>landNow({shareId,draft,onKeeping,slate:slateNow?.()})
+    try {
+      let out=await put(d)
+      // (it may be there although the answer was an error: asked once more, the server says so, and puts nothing there twice)
+      if(out.error) out=await put(out.waits)
+      if(!out.landed) {const {turn:_t,message:_m,...waits}=out.waits;hand.again(going,Promise.resolve(waits))}
+      return out
+    } catch(error) {
+      const refused=Promise.reject(error)
+      refused.catch(()=>{}) // (said by whoever goes on)
+      hand.again(going,refused)
+      if(await hand.overtaken(going)) return {}
+      throw error
+    }
+  }
   // Made for an empty slate of theirs: there is nothing a Keep would protect, so it is on the slate at once, with Undo under what is
   // said of it. → { said }, or { waits: the preview that waits after all }
   async function land(d,going) {
@@ -927,9 +945,10 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
     if(!goesToBoard(d)) setLanding(d.canvas ?? null)
     try {
       // (a board brings its own chat, often before the server's answer is here: what that board is said to be is this chat's to finish)
-      if(goesToBoard(d)) {hand.done(going);going=null}
-      const {landed:on,waits,there}=await landNow({shareId,draft:d,onKeeping,slate:slateNow?.()})
-      if(await hand.overtaken(going)) return {over:true}
+      const own=goesToBoard(d)
+      if(own) hand.done(going)
+      const {landed:on,waits,there}=await (own ? landBoard(d,going) : landNow({shareId,draft:d,onKeeping,slate:slateNow?.()}))
+      if(!(own && on) && await hand.overtaken(going)) return {over:true}
       hand.done(going)
       if(on && notHere(there)) return {said:notYetHere(d,there)}
       if(on) {const said=await isOn(asItStands(d,there),on,{byItself:true});savedSince(there);return {said}}

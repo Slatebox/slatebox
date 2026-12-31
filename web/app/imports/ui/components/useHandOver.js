@@ -36,6 +36,8 @@ export default function useHandOver(shareId) {
   return {
     begin: (asked) => { now.current = { ...asked, shareId, who: Meteor.userId(), at: Date.now(), page: window.location.pathname, taken: false }; return now.current },
     done: (one = now.current) => { if (one) one.over = Date.now(); if (now.current === one) now.current = null },
+    /** It was done here, and is not after all: the chat that came meanwhile goes on with what came of it (answer, a promise: a preview that waits, a refusal). */
+    again: (one, answer) => { if (!one) return; Object.assign(one, { over: null, at: Date.now(), answer }); if (gone.current) setOne(one); else now.current = one },
     async overtaken(one) {
       if (!one) return false
       await one.answer.catch(() => {}) // (what it failed with is said by whoever goes on)

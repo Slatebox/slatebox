@@ -467,45 +467,47 @@ test('a board that landed: Undo, Redo, and Make it again that comes to nothing, 
   assert.match(words(), /The one before is back/)
 })
 
-test('the page has the board before the chat that asked for it hears that it landed: the board\'s chat has their words and what was made, with Undo, also when it is made again', async (t) => {
-  const real = await realServer()
+// "Add a launch plan" is a board itself. The slate's record brings a board to the page while the answer to saving theirs is still on its way:
+// land(on, heard, ...what was asked) says what the server does and when it is heard.
+const boardFirst = async (t, land) => {
+  const real = await realServer(), at = { real, recorded: [], hears: null }
   t.after(() => real.end())
   await real.fresh()
   const own = { ...answers }
   t.after(() => { for (const name of Object.keys(answers)) delete answers[name]; Object.assign(answers, own) })
   for (const name of ['nativeCanvas.preview', 'nativeCanvas.takeBack', 'canvasConversation.leave']) answers[name] = (...params) => real.call('one', name, ...params)
-  let step = null, on = null, hears = null
-  // (the slate's record tells the page of the board at once; the answer to saving it is still on its way)
-  answers['nativeCanvas.land'] = async (...params) => {
-    const out = await real.call('one', 'nativeCanvas.land', ...params)
-    if (params.length < 3) { await on(); await new Promise((resolve) => { hears = resolve }) }
-    return out
-  }
-  const recorded = []
+  let step = null, on = null
+  const heard = () => new Promise((resolve) => { at.hears = () => { at.hears = null; return act(async () => resolve()) } })
+  answers['nativeCanvas.land'] = (...params) => land({ real, heard, on: (other) => on(other), there: () => real.call('one', 'nativeCanvas.land', ...params), redo: params.length > 2 })
   function Page() {
     const [board, setBoard] = React.useState(null)
-    on = async () => { const { creative } = await real.slate(); setBoard({ ...lane, boardId: 'main', model: creative.model.workshop, revision: creative.revision ?? 0 }) }
+    on = async (other = null) => { const creative = other ? null : (await real.slate()).creative; await act(async () => setBoard(other ?? { ...lane, boardId: 'main', model: creative.model.workshop, revision: creative.revision ?? 0 })) }
     const key = (kind) => { steps.push(kind); if (!step) return false; step[kind]().then((out) => { if (!out.ok) steps.push(out.message) }); return true }
-    const lands = (one) => { kept.push(one); if (!one?.board || !one.landed) return; recorded.push(one.id); step = boardStep(one, { call: (method, ...args) => globalThis.__paySheetTest.call(method, 'share1', ...args), off: () => setBoard(null), on: () => on() }) }
+    const lands = (one) => { kept.push(one); if (!one?.board || !one.landed) return; at.recorded.push(one.id); step = boardStep(one, { call: (method, ...args) => globalThis.__paySheetTest.call(method, 'share1', ...args), off: () => setBoard(null), on: () => on() }) }
     const given = { ...props, onCanvasKey: key, readNodes: () => '[]', onKeep: lands, onKept: lands }
     return board ? React.createElement(BoardPanel, { ...given, board, boards: [board] }) : React.createElement(Panel, { ...given, board: { _id: 's1', shareId: 'share1', nodes: [], options: {} } })
   }
-  const stands = async () => (await real.slate()).creative?.model?.kind === 'workshop'
-  const comesFirst = async () => {
-    await settle(() => hears)
-    await later(400)
-    const heard = hears; hears = null
-    await act(async () => heard())
-    await settle(() => document.querySelector('[data-landed="here"]') && button(LANDED_WORDS.undo) && !button(LANDED_WORDS.undo).disabled && button(LANDED_WORDS.again))
-    assert.match(words(), /Added/)
-    assert.doesNotMatch(words(), /beside your board/, 'there is only this one')
-    assert.equal(words().split('Add a launch plan').length, 2, 'their words stand there, once')
-    assert.equal(words().split('Slatebox: ').length, 2, 'and one answer to them')
-    assert.equal(await stands(), true)
-  }
   await open(t, Page, {}, 'Add a launch plan')
-  await comesFirst()
-  assert.deepEqual([named('nativeCanvas.preview').length, named('nativeCanvas.land').length, recorded.length], [1, 1, 1], 'made once, put there once, one step to undo')
+  await settle(() => at.hears)
+  await later(400)
+  return at
+}
+const saidOnce = () => { assert.equal(words().split('Add a launch plan').length, 2, 'their words stand there, once'); assert.equal(words().split('Slatebox: ').length, 2, 'and one answer to them') }
+const isAdded = async () => {
+  await settle(() => document.querySelector('[data-landed="here"]') && button(LANDED_WORDS.undo) && !button(LANDED_WORDS.undo).disabled && button(LANDED_WORDS.again))
+  assert.match(words(), /Added/)
+  assert.doesNotMatch(words(), /beside your board/, 'there is only this one')
+  saidOnce()
+}
+const times = (at) => [named('nativeCanvas.preview').length, named('nativeCanvas.land').length, at.recorded.length]
+const comesFirst = async ({ on, heard, there, redo }) => { const out = await there(); if (!redo) { await on(); await heard() } return out }
+
+test('the page has the board before the chat that asked for it hears that it landed: the board\'s chat has their words and what was made, with Undo, also when it is made again', async (t) => {
+  const at = await boardFirst(t, comesFirst), stands = async () => (await at.real.slate()).creative?.model?.kind === 'workshop'
+  await at.hears()
+  await isAdded()
+  assert.equal(await stands(), true)
+  assert.deepEqual(times(at), [1, 1, 1], 'made once, put there once, one step to undo')
   // (what a page loaded again reads)
   const read = () => Object.keys(localStorage).filter((key) => key.startsWith('slatebox-workshop-studio:') && key.endsWith(':share1')).flatMap((key) => JSON.parse(localStorage.getItem(key))).map(({ role, content }) => `${role}: ${content}`)
   await settle(() => read().length)
@@ -518,8 +520,42 @@ test('the page has the board before the chat that asked for it hears that it lan
   assert.match(words(), /Add a launch plan/)
   await settle(() => button(LANDED_WORDS.again) && !button(LANDED_WORDS.again).disabled)
   await press(LANDED_WORDS.again)
-  await comesFirst()
-  assert.deepEqual([named('nativeCanvas.preview').length, named('nativeCanvas.land').length, recorded.length], [2, 2, 2])
+  await settle(() => at.hears)
+  await later(400)
+  await at.hears()
+  await isAdded()
+  assert.equal(await stands(), true)
+  assert.deepEqual(times(at), [2, 2, 2])
+})
+
+test('the same where the browser keeps nothing', async (t) => {
+  const set = win.Storage.prototype.setItem
+  t.after(() => { win.Storage.prototype.setItem = set })
+  win.Storage.prototype.setItem = () => { throw new Error('off') }
+  const at = await boardFirst(t, comesFirst)
+  await at.hears()
+  await isAdded()
+})
+
+for (const [how, end] of [['waits', () => ({ waits: {} })], ['is refused', () => { throw Object.assign(new Error('no'), { error: 'save-failed' }) }]]) {
+  test(`somebody's board comes while theirs is being put on the slate, and theirs ${how}: the board's chat has their words and the preview, with Keep`, async (t) => {
+    const at = await boardFirst(t, async ({ on, heard }) => { if (named('nativeCanvas.land').length === 1) { await on({ ...lane, boardId: 'main' }); await heard() } return end() })
+    await at.hears()
+    await settle(() => button('Keep changes'))
+    saidOnce()
+    assert.equal(button(LANDED_WORDS.undo), undefined)
+    assert.equal(named('nativeCanvas.preview').length, 1, 'made once')
+    assert.equal(at.recorded.length, 0)
+    await later(4300)
+    saidOnce()
+  })
+}
+
+test('the board is on the slate although the answer to saving it was an error: it is said to be added, with Undo, and is there once', async (t) => {
+  const at = await boardFirst(t, async ({ on, heard, there }) => { const out = await there(); if (named('nativeCanvas.land').length > 1) return out; await on(); await heard(); throw Object.assign(new Error('no'), { error: 'save-failed' }) })
+  await at.hears()
+  await isAdded()
+  assert.deepEqual(times(at), [1, 2, 1])
 })
 
 test('what is landing is drawn as it will be: no dashes, no frame round a design, its lines in their own color', () => {
