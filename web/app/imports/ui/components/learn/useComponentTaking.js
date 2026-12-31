@@ -6,7 +6,7 @@ import useMediaQuery from '@mui/material/useMediaQuery'
 import { workshopNodeIds } from 'slateboxjs/workshops/model'
 import { CreativeStates } from '../../../api/client/creativeSlateStates'
 import { LANE_DROP_KINDS, delightContext, delightFor, delightKindOf, dropDelight, gradedDelight, gradedInteractionDelight, rankClassOf, rankNeed, revealDelight } from '../../../api/common/delight.mjs'
-import { VISITOR_WORDS, answeredCount, checkErrorWords, checkQuestions, checkStageView, createAnswerSync, nextQuestionIndex, placementsAfterMove, PRACTICE_WORDS, questionDone, questionsLeft, questionsLeftWords, questionType, startingBoard, submitWord, takesCheck } from '../../../api/common/learn/check-taking.mjs'
+import { VISITOR_WORDS, answerRefused, answeredCount, checkErrorWords, checkQuestions, checkStageView, createAnswerSync, nextQuestionIndex, placementsAfterMove, PRACTICE_WORDS, questionDone, questionsLeft, questionsLeftWords, questionType, startingBoard, submitWord, takesCheck } from '../../../api/common/learn/check-taking.mjs'
 import { answeredOnce, answerShape, answersWhenWhole, applyResponse, componentErrorWords, courseAttempt, courseTransport, earlierOnBoard, isGraded, isRound2, responseAnswered, responseOfBoard, reopenedAttempt, retriesOnMove, revealChanges, round2Qid, ONCE_WORDS, wantsTally, withoutTruth, withTally, withTruth, writeRule, wrongWords } from '../../../api/common/learn/component-taking.mjs'
 import { hintShape, practiceHint, shuffledForAttempt } from '../../../api/common/learn/assessment.mjs'
 import { NOT_SAVED, laidOn, ownPlacements } from '../../../api/common/learn/own-placements.mjs'
@@ -243,7 +243,7 @@ export default function useComponentTaking({ source = null, shareId = null, boar
         send: course ? (input) => transport.send(input) : (input) => once('learn.answer', { shareId: fromRef.current.shareId, ...on, ...input }),
         reread: course ? async () => courseAttempt(from.componentId, boardRef.current, null) : () => once('learn.startAttempt', { shareId: fromRef.current.shareId, ...on }),
         onShown: (next) => show(next),
-        onRefused: (error) => { if (ownRef.current.laying) { ownRef.current.laying = false; setSaid(NOT_SAVED) } else refused(error) },
+        onRefused: (error) => { if (!ownRef.current.laying) return refused(error); ownRef.current.laying = false; if (answerRefused(error)) setSaid(NOT_SAVED) },
         ...(!course && { onWaiting: (answers) => {
           const own = ownRef.current
           if (answers && Meteor.userId() === own.userId) own.kept?.keep(answers)
@@ -283,10 +283,10 @@ export default function useComponentTaking({ source = null, shareId = null, boar
     const here = attempt.attemptId === answers.attemptId
     // (submitted since: whether they are in it)
     const all = here ? null : await Meteor.callAsync('learn.attempts', { shareId: slateId, ...on }).catch(() => null)
-    if (ownRef.current !== own || (!here && !all)) return
+    if (ownRef.current !== own || Meteor.userId() !== own.userId || (!here && !all)) return
     const theirs = here ? attempt : all.attempts.find((one) => one.attemptId === answers.attemptId)
     const { placements, lost } = laidOn(answers, theirs?.placements, boardRef.current, { closed: !here })
-    if (here && placements !== attempt.placements) { own.laying = true; sync.move(placements) } else own.kept.drop(answers)
+    if (here && placements !== attempt.placements) { own.laying = true; sync.move(placements, null, { from: 'earlier' }) } else own.kept.drop(answers)
     if (lost) setSaid(NOT_SAVED)
     if (own.laying) { await sync.idle(); own.laying = false }
   }
@@ -297,6 +297,8 @@ export default function useComponentTaking({ source = null, shareId = null, boar
         const userId = Meteor.userId()
         const attempt = await once('learn.startAttempt', { shareId: slateId, ...on })
         if (visiting.current) return
+        // (somebody else signed in meanwhile: this attempt is not theirs)
+        if (Meteor.userId() !== userId) { if (Meteor.userId()) await start(fresh); return }
         ownRef.current = { userId, kept: ownPlacements({ storage: browserStorage(), userId, shareId: slateId, boardId, page: pageRef.current }), laying: false }
         sync.reset(attempt)
       }
@@ -503,9 +505,11 @@ export default function useComponentTaking({ source = null, shareId = null, boar
     setBusy(true)
     try {
       // Every chip let go before Submit is graded: the answers on their way are answered first.
-      await sync.idle()
+      // (some could not be sent just now: that is said, and nothing is graded without them)
+      ownRef.current.laying = false
+      const sent = await sync.idle()
       const now = attemptRef.current
-      if (!now || now.state !== 'open') return
+      if (!sent || !now || now.state !== 'open') return
       const graded = course ? await transport.submit(now.placements, { ...(now.response && { response: now.response }), ...(now.drawn && { drawn: now.drawn }) }) : await once('learn.submit', { shareId: slateId, ...on, attemptId: now.attemptId })
       lastState.current = graded?.state ?? null
       sync.reset(graded)

@@ -2,11 +2,10 @@
 // for that person, slate and board alone, for a week at most. They go with the person's other words at a Sign out, a class
 // card's change and a deleted account (clear-browser-storage.mjs). Ids of chips and columns, never what a question says.
 // Pure data over a Storage, no page (scripts/quiz-answers-kept.test.mjs).
-import { ANSWERS_PREFIX, mayKeepWords } from '../clear-browser-storage.mjs'
+import { ANSWERS_KEPT_MS, ANSWERS_PREFIX, mayKeepWords } from '../clear-browser-storage.mjs'
 import { checkQuestions } from './check-taking.mjs'
 
-export const PLACEMENTS_KEPT_MS = 7 * 24 * 60 * 60 * 1000
-/** Said once when a kept answer has no attempt, question or column to go to any more, or the server refuses it. */
+/** Said once when a kept answer has no attempt, question or column to go to any more, or the server says no to it (answerRefused). */
 export const NOT_SAVED = 'An answer you gave last time could not be saved, so check your answers before you submit.'
 
 /** The same where the quiz itself cannot be opened any more. */
@@ -21,7 +20,7 @@ export function ownPlacements({ storage, userId, shareId, boardId, page, now = D
   const read = () => {
     try {
       const kept = JSON.parse(storage?.getItem(key) ?? 'null')
-      return isRecord(kept) && now() - kept.at < PLACEMENTS_KEPT_MS ? kept : null
+      return isRecord(kept) && now() - kept.at < ANSWERS_KEPT_MS ? kept : null
     } catch { return null }
   }
   return {

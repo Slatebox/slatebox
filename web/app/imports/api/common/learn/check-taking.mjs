@@ -353,6 +353,10 @@ export function checkErrorWords(error) {
   return error?.reason || 'That did not go through. Try again.'
 }
 
+// The server's own no to an answer: it can never be saved. Everything else (a restart, a limit, a fault, no reply) may pass.
+const NEVER = new Set(['not_found', 'forbidden', 'registration_required', 'session_required', 'seat_not_allowed', 'attempt_submitted', 'invalid_request', 'not_a_check', 'too_many_attempts'])
+export const answerRefused = (error) => NEVER.has(error?.error)
+
 const samePlacements = (a, b) => JSON.stringify(a ?? []) === JSON.stringify(b ?? [])
 
 /**
@@ -361,7 +365,9 @@ const samePlacements = (a, b) => JSON.stringify(a ?? []) === JSON.stringify(b ??
  * back in the tray while its answer is on the way (owner 2026-12-03: "the nodes flip back to the answers column every
  * time i drop them", on a slow connection). One answer is in flight at a time, on the revision the last one came back
  * with; moves made meanwhile go together in the next. A revision another tab moved on (stale) is read again and the
- * learner's latest placements are sent on it. Any other refusal puts the chips back where the server has them.
+ * learner's latest placements are sent on it. Any other refusal puts the chips back where the server has them. Answers of an
+ * earlier page (`earlier`) go back only at a real no (answerRefused): after anything else they stay drawn and waiting, and the
+ * next move, the next Submit or the next opening sends them again.
  *
  * send({ attemptId, rev, placements }) -> attempt; reread() -> attempt; onShown(attempt) after every change of what to
  * draw; onRefused(error) when a move did not go through; onWaiting({ attemptId, before, placements }) at every change of what
@@ -376,6 +382,8 @@ export function createAnswerSync({ send, reread, onShown = () => {}, onRefused =
   let flying = null
   // the move send() was handed last, while it is on the way
   let sentNow = null
+  // answers of an earlier page are among `local`; `rests`: they could not be sent just now, and wait for the next occasion
+  let earlier = false, rests = false
   const sameAnswer = (a, ax, b, bx) => samePlacements(a, b) && JSON.stringify(ax?.response ?? null) === JSON.stringify(bx?.response ?? null)
   const current = () => (server && local ? { ...server, placements: local, ...(extra || {}) } : server)
   // the placements last said to wait: a reset leaves them waiting, and only their own answer settles them
@@ -385,9 +393,10 @@ export function createAnswerSync({ send, reread, onShown = () => {}, onRefused =
     onWaiting({ attemptId: server.attemptId, before: [server.placements ?? [], ...(sentNow ? [sentNow.placements] : [])], placements: local })
   }
   const settle = (sent) => { if (waits && samePlacements(waits, sent)) { waits = null; onWaiting(null) } }
-  const letGo = (sent) => { const last = local ?? sent; local = null; extra = null; settle(last) }
+  const letGo = (sent) => { const last = local ?? sent; local = null; extra = null; earlier = false; settle(last) }
   const pump = () => {
     if (flying || !local || !server || server.state !== 'open') return flying
+    rests = false
     flying = (async () => {
       for (let tries = 0; local && server?.state === 'open'; tries++) {
         const sent = local
@@ -399,34 +408,39 @@ export function createAnswerSync({ send, reread, onShown = () => {}, onRefused =
           if (local && sameAnswer(local, extra, server.placements, server)) { local = null; extra = null }
           sentNow = null
           if (local) wait()
-          else { settle(sent); settle(server?.placements) }
+          else { earlier = false; settle(sent); settle(server?.placements) }
           onShown(current())
           tries = -1
         } catch (error) {
           if (error?.error === 'stale' && tries < 2) {
-            try { server = await reread() } catch (again) { letGo(sent); onShown(current()); onRefused(again); break }
+            try { server = await reread() } catch (again) { if (earlier && !answerRefused(again)) { rests = true; onRefused(again); break } letGo(sent); onShown(current()); onRefused(again); break }
             if (server?.state !== 'open') { letGo(sent); onShown(current()); onRefused(error); break }
             continue
           }
-          letGo(sent)
+          if (earlier && !answerRefused(error)) {
+            // (a move made meanwhile goes with them at once)
+            if (!sameAnswer(local, extra, sent, sentExtra)) { tries = -1; continue }
+            rests = true
+          } else letGo(sent)
           onShown(current())
           onRefused(error)
           break
         }
       }
-    })().finally(() => { flying = null; sentNow = null; if (local && server?.state === 'open') pump() })
+    })().finally(() => { flying = null; sentNow = null; if (local && !rests && server?.state === 'open') pump() })
     return flying
   }
   return {
     current,
     /** The attempt as the server last answered it, with nothing on the way. */
-    reset(attempt) { server = attempt ?? null; local = null; extra = null; onShown(current()) },
+    reset(attempt) { server = attempt ?? null; local = null; extra = null; earlier = false; rests = false; onShown(current()) },
     /**
      * A move: the learner's placements now (and on a round 2 board, `own` { response, drawn }: its answer and the board
      * as drawn). False when there is no open attempt to answer.
      */
-    move(placements, own = null) {
+    move(placements, own = null, { from = null } = {}) {
       if (!server || server.state !== 'open') return false
+      if (from === 'earlier') earlier = true
       local = placements
       extra = own
       wait()
@@ -445,7 +459,11 @@ export function createAnswerSync({ send, reread, onShown = () => {}, onRefused =
       if (flying && sentNow && sameAnswer(local, extra, sentNow.placements, sentNow.extra)) return null
       return { placements: local, ...(extra || {}) }
     },
-    /** Resolves once every move made so far has been answered (before a submit grades them). */
-    async idle() { while (flying || (local && server?.state === 'open')) await (flying ?? pump()) },
+    /** Resolves once every move made so far has been answered (before a submit grades them): false when some still wait. */
+    async idle() {
+      if (rests) await pump()
+      while (flying || (local && !rests && server?.state === 'open')) await (flying ?? pump())
+      return !rests
+    },
   }
 }

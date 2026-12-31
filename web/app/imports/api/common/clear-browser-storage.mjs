@@ -14,6 +14,8 @@ export const DRAFT_PREFIXES = Object.freeze(['slatebox.workshop.v1.', 'slatebox.
 export const TYPED_PREFIX = 'slatebox:typed:'
 /** A learner's placements in a quiz until the server has them (learn/own-placements.mjs), one per person, slate and board: prefix + userId + ':' … */
 export const ANSWERS_PREFIX = 'slatebox:answers:'
+/** How long an answer waits here. */
+export const ANSWERS_KEPT_MS = 7 * 24 * 60 * 60 * 1000
 /** The change that waits for Keep in this tab, one per person, slate and panel (sessionStorage): prefix + userId + ':' … */
 export const WAITS_PREFIX = 'slatebox:waits:'
 // Words with no person in their name, which go at every Sign out (forgetWordsHere): this browser's own.
@@ -61,7 +63,10 @@ export function hasConversations(local, userId) {
 }
 
 /** Whether answers of this person's to a quiz wait here for the server (own-placements.mjs). */
-export const hasAnswers = (local, userId) => Boolean(userId) && keysOf(local).some((key) => key.startsWith(`${ANSWERS_PREFIX}${userId}:`))
+export const hasAnswers = (local, userId, now = Date.now()) => Boolean(userId) && keysOf(local).some((key) => {
+  if (!key.startsWith(`${ANSWERS_PREFIX}${userId}:`)) return false
+  try { return now - JSON.parse(read(local, key)).at < ANSWERS_KEPT_MS } catch { return false }
+})
 
 /** Conversations an earlier release kept under nobody's name, as the page of somebody who signed out was drawn once more. → the names gone */
 export function forgetNobodysWords(local) {

@@ -204,9 +204,61 @@ test('a question that is no longer in the quiz: the rest goes, and they are told
 
 test('refused by the server: they are told, and it is not tried for ever', async () => {
   await open(); line.cut(); await answer(Q1, 1); await close(); away = false
-  refuses = { 'learn.answer': refusal('invalid_input', 'Not a column of this question.') }
+  refuses = { 'learn.answer': refusal('invalid_request', 'Not a column of this question.') }
   await open()
   assert.deepEqual([shown(), said(), kept()], [{}, NOT_SAVED, []])
+})
+
+const TIMES = { 'a server that restarts': refusal(500, 'Internal server error'), 'no reply in time': new Error('timeout'), 'too many requests': refusal('rate_limited'), 'a code nobody knows': refusal('something_else') }
+for (const [what, error] of Object.entries(TIMES)) test(`${what} as a kept answer is sent: it stays, on the page and here, and nothing is said as lost`, async () => {
+  await open(); line.cut(); await answer(Q1, 1); await close(); away = false
+  refuses = { 'learn.answer': error }
+  await open()
+  assert.deepEqual([shown(), held(), said(), kept().length], [{ [Q1.cards[0]]: Q1.lanes[1] }, {}, '', 1])
+  const tried = calls.filter(([name]) => name === 'answer').length
+  await wait(200)
+  assert.equal(calls.filter(([name]) => name === 'answer').length, tried, 'it is not sent again and again')
+  await close(); await open(); await close(); refuses = null; await open()
+  assert.deepEqual([shown(), held(), said(), kept()], [{ [Q1.cards[0]]: Q1.lanes[1] }, { [Q1.cards[0]]: Q1.lanes[1] }, '', []])
+})
+
+test('what is answered next takes the waiting answer along; Submit too, and it grades nothing while they cannot be sent', async () => {
+  await open(); line.cut(); await answer(Q1, 1); await close(); away = false
+  refuses = { 'learn.answer': refusal(500, 'Internal server error') }
+  await open(); await answer(Q2, 0)
+  assert.deepEqual([shown(), held(), said()], [both(1, 0), {}, 'Internal server error'])
+  await act(async () => { await taken.submit() })
+  assert.deepEqual([shown(), attempts[0].state, said(), calls.some(([name]) => name === 'submit')], [both(1, 0), 'open', 'Internal server error', false])
+  refuses = null
+  await act(async () => { await taken.submit() })
+  assert.deepEqual([held(), attempts[0].state, said(), kept()], [both(1, 0), 'submitted', '', []])
+})
+
+test('the server is well again as the next question is answered: both are there', async () => {
+  await open(); line.cut(); await answer(Q1, 1); await close(); away = false
+  refuses = { 'learn.answer': refusal(500) }
+  await open(); refuses = null; await answer(Q2, 0); await wait()
+  assert.deepEqual([held(), kept()], [both(1, 0), []])
+})
+
+test('a real no after such a time: they are told, and it goes', async () => {
+  for (const code of ['not_found', 'forbidden', 'attempt_submitted']) {
+    localStorage.clear(); attempts = []; refuses = null
+    await open(); line.cut(); await answer(Q1, 1); await close(); away = false
+    refuses = { 'learn.answer': refusal(500) }; await open(); await close()
+    refuses = { 'learn.answer': refusal(code) }; await open()
+    assert.deepEqual([shown(), said(), kept()], [{}, NOT_SAVED, []], code)
+    await close()
+  }
+})
+
+test('somebody else signs in while the quiz is opening: nothing of the first is sent or said to them', async () => {
+  await open(); line.cut(); await answer(Q1, 1); await close()
+  calls = []; away = true; await open(); who = 'ben'; await line.back()
+  assert.deepEqual([shown(), said(), calls.filter(([name]) => name === 'answer'), kept().length], [{}, '', [], 1])
+  assert.equal(taken.attempt?.attemptId, 'ben-1', 'their own attempt')
+  await close(); who = 'ava'; await open()
+  assert.deepEqual(held(), { [Q1.cards[0]]: Q1.lanes[1] })
 })
 
 test('the quiz cannot be opened just now: the answer waits for the next time', async () => {
@@ -222,6 +274,7 @@ test('after a week it is let go; a browser that keeps nothing answers as before'
   await open(); line.cut(); await answer(Q1, 1); await close(); away = false
   const [key] = kept(), row = JSON.parse(localStorage.getItem(key))
   localStorage.setItem(key, JSON.stringify({ ...row, at: Date.now() - 8 * 24 * 60 * 60 * 1000 }))
+  assert.equal(hasAnswers(localStorage, 'ava'), false, 'a Sign out does not wait for it')
   await open()
   assert.deepEqual([held(), kept()], [{}, []])
   await close()
