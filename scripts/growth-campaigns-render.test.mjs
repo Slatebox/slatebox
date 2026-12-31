@@ -1,0 +1,123 @@
+// Actual Growth screen and controls. Only the surrounding app layout and
+// Meteor replies are replaced. No browser connection or account is needed.
+import './pay-sheet-render-hooks.mjs'
+import { after, test } from 'node:test'
+import assert from 'node:assert/strict'
+import { createRequire, registerHooks } from 'node:module'
+import { growthSummary } from '../web/app/server/growth/funnel-core.mjs'
+import { campaignActivity } from '../web/app/server/growth/campaigns.mjs'
+
+registerHooks({
+  resolve(specifier, context, next) {
+    if (context.parentURL?.endsWith('/admin/Growth.jsx')) {
+      const stub = specifier === '../../common/AppPage' ? 'globalThis.__paySheetTest.page' :
+        specifier === './AdminNavigation' ? '() => null' : null
+      if (stub) return { url: 'data:text/javascript,' + encodeURIComponent('export default ' + stub), shortCircuit: true }
+    }
+    return next(specifier, context)
+  },
+})
+const app = createRequire(new URL('../web/app/package.json', import.meta.url))
+const { JSDOM } = app('jsdom')
+const dom = new JSDOM('<!doctype html><main></main>', { url: 'http://localhost/admin/growth', pretendToBeVisual: true })
+for (const key of ['window', 'document', 'navigator', 'HTMLElement', 'Element', 'Node', 'HTMLInputElement', 'SVGElement',
+  'DocumentFragment', 'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame', 'MutationObserver',
+  'Event', 'KeyboardEvent', 'MouseEvent', 'FocusEvent']) {
+  Object.defineProperty(globalThis, key, { configurable: true, value: dom.window[key] })
+}
+window.matchMedia = media => ({ media, matches: false, addEventListener() {}, removeEventListener() {} })
+globalThis.IS_REACT_ACT_ENVIRONMENT = true
+let owner = 'operator'
+const requests = []
+globalThis.__paySheetTest = {
+  settings: { public: {} }, userId: () => owner,
+  call: (method, options) => {
+    assert.equal(method, 'admin.growth')
+    if (options.report === 'courses') return Promise.resolve({ on: false })
+    return new Promise((resolve, reject) => requests.push({ options, resolve, reject }))
+  },
+}
+const { default: React, act } = await import('app:react')
+const { createRoot } = await import('app:react-dom/client')
+globalThis.__paySheetTest.page = ({ actions, children }) => React.createElement('div', null, actions, children)
+const { default: Growth } = await import('../web/app/imports/ui/pages/admin/Growth.jsx')
+const root = createRoot(document.querySelector('main'))
+after(async () => {
+  await act(async () => root.unmount())
+  dom.window.close()
+})
+
+const $ = selector => document.querySelector(selector)
+const text = () => $('[data-growth-card="Campaigns"]').textContent
+const button = name => Array.from(document.querySelectorAll('button')).find(btn => btn.textContent === name)
+const click = name => act(async () => button(name).click())
+const select = async (label, option) => {
+  const combo = $('[role="combobox"][aria-label="' + label + '"]')
+  // JSDOM has no layout. Give the popup a real anchor rectangle.
+  combo.parentElement.getBoundingClientRect = () => ({ top: 20, left: 20, bottom: 60, right: 180, width: 160, height: 40 })
+  await act(async () => combo.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 })))
+  const choice = Array.from(document.querySelectorAll('[role="option"]')).find(el => el.textContent === option)
+  assert.ok(choice, option)
+  await act(async () => choice.click())
+}
+const reply = (i, data) => act(async () => requests[i].resolve(data))
+const now = Date.parse('2026-12-30T16:00:00Z')
+const day = '2026-12-30'
+
+function report(weeks, campaign) {
+  const first = { source: 'facebook', campaign }
+  const rows = [
+    { ...first, day, step: 'signup', n: 3 }, { ...first, day, step: 'landing', n: 4 },
+    { ...first, day, step: 'paid', n: 1 }, { ...first, day, step: 'paid', kind: 'ownkey', n: 1 },
+    { source: 'blog', campaign: 'story', day, step: 'signup', n: 7 },
+  ]
+  const summary = growthSummary(rows, { now, weeks })
+  const signups = [
+    { ...first, steps: { signup: day, activated: day } },
+    { ...first, steps: { signup: day, share: day } },
+  ]
+  return { on: true, ...summary, subscriptions: [], campaignActivity: campaignActivity(rows, {
+    since: summary.since, now, subscriptions: [], signups,
+  }) }
+}
+
+test('compare a small campaign, keep the source and metric on range changes, and ignore late replies', async () => {
+  await act(async () => root.render(React.createElement(Growth)))
+  assert.deepEqual(requests[0].options, { weeks: 12 })
+  await reply(0, report(12, 'fb-flyer'))
+  assert.match(text(), /story/)
+  await click('Facebook')
+  assert.equal(button('Facebook').getAttribute('aria-pressed'), 'true')
+  assert.doesNotMatch(text(), /story/)
+  assert.match(text(), /fb-flyer/)
+  const summary = $('[data-campaign-results] summary')
+  await act(async () => summary.click())
+  assert.ok($('[data-campaign-results] details[open]'))
+  assert.match(text(), /Edited by hand 1 of 2 \(50%\)/)
+  assert.match(text(), /Shared a slate 1 of 2 \(50%\)/)
+  await select('Compare campaigns by', 'New Pro')
+  assert.match(summary.textContent, /facebook0$/)
+
+  await select('How many weeks of app activity', 'Last 4 weeks')
+  assert.match(document.body.textContent, /Loading 4 weeks.*still cover 12 weeks/)
+  await select('How many weeks of app activity', 'Last 26 weeks')
+  assert.deepEqual(requests.map(r => r.options.weeks), [12, 4, 26])
+  await reply(2, report(26, 'fb-new'))
+  await reply(1, report(4, 'fb-late'))
+  assert.match(text(), /fb-new/)
+  assert.doesNotMatch(text(), /fb-late|story/)
+  assert.equal($('[aria-label="Compare campaigns by"]').textContent, 'New Pro')
+
+  await click('Refresh')
+  await click('All sources')
+  const older = report(26, 'fb-old-server')
+  delete older.campaignActivity
+  await reply(3, older)
+  assert.match(text(), /fb-old-server/)
+  assert.ok($('[data-growth-card="Campaigns"] table'))
+  assert.equal($('[data-campaign-results]'), null)
+  await click('Refresh')
+  owner = 'different-operator'
+  await reply(4, report(26, 'fb-wrong-user'))
+  assert.doesNotMatch(text(), /fb-wrong-user/)
+})

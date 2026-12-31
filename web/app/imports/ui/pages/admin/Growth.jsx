@@ -17,6 +17,7 @@ import Visibility from './Visibility'
 import AppPage from '../../common/AppPage'
 import AdminNavigation from './AdminNavigation'
 import CourseActivity from './CourseActivity'
+import CampaignResults from './CampaignResults'
 import CONSTANTS from '../../../api/common/constants'
 import {
   AGENT_STEPS, AGENT_STEP_LABELS, MOMENT_OFFERS, PAID_KINDS, PAID_LABELS, PROMPT_MOMENTS, PROMPT_MOMENT_LABELS, PROMPT_OFFER_LABELS, STARTER_STEPS, STARTER_STEP_LABELS, STEPS, STEP_LABELS,
@@ -281,7 +282,13 @@ function TipSeries({ report, weeks }) {
   </Section>
 }
 
-function Campaigns({ rows }) {
+function Campaigns({ rows, activity }) {
+  if (activity) return (
+    <Section title="Campaigns" detail="Opens count visits from tagged links. Signups and other results go to the campaign that first brought someone to the app, even if they came back through another link.">
+      <CampaignResults activity={activity} />
+    </Section>
+  )
+  // During an update the previous server can still answer with its three-column summary.
   if (!rows.length) return null
   return (
     <Section title="Campaigns" detail="Links with utm_campaign, by source.">
@@ -457,28 +464,37 @@ function Live({ live }) {
 
 export default function Growth() {
   const [weeks, setWeeks] = useState(12)
-  const [data, setData] = useState(null)
+  const [result, setResult] = useState(null)
+  const data = result?.data
   const [error, setError] = useState(null)
   const [busy, setBusy] = useState(false)
+  const [refresh, setRefresh] = useState(0)
 
-  const load = async () => {
+  useEffect(() => {
+    let current = true
+    const owner = Meteor.userId()
     setBusy(true)
-    try {
-      setData(await Meteor.callAsync(CONSTANTS.methods.admin.growth, { weeks }))
-      setError(null)
-    } catch (e) {
-      setData(null)
-      setError(e.reason || e.message)
-    } finally {
-      setBusy(false)
+    setError(null)
+    const load = async () => {
+      try {
+        const answer = await Meteor.callAsync(CONSTANTS.methods.admin.growth, { weeks })
+        if (current && owner && Meteor.userId() === owner) setResult({ weeks, data: answer })
+      } catch (e) {
+        if (!current) return
+        setResult(null)
+        setError(e.reason || e.message)
+      } finally {
+        if (current) setBusy(false)
+      }
     }
-  }
-  useEffect(() => { load() }, [weeks])
+    load()
+    return () => { current = false }
+  }, [weeks, refresh])
 
   return (
     <AppPage navigation={<AdminNavigation />} title="Growth"
       subtitle="See where people find Slatebox and what they do after signing up."
-      actions={<Button variant="outlined" startIcon={<Refresh />} onClick={load} disabled={busy}>Refresh</Button>}>
+      actions={<Button variant="outlined" startIcon={<Refresh />} onClick={() => setRefresh(n => n + 1)} disabled={busy}>Refresh</Button>}>
       {error && <Alert severity="error">{error}</Alert>}
       {!error && !data && <Skeleton variant="rounded" height={240} />}
       {data && data.on === false && <Alert severity="info">The growth funnel runs only on Slatebox Cloud. Nothing is counted on this server.</Alert>}
@@ -496,10 +512,14 @@ export default function Growth() {
               {[4, 12, 26, 52].map((n) => <MenuItem key={n} value={n}>Last {n} weeks</MenuItem>)}
             </Select>
           </Box>
+          {weeks !== result.weeks && <Typography role="status" variant="body2">
+            Loading {weeks} weeks. The figures below still cover {result.weeks} weeks.
+          </Typography>}
           <Funnel totals={data.totals} />
+          <Campaigns rows={data.campaigns} activity={data.campaignActivity} />
           <CourseActivity refresh={data} />
           <Onboarding report={data.onboarding} />
-          <TipSeries report={data.emails} weeks={weeks} />
+          <TipSeries report={data.emails} weeks={result.weeks} />
           {data.live && <Live live={data.live} />}
           <BySource subscriptions={data.subscriptions} rows={data.bySource} />
           <FoundUs totals={data.totals} rows={data.foundUsBySource} />
@@ -508,7 +528,6 @@ export default function Growth() {
           <AgentStarters totals={data.totals} byWeek={data.byWeek} />
           <PaidPrompts totals={data.totals} byWeek={data.byWeek} />
           <Paid totals={data.totals} bySource={data.bySource} byWeek={data.byWeek} />
-          <Campaigns rows={data.campaigns} />
           <Typography variant="caption" color="text.secondary">
             {STEPS.map((s) => `${SHORT[s]}: ${STEP_LABELS[s].toLowerCase()}`).join(' · ')}. Raw events are kept 90 days; the weekly counts hold no account ids.
           </Typography>

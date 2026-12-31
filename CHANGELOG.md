@@ -20,6 +20,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+In Growth, compare tagged campaigns by signups, hands-on edits, live collaboration
+or new Pro subscriptions. Switch to Facebook to see how individual posts did. Open
+a campaign to see how many of its signup accounts edited or shared a slate, including
+work they did as guests. This report uses existing Slatebox Cloud counts.
+
 ## [2.97.0] - 2026-12-31
 
 ### Highlights

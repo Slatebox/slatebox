@@ -59,6 +59,7 @@ test("admin.growth carries the live readout (the method the launch watch reads);
   assert.match(src, /const onboarding = signups && interestSummary\(signups\)/);
   assert.match(src, /return \{ on: true, emails, onboarding, \.\.\.summary, subscriptions, campaignActivity: activity, \.\.\.\(live && \{ live \}\), \.\.\.\(visibility && \{ visibility \}\) \}/);
   const page = app("imports/ui/pages/admin/Growth.jsx");
+  assert.match(page, /<Campaigns rows=\{data\.campaigns\} activity=\{data\.campaignActivity\} \/>/);
   assert.match(page, /<Onboarding report=\{data\.onboarding\} \/>/);
   assert.match(page, /Opens of others’ slates/);
   assert.match(page, /\{data\.live && <Live live=\{data\.live\} \/>\}/);

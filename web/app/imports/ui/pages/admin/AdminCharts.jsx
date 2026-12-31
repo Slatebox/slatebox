@@ -40,8 +40,8 @@ export function MetricSwitch({ label, options, value, onChange }) {
 
 export function Track({ percent, height = 7 }) {
   if (!Number.isFinite(percent)) return null
-  return <Box aria-hidden sx={{ overflow:'hidden', borderRadius:'4px', bgcolor:'action.hover', height }}>
-    <Box sx={theme=>({ ...ink(theme), height:'100%', borderRadius:'inherit' })} style={{ width: `${Math.max(0,Math.min(100,percent))}%` }} />
+  return <Box component="span" aria-hidden sx={{ display:'block', overflow:'hidden', borderRadius:'4px', bgcolor:'action.hover', height }}>
+    <Box component="span" sx={theme=>({ ...ink(theme), display:'block', height:'100%', borderRadius:'inherit' })} style={{ width: `${Math.max(0,Math.min(100,percent))}%` }} />
   </Box>
 }
 
