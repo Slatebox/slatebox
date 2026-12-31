@@ -137,8 +137,18 @@ test('with no agent for its cards it says so, and nothing is made', async () => 
   await assert.rejects(ask(COLUMNS), { error: 'ai-unavailable' })
   assert.deepEqual([(await slate()).creative, drafts], [undefined, []])
 })
+test('a board by its columns, of things only they have: their columns and no question back, and it says what its card is', async () => {
+  const { decided } = await import('../web/app/server/own-facts.mjs')
+  meteor.methods.set('workshops.draft', async () => { decided({ kind: 'missing', from: 'GitHub', say: 'The card is an example. Paste yours here.' }); return { ...structuredClone(DRAFT), cards: DRAFT.cards.slice(0, 1) } })
+  const shown = await ask('A board of our open GitHub issues with the columns To do, Doing and Done')
+  assert.equal(shown.reply, undefined, 'the board is made')
+  assert.deepEqual(shown.warnings, [{ rule: 'own_facts', words: 'The card is an example. Paste yours here.' }])
+  await call('nativeCanvas.land', 'share1', shown.id)
+  const { workshop } = (await slate()).creative.model
+  assert.deepEqual([workshop.lanes.map(({ label }) => label), workshop.cards.length], [['To do', 'Doing', 'Done'], 1])
+})
 test('Ask Slatebox takes that way for a slate of theirs, never for what a plan sends to be drawn', () => {
   const page = readFileSync('imports/ui/components/NativeCanvasConversation.jsx', 'utf8')
   assert.match(page, /!\(own && namedBoard\(board,message\)\) \? 'canvasConversation' : 'nativeCanvas'/)
-  assert.match(page, /made \|\| quiet \? 'canvasConversation' : methodsFor\(message,board,isOwner\)/)
+  assert.match(page, /made \|\| quiet \|\| answersIt\(openIn\(aiHistory\(\)\),message\) \? 'canvasConversation' : methodsFor\(message,board,isOwner\)/)
 })

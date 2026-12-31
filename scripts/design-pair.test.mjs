@@ -4,7 +4,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { applyPlanToJSON } from 'slateboxjs/operations'
-import { createDesigns, designContext as contextOf, designLines, designPages, designProblem, fitDesignPlan } from '../web/app/server/exec/design-draft.mjs'
+import { createDesigns, designContext as contextOf, designLines, designPages, designProblem, designSheets, fitDesignPlan } from '../web/app/server/exec/design-draft.mjs'
 import { ideaRequest } from '../web/app/server/design/idea.mjs'
 import { chatSystemPrompt } from '../web/app/server/methods/ai/exec-chat.mjs'
 import { designOf } from '../web/app/imports/api/common/design/request.mjs'
@@ -53,6 +53,17 @@ test('a flyer drawn small takes its own size, and the board beside it makes room
   assert.ok(at['lane-0'].xPos >= 816 + 40)
   assert.equal(at['lane-1'].xPos - at['lane-0'].xPos, 220)
   assert.equal(at['card-0-1'].yPos - at['card-0-0'].yPos, 80)
+})
+
+test('a flyer of two sides whose words were drawn on one of them is put right, and the board beside it goes onto neither', () => {
+  const design = contextOf(designOf('flyer'), 'Make a flyer, front and back, and a board with the jobs until then', null, NOW), [one, two] = design.pages
+  const side = (page, name, lines) => [add(page.id, '', page.x, page.y, page.width, page.height, { backgroundColor: '#fff3e0' }), ...lines.map((line, i) => add(`${name}-${i}`, line, one.x + 60, one.y + 60 + i * 200, page.width - 120, 160, { fontSize: 44 }))]
+  const sides = [...side(one, 'front', ['Our bakery is opening!', 'Saturday, May 8 at 9 am']), ...side(two, 'back', ['Free coffee until noon', '12 Mill Street'])]
+  const alone = putRight(sides, design).at, { at, fixed } = putRight([...sides, ...BOARD(one.x - 740)], design)
+  assert.ok(at['back-0'].xPos >= two.x, 'the back has its own words again')
+  for (const { ids: [id] } of sides) assert.deepEqual(box(at[id]), box(alone[id]), id)
+  for (const { ids: [id], x, y } of BOARD(one.x - 740)) assert.deepEqual([at[id].xPos, at[id].yPos], [x, y], `${id} was brought onto a side`)
+  assert.deepEqual(designSheets([fixed], null, design).flatMap(({ notes }) => notes).filter((id) => /^(?:board|lane|card)/.test(id)), [], 'and counts as part of neither')
 })
 
 test('lines between the notes of what stands beside a poster stay, those on the poster go', () => {
