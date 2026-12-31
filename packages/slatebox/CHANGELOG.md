@@ -13,6 +13,9 @@ release's highlights.
 
 ## [Unreleased]
 
+- New installs get Slatebox 2.99.0 (`ghcr.io/slatebox/slatebox@sha256:4d1b0876…`, built and signed by GitHub from the
+  v2.99.0 tag), in place of 2.97.0. Its settings and commands are the same.
+
 ### Fixed
 
 - `migrate` and `import` finish a move that stopped on its way live, instead of offering to discard it, and the report names the slates whose
