@@ -6,12 +6,35 @@ import { test } from 'node:test'
 import 'slateboxjs/workshops/behaviour'
 import { catalogPreset } from 'slateboxjs/catalog'
 import { validateWorkshop } from 'slateboxjs/workshops/model'
+import { firstTextPlan } from '../web/app/imports/api/common/first-slate.mjs'
+import { firstWorkshop } from '../web/app/server/first-slate-board.mjs'
 import * as laneChat from '../web/app/server/methods/lane-chat.mjs'
 import { moveAnywaySentence } from '../web/app/imports/api/common/move-anyway.mjs'
 
 const { prepareLaneReply } = laneChat, boardForAgent = (board) => laneChat.boardForAgent(board)
+const made = (words) => firstWorkshop(firstTextPlan(words), { today: '2026-12-31' }), steps = (board) => (board.behaviour?.rules ?? []).some((rule) => rule.kind === 'path')
 const ruled = () => { const board = catalogPreset('team-board'); board.cards = [{ id: 'hedge', label: 'cut the hedge', laneId: 'todo' }, { id: 'tulips', label: 'plant tulips', laneId: 'todo' }]; return validateWorkshop(board) }
 const said = (board, message, to = 'Done') => prepareLaneReply({ reply: 'Moved it.', commands: [`Move ${board.cards[0].label} to ${to}`] }, board, null, message)
+
+test('a board made from a plain list lets a card go straight to any column', () => {
+  for (const words of ['Garden board: cut the hedge, plant tulips, mend the fence', 'Aufgaben: Hecke schneiden, Tulpen setzen, Zaun reparieren', 'cut the hedge\nplant tulips\nmend the fence', 'Kanban for our team']) {
+    const board = made(words)
+    assert.equal(steps(board), false, words)
+    assert.equal(board.lanes.length > 2, true)
+    if (!board.cards.length) continue
+    const move = said(board, 'Move the first card to the last column', board.lanes.at(-1).label)
+    assert.equal(move.override, undefined, words)
+    assert.equal(move.workshop.cards[0].laneId, board.lanes.at(-1).id, words)
+  }
+  assert.equal(steps(catalogPreset('team-board')), true, 'the Team board of the library keeps its rule')
+})
+
+test('where their words ask for one column at a time, the rule stands; a task that says skip asks for nothing', () => {
+  for (const words of ['one column at a time', 'no skipping', 'don’t skip columns', 'ohne Spalten zu überspringen', 'keine Spalte überspringen', 'sin saltar columnas', 'une colonne à la fois', 'uma coluna de cada vez']) {
+    assert.equal(steps(made('Kanban board, ' + words + ': cut the hedge, plant tulips, mend the fence')), true, words)
+  }
+  for (const words of ['Don’t skip lunch, buy milk, call Ana', 'Garden board: write a step by step guide, plant tulips, skip the fair']) assert.equal(steps(made(words)), false, words)
+})
 
 test('the agent is given the rules in sentences, never as data', () => {
   const seen = boardForAgent(ruled()), text = JSON.stringify(seen)

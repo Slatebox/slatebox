@@ -42,12 +42,13 @@ const slug = (label, used) => {
   return id
 }
 
-/** A library preset with its lanes renamed or dropped, a lane's limit changed, and the plan's cards. */
-function presetBoard({ preset, lanes, capacity = {}, cards = [] }) {
+/** A library preset with its lanes renamed or dropped, a lane's limit changed, and the plan's cards. freeMoves: made from their words, and none of them asks for one column at a time, so a card goes to any column. */
+function presetBoard({ preset, lanes, capacity = {}, cards = [], freeMoves = false }) {
   const board = catalogPreset(preset)
   if (lanes) board.lanes = lanes.map(([id, label]) => ({ id, label }))
   const kept = new Set(board.lanes.map(lane => lane.id))
   board.behaviour.rules = board.behaviour.rules
+    .filter(rule => !(freeMoves && rule.kind === 'path' && rule.from === 'any'))
     .filter(rule => (rule.where === undefined || kept.has(rule.where)) && (rule.lane === undefined || kept.has(rule.lane)))
     .map(rule => rule.kind === 'capacity' && capacity[rule.where] ? { ...rule, max: capacity[rule.where] } : rule)
   const used = new Set(board.lanes.map(lane => lane.id))
