@@ -4,6 +4,7 @@
 // anything is sent, and charged once the picture is stored; a refusal, an outage, a service that never answers, an empty answer and
 // a picture nobody could store cost the person nothing. What they cost Slatebox stays on its own total.
 // Drawings, designs and the agent's notes ask no image service: their pictures are drawn by the agent (nothing-made.test.mjs) or found.
+import './fixtures/before-google-ends.mjs'
 import { meteor } from './meteor-stubs.mjs'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'

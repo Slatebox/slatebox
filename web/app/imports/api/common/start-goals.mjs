@@ -173,12 +173,13 @@ export function presentationDraw(brief) {
 /**
  * What Slatebox makes, as describe's index lists it (server/actions/client-render.mjs describeIndex, and the package's
  * port): each with the words a person says in Ask Slatebox and the methods an agent calls. A kind whose methods this
- * server does not list (infographics while they are off) is left out there.
+ * server does not list (infographics or designs while they are off) is left out there.
  */
 export const MAKES = Object.freeze([
   Object.freeze({ id: 'diagram', label: 'Draw a diagram, flow or mind map', say: 'Draw our onboarding flow', methods: Object.freeze(['slates.create', 'slates.applyOperations']) }),
   Object.freeze({ id: 'board', label: 'Run a board (retro, plan, decision)', say: 'Add a retro', methods: Object.freeze(['components.list', 'slates.applyOperations']) }),
   Object.freeze({ id: 'infographic', label: 'Make an infographic (one-pager, poster, fact sheet)', say: 'Make an infographic about remote work', methods: Object.freeze(['infographics.create']) }),
+  Object.freeze({ id: 'design', label: 'Design a page to print or send (flyer, invitation, newsletter, resume, menu, certificate, business card)', say: 'Make a flyer for our open day on October 3', methods: Object.freeze(['designs.starters', 'designs.start', 'designs.check']) }),
   Object.freeze({ id: 'presentation', label: 'Make a presentation (slides, deck)', say: 'Make a presentation about our Q3 plan', methods: Object.freeze(['slates.applyOperations', 'presentations.create']) }),
   Object.freeze({ id: 'course', label: 'Build a course', say: 'Make a course about photosynthesis', methods: Object.freeze(['courses.build.start']) }),
 ])

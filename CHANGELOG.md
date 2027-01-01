@@ -20,6 +20,16 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Fixed
+
+- A presentation with sound stays at the second that is on screen when you turn your phone or stop it. On a busy device, whose sound had
+  stood still for half a second or more, it could go back by as much.
+
+### Changed
+
+- Agents that ask Slatebox what it makes are told about designs too: flyers, invitations, newsletters, resumes, menus, certificates and
+  business cards, with the methods that make them.
+
 ## [2.102.0] - 2026-12-31
 
 ### Highlights

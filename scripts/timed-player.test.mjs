@@ -401,6 +401,41 @@ test('with sound that is heard late no picture goes back, from the start, after 
   }
 })
 
+// Red once more on a busy machine (2026-12-31): 4.9001 became 4.4, and 0.45 s on it read 4.855. The sound card had stood still for half a
+// second while the picture after a jump was drawn, and that long the picture was not asked to wait.
+test('a sound card that stands still for a moment takes no picture back: played, stopped, turned or in full screen it is where it was', slow, async () => {
+  for (const way of ['turn', 'full']) for (const stop of [false, true]) {
+    const tab = await site.page({ viewport: { width: 390, height: 700 } }), where = `${way}, ${stop ? 'stopped' : 'played'}`
+    // (with music, so that something is heard at every second of it)
+    const row = madeRow(); row.timetable.music = rowOf().timetable.music
+    await open(tab, row); await start(tab); await wait(300)
+    await tab.evaluate(() => {
+      window.back = []
+      let last = 0
+      const look = () => { const t = window.second(), up = document.querySelector('[data-play]:not(:disabled)'); if (up && t < last - 0.001) window.back.push([last, t]); if (up) last = t; requestAnimationFrame(look) }
+      requestAnimationFrame(look)
+    })
+    // (in one breath: the card stops before anything of the new second is heard)
+    assert.equal(await tab.evaluate(async () => {
+      const line = document.querySelector('.sbt-time'), { card } = window
+      window.back.length = 0; line.step = 'any'
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(line, '4.4'); line.dispatchEvent(new Event('input', { bubbles: true }))
+      await card.suspend(); await new Promise((done) => { setTimeout(done, 700) }); await card.resume()
+      return card.state
+    }), 'running', where)
+    await wait(30); if (stop) await tab.keyboard.press('k')
+    const held = await second(tab); assert.ok(held > 4.9, `${where}: ${held}`)
+    if (way === 'turn') { await tab.setViewportSize({ width: 700, height: 390 }); await wait(700); await tab.setViewportSize({ width: 390, height: 700 }) }
+    else { await tab.keyboard.press('f'); await tab.waitForFunction(() => document.fullscreenElement, null, { timeout: 5000 }); await wait(700); await tab.keyboard.press('f'); await tab.waitForFunction(() => !document.fullscreenElement, null, { timeout: 5000 }) }
+    await wait(400); await tab.waitForFunction(() => document.querySelector('[data-play]:not(:disabled)'), null, { timeout: 30000 }); await wait(700)
+    const now = await second(tab)
+    assert.deepEqual(await tab.evaluate(() => window.back), [], where); assert.ok(stop ? now === held : now > held, `${where}: ${held} became ${now}`); assert.equal(await plays(tab), !stop, where)
+    // and the sound goes on from the second that is on screen (sound.mjs: 0.06 s on, by when it is heard, and further where the card was slow to wake)
+    if (stop) { await tab.evaluate(() => { window.sounds.length = 0 }); await tab.keyboard.press('k'); await tab.waitForFunction(() => window.sounds.some((one) => one.loop), null, { timeout: 20000 }); const from = await tab.evaluate(() => window.sounds.find((one) => one.loop).offset); assert.ok(from > held + 0.04 && from < held + 2, `${where}: held at ${held}, its sound from ${from}`) }
+    await tab.context().close()
+  }
+})
+
 test('silenced, it stays silent when the phone is turned, and is so from the start for somebody who silenced it before', slow, async () => {
   const says = (tab) => tab.locator('.sbt').getByRole('button', { name: 'Sound' }).getAttribute('aria-pressed'), loud = (tab) => tab.evaluate(() => (window.sounds ?? []).filter((one) => one.loop && !one.stopped).length)
   const tab = await site.page({ viewport: { width: 390, height: 700 } }); await open(tab, madeRow()); await start(tab); await tab.keyboard.press('m'); assert.equal(await says(tab), 'false')

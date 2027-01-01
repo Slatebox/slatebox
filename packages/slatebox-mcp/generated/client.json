@@ -168,6 +168,16 @@
       ]
     },
     {
+      "id": "design",
+      "label": "Design a page to print or send (flyer, invitation, newsletter, resume, menu, certificate, business card)",
+      "say": "Make a flyer for our open day on October 3",
+      "methods": [
+        "designs.starters",
+        "designs.start",
+        "designs.check"
+      ]
+    },
+    {
       "id": "presentation",
       "label": "Make a presentation (slides, deck)",
       "say": "Make a presentation about our Q3 plan",

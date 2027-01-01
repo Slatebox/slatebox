@@ -2,6 +2,7 @@
 // no charge). One that can't be saved leaves nobody with a picture: neither its plan, nor its pictures, nor the searches for them are
 // charged, and the words say so. Through the app's own method and the real meter: only the model, the image service, Google and the store
 // are stand-ins.
+import './fixtures/before-google-ends.mjs'
 import { meteor } from './meteor-stubs.mjs'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'

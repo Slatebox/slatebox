@@ -1,6 +1,7 @@
 // The searches that ask another company (pictures, icons from The Noun Project, a course's web search) and the picture maker
 // never carry a student account's words, nor those of a class's member or a guest on a class's slate: one test for each door, each run as the server runs it with
 // the outside service counted, so a refusal that comes after the request would show. Built-in icons stay for everyone.
+import './fixtures/before-google-ends.mjs'
 import assert from 'node:assert/strict'
 import { createCanvasConversation, sessionPrincipal } from '../web/app/server/exec/conversation.mjs'
 import { renderExecTool } from '../web/app/server/actions/client-render.mjs'

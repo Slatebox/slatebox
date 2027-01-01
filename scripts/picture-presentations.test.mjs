@@ -2,6 +2,7 @@
 // asks for them in plain words, or the operator turned them on for every presentation (pictureSearch.presentations). Each way one
 // is planned: Present, Present again, a refinement, Ask Slatebox's own, an agent's create_presentation. Without either: no search at
 // Google, none in the open collections, none generated. Pictures it already had stay.
+import './fixtures/before-google-ends.mjs'
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
 import { meteor } from './meteor-stubs.mjs'

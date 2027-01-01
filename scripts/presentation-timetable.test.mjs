@@ -222,7 +222,8 @@ test('a slow machine leaves pictures out, never the beat, and no picture goes ba
 
 // Red on a busy machine as a phone was turned (2026-12-30): 4.904 became 4.839. The sound was late, and the picture went back to it.
 test('sound that comes late is waited for: no picture goes back, and then it is where the sound is', () => {
-  for (const late of [0.09, 0.2, 0.3, 0.45]) {
+  // (half a second and more: a busy machine drew the first picture after a jump for so long, and its sound had stood still meanwhile)
+  for (const late of [0.09, 0.2, 0.3, 0.45, 0.55, 1.2]) {
     let page = 0
     // (nothing is heard until then, and from then on it is that much behind)
     const heard = (ms) => (ms / 1000 > late ? ms / 1000 - late : null), clock = createClock({ now: () => page, heard }), seen = []
@@ -236,6 +237,17 @@ test('sound that comes late is waited for: no picture goes back, and then it is 
   let page = 0, behind = 0
   const clock = createClock({ now: () => page, heard: (ms) => ms / 1000 - behind }); clock.go(0); page = 5000; assert.equal(clock.read(), 5)
   behind = 2; page = 5016; assert.ok(Math.abs(clock.read() - 3.016) < 1e-9)
+})
+
+test('left, the second is never before the picture on screen, however far behind its sound is', () => {
+  for (const gone of [0.05, 0.4, 0.6, 2]) for (const way of ['hold', 'left']) {
+    let page = 0, behind = 0
+    const clock = createClock({ now: () => page, heard: (ms) => ms / 1000 - behind }); clock.go(0); page = 5000
+    // (drawn for the moment it is seen, a little ahead of now)
+    const drawn = clock.read(page + 30)
+    behind = gone; page = 5010
+    assert.equal(clock[way](), drawn, `${way}, its sound ${gone} s behind`); assert.equal(clock[way](), drawn, 'and asked again')
+  }
 })
 
 test('sound begins at the second it was asked for, and where the picture is only when the card was slow to wake', async () => {

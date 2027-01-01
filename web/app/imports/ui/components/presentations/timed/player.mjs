@@ -44,7 +44,7 @@ export function createPlayer({ stage, film, win = window, tell = () => {}, onTim
   }
 
   const api = {
-    state: () => ({ ...state }), second: () => clock.read(),
+    state: () => ({ ...state }), second: () => clock.left(),
     async play() {
       if (closed || clock.running || coming) return
       wake()
