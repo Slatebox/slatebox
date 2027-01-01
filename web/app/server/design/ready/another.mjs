@@ -8,6 +8,7 @@
 //   takenApart(words, entries, { printed, own })     { words, things, gone }: what is left for the page, the names for the reply, what went
 //   withoutIts(content, family, gone, rest)          { content, off }: the page's own parts without what speaks of it, and what was cut from each
 //   bothWays(off, gone, things)                      what was cut and the agent had written of their words all the same: the reply names it
+//   speaksOf(told)                                   { some, only }: whether a drawn text speaks of it, and of nothing else
 //   saysMore(words, placed)                          whether a request says more than a page by rule has sure places for
 import { AND_MORE, PAID, REACH, forGuests, inTheFood, piecesAt } from '../../../imports/api/common/make/pair.mjs'
 import { tokensOf } from '../words.mjs'
@@ -134,10 +135,19 @@ export function withoutIts(content, family, gone, left) {
   return { content: without(out, [], family), off }
 }
 
-/** What was cut of a line that was made of their words alone and does not say the other thing's own name: the mark and the page were of two minds about it. */
+/** Their own pieces of the mark that a line cut from the page spoke of, where neither says the other thing's own name: the agent had it on the page and among the other thing's words. */
 export function bothWays(off, gone, things) {
-  const its = tokensOf(plain(gone.join('\n'))), names = tokensOf(plain(things.join('\n'))).filter((word) => word.length > 3)
-  return off.flatMap(({ cut }) => cut).filter((text) => { const own = tokensOf(plain(text)).filter((word) => word.length > 2 || /\d/.test(word)); return own.length > 0 && own.every((word) => its.some((one) => near(one, word))) && !own.some((word) => names.some((one) => near(one, word))) })
+  const names = tokensOf(plain(things.join('\n'))).filter((word) => word.length > 3), named = (text) => tokensOf(plain(text)).some((word) => names.some((one) => near(one, word)))
+  const counts = countsIn(gone.join('\n')), pieces = gone.flatMap((text) => piecesAt(text)).map(({ text }) => text.replace(JOINS, '').trim().replace(/[.!?,;:]+$/, '')).filter((text) => text && !named(text))
+  const lines = off.flatMap(({ cut }) => cut).filter((text) => !named(text)).map((text) => tokensOf(plain(text)).filter(counts))
+  return [...new Set(pieces.filter((piece) => tokensOf(plain(piece)).some((word) => counts(word) && lines.some((line) => line.some((one) => near(one, word))))))]
+}
+
+/** For what was drawn: some, whether a text speaks of the other thing, and only, whether it says nothing else. told: what takenApart gave. */
+export function speaksOf({ words, things, gone }) {
+  const counts = countsIn(gone.join('\n')), may = tokensOf(plain(words)), all = tokensOf(plain([...gone, ...things].join('\n'))), its = tokensOf(plain(gone.join('\n'))).filter((word) => counts(word) && !may.some((one) => near(one, word)))
+  const some = (text) => tokensOf(plain(text)).some((word) => its.some((one) => near(one, word)))
+  return { some, only: (text) => Boolean(text) && some(text) && tokensOf(plain(text)).every((word) => !(word.length > 2 || /\d/.test(word)) || all.some((one) => near(one, word))) }
 }
 
 /** Whether a request by rule says more than what the page has sure places for: then somebody is asked whether it belongs to another thing. placed: what those places hold. */

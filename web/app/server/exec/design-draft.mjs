@@ -32,6 +32,8 @@ import { applyPlanToJSON, notePos } from 'slateboxjs/operations'
 import { briefTurns, dateLine, designOf, designSpec, sizeAsked } from '../../imports/api/common/design/request.mjs'
 import { givesWords } from '../../imports/api/common/design/pages-asked.mjs'
 import { exactCheck } from './design-words.mjs'
+import { speaksOf, takenApart } from '../design/ready/another.mjs'
+import { monthsIn, weekdaysIn } from '../design/given.mjs'
 import { tokensOf } from '../design/words.mjs'
 import { ogCardMeasure } from '../methods/presentationCard.mjs'
 import { textArea } from '../../imports/api/common/architecture/geometry.mjs'
@@ -312,26 +314,37 @@ function pagesOf(nodes, design = null) {
   return best && holds(best) >= Math.max(2, all.length * 0.6) ? [best] : []
 }
 const ITS_PAGE = /^design-page(?:-of\d+)?(?:-(?:\d{1,3}|[a-z]))?$/i
-/** The words that only the other thing has, as the agent that drew it says which they are; only what stands in the request counts. */
-function othersWords(design) {
-  const words = String(design?.words ?? ''), flat = (text) => tokensOf(text).join(' '), named = (Array.isArray(design?.another) ? design.another : []).map((one) => String(one?.words ?? '')).filter((one) => flat(one) && ` ${flat(words)} `.includes(` ${flat(one)} `))
-  const rest = named.reduce((left, one) => left.replace(` ${flat(one)} `, ' '), ` ${flat(words)} `), on = new Set(tokensOf(rest))
-  return new Set(named.flatMap((one) => tokensOf(one)).filter((word) => (word.length > 2 || /\d/.test(word)) && !on.has(word)))
-}
 /**
  * What was drawn beside the pages and is no part of them: a board, a plan or a list they asked for as well, by its notes' ids. A page
  * used to take it in as if its words had run over: the flyer shrank to half its width with a tiny board on it (TEST, 2026-12-31).
  * Only where something else was asked for (by their words, or as the agent that drew it says: design.another), or a board's own columns stand there: words of the design itself are never left off its page,
  * wherever they were drawn. It stands clear of every page and of all that touches one, three notes with words at least. What hangs
  * together under a page is that page's words run over, also with a board beside it, unless it is headed as work, has a board's columns or
- * is made of cards: three with a ground of their own side by side.
+ * is made of cards: three with a ground of their own side by side. What holds nothing but words of the other thing, as the agent says which those are,
+ * is none of a page wherever it was drawn: beside it, touching it or under it. What was drawn on the page leaves it only when it stands beside it as
+ * well, or when nothing of the other thing was drawn beside it, and then never a day, an hour or a price, nor what they said in a later sentence.
  */
+/** Whether some words are a day, an hour or a price and nothing else. */
+const onlyWhen = (text) => /\d/.test(text) && tokensOf(text).filter((word) => word.length > 2 && !/\d/.test(word) && !/^(?:uhr|euros?|dollars?)$/.test(word)).length <= monthsIn(text).length + weekdaysIn(text).length
 function apartFrom(nodes, design) {
   const pages = pagesOf(nodes ?? [], design), taken = new Set(pages.map(({ node }) => node))
   if (!pages.length) return new Set()
   const near = 0.05 * Math.min(...pages.map(({ box }) => Math.min(box.width, box.height)))
   const meets = (a, b) => a.x - near < b.x + b.width && b.x - near < a.x + a.width && a.y - near < b.y + b.height && b.y - near < a.y + a.height
-  let left = (nodes ?? []).filter((node) => !taken.has(node)).map((node) => ({ node, box: boxOf(node) })).filter((n) => n.box)
+  const all = (nodes ?? []).filter((node) => !taken.has(node)).map((node) => ({ node, box: boxOf(node) })).filter((n) => n.box)
+  const told = design.another?.length ? takenApart(design.words, design.another) : null, marked = told?.gone.length ? speaksOf(told) : null
+  const its = new Set(all.filter(({ node }) => marked?.only(wordsOf(node))))
+  if (its.size) {
+    // (the mark may reach too far, and a poster without its day is none)
+    const inside = ({ box }) => pages.some(({ box: page }) => box.x + box.width / 2 > page.x && box.x + box.width / 2 < page.x + page.width && box.y + box.height / 2 > page.y && box.y + box.height / 2 < page.y + page.height)
+    const beside = [...its].filter((n) => !inside(n)), says = speaksOf({ ...told, gone: beside.length ? beside.map(({ node }) => wordsOf(node)) : told.gone.map((text) => text.split(/[.!?](?=\s)|\n/)[0]), things: beside.length ? [] : told.things })
+    for (const n of its) if (inside(n) && (!says.only(wordsOf(n.node)) || (!beside.length && onlyWhen(wordsOf(n.node))))) its.delete(n)
+  }
+  // (and the ground under them, where no other words stand on it)
+  const on = (ground, { box }) => box.x + box.width / 2 > ground.x && box.x + box.width / 2 < ground.x + ground.width && box.y + box.height / 2 > ground.y && box.y + box.height / 2 < ground.y + ground.height
+  for (const one of its.size ? all.filter(({ node }) => !wordsOf(node)) : []) { const held = all.filter((n) => wordsOf(n.node) && on(one.box, n)); if (held.length && held.every((n) => its.has(n))) its.add(one) }
+  const ids = (list) => new Set(list.map(({ node }) => node.options.id))
+  let left = all.filter((n) => !its.has(n))
   for (let reached = pages.map(({ box }) => box); reached.length;) {
     const [on, off] = [left.filter((n) => reached.some((box) => meets(n.box, box))), left.filter((n) => !reached.some((box) => meets(n.box, box)))]
     reached = on.map(({ box }) => box)
@@ -339,19 +352,18 @@ function apartFrom(nodes, design) {
   }
   const worded = (list) => list.filter(({ node }) => wordsOf(node)), said = (list) => worded(list).map(({ node }) => wordsOf(node).trim())
   const columns = (list) => new Set(said(list).map((words) => words.toLowerCase()).filter((words) => COLUMN.test(words))).size > 1
-  const other = othersWords(design)
-  if (!(design.apart || columns(left) || other.size || workToo(design.words))) return new Set()
+  const surely = design.apart || columns(left) || workToo(design.words)
+  if (!surely && !marked) return new Set()
   const groups = []
   for (const n of left) { const its = groups.filter((group) => group.some(({ box }) => meets(n.box, box))); for (const group of its) groups.splice(groups.indexOf(group), 1); groups.push([n, ...its.flat()]) }
   const under = (group) => pages.some(({ box: page }) => { const x = Math.min(...group.map(({ box }) => box.x)), end = Math.max(...group.map(({ box }) => box.x + box.width)); return group.every(({ box }) => box.y >= page.y + page.height) && (x + end) / 2 > page.x && (x + end) / 2 < page.x + page.width })
   const headed = (group) => namesWork(said([...group].sort((a, b) => a.box.y - b.box.y || a.box.x - b.box.x))[0])
   const filled = ({ node: { options: o } }) => rgb(o.backgroundColor) && Number(o.opacity ?? 1) > 0, level = (a, b) => a.y < b.y + b.height / 2 && b.y < a.y + a.height / 2 && (a.x + a.width <= b.x || b.x + b.width <= a.x)
   const cards = (group) => { const its = worded(group).filter(filled); return its.some((a) => its.filter((b) => level(a.box, b.box)).length > 1) }
-  const speaks = (group) => said(group).some((words) => tokensOf(words).some((word) => other.has(word)))
-  left = groups.filter((group) => !under(group) || columns(group) || headed(group) || cards(group)).flat()
-  // (two notes are enough where they speak of the very thing that was asked for: "Budget" and its sum)
-  if (worded(left).length < (groups.some(speaks) ? 1 : 3)) return new Set()
-  return new Set(left.map(({ node }) => node.options.id))
+  // (what hangs together with words of the other thing is of it; the rest is the page's own, unless it would be a board without any word of the agent)
+  const speaks = (group) => Boolean(marked) && said(group).some(marked.some), beside = groups.filter(speaks).flat()
+  left = surely ? groups.filter((group) => !speaks(group) && (!under(group) || columns(group) || headed(group) || cards(group))).flat() : []
+  return ids([...its, ...beside, ...(worded([...left, ...its, ...beside]).length < 3 ? [] : left)])
 }
 const ratioOf = ({ width, height }) => width / height
 /** A page keeps its shape when they gave a size, and when the kind has only one (a story fills a phone). */

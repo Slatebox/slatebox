@@ -307,7 +307,8 @@ const TO_COME = /(?<!\p{L})(?:entry|admission|tickets?|(?:per|a) (?:person|head|
 const WHO_COMES = /(?<!\p{L})(?:welcome|allowed|adults only|members only|ages? \d+|willkommen|erlaubt|bienvenid\p{L}*|permitid\p{L}*|bienvenue?s?|admis\p{L}*|benvenut\p{L}*|ammess\p{L}*|bem-vind\p{L}*)(?!\p{L})/iu
 const bare = (piece) => piece.replace(new RegExp(`^(?:[\\s,;:–—-]|(?:${JOINED})(?!\\p{L}))+`, 'iu'), '').replace(/[\s.!?;,]+$/, ''), opens = (re, text) => re.exec(text)?.index === 0, closes = (re, text) => { const found = re.exec(text); return Boolean(found) && found.index + found[0].length === text.length }
 /** What is in the food, whoever it was said to. */
-export const inTheFood = (piece) => ALLERGY.test(piece) || (FOOD.test(piece) && SAYS.test(piece))
+const WHAT_IS_IN = /(?<!\p{L})(?:contain(?:s|ing)?|enth(?:ält|aelt|alten)|contienen?|contient|contiennent|cont[ée]m|contêm|contengono|contenente)\s+\p{L}/iu, NONE_OF = /(?<!\p{L})(?:glut|la[ck]tos|lattos)/iu
+export const inTheFood = (piece) => ALLERGY.test(piece) || WHAT_IS_IN.test(piece) || NONE_OF.test(piece) || (FOOD.test(piece) && SAYS.test(piece))
 /** What a reader of the page has to know: what is in the food, how to reach the host, what a guest pays, who may come. Said to readers, "call 555-0142", "entry $5": "Ann sells entry tickets, $5" is somebody's job. */
 export const forGuests = (piece) => { const text = bare(piece); return inTheFood(piece) || (REACH.test(text) && opens(TO_CALL, text)) || (PAID.test(text) && /\d/.test(text) && (opens(TO_COME, text) || closes(TO_COME, text))) || closes(WHO_COMES, text) }
 /** A text in its pieces, each with where it begins and ends: cut at a comma, a colon, a full stop, "and". */

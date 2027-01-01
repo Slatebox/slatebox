@@ -40,7 +40,7 @@ test('an entry counts only in the very words of the request, and never empties t
 })
 
 test('what a reader has to know is never taken off by it: food and allergies, whom to call, what a guest pays, who may come', () => {
-  for (const line of ['everything contains nuts', 'alles enthält Nüsse', 'allergies to Ann by May 1', 'call Ann 612-555-0142', 'entry $5', 'Eintritt 5 Euro', '8 euros par personne', 'dogs welcome', 'adults only']) {
+  for (const line of ['everything contains nuts', 'tutto contiene noci', 'tudo contém nozes', 'contient des fruits à coque', 'senza glutine', 'sin gluten', 'alles enthält Nüsse', 'allergies to Ann by May 1', 'call Ann 612-555-0142', 'entry $5', 'Eintritt 5 Euro', '8 euros par personne', 'dogs welcome', 'adults only']) {
     const said = `A flyer for the bake sale on May 8 and a task board for the team, ${line}`, its = apart(said, `and a task board for the team, ${line}`)
     assert.ok(its.words.includes(line), `${line}: ${its.words}`); assert.doesNotMatch(its.words, /task board/); assert.equal(its.things.length, 1)
   }
@@ -108,7 +108,7 @@ test('a phone tree, a helper by the name of a duty and the sums of a budget stay
   for (const [entry, off] of [
     ['and a phone tree: call Ann 612-555-0111, then call Joe 612-555-0122', /555/], ['and for the crew who to reach: call Ann 612-555-0111, text Joe 612-555-0122', /555/],
     ['and for us what it all comes to: boats $200, printing tickets $40, snacks $60', /\$|tickets/], ['and a rota: Ben gate, Ann welcome table', /Ann|welcome/],
-    ['und eine Telefonkette: Heike anrufen 0171 5550111', /0171/], ['und ein Kassenplan: Jan Tür, Lena Eintritt 5 Euro kassieren', /Lena|Euro/],
+    ['and a packing list: lids Ben, containers Ann', /Ann|Ben|containers/], ['und eine Telefonkette: Heike anrufen 0171 5550111', /0171/], ['und ein Kassenplan: Jan Tür, Lena Eintritt 5 Euro kassieren', /Lena|Euro/],
   ]) { const its = apart(`Poster for the paddle on October 23, Mill Pond ${entry}`, entry); assert.equal(its.gone.length, 1, entry); assert.doesNotMatch(its.words, off, entry) }
   // between its entries a line is the other thing's, whatever it says; what is in the food is the page's wherever it stands
   const between = apart('Poster for the paddle on October 23, Mill Pond, and a plan: Ann gate, call 612-555-0199, the soup contains nuts, Ben canoes', 'and a plan: Ann gate, call 612-555-0199, the soup contains nuts, Ben canoes').words
@@ -141,8 +141,12 @@ test('a line the agent wrote and also marked is cut and named, and so is nothing
   const told = `${one.page}\n${one.left.join('\n')}`
   for (const line of [/no alcohol/i, /bring a flashlight/i]) assert.match(told, line)
   assert.match(one.page, /Come and paddle/, '"and" is no word of the plan'); assert.doesNotMatch(told, /Ann|Ben|canoes/)
+  // in words of the agent's own it is named all the same, as they wrote it
+  const reworded = await made(said, { fill: { another: [{ called: 'a plan of who stands where', words: said.slice(said.indexOf('and for the crew')) }], words: { title: 'Moonlight paddle', day: 'October 23', time: '6 pm', place: 'Mill Pond', what: [{ text: 'Please leave alcohol at home' }, { text: 'Bring your own flashlight' }] } } })
+  const all = `${reworded.page}\n${reworded.left.join('\n')}`
+  assert.match(all, /alcohol/); assert.match(all, /flashlight/); assert.doesNotMatch(all, /Ann|Ben/)
   // what today's list had cut is named once, by the agent's name
-  const twice = await made('Poster for the paddle on October 23 at 6 pm, Mill Pond, and a shift plan: Ann gate, Ben canoes', { fill: { another: [{ called: 'a shift plan', words: 'Ann gate' }], words: { title: 'Paddle', day: 'October 23', time: '6 pm', place: 'Mill Pond' } } })
+  const twice = await made('Poster for the paddle on October 23 at 6 pm, Mill Pond, and a shift plan: Ann gate, Ben canoes. For the crew also who drives: Joe', { fill: { another: [{ called: 'a shift plan', words: 'For the crew also who drives: Joe' }], words: { title: 'Paddle', day: 'October 23', time: '6 pm', place: 'Mill Pond' } } })
   assert.equal(twice.reply.match(/shift plan/g).length, 1, twice.reply)
 })
 
@@ -156,6 +160,25 @@ test('what the agent drew beside the page stays beside it, also in words no list
   const alone = fitted(said, PAGE), both = fitted(said, [...PAGE, ...plan], { another: [{ called: 'un piano dei turni', words: 'Ci serve anche un piano dei turni: Marco sabato, Elena domenica' }] })
   for (const id of ['t', 'a', 'b']) assert.ok(clear(both, id), id)
   for (const id of ['head', 'day', 'place']) assert.deepEqual([both[id].xPos, both[id].width, both[id].fontSize], [alone[id].xPos, alone[id].width, alone[id].fontSize], id)
+  // a line of the page that ran out beside it comes back onto it, also then
+  const ran = fitted(said, [...PAGE, add('gift', 'Senza regali', -400, 300, 340, 60), ...plan], { another: [{ called: 'un piano dei turni', words: 'Ci serve anche un piano dei turni: Marco sabato, Elena domenica' }] })
+  assert.ok(ran.gift.xPos >= ran['design-page'].xPos && clear(ran, 't'))
+  // drawn under the page it stays under it
+  const below = plan.map((op, i) => ({ ...op, x: 30, y: 760 + i * 80 })), low = fitted(said, [...PAGE, ...below], { another: [{ called: 'un piano dei turni', words: 'Ci serve anche un piano dei turni: Marco sabato, Elena domenica' }] })
+  for (const id of ['t', 'a', 'b']) assert.ok(low[id].yPos >= low['design-page'].yPos + low['design-page'].height, id)
+  // touching the page, and on it: none of it stays there, the ground under it goes with it, and it can be read beside the page
+  const another = [{ called: 'un piano dei turni', words: 'Ci serve anche un piano dei turni: Marco sabato, Elena domenica' }], ground = add('ground', '', 20, 480, 440, 170, { backgroundColor: '#2b1a12' })
+  const close = fitted(said, [...PAGE, ...plan.map((op) => ({ ...op, x: 495 }))], { another }), onIt = fitted(said, [...PAGE, ground, add('a', 'Marco, sabato', 30, 500, 420, 50, { foregroundColor: '#ffffff' }), add('b', 'Elena, domenica', 30, 560, 420, 50, { foregroundColor: '#ffffff' })], { another })
+  for (const id of ['t', 'a', 'b']) assert.ok(clear(close, id), `close: ${id}`)
+  for (const id of ['ground', 'a', 'b']) assert.ok(clear(onIt, id), `on it: ${id}`)
+  for (const at of [close, onIt]) for (const id of ['head', 'day', 'place']) assert.deepEqual([at[id].xPos, at[id].yPos, at[id].width], [alone[id].xPos, alone[id].yPos, alone[id].width], id)
+  // a mark that reaches too far takes nothing off a page that was drawn rightly, and never its day, its hour or its place
+  const far = 'Invito al battesimo di Sofia. Ci serve anche un piano dei turni: Marco sabato, Elena domenica. Si comincia il 13 giugno alle 11, chiesa di Santa Chiara', wide = [{ called: 'un piano dei turni', words: far.slice(far.indexOf('Ci serve')) }]
+  const two2 = [add('a', 'Marco, sabato', 30, 500, 420, 50), add('b', 'Elena, domenica', 30, 560, 420, 50)]
+  for (const extra of [plan, two2]) { const at = fitted(far, [...PAGE, ...extra], { another: wide }); for (const id of ['day', 'place']) assert.ok(!clear(at, id), id); for (const id of ['a', 'b']) assert.ok(clear(at, id), id) }
+  // what a reader has to know stays on the page, whatever was marked
+  const nuts = fitted(`${said}, tutto contiene noci`, [...PAGE, add('nuts', 'Tutto contiene noci', 30, 560, 420, 50)], { another: [{ called: 'un piano dei turni', words: 'Ci serve anche un piano dei turni: Marco sabato, Elena domenica, tutto contiene noci' }] })
+  assert.ok(!clear(nuts, 'nuts'))
   // its word counts only when it stands in the request
   const loose = 'Invito al battesimo di Sofia, 13 giugno alle 11, chiesa di Santa Chiara e chi porta cosa Marco vino Elena pane', two = [add('a', 'Marco vino', 560, 80, 340, 60), add('b', 'Elena pane', 560, 160, 340, 60)]
   const told = fitted(loose, [...PAGE, ...two], { another: [{ called: 'chi porta cosa', words: 'e chi porta cosa Marco vino Elena pane' }] })
