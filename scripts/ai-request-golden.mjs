@@ -468,12 +468,13 @@ async function recordPure({ shapes, execChat, teammate, refine, manifest, execTo
     out['design:ideaRetry'] = clone(askIdeas({ ...idea, retry: { answer: '{"words":[]}', problems: ['there are no words: cut what they gave into pieces'] } }))
     out['design:ideaAgain'] = clone(askIdeas({ ...idea, again: [{ idea: 'A loaf', seen: ['nobody can tell what is drawn'] }] }))
     // a page from a finished template (server/design/ready/ask.mjs): its words, one second call, and the reading of each sentence
-    const { askFill, askMend, askCheck, askMay } = designFill ?? {}
+    const { askFill, askMend, askCheck, askMay, askApart } = designFill ?? {}
     const paper = { design: { ...design, id: 'document', label: 'newsletter', known: 'a newsletter for my church', page: { ...design.page, width: 816, height: 1056, said: '816 x 1056 px (letter, 8.5 x 11 in)' } }, kind: { id: 'newsletter', name: 'newsletter' }, now: new Date('2026-12-26T12:00:00Z'), offered: [{ id: 'news/hillside', is: 'A newsletter under a drawn hillside.', good: 'churches, schools', scenes: { snow: {} } }] }
     out['design:fill'] = clone(askFill({ ...paper, family: 'news', maxTokens: 7000 }))
     out['design:fillEarlier'] = clone(askFill({ ...paper, design: { ...paper.design, words: 'make a newsletter with that', turns: ['make a newsletter with that'], known: '', gave: { files: '', earlier: ['Our garden club has its seed swap on Saturday, March 13', '2 pm in the Hollis library'], site: '', slate: [], told: '' } }, family: 'news', maxTokens: 7000 }))
     out['design:fillMend'] = clone(askMend({ design: paper.design, content: { name: 'The Letter' }, bad: [{ part: 'lead.body', text: 'About 200 came.', why: '200 is no number of theirs' }], missing: [{ said: '9 am' }], maxTokens: 3000 }))
     out['design:fillCheck'] = clone(askCheck({ design: paper.design, kind: paper.kind, lines: [{ n: 1, part: 'lead.body', text: 'Bring a friend.' }, { n: 2, part: 'lead.body', text: 'Thank you to all who set out chairs.' }], page: ['Chili cook-off', 'Bring a friend.'], maxTokens: 4000 }))
+    if (askApart) out['design:apart'] = clone(askApart({ design: { words: 'Poster for the lantern walk on October 23 at 6 pm, and on top of that a shift plan: Ann gate, Ben lanterns' }, kind: { id: 'poster', name: 'poster' }, maxTokens: 3000 }))
     if (askMay) out['design:mayStand'] = clone(askMay({ values: [{ value: '555-0133', sort: 'number' }], messages: ['Chili cook-off on Friday, call me at 555-0133', 'nobody needs my number on there'], maxTokens: 2000 }))
     out['design:rough'] = clone(askDrawing({ ...drawing, task: 'rough' }))
     out['design:roughRetry'] = clone(askDrawing({ ...drawing, task: 'rough', retry: { problem: 'the drawing stops before its end' } }))

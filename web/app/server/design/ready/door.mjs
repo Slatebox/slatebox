@@ -68,9 +68,11 @@ function asksForIt(words, title) {
   return tokensOf(unasked(before)).every((word) => word.length < 4 || OURS.has(word))
 }
 
+/** Whether a kind is ever made by rule, whatever they wrote. */
+export const ruleKind = (kind, design = null) => PAPERS.has(kind?.id) && !design?.pieces
 export function ruleMakes({ kind, words, title, lang = null, design = null }) {
   // (a poster and a story out of one request are two papers)
-  if (!PAPERS.has(kind?.id) || design?.pieces || tellsChange(words) ) return false
+  if (!ruleKind(kind, design) || tellsChange(words)) return false
   // (two days and two hours: which hour is of which day, and of which event, is said by the order of their own words alone)
   const { days, hours } = timesSaid(words)
   if (days > 1 && hours > 1) return false

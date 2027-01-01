@@ -301,6 +301,28 @@ export function askedNow(text, earlier = []) {
   return named(now) || !SAME.test(String(text ?? '')) ? now : earlier.toReversed().map((one) => askedOf(one)).find(named) ?? now
 }
 
+const ALLERGY = /(?<!\p{L})\p{L}*al+erg/iu
+const TO_CALL = /(?<!\p{L})(?:call|text|phone|ring|write|e-?mail|contact|reach|rsvp|tel|anruf\p{L}*|ruft?|meldet|melden|schreib\p{L}*|zusagen?|llam\p{L}*|escrib\p{L}*|confirm\p{L}*|appele[rz]?|téléphone\p{L}*|écri\p{L}*|lig(?:ue|ar|uem)|chiam\p{L}*|scriv\p{L}*)(?!\p{L})/iu
+const TO_COME = /(?<!\p{L})(?:entry|admission|tickets?|(?:per|a) (?:person|head|child|adult)|adults?|eintritt|pro (?:person|kopf|kind)|entrada|por persona|entrée|par personne|ingresso|a persona|entradas|por pessoa)(?!\p{L})/iu
+const WHO_COMES = /(?<!\p{L})(?:welcome|allowed|adults only|members only|ages? \d+|willkommen|erlaubt|bienvenid\p{L}*|permitid\p{L}*|bienvenue?s?|admis\p{L}*|benvenut\p{L}*|ammess\p{L}*|bem-vind\p{L}*)(?!\p{L})/iu
+const bare = (piece) => piece.replace(new RegExp(`^(?:[\\s,;:–—-]|(?:${JOINED})(?!\\p{L}))+`, 'iu'), '').replace(/[\s.!?;,]+$/, ''), opens = (re, text) => re.exec(text)?.index === 0, closes = (re, text) => { const found = re.exec(text); return Boolean(found) && found.index + found[0].length === text.length }
+/** What is in the food, whoever it was said to. */
+export const inTheFood = (piece) => ALLERGY.test(piece) || (FOOD.test(piece) && SAYS.test(piece))
+/** What a reader of the page has to know: what is in the food, how to reach the host, what a guest pays, who may come. Said to readers, "call 555-0142", "entry $5": "Ann sells entry tickets, $5" is somebody's job. */
+export const forGuests = (piece) => { const text = bare(piece); return inTheFood(piece) || (REACH.test(text) && opens(TO_CALL, text)) || (PAID.test(text) && /\d/.test(text) && (opens(TO_COME, text) || closes(TO_COME, text))) || closes(WHO_COMES, text) }
+/** A text in its pieces, each with where it begins and ends: cut at a comma, a colon, a full stop, "and". */
+export function piecesAt(text) {
+  const out = []
+  for (let at = 0; at < text.length;) {
+    const sign = PARTED.exec(text.slice(at)), begins = sign?.index === 0 ? sign[0].length : 0, next = PARTED.exec(text.slice(at + begins)), stop = /[.!?](?=\s)/.exec(text.slice(at + begins))
+    const end = Math.min(next ? at + begins + next.index : text.length, stop ? at + begins + stop.index + 1 : text.length)
+    if (text.slice(at + begins, end).trim()) out.push({ from: at + begins, to: end, text: text.slice(at + begins, end) })
+    at = Math.max(end, at + 1)
+  }
+  return out
+}
+export { JOINED as AND_MORE, PAID, REACH }
+
 const PLEASE = /[,;]\s*(?:please|pls|bitte|por favor|s['’]il (?:vous|te) pla[iî]t|merci)\s*(?=[.!]?\s*$)/iu
 const REQUESTS = /^\s*(?:(?:hi|hello|hey|hallo|hola|bonjour|salut)[\s,!]+)?(?:make|create|design|draw|print|build|(?:can|could|would) you|(?:i|we) (?:need|want)|i['’]d like|mach\p{L}*|erstell\p{L}*|gestalt\p{L}*|(?:ich|wir) (?:brauche|brauchen|möchte|möchten)|haz(?:me|nos)?|crea(?:me|nos)?|diseña\p{L}*|necesit\p{L}+|quier\p{L}+|fais|faites|crée[rz]?|je (?:veux|voudrais)|nous voulons)(?!\p{L})/iu
 const TO_PRINT = /[:"“”„«»]|(?<!\p{L})(?:says?|saying|reads?|reading|words?|text|sagt|steht|dass|dice|diga|que|dit|disant)(?!\p{L})/iu

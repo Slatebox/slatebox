@@ -22,6 +22,9 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ### Fixed
 
+- Ask for a poster and a shift plan in one breath, and the poster holds only what its readers need; the reply names the plan as not
+  made yet.
+- The word over a table's example rows comes in the language you write in.
 - A presentation with sound stays at the second that is on screen when you turn your phone or stop it. On a busy device, whose sound had
   stood still for half a second or more, it could go back by as much.
 

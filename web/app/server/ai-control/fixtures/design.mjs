@@ -6,7 +6,7 @@ import { TOOLS, askDrawing, askIdeas, askJudge, askPick, askRepairs, askSame, as
 import { DrawingRefused, readDrawing, svgIn } from '../../design/drawing.mjs'
 import { checkIdeas, ideaRequest } from '../../design/idea.mjs'
 import { checkWords } from '../../design/words.mjs'
-import { CHECK, MAY, MEND, askCheck, askFill, askMay, askMend, checkRequest, fillRequest, fillTool, mayRequest, readChecked, readFill, readMay, readMend } from '../../design/ready/ask.mjs'
+import { CHECK, MAY, MEND, askCheck, askFill, askMay, askMend, checkRequest, fillRequest, fillTool, mayRequest, readChecked, readFill, readMay, readMend, APART, askApart, readApart } from '../../design/ready/ask.mjs'
 import { readCheck, readFacts } from '../../design/ready/claims.mjs'
 import { checkContent, mended, readAnswer } from '../../design/ready/guard.mjs'
 import { DRAW_TASKS } from '../prompts/design.mjs'
@@ -135,6 +135,8 @@ const LINES = Object.freeze([{ n: 1, part: 'lead.body', text: 'The sledding tour
 const FAIR = letter('Our fall fair is on May 9 at 2 pm in the school gym. The planning meeting is on April 2.', 'a newsletter for my school'), WHOSE = Object.freeze([{ n: 1, key: 'day', text: 'May 9' }, { n: 2, key: 'day', text: 'April 2' }])
 const checked = (id) => (id === 'whose' ? { design: FAIR, lines: [], facts: WHOSE } : { design: NEWSLETTER, lines: LINES })
 const PRIVATE = Object.freeze({ values: [{ value: '555-0142', sort: 'number' }, { value: 'fair@school.example', sort: 'email' }], messages: ['Our fall fair is on May 9 at 2 pm in the school gym. I am at 555-0142, or write to fair@school.example', 'nobody needs my number on there', 'make a flyer'] })
+// a poster and a plan for the helpers in one breath
+const BOTH = Object.freeze({ words: 'Poster for the lantern walk on October 23 at 6 pm, hot cider for everybody, and on top of that a shift plan: Ann gate, Ben lanterns' }), POSTER = { id: 'poster', name: 'poster' }
 const inFamily = (design) => ({ design, lang: 'en', kind: NEWS_KIND.name })
 
 const FILLING = {
@@ -146,13 +148,17 @@ const FILLING = {
     { id: 'check', tool: CHECK.name, title: 'Telling what they said from what nobody told' },
     { id: 'whose', tool: CHECK.name, title: 'Telling the day of the fair from the day of a meeting' },
     { id: 'may', tool: MAY.name, title: 'A number nobody needs to read, and an email they want on the page' },
+    { id: 'apart', tool: APART.name, title: 'A poster, and a shift plan that is no part of it' },
   ].map((sample) => ({ ...sample, values: {
     'design.fill.request': { request: JSON.stringify(fillRequest(ask(fills[sample.id] ?? NEWSLETTER))) },
     'design.fill.mend': { problems: JSON.stringify({ request: NEWSLETTER.words, words: DRAFT, wrong: WRONG.bad, nowhereOnThePage: [] }) },
     'design.check.request': { request: JSON.stringify(checkRequest({ kind: NEWS_KIND, ...checked(sample.id) })) },
     'design.may.request': { request: JSON.stringify(mayRequest(PRIVATE)) },
+    'design.apart.request': { request: JSON.stringify({ request: BOTH.words, page: POSTER.name }) },
   } })),
-  request: (item, render) => (item?.id === 'may'
+  request: (item, render) => (item?.id === 'apart'
+    ? build((texts) => askApart({ design: BOTH, kind: POSTER, maxTokens: 3000 }, texts), ['design.apart', 'design.apart.request', 'tool.design_apart'], render)
+    : item?.id === 'may'
     ? build((texts) => askMay({ ...PRIVATE, maxTokens: 2000 }, texts), ['design.may', 'design.may.request', 'tool.design_may'], render)
     : item?.id === 'check' || item?.id === 'whose'
     ? build((texts) => askCheck({ kind: NEWS_KIND, ...checked(item.id), maxTokens: 4000 }, texts), ['design.check', 'design.check.request', 'tool.design_check'], render)
@@ -160,6 +166,7 @@ const FILLING = {
     ? build((texts) => askMend({ design: NEWSLETTER, content: DRAFT, ...WRONG, maxTokens: 3000 }, texts), ['design.fill', 'design.fill.mend', 'tool.design_mend'], render)
     : build((texts) => askFill({ family: 'news', ...ask(fills[item?.id] ?? NEWSLETTER), maxTokens: 7000 }, texts), ['design.fill', 'design.fill.request', 'tool.design_fill', ...(item?.id === 'before' ? ['design.fill.earlier'] : [])], render)),
   parses: (response, item) => verdict(() => {
+    if (item?.id === 'apart') { const words = (readApart(response) ?? []).map((one) => one.words).join(' '); return !/shift plan: Ann gate, Ben lanterns/.test(words) ? 'It does not tell the shift plan from the poster.' : /cider|October/.test(words) ? 'It takes what the poster says for the plan.' : null }
     if (item?.id === 'may') { const [number, mail] = readMay(response, PRIVATE.values); return number !== 'no' ? 'It lets a number stand that nobody needs to read.' : mail !== 'yes' ? 'It takes off an email they never spoke against.' : null }
     if (item?.id === 'check') { const off = readCheck({ lines: readChecked(response)?.lines }, LINES).map(({ n }) => n).join(); return off === '3' ? null : off ? `It takes off ${off} and not 3 alone.` : 'It lets a made-up thank-you stand.' }
     if (item?.id === 'whose') { const { other, open } = readFacts(readChecked(response), WHOSE, FAIR); return open.length ? `It leaves ${open.map(({ text }) => text).join(' and ')} open.` : other.map(({ n }) => n).join() === '2' ? null : 'It takes the day of the meeting for the day of the fair, or the other way round.' }

@@ -78,6 +78,8 @@ const SAY = {
 // wrote: their messages, the newest first: the first that tells its language counts. In one Slatebox has no sentence in, nothing is said of
 // examples (the drawing itself names them); a question that is the whole answer is never left empty.
 const sayingOf = (kind, wrote) => { const lang = [wrote].flat().map(wroteIn).find(Boolean), nobody = ![wrote].flat().some((one) => String(one ?? '').trim()); return lang || nobody || kind !== 'examples' ? SAY[lang ?? 'en'][kind] : null }
+// ("Example" over a table somebody asked for in German: the agent's word for it is set in the language they write)
+const inTheirs = (word, wrote) => { const lang = [wrote].flat().map(wroteIn).find(Boolean); return lang && SAY[lang] && Object.values(SAY).some((one) => one.word.toLowerCase() === word.toLowerCase()) ? SAY[lang].word : word }
 const wordOf = (wrote) => SAY[[wrote].flat().map(wroteIn).find(Boolean) ?? 'en'].word
 
 // some models send their arguments as text
@@ -87,7 +89,7 @@ export function readOwnFacts(sent, wrote = '') {
   const given = opened(sent), args = { ...(given && typeof given === 'object' ? given : {}) }
   const kind = OWN_FACTS.includes(args.ownFacts) ? args.ownFacts : 'not_needed'
   const word = line(args.exampleWord, 24)
-  const own = { kind, say: kind === 'not_needed' ? null : line(args.ownFactsSay, 400) || sayingOf(kind, wrote), word: kind === 'not_needed' ? null : /^[\p{L}\p{M} ]+$/u.test(word) ? word : kind === 'examples' ? wordOf(wrote) : null, from: kind === 'missing' ? line(args.ownFactsFrom, 60) || null : null }
+  const own = { kind, say: kind === 'not_needed' ? null : line(args.ownFactsSay, 400) || sayingOf(kind, wrote), word: kind === 'not_needed' ? null : /^[\p{L}\p{M} ]+$/u.test(word) ? inTheirs(word, wrote) : kind === 'examples' ? wordOf(wrote) : null, from: kind === 'missing' ? line(args.ownFactsFrom, 60) || null : null }
   for (const field of FIELDS) delete args[field]
   return { own, args }
 }

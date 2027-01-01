@@ -136,8 +136,8 @@ export function createDesignRuns(deps) {
         ask: (step, request, options) => deps.ask(step, request, { ...options, userId }),
         progress: (step) => store.step(id, step), logo: deps.teamLogo && ((how) => deps.teamLogo({ userId, slateId: boardId, teamId: teamId ?? null, plate: how?.plate === true })),
         remember: (words) => store.remember(id, words).catch(() => {}),
-        publish: async ({ n, stage, notes, words, idea, left, lang, say, take, ready, also, change }) => {
-          const on = await store.show(id, { n, stage, take: choose || !served ? take : null, notes, words: words.map((word) => word.text), ours: words.find((word) => word.by === 'ours')?.text, left, lang, say: change ? say : [say, notMadeYet(design.notYet, lang)].filter(Boolean).join(' '), idea: idea.idea, ...(ready && { ready }), ...(also && { also }), ...(change && { change }) })
+        publish: async ({ n, stage, notes, words, idea, left, lang, say, take, ready, also, change, notYet = design.ready?.notYet ?? design.notYet }) => {
+          const on = await store.show(id, { n, stage, take: choose || !served ? take : null, notes, words: words.map((word) => word.text), ours: words.find((word) => word.by === 'ours')?.text, left, lang, say: change ? say : [say, notMadeYet(notYet, lang)].filter(Boolean).join(' '), idea: idea.idea, ...(ready && { ready }), ...(also && { also }), ...(change && { change }) })
           if (on) shown = true
           else stopping.abort()
         },

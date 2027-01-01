@@ -272,6 +272,7 @@ const withDesign = (tool, names) => ({ ...tool, parameters: { ...tool.parameters
   workedOut: { type: 'array', maxItems: 40, items: { type: 'string', maxLength: 40 }, description: 'Only for a design: each price on it that you worked out because the person asked you to (a total, half price, a raise), as it is drawn, such as "$48". Never a price they gave, and never one they did not ask for.' },
   keepOff: { type: 'array', maxItems: 12, items: HELD_THING, description: 'Only for a design: each thing they ask to keep off the page, in any message and in any words. "Don\'t print my number or my email" is two things. It then stands nowhere on it, and everything else they told does.' },
   mayPrint: { type: 'array', maxItems: 12, items: HELD_THING, description: 'Only for a design: each thing they kept off before and let on again later, in so many words. A new page lets nothing on.' },
+  another: { type: 'array', maxItems: 6, items: { type: 'object', additionalProperties: false, required: ['called', 'words'], properties: { called: { type: 'string', maxLength: 80, description: 'what it is called, in their language' }, words: { type: 'string', maxLength: 1000, description: 'every word of their request that belongs to it, letter for letter' } } }, description: 'Only for a design: each thing that is none of its pages and that they ask for in the same breath, such as a shift plan, a checklist or a list of costs. It is drawn beside the page, and nothing of it on the page.' },
   ...(names && { design: { type: 'array', maxItems: 4, items: { type: 'string', enum: [...DESIGN_LABELS] }, description: 'Only when this call makes a new design: what it is. Leave it out when it does not.' } }) } } })
 
 // A refusal that ends an infographic ask, in its own words; the run's time limit in ours (the runner's are about a script).
@@ -464,7 +465,7 @@ async function drafted({ first, model, manifest, tool, shareId, board, message, 
     // Only once it is decided that no examples are wanted: a finished page has no made-up news to give, and would drop their sentence.
     const plain = own?.kind !== 'examples'
     if (design && plain && !designs.settled && designs.handed?.(design)) return { handed: design.labels }
-    if (design) design = { ...design, keepOff: args.keepOff, mayPrint: args.mayPrint, workedOut: [args.workedOut ?? []].flat().slice(0, 40).map((price) => String(price).slice(0, 40)) }
+    if (design) design = { ...design, keepOff: args.keepOff, mayPrint: args.mayPrint, ...(Array.isArray(args.another) && args.another.length && { another: args.another.slice(0, 6) }), workedOut: [args.workedOut ?? []].flat().slice(0, 40).map((price) => String(price).slice(0, 40)) }
     const lacks = other ? null : factsAskedFor(last, writes, { asked: infographic, wrote })
     if (lacks) return { reply: lacks.say, own: lacks }
     if (!other) endOnMakerRefusal(last, writes, { asked: infographic })
