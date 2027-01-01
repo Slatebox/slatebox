@@ -20,7 +20,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-### Fixed
+## [2.103.0] - 2027-01-01
+
+### Highlights
+
+#### Fixed
 
 - Ask for a poster and a shift plan in one breath, and the poster holds only what its readers need; the reply names the plan as not
   made yet.
@@ -28,10 +32,16 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - A presentation with sound stays at the second that is on screen when you turn your phone or stop it. On a busy device, whose sound had
   stood still for half a second or more, it could go back by as much.
 
-### Changed
+#### Changed
 
 - Agents that ask Slatebox what it makes are told about designs too: flyers, invitations, newsletters, resumes, menus, certificates and
   business cards, with the methods that make them.
+
+### Fixed
+
+- **design:** what else is asked for in the same breath stays off the page, and the reply names it ([d7557641](https://github.com/Slatebox/slatebox/commit/d7557641f85f256b8c5c9c243b6b7a887f91af6a))
+- **present:** next scene is counted from the picture on screen ([7aafcf7f](https://github.com/Slatebox/slatebox/commit/7aafcf7f2fce6c60381dbb70b4b11617a3edb2c3))
+- **design:** a plan asked for beside a page is on no page, and a page drawn rightly keeps its day, hour and place ([de9716d9](https://github.com/Slatebox/slatebox/commit/de9716d9bfa36b34cfbcf225e28c7d8c7bcac779))
 
 ## [2.102.0] - 2026-12-31
 
@@ -9765,7 +9775,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.102.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.103.0...HEAD
+[2.103.0]: https://github.com/Slatebox/slatebox/compare/v2.102.0...v2.103.0
 [2.102.0]: https://github.com/Slatebox/slatebox/compare/v2.101.1...v2.102.0
 [2.101.1]: https://github.com/Slatebox/slatebox/compare/v2.101.0...v2.101.1
 [2.101.0]: https://github.com/Slatebox/slatebox/compare/v2.100.0...v2.101.0
