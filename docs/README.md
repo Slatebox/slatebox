@@ -39,7 +39,7 @@ Welcome! This documentation provides technical details, architectural insights, 
   - [Fonts](fonts.md) (every font is a file Slatebox serves; the font shelf, licenses, and where the files can live)
   - [Export: PDF, PNG, SVG and PowerPoint](export.md) (the slate on one page or tiled, Letter or A4, PNG at 1x/2x/4x, a presentation's PDF or PowerPoint file with speaker notes; free, no mark; `export_slate`, `export_presentation` and `set_speaker_notes` for agents)
   - [A slate in 3D](3d-slates.md) (thickness, holes, a real size, every file and what it was checked with, `solids.*` for agents) and [presenting in 3D](3d.md)
-  - [A presentation that plays by one clock](presentation-timetable.md) (its timetable: steps, captions, scenes and sound by the second; how it is checked, stored and played)
+  - [A presentation that plays by one clock](presentation-timetable.md) (its timetable: steps, captions, scenes and sound by the second; how it is checked, stored and played; [First light](examples/first-light/README.md) is a whole one, and how to save it on a server)
   - [The slate in the conversation](mcp-apps.md) (show_slate's MCP Apps view, its view tokens and its security)
   - [Mermaid in and out](mermaid.md) (every kind read: flowchart, mind map, Gantt, class, state, ER, C4, architecture; a kanban as a team board, a quadrant chart as an impact × effort board; class, state and ER export)
   - [Signed-off diagram versions](signed-off-versions.md) (Mark as reviewed, the check page, evidence bundles, draw.io, Visio and Lucid imports)
