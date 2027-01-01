@@ -36,6 +36,8 @@ Then ask Claude Code, Codex, Cursor or another agent for a diagram, and you get 
 
 The skill makes the link on your machine and sends nothing. The link holds the diagram itself, so **anyone with the link can read it**. Slatebox stores it only when someone edits or shares it. [Connect your agent](#connect-your-agent) and it also reads back what your team changed. The skill is in [`skills/draw-diagram`](skills/draw-diagram/SKILL.md).
 
+**Map any public GitHub repo, no account needed.** Put `app.slatebox.com/map/` before its `owner/repo`: [this repo's map](https://app.slatebox.com/map/slatebox/slatebox) is drawn from the source, every box links to the code, and Edit a copy makes it your own slate.
+
 **If Slatebox is useful to you or your agent, please [star this repo](https://github.com/Slatebox/slatebox).** A star helps other people, and the agents they ask, find Slatebox.
 
 - **Try it, no account:** [app.slatebox.com/new](https://app.slatebox.com/new?ref=github) opens a slate in your browser. Guests can edit and ask the agent.
