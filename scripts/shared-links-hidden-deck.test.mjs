@@ -2,6 +2,7 @@
 // its words, a line to it or a picture of it, in any form, and a link that shows a note a board hides later is shut at once.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import sharp from 'sharp'
 import { inflateRawSync, inflateSync } from 'node:zlib'
 import { storedSlateLayout } from '../web/app/imports/api/common/slate-layout.mjs'
 import { playerRow, versionContent } from '../web/app/server/shared-links/versions.mjs'
@@ -30,6 +31,13 @@ function textIn(bytes) {
   for (let at = bytes.indexOf('stream\n'); at >= 0; at = bytes.indexOf('stream\n', at + 7)) try { out.push(inflateSync(bytes.subarray(at + 7)).toString('latin1')) } catch { /* a picture */ }
   return out.join('\n')
 }
+/** How many dots of a picture have the color of the hidden note. */
+async function pinkOf(bytes) {
+  const dots = await sharp(bytes).removeAlpha().raw().toBuffer()
+  let pink = 0
+  for (let i = 0; i < dots.length; i += 3) if (dots[i] > 240 && dots[i + 1] < 20 && Math.abs(dots[i + 2] - 0x66) < 12) pink += 1
+  return pink
+}
 
 for (const [now, lane] of [['answered', 'yes'], ['not answered', 'tray']])
   test(`a talk planned while the board was answered, shared while it is ${now}: nothing of the link has the note's words`, async () => {
@@ -49,9 +57,9 @@ test('every form of a link, shared while the board was answered: no word, no lin
   const asked = await core.ask(person('owner'), await world.slate())
   assert.match(asked.say, /1 note that a board shows only once it is answered is left out\./)
   const link = await core.share(person('owner'), await world.slate())
-  const get = async (part) => {
+  const get = async (part, from = `${base}/s/${link._id}`) => {
     for (;;) {
-      const answer = await fetch(`${base}/s/${link._id}${part}`, { headers: { accept: 'text/html' } })
+      const answer = await fetch(`${from}${part}`, { headers: { accept: 'text/html' } })
       if (answer.status !== 202) return answer
       await new Promise((resolve) => { setTimeout(resolve, 300) })
     }
@@ -62,10 +70,11 @@ test('every form of a link, shared while the board was answered: no word, no lin
     assert.doesNotMatch(textIn(Buffer.from(await answer.arrayBuffer())), SECRET, part || 'the page')
   }
   assert.doesNotMatch(JSON.stringify((await core.playing(link._id)).presentation), SECRET)
-  // the pictures: as large as the two notes that show, so the third is not on them (it stands far below)
+  // the pictures: the note's own pink is nowhere on them (its board is, so their size says nothing); without a board it is there
+  const open = await makeLinksWorld(t, { slates: [slate(null)], decks: [] }), other = await open.server(), shown = await other.links.share(person('owner'), await open.slate())
   for (const part of ['/diagram.png', '/card.png']) {
-    const bytes = Buffer.from(await (await get(part)).arrayBuffer())
-    assert.ok(bytes.readUInt32BE(16) > bytes.readUInt32BE(20) * 2, `${part}: ${bytes.readUInt32BE(16)} x ${bytes.readUInt32BE(20)}`)
+    assert.equal(await pinkOf(Buffer.from(await (await get(part)).arrayBuffer())), 0, part)
+    assert.ok(await pinkOf(Buffer.from(await (await get(part, `${other.base}/s/${shown._id}`)).arrayBuffer())) > 1000, `${part}: seen where nothing hides it`)
   }
   // a browser draws the answered board's notes: its pictures are not taken
   await assert.rejects(core.mayPutPictures(person('owner'), link._id, 1, { drawnFrom: 'slate-1' }), { status: 409 })
