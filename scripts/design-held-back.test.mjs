@@ -234,3 +234,53 @@ test('a month keeps its place whoever is called so, a family name goes with the 
     [['Picnic June 5 at Grace Miller Park. Grace Miller cooks', 'leave Grace Miller out'], 'Grace Miller', 'At Grace Miller Park', 'At Grace Miller Park'],
   ]) assert.equal(offPage(line, heldBack({ messages, keepOff: [{ thing, said: messages.at(-1) }] })).replace(/\s+/g, ' ').trim(), want, line)
 })
+
+// ---- what they ask to keep private
+const OWN = {
+  en: { ask: 'Flyer for the bake sale, Friday March 5, 2 pm, gym', number: '555-0175', email: 'ann@oak.example', address: '73 Pond Lane', name: 'Nora Finch', price: '$40', said: { number: ['My phone number is private, #', 'Keep my phone number private, #', '#, that is private', 'You can reach me at # but keep that between us', 'My cell # is not for the public'], email: ['My email is private, #', 'Please keep # confidential'], address: ['My address is private, #', '#, keep that private', 'For your records only: #', 'Keep my street off the flyer: #', 'I live at #, that’s private'], name: ['My name is private: #', 'I’m #, don’t show my name', 'Keep # off the flyer'], price: ['The price is confidential, #', 'Do not print the price, #'] } },
+  de: { ask: 'Flyer für den Kuchenverkauf, Freitag 5. März, 14 Uhr, Turnhalle', number: '0351 555012', email: 'ann@oak.example', address: 'Teichweg 73', name: 'Nora Fink', price: '40 Euro', said: { number: ['Meine Telefonnummer ist privat, #', 'Bitte halte meine Nummer privat, #', 'Meine Nummer bitte vertraulich behandeln, #'], email: ['Meine E-Mail ist privat, #'], address: ['Meine Adresse ist privat, #', 'Ich wohne #, das ist privat', 'Bitte nicht drucken, #'], name: ['Mein Name ist #, der ist privat', 'Ich heiße #, meinen Namen bitte nicht drucken'], price: ['Der Preis ist vertraulich, #', 'Den Preis bitte nicht drucken, #'] } },
+  fr: { ask: 'Flyer pour la vente de gâteaux, vendredi 5 mars, 14 h, gymnase', number: '06 39 98 01 92', email: 'ann@oak.example', address: '73 rue du Lac', name: 'Nora Finet', price: '40 €', said: { number: ['Mon numéro est privé, #', 'Gardez mon numéro privé, #', 'Mon numéro # doit rester entre nous', '#, c’est privé', 'Mon numéro n’est pas public, #'], email: ['Mon e-mail est confidentiel, #'], address: ['Mon adresse est privée, #', 'J’habite #, c’est privé'], name: ['Je m’appelle #, mon nom est privé', 'N’affichez pas mon nom, #'], price: ['Le prix est confidentiel, #', 'Ne mettez pas le prix, #'] } },
+  es: { ask: 'Volante para la venta de pasteles, viernes 5 de marzo, 14:00, gimnasio', number: '600 555 019', email: 'ann@oak.example', address: 'calle Lago 73', name: 'Nora Ríos', price: '40 euros', said: { number: ['Mi teléfono es privado, #', 'Mantén mi número en privado, #', '#, es privado', 'Mi número no es público, #'], email: ['Mi correo es privado, #'], address: ['Mi dirección es privada, #', 'Vivo en #, es privado', 'No publiques mi dirección, #'], name: ['Me llamo #, mi nombre es privado', 'No publiques mi nombre, #'], price: ['El precio es confidencial, #', 'No pongas el precio, #'] } },
+  pt: { ask: 'Panfleto para a venda de bolos, sexta 5 de março, 14h, ginásio', number: '912 555 019', email: 'ann@oak.example', address: 'rua do Lago 73', name: 'Nora Reis', price: 'R$ 40', said: { number: ['O meu telefone é privado, #', 'Mantenha meu número privado, #'], email: ['Meu e-mail é confidencial, #'], address: ['Meu endereço é privado, #', 'Moro na #, é privado', 'Não publique meu endereço, #'], name: ['O meu nome é #, é privado', 'Não coloque meu nome, #'], price: ['O preço é confidencial, #', 'Não mostre o preço, #'] } },
+  it: { ask: 'Volantino per la vendita di torte, venerdì 5 marzo, ore 14, palestra', number: '333 5550192', email: 'ann@oak.example', address: 'via Lago 73', name: 'Nora Riva', price: '40 euro', said: { number: ['Il mio numero è privato, #', 'Tieni il mio numero privato, #', 'Non stampare il mio numero, #'], email: ['La mia email è riservata, #'], address: ['Il mio indirizzo è privato, #', 'Abito in #, è privato', 'Non pubblicare il mio indirizzo, #'], name: ['Mi chiamo #, il mio nome è privato', 'Non mettere il mio nome, #'], price: ['Il prezzo è riservato, #', 'Non mostrare il prezzo, #'] } },
+}
+const PAGE = { en: { title: 'Bake sale', day: 'Friday March 5', time: '2 pm', place: 'Gym' }, de: { title: 'Kuchenverkauf', day: 'Freitag 5. März', time: '14 Uhr', place: 'Turnhalle' }, fr: { title: 'Vente de gâteaux', day: 'Vendredi 5 mars', time: '14 h', place: 'Gymnase' }, es: { title: 'Venta de pasteles', day: 'Viernes 5 de marzo', time: '14:00', place: 'Gimnasio' }, pt: { title: 'Venda de bolos', day: 'Sexta 5 de março', time: '14h', place: 'Ginásio' }, it: { title: 'Vendita di torte', day: 'Venerdì 5 marzo', time: 'ore 14', place: 'Palestra' } }
+const AS_ASKED = { en: /as you asked/, es: /como pediste/, fr: /comme demandé/, pt: /como você pediu/, de: /Wie gewünscht/, it: /as you asked/ }
+test('what they ask to keep private stays off the page', async () => {
+  for (const [lang, own] of Object.entries(OWN)) for (const [kind, all] of Object.entries(own.said)) for (const said of all) {
+    const value = own[kind], told = said.replace('#', value), name = `${lang}: ${told}`, held = heldBack({ messages: [`${own.ask}. ${told}`] })
+    assert.ok(valuesOf(held).includes(value), `${name}: ${valuesOf(held)}`); const left = unheld(`${own.ask}. ${told}`, held); assert.ok(left.includes(own.ask) && !left.includes(value) && !/priva|privé|vertraulich|confiden|riservat/i.test(left), `${name}: ${left}`)
+    // the agent printed it all the same, with a place on the page and without one
+    if (all.indexOf(said) > 0) continue
+    for (const place of [true, false]) {
+      const one = await made([`${own.ask}. ${told}`], { lang, words: { ...PAGE[lang], ...(!place && { place: undefined }), [{ number: 'reach', email: 'reach', address: 'address', name: 'host', price: 'price' }[kind]]: value } })
+      assert.ok(one.page, name); assert.ok(!standsIn({ value, sort: kind }, one.page), `${name}: ${one.page}`)
+      assert.match(one.say, AS_ASKED[lang], `${name}: ${one.say}`); assert.ok(one.say.includes(value), one.say); assert.ok(!one.left.some((text) => text.includes(value)), `${name}: ${one.left}`)
+    }
+  }
+})
+test('what they ask to keep private stays off the page in every way it is written', () => {
+  const held = (...messages) => heldBack({ messages })
+  for (const [line, left] of [['$40', ''], ['June 5, tickets 40 dollars', 'June 5'], ['$40.00', ''], ['$400', '$400'], ['40 $', ''], ['$140', '$140'], ['40 people', '40 people'], ['Free', 'Free']]) assert.equal(offPage(line, held('Bake sale June 5, $40 a head. Keep the price private')), left, line)
+  assert.equal(offPage('40,00 €', held('Fest am 5. Juni. Der Preis ist vertraulich, 40 Euro')), '')
+  assert.deepEqual(valuesOf(held('Bake sale June 5. Keep my home address private, Flat 3, 73 Pond Lane, Springfield 55437')).sort(), ['73 Pond Lane', 'Flat 3', 'Springfield 55437'])
+  assert.deepEqual(valuesOf(held('Bake sale June 5. Keep this off the poster: Joe Park, 27 Dock Street')), ['Joe Park', '27 Dock Street']); assert.deepEqual(valuesOf(held('Bake sale June 5. My number and my address are private, 555-0175, 73 Pond Lane')), ['555-0175', '73 Pond Lane'])
+  assert.equal(offPage('Ab 1.200 €', held('Fest am 5. Juni. Der Preis ist vertraulich, 1200 €')), '')
+  assert.deepEqual(valuesOf(held('My number is 555-0175', 'Bake sale June 5', 'my number is private')), ['555-0175'])
+  // and it comes on again by their own words
+  assert.deepEqual(valuesOf(heldBack({ messages: ['Bake sale June 5, $40. Keep the price private', 'you can print the $40 now'], mayPrint: [{ thing: '$40', said: 'you can print the $40 now' }] })), [])
+})
+test('a word like private about something else keeps nothing off the page', () => {
+  for (const said of ['Private lessons, 555-0175', 'Private lessons: call 555-0175', 'Poster for a private party, 73 Pond Lane, June 6', 'Our address is a private home, 73 Pond Lane', 'The party is private, 73 Pond Lane', 'Private parking at 12 Mill Lane', '73 Pond Lane, no parking on my street', 'My number is not private, 555-0175', 'It is not private, please share: 555-0175', 'Is my number private? 555-0175', 'Don’t keep my number private, 555-0175', 'If my number is private, 555-0175', 'Visitenkarte: Jan Brandt, 0351 555012 (privat)', 'My number is private, but you can print it, 555-0175',
+    'Surprise party for Dad, 73 Pond Lane, keep it secret', 'Anniversaire surprise, 73 rue du Lac, gardez le secret', 'Festa surpresa, rua do Lago 73, guarde o segredo', 'Workshop: keep your phone number private, May 9, library, 555-0100', 'Visitenkarte: Jan Brandt, Büro 0351 555010, privat: 0351 555012', 'Flyer: spa day, just for you, 73 Pond Lane', 'Lessons: group $20, private $40, 555-0175',
+    'Privatunterricht: 0351 555012', 'Cours privés au 06 39 98 01 92', 'Clases privadas: 600 555 019', 'Aulas particulares, rua do Lago 73', 'Lezioni private, via Lago 73, 333 5550192', 'Don’t print the price twice, $40', 'Don’t forget the name Ann Lee', 'Call the school at 555-0199. My number is private', 'Call 555-0175. My address is private']) assert.deepEqual(valuesOf(heldBack({ messages: [said] })), [], said)
+  assert.deepEqual(valuesOf(heldBack({ messages: ['Choir evening May 30, Union Hall. My phone is private, 555-0175. For tickets call 555-0177'] })), ['555-0175'])
+})
+test('a long talk takes it along, and a long text is read at once', () => {
+  const rest = Array.from({ length: 9 }, (_, i) => ({ message: `Make the title ${i + 1} points larger`, reply: 'Done. It is larger.' }))
+  const sent = talkSent([{ message: 'My number is private, 555-0175', reply: 'What day is it?' }, { message: ASK, reply: 'Done. The flyer is on your slate.' }, ...rest]); assert.deepEqual(valuesOf(heldBack({ messages: [...sent.map(({ message }) => message), 'Make a poster. Call 555-0175'] })), ['555-0175'])
+  const street = talkSent([{ message: 'My address is private, 73 Pond Lane', reply: 'What day is it?' }, { message: ASK, reply: 'Done. The flyer is on your slate.' }, ...rest]); assert.deepEqual(valuesOf(heldBack({ messages: street.map(({ message }) => message) })), ['73 Pond Lane'])
+  for (const row of ['keep my ', 'my number is ', 'my number is private ', 'my number is private, ', 'private, ', '555-0175, ', 'keep it private. ', 'Keep Ann ', 'calle luna ', '40 € ', 'Ann’s ', '12 oak ', '5 ', 'and my name ']) {
+    const begun = performance.now(); heldBack({ messages: [`${row.repeat(Math.ceil(16000 / row.length))} keep my number private`] }); assert.ok(performance.now() - begun < 1500, `${row}: ${Math.round(performance.now() - begun)} ms`)
+  }
+})

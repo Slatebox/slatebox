@@ -13,12 +13,14 @@
 //   standsIn(value, text)  whether it stands there, compared as a number, an address, a name: 555-0133 and (612) 555-0133 are one
 //
 // A net lies under the agent: the plain cases are read here too, so that a page cannot slip when it forgets one. They are "don't print" with
-// their own number, e-mail or address right beside it, or with "it" right behind the number. Nothing else is guessed at.
+// their own number, e-mail or address right beside it, or with "it" right behind the number, and a thing of theirs that is called private
+// (held-private.mjs). Nothing else is guessed at.
 //
 // What was held back comes on again (mayPrint) only when the agent says so and their words, said later, ask for that very thing. An icon of a
 // phone, "everything but my number" or a new page never do. Pure.
 import { CONTACT } from './facts.mjs'
-import { ALLOW, AWAY, MAY_SPEAK, NOT_OFF, WISH, WITHOUT_MY, FOR_US, KEPT_SO, TAKES, PAPER, TIRED, LOOKS, ONLY } from './held-words.mjs'
+import { ALLOW, AWAY, MAY_SPEAK, NOT_OFF, WISH, WITHOUT_MY, FOR_US, KEPT_SO, TAKES, PAPER, TIRED, LOOKS, ONLY, MAYBE_PRIVATE } from './held-words.mjs'
+import { priceWritten, privateReader } from './held-private.mjs'
 
 const WISHES = new RegExp(WISH.source, 'giu')
 const NUMBER = "(?:(?:phone|cell|mobile|telephone|contact|private|home) ){0,2}numbers?(?! (?:of(?!\\p{L})|\\d{1,3}(?!\\d)))|(?:phone|cell|mobile|telephone)(?! (?:case|shop|store|repair|bank|icon|picture|booth))|digits|(?:telefon|handy|mobil)?nummer(?! \\d{1,3}(?!\\d))|telefon|handy|n[úu]mero(?: de (?:tel[ée]fono|telefone|celular|m[óo]vil))?(?! (?:de(?!\\p{L})|\\d{1,3}(?!\\d)))|tel[ée]fono|celular|num[ée]ro(?: de (?:t[ée]l[ée]phone|portable))?(?! (?:de(?!\\p{L})|\\d{1,3}(?!\\d)))|t[ée]l[ée]phone|telefone"
@@ -95,6 +97,7 @@ function written(value, sort, but, family) {
     const one = (word) => { const way = /^(.{3,})(?:straße|strasse|str)$/iu.exec(word); return way ? `${escaped(way[1])}(?:straße|strasse|str\\.?)` : escaped(word) }
     return `(?<![\\p{L}\\d])${core.map(one).join('[\\s,.]+')}${last > 0 ? `(?:[\\s,]+(?:${wayOf(words[last])})\\.?(?!\\p{L}))?` : `(?:\\s+(?:${Object.values(WAY).join('|')})\\.?(?!\\p{L}))?`}${rest.length ? `(?:[\\s,.]+${rest.map(one).join('[\\s,.]+')})?` : ''}(?![\\p{L}\\d])`
   }
+  if (sort === 'price') return priceWritten(value)
   const words = value.trim().split(/\s+/).map(escaped)
   if (sort !== 'name') return `(?<![\\p{L}\\d])${words.join('\\s+')}(?![\\p{L}\\d]|[.,]\\d)`
   // ("June 5", "9. August", "in May" are a day and a month, whoever is called so)
@@ -123,7 +126,8 @@ function placesOf(name, texts) {
 }
 /** The family names that stand behind it in their words ("Grace Miller"): on a page they go with it. */
 const familyOf = (name, texts) => (/\s/.test(name) ? [] : [...new Set(texts.flatMap((text) => [...text.matchAll(new RegExp(`(?<![\\p{L}\\d@._-])${escaped(name)}[^\\S\\n](\\p{Lu}\\p{Ll}[\\p{L}'’-]*)`, 'gu'))].map(([, next]) => next.replace(/['’]s?$/, ''))))].filter((next) => !MONTH.test(next) && !WEEKDAY.test(next) && !new RegExp(`^(?:${SITES}|${SURNAMES})$`, 'u').test(next)).slice(0, 5))
-const same = (a, b) => a.sort === b.sort && (flat(a.value) === flat(b.value) || standsIn(a, b.value) || standsIn(b, a.value))
+// (the agent knows a price as words)
+const kindOf = ({ sort }) => (sort === 'price' ? 'words' : sort), same = (a, b) => kindOf(a) === kindOf(b) && (flat(a.value) === flat(b.value) || standsIn(a, b.value) || standsIn(b, a.value))
 
 // ---- the net
 /** "Don't leave my number out", "not without my number": they want it there. */
@@ -156,6 +160,8 @@ function spanOf(said, from, to) {
   const tail = said.slice(to), stays = /\d/.test(tail) || realWords(tail) > 4
   return said.slice(keeps ? head.length : 0, stays ? to : said.length).trim()
 }
+let reader = null
+const privateIn = (...of) => (reader ??= privateReader({ number: NUMBER, email: MAILS, address: STREETS }, given, { negated: NEGATED, question: QUESTION, lives: LIVES }))(...of)
 function netOf(messages, beside) {
   const all = messages.flatMap((text, at) => clausesOf(text).map((said) => ({ said, at, has: [...contactsIn(said), ...placesIn(said).map((value) => ({ value, sort: 'address' }))] })))
   all.forEach((one, i) => { one.i = i })
@@ -183,7 +189,18 @@ function netOf(messages, beside) {
   for (const one of all) {
     const listed = listing && LISTED.test(one.said) && !one.has.length, next = all[one.i + 1]?.at === one.at ? all[one.i + 1].said : '', wish = wishIn(one.said, next)
     listing = false
+    const own = !wish && !listed && MAYBE_PRIVATE.test(one.said) ? privateIn(all, one.i, sortsOf) : null, after = /,\s*$/.test(one.said) ? next : ''
+    // ("my number is private, but you can print it")
+    if (own && !(IT.test(after) && ALLOW.test(after) && !NEGATED.test(after))) {
+      hold(one, own.values)
+      for (const sort of own.sorts) { const told = meant(one, sort, false), found = told.length ? told : own.told?.[sort] ?? []; if (found.length) hold(one, found); else open.add(sort) }
+      if (own.values.length || own.sorts.length) wishes.push({ said: spanOf(one.said, own.start, own.end), at: one.at })
+      continue
+    }
     if ((!wish && !listed) || (wish && asksFor(one.said, wish))) continue
+    // ("don't print my name", "do not show the price", "do not print, 9 Quarry Road")
+    const other = wish && !HOW.test(one.said.slice(wish.index + wish[0].length).replace(/^.*?(?:name|price|nam\p{L}*|preis|nombre|precio|nom|prix|nome|preço|prezzo)(?=\s)/iu, '')) && !TOO.test(one.said) ? privateIn(all, one.i, sortsOf, { start: wish.index, end: wish.index + wish[0].length, little: small(`${one.said.slice(0, wish.index)} ${one.said.slice(wish.index + wish[0].length).replace(/^\s*(?:it|them)(?!\p{L})/iu, '')}`) }) : null, named = other?.values.filter(({ sort }) => sort === 'name' || sort === 'price' || (sort === 'address' && !THINGS.test(one.said))) ?? []
+    if (named.length) { hold(one, named); wishes.push({ said: spanOf(one.said, Math.min(wish.index, other.start), Math.max(wish.index + wish[0].length, other.end)), at: one.at }) }
     const things = THINGS.exec(one.said), from = wish?.index ?? 0, end = wish ? from + wish[0].length : 0, gap = !things || listed ? 0 : Math.max(things.index - end, from - (things.index + things[0].length))
     if (things && gap <= (wish && WITHOUT_MY.test(wish[0]) ? 0 : 40)) {
       const start = Math.min(from, things.index), to = Math.max(end, things.index + things[0].length)
@@ -192,7 +209,7 @@ function netOf(messages, beside) {
       const then = /,\s*$/.test(one.said) ? next : ''
       if (IT.test(then) && ALLOW.test(then) && !NEGATED.test(then)) continue
       const inside = one.has.filter(({ value }) => one.said.indexOf(value) >= start)
-      for (const sort of sortsOf(things[0])) { const found = inside.some((has) => has.sort === sort) ? inside.filter((has) => has.sort === sort) : meant(one, sort, DEICTIC.test(things[0])); if (found.length) hold(one, found); else open.add(sort) }
+      for (const sort of sortsOf(things[0])) { const found = inside.some((has) => has.sort === sort) ? inside.filter((has) => has.sort === sort) : meant(one, sort, DEICTIC.test(things[0])), less = found.length ? [] : other?.values.filter((has) => has.sort === sort) ?? [], far = found.length || less.length ? less : other?.told?.[sort] ?? []; found.push(...far); if (found.length) hold(one, found); else open.add(sort) }
       wishes.push({ said: spanOf(one.said, start, to), at: one.at })
       listing = /,\s*$/.test(one.said)
       continue
@@ -237,7 +254,7 @@ function allows(said, one) {
 // answers: what they said to "Take it off or leave it on?" (held-asked.mjs): those values alone, and the newest word on each counts. took: what this
 // message took off, stays: what it left there, backs: what of it was off before, asked: what is still to be answered, maybe: what is off and they may want again, answered: their words that were answers.
 export function heldBack({ messages, keepOff = [], mayPrint = [], before = [], beside = [], answers = [] }) {
-  const texts = messages.map((text) => String(text ?? '')), net = texts.some((text) => WISH.test(text)) ? netOf(texts, beside) : { values: [], wishes: [], open: new Set(), unsure: false }
+  const texts = messages.map((text) => String(text ?? '')), net = texts.some((text) => WISH.test(text) || MAYBE_PRIVATE.test(text)) ? netOf(texts, beside) : { values: [], wishes: [], open: new Set(), unsure: false }
   const named = list(keepOff).map(({ thing, said }) => ({ value: thing.trim(), sort: sortOf(thing), said, at: saidIn(said, texts) })).filter((one) => one.at >= 0 && isOne(one) && asksOff(one, texts)), all = [...before.map((value) => ({ value, sort: sortOf(value), at: -1 })), ...net.values]
   const allowed = list(mayPrint).map(({ thing, said }) => ({ value: thing.trim(), sort: sortOf(thing), said, at: saidIn(said, texts) })).filter((one) => one.at >= 0), may = allowed.filter((one) => clausesOf(one.said).some((said) => allows(said, one)))
   // answers: a press is what it says. In typed words the value stays where they say that and nothing else (sure), or say so and the agent has not read the same words otherwise,
@@ -365,7 +382,7 @@ const LEADS = /(?<=\s)(?:(at|in|bei|beim|im|am|en|à|au|na|no|em)|on|el|le)\s+(?
 const whereIn = (said) => { const at = [...said.matchAll(LEADS)].find(([, place, next]) => /^\d/.test(next) || WEEKDAY.test(next) || (MONTH.test(next) && !/^(?:am|pm|uhr|h)$/i.test(next)) || (place && /^\p{Lu}/u.test(next))); return at ? said.slice(at.index) : '' }
 /** The value alone taken out of a text, with "Call" before a number and "and" before a name, or all but the verb where the sentence goes on. */
 function takeOut(text, one) {
-  if (one.sort === 'words') return partsWithout(text, one)
+  if (kindOf(one) === 'words') return partsWithout(text, one)
   // ("12 Oak St. Karen bakes": a sentence about her goes whole where another stands before it, and no "bakes" is left. Of "Karen hosts it at Grace Hall" the place stays, or the day)
   if (one.sort === 'name') text = text.replace(patternOf(one, '(?<=[.!?;]\\s+)', `(?:,[^,.!?;\\n]{1,60},)?\\s+(?!(?:and|und|y|e|et)\\s)\\p{Ll}[^.!?;,\\n]*(?:[.!?;](?=\\s|$)|(?=\\n|$))`), (found) => {
     const kept = whereIn(found)
@@ -399,7 +416,7 @@ export const heldIn = (text, held, known = '') => (!held ? [] : [...held.values.
 export function offPage(text, held, known = '') {
   const found = heldIn(text, held, known)
   if (!found.length) return text
-  const out = tidy(found.reduce((left, one) => takeOut(left, one), text)), contact = found.some(({ sort }) => sort !== 'name' && sort !== 'words')
+  const out = tidy(found.reduce((left, one) => takeOut(left, one), text)), contact = found.some((one) => one.sort !== 'name' && kindOf(one) !== 'words')
   // (of "Call 555-0133 to sign up" nothing is left to say)
   if (!(/\d/.test(out) || realWords(out) > (contact ? 1 : 0))) return ''
   return /^\p{Lu}/u.test(text) ? out.replace(/^\p{Ll}/u, (first) => first.toUpperCase()) : out

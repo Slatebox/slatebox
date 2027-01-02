@@ -2,7 +2,7 @@
 // board's) and for the server methods that take it. By size, not by count: a flyer told in ten short messages is told whole.
 import { ON_THE_SLATE } from './chat-words.mjs'
 import { PAST_CLAIM } from './preview-words.mjs'
-import { ALLOW, WISH } from './design/held-words.mjs'
+import { ALLOW, MAYBE_PRIVATE, WISH } from './design/held-words.mjs'
 import { MESSAGE_MAX, fitsWords, lengthOf } from './words-limit.mjs'
 
 /** Turns kept and shown on this device, and the newest ones that always go along. */
@@ -28,12 +28,12 @@ const short = (text, most) => (text.length > most ? `${text.slice(0, most - 1).t
 
 // ("do not print my number" holds for the whole talk, also when the turn that says it stays behind: the wish goes along alone, with the
 // numbers and addresses it may mean, which design/held-back.mjs reads)
-const WISH_ROOM = 1500, FIGURES = /@|\d(?:[\s().\-/]{0,3}\d){5}/
+const WISH_ROOM = 1500, FIGURES = /@|\d(?:[\s().\-/]{0,3}\d){5}/, wishes = (text) => WISH.test(text) || MAYBE_PRIVATE.test(text)
 function wishesOf(turns) {
-  if (!turns.some(({ message }) => WISH.test(message))) return null
-  const said = turns.flatMap(({ message }) => String(message).match(/(?:[^.!?;,\n]|[.,](?=\S))+(?:[.!?;,\n]+\s*|$)/gu) ?? []).filter((one) => one.length < 300 && (WISH.test(one) || ALLOW.test(one) || FIGURES.test(one))).map((one) => one.trim().replace(/[,;]$/, '.'))
+  if (!turns.some(({ message }) => wishes(message))) return null
+  const said = turns.flatMap(({ message }) => String(message).match(/(?:[^.!?;,\n]|[.,](?=\S))+(?:[.!?;,\n]+\s*|$)/gu) ?? []).filter((one, i, all) => one.length < 300 && (wishes(one) || (i > 0 && MAYBE_PRIVATE.test(all[i - 1]) && /\d/.test(one)) || ALLOW.test(one) || FIGURES.test(one))).map((one) => one.trim().replace(/[,;]$/, '.'))
   while (said.join(' ').length > WISH_ROOM) said.shift()
-  return said.some((one) => WISH.test(one)) ? { message: said.join(' '), reply: 'I keep that in mind.' } : null
+  return said.some(wishes) ? { message: said.join(' '), reply: 'I keep that in mind.' } : null
 }
 
 /**
