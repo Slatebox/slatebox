@@ -7,6 +7,7 @@ import { withoutDrillMark } from './drill-mark.mjs'
 import { holdsNote } from './holds-note.mjs'
 import { altOf } from './photos/photo-note.mjs'
 
+const WAITS = 'hidden until its board is answered'
 const MOST_NAMES = 5, NAME_LENGTH = 60
 const RIGHT = /[\p{Script=Arabic}\p{Script=Hebrew}]/u
 
@@ -26,11 +27,13 @@ function wordsOf(options) {
 
 /**
  * slate: { options: { name }, nodes: [{ options, relationships: { associations } }] }, as it is stored or as the page holds it.
- * unseen: ids of notes this person does not see: they, and the lines that end on them, never come out. names: id → what a
- * board calls that note. boards: how many boards are on the slate.
+ * unseen: ids of notes this person does not see: they, and the lines that end on them, never come out. waiting: ids of
+ * notes a board still hides from others, which this person sees faint. names: id → what a board calls that note. lanes,
+ * boards: ids of what is a board's lane, or a whole board: headings, with cards or without. under: id → the id of what a
+ * board puts that card under, wherever it stands.
  * → { title, count, items: [{ id, depth, heading, words, leads, says }] }
  */
-export function readingOf(slate, { unseen = new Set(), names = new Map(), boards = 0 } = {}) {
+export function readingOf(slate, { unseen = new Set(), waiting = new Set(), names = new Map(), lanes = new Set(), boards = new Set(), under = new Map() } = {}) {
   let strokes = 0
   const notes = new Map(), all = (Array.isArray(slate?.nodes) ? slate.nodes : []).filter(({ options } = {}) => options?.id !== undefined && !options.isComment && !isStyling(options) && !unseen.has(options.id))
   for (const { options } of all) {
@@ -41,25 +44,26 @@ export function readingOf(slate, { unseen = new Set(), names = new Map(), boards
   let lines = linesOf(all, notes)
   const joined = new Set(lines.flatMap(({ from, to }) => [from, to]))
   const pages = new Set([...notes.values()].map(({ options }) => String(options.pageId || '')).filter((id) => notes.has(id)))
-  hold(notes, joined)
+  hold(notes, joined, under)
   for (const note of bySize(notes)) { // (what it holds comes before it)
     const listed = note.inside.reduce((n, one) => n + (one.listed ?? 1), 0)
     // only how something looks: the ground or the card of an infographic, a mark of its chart, a colored box behind one text
     note.silent = !note.words && !pages.has(note.id) && (listed === 1 || (Boolean(note.options.sbRole) && !joined.has(note.id)))
     note.listed = note.silent ? listed : 1
-    note.frames = listed
+    note.frames = note.inside.some(({ id }) => under.get(id) !== note.id) ? listed : 0 // (a card with cards under it is a card)
   }
   // a line to a box around one note is a line to that note
   const meant = (id) => { let note = notes.get(id); while (note.silent && note.listed === 1) note = note.inside.find((one) => one.listed === 1); return note.id }
   lines = lines.map((line) => ({ ...line, from: meant(line.from), to: meant(line.to), same: line.from === line.to })).filter(({ from, to, same }) => from !== to || same)
-  const items = inOrder(notes, lines, pages), framed = items.filter(({ heading, id }) => heading && !pages.has(id)).length
-  const counts = [[items.length - framed - pages.size, 'note'], [framed, 'frame'], [pages.size, 'page'], [boards, 'board'], [strokes, 'pen stroke']]
+  const items = inOrder(notes, lines, new Set([...pages, ...lanes, ...boards])), of = (ids) => items.filter(({ id }) => ids.has(id)).length
+  const framed = items.filter(({ heading, id }) => heading && ![pages, lanes, boards].some((ids) => ids.has(id))).length
+  const counts = [[items.length - framed - of(pages) - of(lanes) - of(boards), 'note'], [framed, 'frame'], [of(lanes), 'lane'], [of(pages), 'page'], [of(boards), 'board'], [strokes, 'pen stroke']]
   nameTheRest(items, notes, pages)
   const leads = leadsOf(items, lines, notes)
   return {
     title: plain(slate?.options?.name) || 'Untitled slate',
     count: counts.filter(([n]) => n > 0).map(([n, one]) => many(n, one)).join(', ') || 'No notes yet',
-    items: items.map((item) => { const to = leads.get(item.id) ?? ''; return { ...item, leads: to, says: to ? `${item.words}, ${to}` : item.words } }),
+    items: items.map((item) => { const to = leads.get(item.id) ?? ''; return { ...item, leads: to, says: [item.words, to, waiting.has(item.id) && WAITS].filter(Boolean).join(', ') } }),
   }
 }
 
@@ -77,21 +81,26 @@ function linesOf(all, notes) {
 
 const bySize = (notes) => [...notes.values()].sort((a, b) => a.box.width * a.box.height - b.box.width * b.box.height)
 
-/** Puts each note inside the smallest one around it, or on its page; an icon on its note is part of that note and goes. */
-function hold(notes, joined) {
+/** Puts each note inside the smallest one around it, on its page, or where its board has it; an icon on its note is part of that note and goes. */
+function hold(notes, joined, under) {
   const sized = bySize(notes)
   sized.forEach((note, i) => {
-    const page = note.options.pageId && notes.get(String(note.options.pageId))
     for (let k = i + 1; k < sized.length && !note.holder; k += 1) if (holdsNote(sized[k].box, note.box)) note.holder = sized[k]
-    if (page && !page.options.pageId) note.holder = page
   })
+  const put = (note, over) => {
+    let up = over
+    while (up && up !== note) up = up.holder
+    if (note && over && !up) note.holder = over // (never round in a ring)
+  }
+  for (const note of sized) put(note, notes.get(String(note.options.pageId || '')))
+  for (const [id, by] of under) put(notes.get(id), notes.get(by))
   const holds = new Set(sized.map(({ holder }) => holder))
   const isIcon = (note) => { const { id, words, options: { groupId }, holder } = note; return !words && groupId && holder && [holder.id, holder.options.groupId].includes(groupId) && !joined.has(id) && !holds.has(note) }
   for (const note of sized) if (isIcon(note)) notes.delete(note.id)
   for (const note of notes.values()) note.holder?.inside.push(note)
 }
 
-function inOrder(notes, lines, pages) {
+function inOrder(notes, lines, heads) {
   const next = new Map()
   // a line counts between two that stand side by side; what a silent note holds stands beside what is around it
   const standing = (note) => { const out = [note]; while (out.at(-1).holder?.silent) out.push(out.at(-1).holder); return out }
@@ -107,7 +116,7 @@ function inOrder(notes, lines, pages) {
   const items = [], go = [...sideBySide([...notes.values()].filter(({ holder }) => !holder), next)].reverse().map((note) => [note, 0])
   while (go.length) {
     const [note, depth] = go.pop(), { id, words, silent, inside } = note
-    if (!silent) items.push({ id, depth, heading: note.frames > 0 || pages.has(id), words })
+    if (!silent) items.push({ id, depth, heading: note.frames > 0 || heads.has(id), words })
     for (const one of sideBySide(inside, next).reverse()) go.push([one, silent ? depth : depth + 1])
   }
   return items

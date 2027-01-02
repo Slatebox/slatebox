@@ -43,6 +43,7 @@ function keepUnseen(id, notes, art, engine, doc) {
   doc.head.append(style)
   unseen.set(id, { notes, art, style, engine })
   hideLines(engine)
+  tellHidden(engine)
 }
 
 /**
@@ -203,7 +204,8 @@ export function whenRedrawn(engine, changed) {
 
 const watching = new WeakMap() // engine → what to call when a board says so
 /** A board knows again which of its notes wait (hideInFiles): who draws the slate from a copy hears it. */
-export const hiddenSettled = (engine) => { hideArt(engine); hideLines(engine); for (const tell of [...(watching.get(engine) ?? [])]) tell() }
+export const hiddenSettled = (engine) => { hideArt(engine); hideLines(engine); tellHidden(engine) }
+const tellHidden = (engine) => { for (const tell of [...(watching.get(engine) ?? [])]) tell() }
 
 /** A presentation plays a copy of the slate: changed() is called when a board has let a note go, or hides one again. Until the returned function is called. */
 export function onHiddenChange(slate, changed) {

@@ -1,5 +1,5 @@
-// The smart components (boards) drawn on the page's canvas, for 3D (components/solid/liveSlate.mjs): a board is no note, so
-// the notes say nothing of it, and only the canvas knows how large it is drawn. Nothing is said while 3D is off.
+// The smart components (boards) drawn on the page's canvas, for 3D (components/solid/liveSlate.mjs) and the outline
+// (seenReading.mjs): a board is no note, so the notes say nothing of it, and only the canvas knows how large it is drawn.
 const engineOf = (slate) => slate?.v2 ?? slate
 const boards = new WeakMap(), watching = new WeakMap() // engine → board id → read(); engine → who hears of a change
 
@@ -8,6 +8,9 @@ const said = (read) => { try { const { value, frame } = read() ?? {}; return fra
 
 /** The boards on this slate, the first one first: [{ id, title, box }] */
 export const boardsOn = (slate) => [...(boards.get(engineOf(slate)) ?? [])].map(([id, read]) => ({ id, ...said(read) })).filter(({ box }) => box)
+
+/** The cards of a board, as it is drawn here now. */
+export const cardsOn = (slate, id) => { try { return boards.get(engineOf(slate))?.get(id)?.()?.value?.cards ?? [] } catch { return [] } }
 
 /**
  * A board is still on its way: one has its place here but is not drawn yet, or none has come where the page expects one.

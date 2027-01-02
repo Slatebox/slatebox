@@ -1,0 +1,88 @@
+// The slate as a list says what this person sees of it on the canvas, and nothing else (web/app/imports/ui/common/seenReading.mjs):
+// the page's own modules and the installed engine, in Chromium.
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { fileURLToPath } from 'node:url'
+import test from 'node:test'
+import express from 'express'
+
+const app = fileURLToPath(new URL('../web/app/', import.meta.url)), engine = fileURLToPath(new URL('../web/app/node_modules/slateboxjs/', import.meta.url))
+const imports = () => Object.fromEntries(Object.entries(JSON.parse(readFileSync(engine + 'package.json', 'utf8')).exports)
+  .map(([name, entry]) => [`slateboxjs${name.slice(1)}`, entry?.import?.default ?? entry?.import ?? entry])
+  .filter(([, file]) => typeof file === 'string' && /\.m?js$/.test(file)).map(([name, file]) => [name, '/engine' + file.slice(1)]))
+
+async function page(t) {
+  const { chromium } = createRequire(import.meta.url)('playwright'), server = express()
+  server.get('/', (_req, res) => res.type('html').send(`<!doctype html><script type="importmap">${JSON.stringify({ imports: imports() })}</script><div id="slate" style="width:1000px;height:700px"></div>`))
+  server.use('/app', express.static(app))
+  server.use('/engine', express.static(engine))
+  const listening = server.listen(0, '127.0.0.1')
+  await new Promise((resolve) => listening.once('listening', resolve))
+  t.after(() => new Promise((resolve) => { listening.close(resolve); listening.closeAllConnections() }))
+  const browser = await chromium.launch()
+  t.after(() => browser.close())
+  const opened = await browser.newPage()
+  await opened.goto(`http://127.0.0.1:${listening.address().port}/`)
+  return opened
+}
+
+/** A slate whose board shows the note "Forty-two" once it is answered; readOnly: for whoever only reads. What the list says at every stage. */
+const stages = async (readOnly) => {
+  const [{ Slate }, { attachWorkshop }, , { waitingOn }, { boardDrawn, hideInFiles, unseenAgain, unseenUntilDrawn }, { seenReading }, { boardStands }] = await Promise.all([
+    import('slateboxjs'), import('slateboxjs/workshops/model'), import('slateboxjs/workshops/behaviour'), import('/app/imports/api/common/waiting-notes.mjs'), import('/app/imports/ui/common/hiddenNotes.mjs'), import('/app/imports/ui/common/seenReading.mjs'), import('/app/imports/ui/common/boardPlaces.mjs')])
+  const note = (id, text, y) => ({ options: { id, text, xPos: 0, yPos: y, width: 200, height: 80 }, relationships: { associations: id === 'intro' ? [{ id: 'l', parentId: 'intro', childId: 'answer', label: 'Zebra' }] : [] } })
+  const slate = new Slate(document.getElementById('slate'), {})
+  await slate.loadJSON(JSON.stringify({ options: {}, nodes: [note('intro', 'Your turn', 0), note('answer', 'Forty-two', 200)] }))
+  const board = (laneId) => ({ version: 1, title: 'Guess', lanes: ['tray', 'yes', 'no'].map((id) => ({ id, label: id })), cards: [{ id: 'chip', label: 'Chip', laneId }],
+    quiz: { mode: 'practice', tray: 'tray', questions: [{ qid: 'q', prompt: 'Well?', lanes: ['yes', 'no'], cards: ['chip'] }] },
+    behaviour: { version: 1, rev: 1, rules: [{ id: 'r', kind: 'reveal', on: true, severity: 'warn', set: { by: 'p', at: '2026-12-01T00:00:00.000Z', via: 'canvas' }, after: 'answer', notes: ['answer'] }] } })
+  const opacity = () => Number(slate.nodes.one('answer').svgGroup.node.getAttribute('opacity') ?? 1)
+  const settled = async (shown) => { for (let i = 0; i < 200 && opacity() !== shown; i += 1) await new Promise((resolve) => { setTimeout(resolve, 50) }) }
+  const look = () => { const read = seenReading(slate), all = JSON.stringify(read); return { free: read.items.filter(({ id }) => ['intro', 'answer'].includes(id)).map(({ says }) => says), leaks: ['Forty-two', 'Zebra'].some((said) => all.includes(said)) } }
+  const out = { free: look() }
+  unseenUntilDrawn([{ id: 'main', notes: ['answer'] }], slate)
+  out.before = look()
+  let saved = board('tray')
+  const live = attachWorkshop(slate, board('tray'), { origin: { x: 400, y: 0 }, readOnly }), gone = hideInFiles(slate, 'main', () => waitingOn(saved))
+  out.coming = look()
+  await boardDrawn('main', slate, live)
+  out.waiting = look()
+  // the same slate that never had that note: the two lists are the same to the letter, with the count and every depth
+  if (readOnly) {
+    const other = new Slate(document.body.appendChild(Object.assign(document.createElement('div'), { style: 'width:1000px;height:700px' })), {}), intro = note('intro', 'Your turn', 0)
+    await other.loadJSON(JSON.stringify({ options: {}, nodes: [{ ...intro, relationships: { associations: [] } }] }))
+    const beside = attachWorkshop(other, board('tray'), { origin: { x: 400, y: 0 }, readOnly })
+    await beside.whenDrawn()
+    boardStands(slate, 'main', () => live)
+    boardStands(other, 'main', () => beside)
+    const [a, b] = [slate, other].map((one) => JSON.stringify(seenReading(one)))
+    out.without = { same: a === b, read: a, never: a === b ? '' : b }
+  }
+  // their own answer; the saved board does not know of it
+  live.update(board('yes'))
+  await settled(1)
+  out.one = look()
+  live.update(board('tray'))
+  if (readOnly) await settled(0); else await new Promise((resolve) => { setTimeout(resolve, 600) })
+  out.again = look()
+  // access that ends: the board goes while the slate stays for a moment
+  unseenAgain('main', slate)
+  live.destroy()
+  gone({ lost: true })
+  out.ended = look()
+  saved = board('yes')
+  return out
+}
+const SEEN = { free: ['Your turn, leads to Forty-two (Zebra)', 'Forty-two'], leaks: true }, NOT = { free: ['Your turn'], leaks: false }
+const FAINT = { free: ['Your turn, leads to Forty-two (Zebra)', 'Forty-two, hidden until its board is answered'], leaks: true }
+
+test('a note a board hides: for whoever reads, not a word of it or of its line before it is answered, at any stage', { timeout: 60000 }, async (t) => {
+  const { without, ...said } = await (await page(t)).evaluate(stages, true)
+  assert.ok(without.same, `with the hidden note: ${without.read}\nnever there: ${without.never}`)
+  assert.match(without.read, /"count":"2 notes, 3 lanes, 1 board"/)
+  assert.deepEqual(said, { free: SEEN, before: NOT, coming: NOT, waiting: NOT, one: SEEN, again: NOT, ended: NOT })
+})
+test('whoever may edit sees it faint, and the list says that others do not', { timeout: 60000 }, async (t) => {
+  assert.deepEqual(await (await page(t)).evaluate(stages, false), { free: SEEN, before: NOT, coming: NOT, waiting: FAINT, one: FAINT, again: FAINT, ended: NOT })
+})

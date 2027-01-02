@@ -71,7 +71,7 @@ test('a note moved by 3 units changes no order in the four examples', () => {
 test('what is on the slate is said first', () => {
   const { title, count } = readingOf({ ...FRAMES(), options: { name: '  Our\n teams ' } })
   assert.deepEqual([title, count], ['Our teams', '7 notes, 2 frames'])
-  assert.equal(readingOf(FRAMES(), { boards: 1 }).count, '7 notes, 2 frames, 1 board')
+  assert.equal(readingOf(FRAMES(), { boards: new Set(['GONE']) }).count, '7 notes, 2 frames')
   assert.equal(readingOf(slate([note('a', 'One', 0, 0)], [], '')).title, 'Untitled slate')
   assert.equal(readingOf(slate([])).count, 'No notes yet')
   assert.equal(readingOf(undefined).count, 'No notes yet')
@@ -182,7 +182,8 @@ test('the notes of a page of a design are on it, and none of them frames another
   assert.deepEqual(items.map(({ id, depth }) => `${depth}${id}`), ['0p', '1box', '1t', '1over'])
   const bare = readingOf(slate([note('p', '', 0, 0, { width: 600, height: 800, sbRole: 'background' }), note('t', 'Saturday', 60, 60, { pageId: 'p' })]))
   assert.deepEqual([bare.count, bare.items[0].words, bare.items[0].heading], ['1 note, 1 page', 'Page without a name', true])
-  assert.deepEqual(ids(slate([note('a', 'A', 0, 0, { pageId: 'b' }), note('b', 'B', 0, 200, { pageId: 'a' })])), ['a', 'b'], 'two that name each other as their page')
+  assert.deepEqual(ids(slate([note('a', 'A', 0, 0, { pageId: 'b' }), note('b', 'B', 0, 200, { pageId: 'a' })])), ['b', 'a'], 'two that name each other as their page')
+  assert.deepEqual(ids(slate([note('p', 'Page', 20, 20), note('n', 'Around it', 0, 0, { width: 400, height: 400, pageId: 'p' })])), ['n', 'p'], 'a page inside a note that is on it')
 })
 test('what a style added, comments and a hidden note are left out; a legend is read', () => {
   const { items } = readingOf(slate([note('a', 'A', 0, 0), note('t', 'A title', 0, -200, { styleRole: 'title' }), note('sb-stage-1-title', 'Stage', 0, -400), note('d', 'Art', 300, 0, { decoration: true }),
@@ -200,6 +201,23 @@ test('a note this person does not see, and a line that ends on it, never comes o
   assert.equal(says(slate([note('a', 'A', 0, 0), ...many], many.map((_, i) => `a>k${i}`)), { unseen: new Set(['k7', 'k8']) })[0], 'A, leads to K0, K1, K2, K3, K4, and 2 more')
   // a frame that is not seen gives its notes up to where it stands, without a word of itself
   assert.deepEqual(readingOf(FRAMES(), { unseen: new Set(['b']) }).items.map(({ id, depth }) => `${depth}${id}`).slice(0, 4), ['0b1', '0b2', '0b3', '0b4'])
+})
+test('a note others do not see yet says so to whoever may edit', () => {
+  assert.equal(says(PURCHASE(), { waiting: new Set(['ok']) })[2], 'Approve, leads to Archive, hidden until its board is answered')
+})
+test('a board\'s lane is a heading, also without a card, and is counted as a lane', () => {
+  const { count, items } = readingOf(slate([note('l', 'Must', 0, 0, { width: 200, height: 400 }), note('c', 'Sign-in', 10, 100), note('m', 'Could', 300, 0, { width: 200, height: 400 })]), { lanes: new Set(['l', 'm']), names: new Map([['m', 'Could, 0 cards']]) })
+  assert.deepEqual([count, ...items.map(({ depth, heading, words }) => `${depth}${heading ? '#' : ' '}${words}`)], ['1 note, 2 lanes', '0#Must', '1 Sign-in', '0#Could, 0 cards'])
+})
+test('what a board puts under a card is read under it, wherever it stands; the card stays a card', () => {
+  const three = (under) => { const { count, items } = readingOf(slate([note('b', 'Board', 0, 0, { width: 900, height: 900 }), note('a', 'Growth', 400, 100), note('c', 'Setup', 10, 300), note('d', 'Trust', 600, 300), note('x', 'Free', 0, 2000)]), { under: new Map(under), boards: new Set(['b']) }); return [count, ...items.map(({ depth, heading, words }) => `${depth}${heading ? '#' : ' '}${words}`)] }
+  assert.deepEqual(three([['c', 'a'], ['d', 'a']]), ['4 notes, 1 board', '0#Board', '1 Growth', '2 Setup', '2 Trust', '0 Free'])
+  // one that is not here changes nothing, and a ring loses nobody
+  assert.deepEqual(three([['c', 'gone'], ['gone', 'a']]), ['4 notes, 1 board', '0#Board', '1 Growth', '1 Setup', '1 Trust', '0 Free'])
+  assert.deepEqual([three([['a', 'c'], ['c', 'd'], ['d', 'a']]), three([['a', 'a'], ['b', 'a']])].map((all) => all.length), [6, 6])
+  const hidden = readingOf(slate([note('a', 'Secret', 0, 0), note('c', 'Setup', 0, 300)]), { under: new Map([['c', 'a']]), unseen: new Set(['a']) })
+  assert.ok(!JSON.stringify(hidden).includes('Secret'))
+  assert.deepEqual(hidden.items.map(({ depth, words }) => `${depth}${words}`), ['0Setup'])
 })
 test('the slate itself is left as it is', () => {
   const given = PURCHASE(), before = JSON.stringify(given)
@@ -255,6 +273,26 @@ test('200 random slates with boxes and cards without words: every note with word
     assert.equal(new Set(all).size, all.length, `slate ${seed}`)
     assert.deepEqual(worded.filter((id) => !all.includes(id)), [], `slate ${seed}`)
   }
+})
+test('300 random slates: with notes this person does not see, the list is to the letter that of a slate that never had them', () => {
+  let held = 0
+  for (let seed = 1; seed <= 300; seed += 1) {
+    const size = 5 + (seed % 40), { nodes, lines } = random(seed, size), r = chance(seed + 2000), some = (p) => new Set(nodes.filter(() => r() < p).map(({ options }) => options.id)), any = () => `n${Math.floor(r() * size)}`
+    for (const { options } of nodes) {
+      if (r() < 0.2) options.text = ''
+      if (r() < 0.1) options.sbRole = 'card'
+      if (r() < 0.2) options.groupId = any()
+      if (r() < 0.1) options.pageId = any()
+      if (r() < 0.1) options.ink = { tool: 'pen', points: [[0, 0], [5, 5]] }
+    }
+    const unseen = some(0.3), names = new Map([...some(0.2)].map((id) => [id, `The board's ${id}`])), how = { names, lanes: some(0.1), boards: some(0.05), waiting: some(0.1), under: new Map([...some(0.3)].map((id) => [id, any()])) }
+    const all = slate(nodes, lines), left = { ...all, nodes: all.nodes.filter(({ options }) => !unseen.has(options.id))
+      .map((one) => ({ ...one, relationships: { associations: one.relationships.associations.filter((line) => ![line.parentId, line.childId].some((id) => unseen.has(id))) } })) }
+    const without = new Map([...how.under].filter((pair) => !pair.some((id) => unseen.has(id))))
+    assert.deepEqual(readingOf(all, { ...how, unseen }), readingOf(left, { ...how, under: without }), `slate ${seed}`)
+    held += unseen.size
+  }
+  assert.ok(held > 1000, `${held} notes were hidden`)
 })
 test('a long chain and 1,000 notes are read in good time', () => {
   const chain = Array.from({ length: 5000 }, (_, i) => note(`n${i}`, `Step ${i}`, (i % 50) * 200, Math.floor(i / 50) * 120))
