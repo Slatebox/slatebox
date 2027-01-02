@@ -69,7 +69,7 @@ export function createFakeSlates({ slates: store = new Map(), onSave = () => {} 
   const adapter = {
     async read(slateId) {
       const s = store.get(slateId)
-      return s ? { slate: { nodes: structuredClone(s.nodes || []) }, revision: s.revision || 0, shareId: s.shareId, name: s.name } : null
+      return s ? { slate: { nodes: structuredClone(s.nodes || []) }, revision: s.revision || 0, shareId: s.shareId, name: s.name, boards: s.rooms || [] } : null
     },
     async events(slateId, since) {
       return events.filter((e) => e.slateId === slateId && e.revision > since)

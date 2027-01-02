@@ -613,6 +613,7 @@ const styleOf = (node) => {
  *   owned     Map<noteId, RecipeNote> for this instance and slate
  *   touched   Map<noteId, Set<prop>> people's changes since the last run (ownership.touchedSince)
  *   waiting   Set<noteId> the recipe's own suggestions still waiting on the slate
+ *   boards    the room each board on the slate keeps ({ x, y, width, height }): no new note goes there
  *   gone      keys the source removed this run (incremental runs); without it, the desired set is
  *             the whole truth and any recipe note not in it is removed
  *   prefix    the recipe's id prefix (R1)
@@ -626,7 +627,7 @@ const styleOf = (node) => {
 // whole restyle would not fit its budget; the rest wait for a later run (a note and its new icon go
 // together). What the source changed is always done; a note whose look waits keeps its old hash, so
 // the next run restyles it.
-export function reconcileSlate({ desired, current, owned = new Map(), touched = new Map(), waiting = new Set(), ghosts = [], gone = null, prefix, instanceId, slateId, source = '', now = new Date(), restyle = Infinity, allowRelayout = true }) {
+export function reconcileSlate({ desired, current, owned = new Map(), touched = new Map(), waiting = new Set(), ghosts = [], boards = [], gone = null, prefix, instanceId, slateId, source = '', now = new Date(), restyle = Infinity, allowRelayout = true }) {
   let restyleLeft = restyle === true ? Infinity : restyle === false ? 0 : Math.max(0, Number(restyle) || 0)
   const restyleGo = new Set() // notes restyled now whose new icon goes with them
   const restyleWaits = new Set() // notes whose new look waits: their new icon waits too
@@ -710,6 +711,8 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
   // Other agents' suggestions still waiting on this slate are in the way too: each is kept where it
   // was shown, so a note placed over one would land on it (two recipes' "Synced from" notes did).
   const obstacles = [...onSlate.values(), ...(ghosts || []).filter((g) => [g?.x, g?.y, g?.width, g?.height].every(Number.isFinite))]
+  // The boards are drawn from their own model, not from notes: a new note goes clear of their room too.
+  const rooms = (boards || []).filter((b) => [b?.x, b?.y, b?.width, b?.height].every(Number.isFinite)).map(({ x, y, width, height }) => ({ x, y, width, height }))
   // Where the recipe last put each of its notes (row.at): a note that is somewhere else now was moved
   // by a person, and stays where they put it.
   // A grid in frames that asks for it (graph.keepGrid) is laid out whole every run (R2): nothing of the
@@ -781,7 +784,7 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
       const median = (list) => list.sort((a, b) => a - b)[Math.floor(list.length / 2)]
       shift = { dx: median(shifts.map((s) => s.dx)), dy: median(shifts.map((s) => s.dy)) }
     } else {
-      const box = boxOf(obstacles)
+      const box = boxOf([...obstacles, ...rooms])
       shift = box ? { dx: box.x + box.width + LAYOUT.gapX * 2, dy: box.y + LAYOUT.frameTitle + 60 } : { dx: LAYOUT.margin, dy: LAYOUT.margin + LAYOUT.frameTitle + 60 }
     }
   }
@@ -862,7 +865,7 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
       placed.set(item.key, want)
       return want
     }
-    const others = [...obstacles.filter((o) => o.id !== home), ...placed.values()]
+    const others = [...obstacles.filter((o) => o.id !== home), ...(homeBox ? [] : rooms), ...placed.values()]
     const spot = homeBox ? frameSpot(want, homeBox, others) : freeSpot(want, others)
     placed.set(item.key, spot)
     return spot
@@ -975,6 +978,12 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
       else if (item.icon && present.has(ofId) && !isPersons(ofId) && !onSlate.get(ofId)?.locked && !movedByPerson(ofId)) {
         const of = onSlate.get(ofId)
         to = iconSpot(item.role, of, item.words, item.aspect, Number(of.style?.fontSize) || DEFAULT_FONT, { linked: item.linked, shape: item.noteShape })
+      }
+      // a line about a slate that is not the recipe's own ("Synced with …"), drawn when a board's room was not known
+      else if (item.legend && !item.card && !desired.graph && !desired.boards && rooms.some((b) => overlaps(note, b, 0))) {
+        const spot = freeSpot({ x: shift.dx, y: shift.dy - LAYOUT.frameTitle - 60, width: note.width, height: note.height }, [...obstacles.filter((o) => o.id !== id), ...rooms, ...placed.values(), ...moved.values()])
+        moved.set(item.key, { ...spot, id })
+        to = spot
       }
       if (to) for (const k of ['x', 'y', 'width', 'height']) if (Math.abs(Math.round(note[k]) - Math.round(to[k])) > 1) geometry[k] = capSize(k, to[k])
     }

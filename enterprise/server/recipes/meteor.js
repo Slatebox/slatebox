@@ -55,6 +55,7 @@ import { createMcpFetch, checkMcpUrl } from '../mcp-fetch.mjs'
 import { connectorSettings } from '../connector-settings.mjs'
 import { quarantine } from '../results.mjs'
 import { createRepoReader } from './reading/host.mjs'
+import { boardRooms } from '../live/slates.mjs'
 import { addCredentialUser } from '../credential-users.mjs'
 import { COLLECTIONS, createRecipeStore, forgetBackupsOf, forgetRunsOf } from './store.mjs'
 import { createRecipeQueue, createScheduler, nextDueFor, RECIPE_LIMITS } from './queue.mjs'
@@ -126,7 +127,7 @@ function slatesAdapter() {
   return {
     async read(slateId) {
       const slate = await slateRow(slateId)
-      return slate ? { slate: { nodes: slate.nodes || [] }, revision: slate.revision ?? 0, shareId: slate.shareId, name: slate.options?.name || 'Untitled slate' } : null
+      return slate ? { slate: { nodes: slate.nodes || [] }, revision: slate.revision ?? 0, shareId: slate.shareId, name: slate.options?.name || 'Untitled slate', boards: boardRooms(slate) } : null
     },
     async commented(slateId, userId) {
       const slate = await slateRow(slateId)

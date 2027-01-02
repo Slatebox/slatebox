@@ -7,6 +7,7 @@
 // Run: node --import ./scripts/enterprise-resolve.mjs --test scripts/recipe-layout-guard.test.mjs
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { layoutGraph, reconcileSlate, noteId, boundsOf, fitZoom, iconSpot, VIEWPORT, READABLE_ZOOM, MIN_NOTE } from '../enterprise/server/recipes/reconcile.mjs'
 import { fitLabel, statusDesired, STATUS_LIMITS } from '../enterprise/server/recipes/status-slate.mjs'
@@ -400,4 +401,44 @@ test('ten repositories of four slates each read at fit-to-screen: their frames s
   const frames = desired.graph.frames.filter((f) => f.key.startsWith('kept:')).map((f) => byId.get(noteId('ga', `frame:${f.key}`)))
   assert.equal(frames.length, 10)
   for (const a of frames) for (const b of frames) if (a !== b) assert.ok(!overlap(a, b), 'repository frames do not overlap')
+})
+
+test('a recipe\'s note on a slate with a board never lies under the board, and one that does is moved out', () => {
+  const stamp = { role: 'mapped', key: 'drift', notes: [{ key: 'legend:a.mmd', text: 'Synced with acme/api docs/drift.mmd @ 1a2b3c4', anchor: 'legend' }] }
+  const head = { options: { id: 'head', text: 'Drift', xPos: 40, yPos: 40, width: 260, height: 80 }, relationships: { associations: [] } }
+  // the board stands right of the slate's notes, where a new note goes
+  const boards = [{ x: 420, y: -10, width: 1500, height: 2600 }]
+  const clear = (slate) => slate.nodes.every((n) => !boards.some((b) => overlapping(boxOfNote(n.options), b)))
+  const overlapping = (a, b) => a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y
+  const first = rec(stamp, { nodes: [head] }, new Map(), { boards })
+  assert.equal(first.stats.added, 1)
+  assert.ok(clear(apply({ nodes: [head] }, first.plans)))
+  // drawn before the board was in the way of it: it moves once, then stays
+  const under = rec(stamp, { nodes: [head] }, new Map())
+  const slate = apply({ nodes: [head] }, under.plans)
+  const owned = new Map(under.ownedUpdates.map((r) => [r.noteId, r]))
+  assert.ok(!clear(slate))
+  const moved = rec(stamp, slate, owned, { boards })
+  const after = apply(slate, moved.plans)
+  assert.ok(clear(after))
+  for (const r of moved.ownedUpdates) owned.set(r.noteId, r)
+  assert.deepEqual(rec(stamp, after, owned, { boards }).plans, [])
+  // a recipe with a drawing of its own there, and a board a person put beside it: what it adds later goes clear too
+  const graph = (keys) => ({ role: 'map', key: 'm', graph: { nodes: keys.map((key) => ({ key, text: key })), edges: keys.slice(1).map((key) => ({ from: keys[0], to: key })), frames: [], layout: 'layered' } })
+  const drawn = rec(graph(['a', 'b']), { nodes: [] }, new Map())
+  const own = apply({ nodes: [] }, drawn.plans)
+  const right = Math.max(...own.nodes.map((n) => n.options.xPos + n.options.width))
+  const beside = [{ x: right + 10, y: -200, width: 1500, height: 2600 }]
+  const more = apply(own, rec(graph(['a', 'b', 'c', 'd', 'e']), own, new Map(drawn.ownedUpdates.map((r) => [r.noteId, r])), { boards: beside }).plans)
+  assert.equal(more.nodes.length, 5)
+  assert.ok(more.nodes.every((n) => !overlapping(boxOfNote(n.options), beside[0])))
+  // where a person put it is theirs, under a board too
+  const theirs = structuredClone(slate)
+  optionsOf(theirs, noteId('ga', 'note:legend:a.mmd')).yPos += 90
+  assert.deepEqual(rec(stamp, theirs, new Map(under.ownedUpdates.map((r) => [r.noteId, r])), { boards }).plans, [])
+})
+
+test('the slates a recipe reads come with the room of their boards', () => {
+  const adapter = readFileSync(new URL('../enterprise/server/recipes/meteor.js', import.meta.url), 'utf8')
+  assert.match(adapter, /async read\(slateId\) \{[\s\S]{0,400}?boards: boardRooms\(slate\)/)
 })

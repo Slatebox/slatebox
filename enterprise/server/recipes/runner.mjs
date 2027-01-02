@@ -519,7 +519,7 @@ export function createRunner(deps) {
       const rows = owned
       const reconcile = (restyle, allowRelayout) => {
         const owned = new Map([...rows].map(([id, row]) => [id, { ...row }]))
-        return reconcileSlate({ desired, current: target.slate, owned, touched, waiting, ghosts, gone, prefix: manifest.idPrefix, instanceId: instance._id, slateId: target.slateId, source: sourceLine, now: new Date(clock()), restyle, allowRelayout })
+        return reconcileSlate({ desired, current: target.slate, owned, touched, waiting, ghosts, boards: target.boards, gone, prefix: manifest.idPrefix, instanceId: instance._id, slateId: target.slateId, source: sourceLine, now: new Date(clock()), restyle, allowRelayout })
       }
       let allowRelayout = true
       let result = reconcile(Infinity, allowRelayout)
