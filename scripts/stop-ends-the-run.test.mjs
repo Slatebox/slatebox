@@ -252,3 +252,22 @@ test('the talk on a new slate: after Stop the next words are answered at once, a
     assert.match(page, /const stop = [^]{0,80}turnNo\.current \+= 1\s+leaveAsks\((?:shareId|'start')\)/, path)
   }
 })
+
+test('a place that cannot be given back just as its ask is stopped breaks nothing: no error is left to nobody, and the others are given back', async () => {
+  const { endsWhenStopped, whenStopped } = await import('../web/app/server/common/stopped-ask.mjs')
+  const lost = [], hear = (error) => lost.push(error.message), given = []
+  process.on('unhandledRejection', hear)
+  try {
+    let stop = null
+    const ask = endsWhenStopped({ watch: (one) => { stop = one; return () => {} }, stopped: () => new Error('stopped') }, async () => {
+      whenStopped(() => Promise.reject(new Error('away')))
+      whenStopped(() => { throw new Error('away at once') })
+      whenStopped(() => { given.push('the last') })
+      stop()
+      await new Promise((resolve) => { setTimeout(resolve, 20) })
+      throw new Error('any')
+    })
+    await assert.rejects(ask, { message: 'stopped' })
+    assert.deepEqual([lost, given], [[], ['the last']])
+  } finally { process.off('unhandledRejection', hear) }
+})

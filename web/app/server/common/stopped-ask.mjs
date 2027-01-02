@@ -31,8 +31,10 @@ export function untilStopped(fn) {
   })
 }
 /** free() gives back what the running ask holds: called the moment it is stopped. → how to take that back (it is free already) */
-export function whenStopped(free) {
+export function whenStopped(give) {
   const signal = stopSignal()
+  // (nobody waits for it: what it can't give back now ends by itself, at the latest when its time is up)
+  const free = () => { try { Promise.resolve(give()).catch(() => {}) } catch { /* the same */ } }
   if (signal?.aborted) free()
   else signal?.addEventListener('abort', free, { once: true })
   return () => signal?.removeEventListener('abort', free)
