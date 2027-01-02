@@ -81,6 +81,9 @@ const AROUND = any(
   'obrigad[oa]|entao|como|estao|assim|com|o|os|e|inteir[oa]|infografico|infografica|podemos|numeros|depois|por|favor|tudo|pode|eles',
 )
 const NO_SOURCE = any('(?:have|has|with|without) (?:no|a|any)? ?sources?', 'no tienen? fuente', 'sin fuente', 'ne ont pas de source', 'sans source', 'ohne quelle', 'keine quelle', 'nao tem fonte', 'sem fonte')
+// Another page than the one they were told about ("draw a poster", "the poster with my data"), or the page itself off the slate.
+const ANOTHER = any('(?:an?|another|new|una?|une|eine?|uma?) (?:\\p{L}+ )?(?:infogra\\p{L}*|page|poster|pagina|seite)', '(?:my|our) (?:page|poster)', '(?:make|draw|create|do|show)(?= )[^.;!]{0,60} (?:my|our) (?:data|facts|numbers|figures)', '(?:for|on) (?:my|our|a|the) (?:page|poster)',
+  '(?:delete|remove|drop|erase|cut|take out|get rid of|throw away) (?:the|this|that|whole) (?:whole )?(?:infographic|page|poster)')
 const gone = (words, ...patterns) => patterns.reduce((left, pattern) => left.replace(pattern, ' '), words)
 
 /**
@@ -93,6 +96,7 @@ export function answerToNoSource(message) {
   const words = plain(message).trim().replace(/(?<!\p{L})([nj])'/gu, '$1e ')
   if (!words || words.length > 240 || /\d|https?:|www\.|\?/.test(String(message))) return null
   const has = (pattern) => { pattern.lastIndex = 0; return pattern.test(words) }, nothing = (left) => !/\p{L}/u.test(left)
+  if (has(ANOTHER)) return null
   if (nothing(gone(words, USE, GO, YES, OK, COURTESY))) {
     if (has(USE)) return 'use'
     if (has(GO)) return 'go'
@@ -201,6 +205,9 @@ export function withoutUnsourced(content) {
       const { pieces: _pieces, labels: _labels, paper: _paper, ...bare } = data
       return [printed ? { ...kept, data: bare } : kept]
     }
+    // (a page's own lines: the headline stays, and is counted below)
+    if (section.kind === 'title') return [{ ...kept, data: Object.fromEntries(Object.entries(data).filter(([key, text]) => key === 'title' || !says(text))) }]
+    if (section.kind === 'footer') return [{ ...kept, data: clean(data) }]
     if (section.kind === 'callout') {
       if (says(data.text)) return []
       const { value, ...words } = clean(data)
@@ -209,6 +216,7 @@ export function withoutUnsourced(content) {
     // parts of a whole: without one of them they are no whole
     if (section.kind === 'segmented') return none(data.total) || (data.items ?? []).some(({ value, label }) => none(value) || says(label)) ? [] : [kept]
     if (section.kind === 'comparison') {
+      if ((data.columns ?? []).some(({ label }) => says(label))) return []
       const rows = (data.rows ?? []).filter(({ label }) => !says(label)).map((row) => ({ ...row, cells: (row.cells ?? []).map((cell) => (none(cell?.value) || says(cell?.text) ? { ...UNSOURCED_CELL } : cell)) }))
         .filter(({ cells }) => cells.some((cell) => !(cell?.mark === 'text' && cell.text === UNSOURCED_CELL.text)))
       return rows.length ? [{ ...kept, data: { ...data, rows } }] : []
@@ -229,6 +237,6 @@ export function withoutUnsourced(content) {
   const { subtitle, kicker, ...page } = content
   const next = { ...page, ...(subtitle !== undefined && !says(subtitle) && { subtitle }), ...(kicker !== undefined && !says(kicker) && { kicker }), sections, ...(says(content.keyMessage) && { keyMessage: content.title }) }
   const used = new Set(factRefs(sections).map(({ fact }) => fact))
-  next.facts = (content?.facts ?? []).filter((fact) => used.has(fact.id) || (needsOk(fact) && saysUnsourced(content.title, new Map([[fact.id, fact]]))))
+  next.facts = (content?.facts ?? []).filter((fact) => used.has(fact.id) || (needsOk(fact) && [content.title, ...sections.filter(({ kind }) => kind === 'title').map(({ data }) => data?.title)].some((text) => saysUnsourced(text, new Map([[fact.id, fact]])))))
   return { content: next, left: unsourcedIds(next).length, empty: !sections.some(({ kind }) => DRAWN.has(kind)) }
 }

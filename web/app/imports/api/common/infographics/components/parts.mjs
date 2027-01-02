@@ -263,6 +263,8 @@ const FLAG_GAP = 8
 const FLAG_RISE = 4
 /** The room between a chip and the words under it. */
 const FLAG_CLEAR = 4
+/** The share of a pill's width that its words have (the engine's box inside the outline). */
+const PILL_ROOM = 0.87
 const FLAG_STYLE = { weight: 700, scale: 0.92 }
 
 /** Whether the number a FACT_REF names wears the chip here (flags false: one chip speaks for the whole section, kind.mjs). */
@@ -272,11 +274,13 @@ export const flagged = (ctx, ref) => ctx.flags !== false && needsOk(factOf(ctx, 
 export function flagSize(ctx, maxW = Infinity, words = FLAG_WORDS) {
   const style = typeOf(ctx, 'caption', FLAG_STYLE)
   const line = Math.max(style.size * 1.3, ctx.support?.lineHeight ? style.size * style.lineHeight : 0)
-  const wide = Math.ceil(measure(ctx, words, style, 4000).width) + 2 * TEXT_PAD + 12
-  if (wide <= maxW) return { w: wide, h: Math.max(MIN_NOTE, Math.ceil(line) + 10) }
+  // (the words have PILL_ROOM of a pill, and the engine keeps 14 of that free beside them: with less they break in two and shrink)
+  const wideFor = (width) => Math.ceil((width + 15) / PILL_ROOM), highFor = (lines) => Math.max(MIN_NOTE, Math.ceil(line * lines) + 10)
+  const wide = wideFor(measure(ctx, words, style, 4000).width)
+  if (wide <= maxW) return { w: wide, h: highFor(1) }
   const most = Math.max(MIN_NOTE * 2, maxW)
-  const m = measure(ctx, words, style, most - 12)
-  return { w: Math.min(most, Math.ceil(m.width) + 2 * TEXT_PAD + 12), h: Math.max(MIN_NOTE, Math.ceil(line * m.lines) + 10) }
+  const m = measure(ctx, words, style, most * PILL_ROOM - 15 + 2 * TEXT_PAD)
+  return { w: Math.min(most, wideFor(m.width)), h: highFor(m.lines) }
 }
 
 /**

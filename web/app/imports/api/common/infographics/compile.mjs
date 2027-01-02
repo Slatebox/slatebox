@@ -413,7 +413,7 @@ function withProseFlags(sections, facts) {
     if (Array.isArray(value)) return value.map(read)
     if (!value || typeof value !== 'object') return value
     const beside = own(value.value)
-    return Object.fromEntries(Object.entries(value).map(([key, one]) => [key, typeof one === 'string' ? (['label', 'note', 'text'].includes(key) && !(beside && key !== 'note') ? marked(one) : one) : read(one)]))
+    return Object.fromEntries(Object.entries(value).map(([key, one]) => [key, typeof one === 'string' ? (['label', 'note', 'text', 'when'].includes(key) && !(beside && key !== 'note') ? marked(one) : one) : read(one)]))
   }
   const section = (sec) => (sec && { ...sec, ...(sec.heading && { heading: marked(sec.heading) }), ...(sec.data && !['title', 'hero'].includes(sec.kind) && { data: read(sec.data) }) })
   return { ...sections, data: sections.data.map(section), callouts: sections.callouts.map(section), ...(sections.footer && { footer: section(sections.footer) }) }

@@ -1,7 +1,7 @@
 // A page whose numbers have no source yet is drawn all the same, and every such number says so: a chip beside or under
 // it, in every kind of section, every look and every frame, in the lines of a poster and in the headline. A chip is easy
 // to read and covers nothing. Once the person says yes, the chips are gone.
-import { answerToNoSource, noSourceSaid } from '../web/app/server/infographics/no-source.mjs'
+import { answerToNoSource, noSourceSaid, withoutUnsourced } from '../web/app/server/infographics/no-source.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { compile } from '../web/app/imports/api/common/infographics/compile.mjs'
@@ -57,6 +57,9 @@ function readable(made, where) {
     assert.match(chip.text, /^No source yet/, where)
     assert.ok(chip.style.fontSize >= 11, `${where}: a chip in ${chip.style.fontSize}`)
     assert.ok(contrast(chip.style.foregroundColor, chip.style.backgroundColor) >= 4.5, `${where}: a chip that is hard to read`)
+    // (a pill gives its words 87 % of its width, 14 less: with less they break in two and shrink to half)
+    const line = { family: chip.style.fontFamily, size: chip.style.fontSize, weight: chip.style.fontWeight, tracking: chip.style.letterSpacing, case: chip.style.textTransform }
+    if (chip.height < chip.style.fontSize * 2.3) assert.ok(chip.width * 0.87 - 14 >= lineWidth(chip.text, line), `${where}: the words of a chip break in two (${chip.width} wide)`)
     assert.ok(chip.x >= 0 && chip.y >= 0 && chip.x + chip.width <= made.frame.w + 1 && chip.y + chip.height <= made.frame.h + 1, `${where}: a chip outside the page`)
     // (letters are drawn a little higher than their line: under a chip there is room, or its edge lies on their tops)
     for (const op of words) assert.ok(!over({ ...box(chip), h: chip.height + 4 }, ink(op)), `${where}: a chip over "${op.text}" (${chip.ids[0]}, ${op.ids[0]})`)
@@ -181,4 +184,36 @@ test('no source yet: what the reply tells people to say is understood, for one n
     const told = [...noSourceSaid('drawn', { said: '', page }, n).matchAll(/["«„]\s*([^"»“]+?)\s*["»“]/g)].map(([, words]) => words)
     assert.deepEqual(told.map(answerToNoSource), ['use', 'out'], `${page}, ${n}: ${told.join(' / ')}`)
   }
+})
+
+// ---------- a number with no source that is written as words: a year on a time line, a column's name, a page's own lines ----------
+const inWords = { ...page([]), sections: [
+  { id: 't', kind: 'title', data: { title: 'Global warming', subtitle: 'The air holds 420 ppm' } },
+  { id: 'line', kind: 'timeline', data: { orientation: 'vertical', events: [{ when: '2050', label: 'The coasts move' }, { when: 'Today', label: 'It gets warmer' }, { when: 'Before', label: 'It was cooler' }] } },
+  { id: 'table', kind: 'comparison', data: { columns: [{ label: 'Today' }, { label: '2050' }], rows: [{ label: 'Coasts', cells: [{ mark: 'text', text: 'dry' }, { mark: 'text', text: 'wet' }] }] } },
+  { id: 'how', kind: 'process', data: { steps: [{ label: 'We burn coal' }, { label: 'Heat stays' }] } },
+  { id: 'footer', kind: 'footer', data: { sources: true, note: 'Counted until 2050' } },
+] }
+
+test('no source yet: a year on a time line that has no source says so', () => {
+  const only = { ...inWords, sections: inWords.sections.filter(({ id }) => ['line', 'footer'].includes(id)) }
+  for (const layout of LAYOUTS) {
+    const texts = compile(only, { styleId: 'editorial', layout, frame: 'portrait' }).operations.map((op) => op.text).filter(Boolean)
+    assert.ok(texts.some((text) => /^2050\b.*no source yet/is.test(text)), `${layout}: ${texts.join(' | ')}`)
+    assert.ok(!texts.some((text) => /^(?:Today|Before)\b.*no source yet/is.test(text)), layout)
+  }
+})
+
+test('no source yet: taken out, such a number is gone from every line of the page, and the rest stays', () => {
+  const { content, left, empty } = withoutUnsourced(inWords), words = JSON.stringify(content.sections)
+  assert.ok(!/2050|420/.test(words), words)
+  assert.deepEqual([left, empty], [0, false])
+  for (const kept of ['Global warming', 'It gets warmer', 'We burn coal']) assert.ok(words.includes(kept), kept)
+  assert.ok(content.sections.some(({ kind, data }) => kind === 'footer' && data.sources), 'the foot')
+})
+
+test('no source yet: another wish typed then is not taken for an answer', () => {
+  for (const words of ['draw a poster', 'make the poster with my data', 'make a new infographic', 'make it with our numbers', 'remove the infographic', 'delete the page', 'get rid of this poster'])
+    assert.equal(answerToNoSource(words), null, words)
+  for (const [words, answer] of [['remove the numbers', 'out'], ['just draw the infographic', 'go'], ['continue with the page', 'go']]) assert.equal(answerToNoSource(words), answer, words)
 })
