@@ -87,7 +87,7 @@ const early = (engine) => [...unseen].filter(([id, kept]) => kept.engine === eng
 // (UNSEEN and shows go by how the engine draws it: scripts/hidden-answers.test.mjs says when that changes.)
 const LINE = 'data-line-waits' // on each part of a line that ends on such a note (hideLines)
 const UNSEEN = `[${MARK}][opacity="0"]{visibility:hidden!important}[${LINE}]{visibility:hidden!important;pointer-events:none!important}`
-const EDITS = /^Node (added|removed|selected): /
+const EDITS = /^(Node (added|removed|selected): |Line from )/ // (every sentence of the engine's that names a note: scripts/hidden-answers.test.mjs reads them out of it)
 const shows = (el) => el.hasAttribute(MARK) && el.getAttribute('opacity') !== '0'
 const seen = new WeakMap() // engine → the ids of the notes its boards have to do with that this person sees: faint, or answered
 let unseenStyle = null

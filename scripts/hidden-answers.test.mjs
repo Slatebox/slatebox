@@ -2,7 +2,7 @@
 // (web/app/imports/ui/common/hiddenNotes.mjs): the page's own modules and the installed engine, in Chromium.
 import { execFileSync } from 'node:child_process'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
@@ -178,6 +178,41 @@ test('no slide picture, PowerPoint file or PDF has a hidden note', { timeout: 18
   for (const name of ['slides', 'powerPoint', 'deckPdf']) assert.ok(free[name].every((count) => count > 1000), `each step shows it: ${said}`)
 })
 
+/** What the brackets or braces opened right before `at` hold. */
+const upToClose = (code, at) => {
+  for (let i = at, deep = 1; i < code.length; i++) {
+    if ('([{'.includes(code[i])) deep += 1
+    else if (')]}'.includes(code[i]) && !(deep -= 1)) return code.slice(at, i)
+  }
+  return ''
+}
+// How many there are, a film or a page this person has just opened: nothing of a note they don't see.
+const OF_THEIR_OWN = (words) => [`${words} nodes selected`, `Copied ${words} node(s)`, `Pasted ${words} node(s)`, `${words} ${words}`, `On ${words}`]
+/**
+ * Every sentence about a note that the installed engine can say from its canvas (slate.announce), with these words wherever it
+ * fills something in. Read out of the engine's own files, so a sentence that is new or says it another way is here by itself.
+ * Not the boards', which name their own cards, nor the 3D view's, which has a region of its own (solid-hidden.test.mjs).
+ */
+function engineSays(words) {
+  const said = new Set()
+  for (const file of readdirSync(engine + 'dist').filter((name) => name.endsWith('.mjs') && !/^(solid|boards|workshop)/.test(name))) {
+    const code = readFileSync(`${engine}dist/${file}`, 'utf8')
+    for (const { index } of code.matchAll(/\.announce\??\.?\(/g)) {
+      const given = upToClose(code, code.indexOf('(', index) + 1)
+      assert.match(given, /["'`]/, `${file}: a sentence that is written somewhere else is not looked at here: announce(${given})`)
+      for (let at = given.indexOf('`'); at >= 0; at = given.indexOf('`', at)) {
+        let text = ''
+        for (at += 1; given[at] !== '`'; at += 1) {
+          if (given.startsWith('${', at)) { const filled = upToClose(given, at + 2); text += /^Math\.\w+\(/.test(filled) ? '7' : words; at += filled.length + 2 } else text += given[at]
+        }
+        at += 1
+        said.add(text)
+      }
+    }
+  }
+  return [...said].filter((text) => text.includes(words) && !OF_THEIR_OWN(words).includes(text))
+}
+
 test('a note kept from the person at the screen is not there for a screen reader, find in page or a selection, and is never read aloud', { timeout: 60000 }, async (t) => {
   const opened = await page(t)
   const at = async (readOnly, taken = false) => {
@@ -222,6 +257,13 @@ test('a note kept from the person at the screen is not there for a screen reader
   assert.deepEqual(await drawn(), [true, '0', 'hidden'], 'the engine marks a note it hides from a reader, and draws it at the opacity "0" exactly')
   await opened.evaluate(() => window.at.slate.announce('Node selected: Forty-two'))
   assert.deepEqual((await look()).said, [], 'nor when it is chosen')
+  const sentences = engineSays('Forty-two')
+  assert.ok(sentences.length >= 3, `found in the engine: ${sentences}`)
+  for (const sentence of sentences) {
+    await opened.evaluate((text) => window.at.slate.announce(text), sentence)
+    await opened.waitForTimeout(120)
+    assert.deepEqual(await opened.evaluate(() => window.said.splice(0)), [], `read aloud to who does not see that note (hiddenNotes.mjs EDITS): ${sentence}`)
+  }
   await opened.evaluate(() => window.at.answered())
   const shown = await look()
   assert.deepEqual({ ...shown, selected: true }, { found: [true, true], selected: true, said: ['Revealed: Forty-two'], tree: [true, true] }, 'answered, it is there for everybody, and said')
@@ -245,6 +287,7 @@ test('a note kept from the person at the screen is not there for a screen reader
   // (the words of whatever is added, and none of the hidden note's)
   const hears = async (words) => { await opened.evaluate((text) => window.at.slate.announce(text), words); await opened.waitForTimeout(200); return opened.evaluate(() => window.said.splice(0)) }
   assert.deepEqual(await hears('Node added: A colleague'), ['Node added: A colleague'], 'and of every other change')
+  assert.deepEqual(await hears('Line from Your turn to Forty-two'), ['Line from Your turn to Forty-two'], 'and which notes they joined')
   await opened.evaluate(() => window.at.slate.removeNode('answer'))
   await opened.waitForTimeout(200)
   assert.deepEqual(await opened.evaluate(() => window.said.splice(0)), ['Node removed: Forty-two'], 'of the hidden note taken off the slate too')

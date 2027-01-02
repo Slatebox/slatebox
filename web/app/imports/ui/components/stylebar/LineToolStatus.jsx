@@ -12,7 +12,7 @@ export default function LineToolStatus({ phone, onCancel, title = 'Drawing a lin
   // Connect to… on a phone (phoneConnect.mjs) says its own words here: "Connecting. Tap the note to connect to."
   const words = hint ?? (phone
     ? 'Tap a note to connect, or anywhere to leave the end free.'
-    : 'Click a note to connect, or anywhere to leave the end free. Esc cancels.')
+    : 'Click a note, or press Enter on it, to connect. Click anywhere to leave the end free. Esc cancels.')
   return (
     <div className="sb-line-tool-status" role="status" aria-label={label} data-mode={phone ? 'phone' : 'full'}>
       <span className="sb-line-tool-status__text"><strong>{title}</strong> {words}</span>
