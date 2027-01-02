@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
-import { agentChanges, cornerModel, cornerPlace, initialsOf, namesText } from '../web/app/imports/api/common/corner-model.mjs'
+import { agentChanges, cornerModel, cornerPlace, initialsOf, namesText, pillAboveMark } from '../web/app/imports/api/common/corner-model.mjs'
 
 const you = { key: 'you', name: 'You', you: true }
 const PEOPLE = [you, ...['Ana Ruiz', 'Ben Ott', 'Chen Li', 'Dee Park', 'Eli Moss'].map((name) => ({ key: name, name }))]
@@ -185,10 +185,30 @@ test('on a phone the pill rises above a board\'s docked rows ("View only"), with
   // A 41px "View only" strip docked under a phone's canvas, and a cookie notice's room: above both.
   assert.equal(px(resolve(phone.bottom, { '--sb-board-footer': 41, '--slatebox-zoom-offset': 56 })), 41 + 56 + 12)
   const corner = src('web/app/imports/ui/components/presence/CornerPresence.jsx')
-  assert.match(corner, /cornerPlace\(narrow\)/)
+  assert.match(corner, /cornerPlace\(narrow, \{ above \}\)/)
   // The canvas page measures the docked rows (the canvas's area less its body) into --sb-board-footer.
   const canvas = src('web/app/imports/ui/pages/Canvas.jsx')
   assert.match(canvas, /setProperty\('--sb-board-footer', /)
   assert.match(canvas, /<div ref=\{canvasBody\}/)
   assert.match(canvas, /<WorkshopStatus docked/)
+})
+
+test('on a phone the pill never lies over the zoom control: where the mark leaves no room for it, it stands above the mark', () => {
+  // 390 px, as walked on TEST: the mark ends at 255, the zoom column starts at 336
+  const at390 = { narrow: true, markEnd: 255, zoomLeft: 336 }
+  assert.equal(pillAboveMark({ ...at390, width: 68 }), false, 'two people fit beside it')
+  assert.equal(pillAboveMark({ ...at390, width: 88 }), true, 'three do not')
+  assert.equal(pillAboveMark({ narrow: true, markEnd: 247, zoomLeft: 266, width: 68 }), true, 'and at 320 px not even two')
+  assert.equal(pillAboveMark({ ...at390, markEnd: 0, width: 200 }), false, 'no mark: Undo and Redo leave room')
+  assert.equal(pillAboveMark({ ...at390, narrow: false, width: 200 }), false)
+  assert.equal(pillAboveMark({ ...at390, zoomLeft: null, width: 200 }), false, 'the zoom control is not drawn yet')
+  const above = cornerPlace(true, { above: true })
+  assert.equal(above.left, '8px')
+  // over the mark's 28 px chip, 8 px off the canvas's foot, with room between them
+  assert.match(above.bottom, /\+ 44px\)$/)
+  for (const kept of ['--sb-canvas-bottom', '--sb-board-footer', '--slatebox-zoom-offset']) assert.ok(above.bottom.includes(kept), kept)
+  assert.deepEqual(cornerPlace(false, { above: true }), cornerPlace(false), 'a phone only')
+  const corner = src('web/app/imports/ui/components/presence/CornerPresence.jsx')
+  // the dock over the corner starts above the raised pill
+  assert.match(corner, /root\.setProperty\(UNDO_RISE_VAR, rise\)\n\s*window\.dispatchEvent\(new Event\(DOCK_MOVE\)\)/)
 })

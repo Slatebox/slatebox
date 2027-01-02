@@ -20,9 +20,9 @@ import { agentOrigin } from 'slateboxjs'
 import { collaborationUsers, conversationMinimised, huddleSpeaking, openChatWithAtom } from '../../jotai/atoms'
 import { AgentDetails, inviteAvailableAtom, inviteRequestAtom, openAgentAtom, rosterOnSlateAtom, togglePaused, useRosterAgents } from '../AgentPresenceListener'
 import AgentTasksPanel, { agentTasksOpenAtom, useAgentTasks } from '../AgentTasksPanel'
-import { agentChanges, cornerModel, cornerPlace } from '../../../api/common/corner-model.mjs'
+import { agentChanges, cornerModel, cornerPlace, CORNER_MARK_VAR, PILL_ABOVE_MARK, PILL_HEIGHT, pillAboveMark } from '../../../api/common/corner-model.mjs'
 import { OVER } from '../../../api/client/canvas-reserve.mjs'
-import { DOCK_MOVE } from '../../../api/common/corner-dock.mjs'
+import { DOCK_MOVE, UNDO_RISE_VAR } from '../../../api/common/corner-dock.mjs'
 import { pillColors, triggerSx } from './marks'
 import PeopleStack from './PeopleStack'
 import AgentStack, { AgentMarks } from './AgentStack'
@@ -85,6 +85,45 @@ function useUndoRedoPlaced(undoRedo) {
   return placed || !undoRedo
 }
 
+/**
+ * Whether the pill stands above the "Made with Slatebox" mark: on a phone, where the two and the zoom column do not fit side
+ * by side (pillAboveMark). It follows the people who come and go (the pill's own width), the mark, and the window. The
+ * corner's dock is told how high the pill reaches then, as Undo and Redo tell it (they and the mark never show together).
+ */
+function useAboveMark(pill, narrow) {
+  const [above, setAbove] = useState(false)
+  useLayoutEffect(() => {
+    if (!pill || !narrow || typeof document === 'undefined') { setAbove(false); return undefined }
+    const root = document.documentElement
+    const measure = () => {
+      const zoom = document.querySelector(OVER.zoom)?.getBoundingClientRect()
+      const markEnd = parseFloat(root.style.getPropertyValue(CORNER_MARK_VAR)) || 0
+      setAbove(pillAboveMark({ narrow, markEnd, width: pill.scrollWidth + 2, zoomLeft: zoom?.width ? zoom.left : null }))
+    }
+    measure()
+    const marks = new MutationObserver(measure)
+    marks.observe(root, { attributes: true, attributeFilter: ['style'] })
+    const people = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null
+    people?.observe(pill)
+    window.addEventListener('resize', measure)
+    // the zoom control is drawn by the engine after the board loads
+    const later = setTimeout(measure, 1500)
+    return () => { marks.disconnect(); people?.disconnect(); window.removeEventListener('resize', measure); clearTimeout(later) }
+  }, [pill, narrow])
+  useLayoutEffect(() => {
+    if (!above) return undefined
+    const root = document.documentElement.style
+    const rise = `${PILL_ABOVE_MARK + PILL_HEIGHT}px`
+    root.setProperty(UNDO_RISE_VAR, rise)
+    window.dispatchEvent(new Event(DOCK_MOVE))
+    return () => {
+      if (root.getPropertyValue(UNDO_RISE_VAR) === rise) root.removeProperty(UNDO_RISE_VAR)
+      window.dispatchEvent(new Event(DOCK_MOVE))
+    }
+  }, [above])
+  return above
+}
+
 export default function CornerPresence({ slate, localCollaborator = null, canEdit = false, phoneView = false, chatOpen = false, embed = false, undoRedo = false }) {
   const placed = useUndoRedoPlaced(undoRedo)
   const shareId = slate?.shareId
@@ -125,6 +164,7 @@ export default function CornerPresence({ slate, localCollaborator = null, canEdi
   })
 
   const [pill, setPill] = useState(null)
+  const above = useAboveMark(pill, narrow)
   const trigger = useRef(null)
   const peopleButton = useRef(null)
   const menuId = useId()
@@ -194,14 +234,14 @@ export default function CornerPresence({ slate, localCollaborator = null, canEdi
     }
   }
   // Beside Undo and Redo, on the zoom control's baseline, above a board's docked rows (cornerPlace).
-  const place = cornerPlace(narrow)
+  const place = cornerPlace(narrow, { above })
   const divider = <Box component="span" aria-hidden="true" sx={{ width: '1px', height: 20, bgcolor: colors.border, mx: 0.5, flex: 'none' }} />
   return (
     <>
       <Box ref={setPill} role="group" aria-label="On this slate" data-corner-presence="" data-canvas-chrome="" data-presence-only={presenceOnly ? '' : undefined}
         sx={{
           position: 'fixed', zIndex: 1200, ...place, display: hiddenNow ? 'none' : 'inline-flex', alignItems: 'center', visibility: placed ? undefined : 'hidden',
-          boxSizing: 'border-box', height: 38, px: '4px', borderRadius: '19px', maxWidth: 'calc(100vw - max(var(--sb-undo-redo-end, 8px), var(--sb-made-with-end, 0px)) - 24px)',
+          boxSizing: 'border-box', height: PILL_HEIGHT, px: '4px', borderRadius: '19px', maxWidth: above ? 'calc(100vw - 24px)' : 'calc(100vw - max(var(--sb-undo-redo-end, 8px), var(--sb-made-with-end, 0px)) - 24px)',
           bgcolor: colors.surface, color: colors.ink, border: `1px solid ${colors.border}`, boxShadow: colors.shadow,
         }}>
         {presenceOnly ? (

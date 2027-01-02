@@ -117,7 +117,17 @@ export function cornerModel({
 // Slatebox" mark (MadeWithSlatebox.jsx) in that corner: the pill starts right of whichever ends further
 // right (--sb-made-with-end), never over the mark (DOGFOOD 2026-12-06).
 export const CORNER_MARK_VAR = '--sb-made-with-end'
-export function cornerPlace(narrow) {
+// On a phone the mark leaves about 60 px before the zoom column: room for two people, not for three. A pill that does not
+// fit there stands above the mark instead (8 px over its 28 px chip), at the canvas's left.
+export const PILL_ABOVE_MARK = 44
+export const PILL_HEIGHT = 38
+
+/** Whether a phone's pill has to stand above the mark: markEnd where the mark ends (0: no mark), width the pill's own. */
+export const pillAboveMark = ({ narrow = false, markEnd = 0, width = 0, zoomLeft = null } = {}) =>
+  Boolean(narrow && markEnd > 0 && width > 0 && Number.isFinite(zoomLeft) && zoomLeft > 0 && markEnd + 8 + width + 4 > zoomLeft)
+
+export function cornerPlace(narrow, { above = false } = {}) {
+  if (narrow && above) return { left: '8px', bottom: `calc(var(--sb-canvas-bottom, 0px) + var(--sb-board-footer, 0px) + var(--slatebox-zoom-offset, 0px) + ${PILL_ABOVE_MARK}px)` }
   return narrow
     ? { left: 'calc(max(var(--sb-undo-redo-end, 4px), var(--sb-made-with-end, 0px)) + 8px)', bottom: 'calc(var(--sb-canvas-bottom, 0px) + var(--sb-board-footer, 0px) + var(--slatebox-zoom-offset, 0px) + 12px)' }
     : { left: 'calc(max(var(--sb-undo-redo-end, 8px), var(--sb-made-with-end, 0px)) + 8px)', bottom: 'calc(var(--sb-canvas-bottom, 0px) + var(--sb-board-footer, 0px) + 21px)' }
