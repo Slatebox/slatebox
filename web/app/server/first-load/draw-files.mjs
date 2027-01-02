@@ -1,6 +1,6 @@
 // Made by scripts/draw-page.mjs (that script says what these are). Do not edit by hand: node scripts/draw-page.mjs --write
 export const DRAW_FILES = Object.freeze({
-  'page': '/draw-link/page.0c774ab419.js',
+  'page': '/draw-link/page.f2c3d9a6e7.js',
   'layout': '/draw-link/layout.fcd5f012ad.js',
   'code': '/draw-link/code.a8802747fb.js',
 })
@@ -63,7 +63,7 @@ export const DRAW_SOURCES = Object.freeze({
   'imports/api/common/vendor-icons/legend.mjs': 'e45b7257cc2f',
   'imports/api/common/vendor-icons/manifest.mjs': 'eb6786f82735',
   'imports/api/common/vendor-icons/services.mjs': 'edce884627fd',
-  'imports/ui/common/canvasTheme.mjs': '2aa3e7b92b4f',
+  'imports/ui/common/canvasTheme.mjs': '648633473271',
 })
 /** A hash of the part of the engine they hold. */
 export const DRAW_ENGINE = '4b9e51282a2c'

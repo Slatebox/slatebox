@@ -61,6 +61,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
   effort grids, pipelines, budgets, timelines and printable pages came out as plain lists of cards in a PNG, SVG, PDF, PowerPoint or presentation file,
   in a slate an agent shows in a conversation and in a link's picture. They have their dates, bars, arrows and branches now. In a draw.io or Excalidraw
   file the arrows and branches are lines you can edit. A slate whose first board was removed has its other boards in its files again.
+- **An infographic can be read in dark mode.** On a slate that was open already, its title and labels turned nearly white on the
+  page's light paper. Words that lie on a note with a color of its own now keep their color, on your own cards too.
 - **A board can be read on any background.** A board's name and question, and a plan's dates and sums, can be read on a slate with a dark background, a
   gradient or a picture: on the canvas, in its files and pictures, and in every style of a presentation and its video, in light mode and in dark.
 - **A presentation's step that shows a whole board shows its name too**, on a low, wide screen as well.

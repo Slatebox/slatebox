@@ -269,11 +269,18 @@ function pageBoxes(root) {
     .map((page) => page.querySelector('[data-node-background-path]')?.getBoundingClientRect())
     .filter((box) => box && box.width > 0 && box.height > 0)
 }
-const onPage = (pages, group) => {
-  if (!pages.length) return false
-  const { left, top, width, height } = group.getBoundingClientRect(), x = left + width / 2, y = top + height / 2
-  return pages.some((page) => x >= page.left && x <= page.right && y >= page.top && y <= page.bottom)
+const middle = (group, words = []) => {
+  const { left, top, width, height } = words.map((one) => one.getBoundingClientRect()).find((box) => box.width > 0) ?? group.getBoundingClientRect()
+  return [left + width / 2, top + height / 2]
 }
+const holds = (box, [x, y]) => x >= box.left && x <= box.right && y >= box.top && y <= box.bottom
+/** Whether the shape itself, not only its box, covers a point of the screen: the number in the middle of a ring lies on what is behind the ring. */
+const covers = (path, [x, y]) => {
+  const place = path.getScreenCTM?.()
+  if (!place || !path.isPointInFill) return true
+  try { return path.isPointInFill(new path.ownerDocument.defaultView.DOMPoint(x, y).matrixTransform(place.inverse())) } catch { return true }
+}
+const onPage = (pages, group) => Boolean(pages.length) && pages.some((page) => holds(page, middle(group)))
 
 /**
  * Marks a canvas that has a page of a design on it, and for the slate that is open the document's body: data-has-page. The style
@@ -298,6 +305,13 @@ export function inkCanvas(root, scheme) {
   const touched = new Map()
   const bg = scheme === 'dark' ? CANVAS.dark.background : null
   const pages = bg ? pageBoxes(root) : []
+  // The solid notes drawn so far, each with its color as it is shown (null: a gradient or a picture).
+  const solid = []
+  // What lies under a clear note's words: the solid note drawn last before it that covers their middle (an infographic's page or card), else the canvas.
+  const under = (group, words) => {
+    const at = middle(group, words), found = solid.findLast((one) => holds(one.box ??= one.path.getBoundingClientRect(), at) && covers(one.path, at))
+    return found ? found.color : parseColor(bg)
+  }
   root.querySelectorAll('[data-node-id]').forEach((group) => {
     const path = group.querySelector('[data-node-background-path]')
     const texts = [...group.querySelectorAll(':scope > text')]
@@ -319,17 +333,23 @@ export function inkCanvas(root, scheme) {
       if (edge) paint(path, 'stroke', edge, touched)
     }
     const { alpha, color } = noteBackdrop(path, view)
+    if (alpha >= 0.99) solid.push({ path, color })
     // Words on a solid note are judged against it and left alone; a card shown dark lifts them.
     if ((alpha >= 0.99 && !paper) || onPage(pages, group)) return
-    const backdrop = color ? mix(color, bg, alpha) : parseColor(bg)
+    // (where its words read on the dark canvas as they are, nothing has to be looked up)
+    const editors = [...group.querySelectorAll('.sb-inline-editor')]
+    const inks = [...texts.map((t) => t.getAttribute('fill')), ...editors.map((editor) => (editor.hasAttribute(MARK) ? editor.dataset.sbInkColor : editor.style.getPropertyValue('color')))]
+    if (!inks.some((ink) => liftInk(ink, color ? mix(color, bg, alpha) : bg, 4.5))) return
+    const below = under(group, [...texts, ...editors])
+    if (!below) return
+    const backdrop = color ? mix(color, below, alpha) : below
     texts.forEach((t) => {
       const lifted = liftInk(t.getAttribute('fill'), backdrop, 4.5)
       if (lifted) paint(t, 'fill', lifted, touched)
     })
     // The box a note is typed into while it is edited.
-    group.querySelectorAll('.sb-inline-editor').forEach((editor) => {
-      const stored = editor.hasAttribute(MARK) ? editor.dataset.sbInkColor : editor.style.getPropertyValue('color')
-      const lifted = liftInk(stored, backdrop, 4.5)
+    editors.forEach((editor, i) => {
+      const lifted = liftInk(inks[texts.length + i], backdrop, 4.5)
       if (lifted) paint(editor, 'color', lifted, touched)
     })
   })
@@ -421,7 +441,7 @@ export function shownStyle(el, getContainerStyle) {
 export function themeCanvas(el, { mode, getContainerStyle }) {
   if (!el) return () => {}
   const view = el.ownerDocument.defaultView
-  let frame = 0
+  let frame = 0, rest = 0
   const flush = () => {
     frame = 0
     const containerStyle = shownStyle(el, getContainerStyle)
@@ -441,16 +461,21 @@ export function themeCanvas(el, { mode, getContainerStyle }) {
     markPages(el)
   }
   const schedule = () => { if (!frame) frame = view.requestAnimationFrame(flush) }
-  const observer = new view.MutationObserver((records) => {
+  // A note that was moved, here or by someone else, can lie on another one now: its words are read again when it rests.
+  const moved = (r) => r.attributeName === 'transform' && r.target.hasAttribute('data-node-id')
+  const observer = new view.MutationObserver((all) => {
+    if (mode === 'dark' && all.some(moved)) { view.clearTimeout(rest); rest = view.setTimeout(schedule, 150) }
+    const records = all.filter((r) => r.attributeName !== 'transform')
     // The ink this paints is a style on the drawing's elements: only the canvas's own style (its
     // background) and the drawing's colours, notes and lines coming and going mean a new pass.
     if (records.some((r) => r.type === 'childList' || r.attributeName !== 'style' || r.target === el)) schedule()
   })
   observer.observe(el, { subtree: true, childList: true, attributes: true,
-    attributeFilter: ['style', 'fill', 'stroke', 'opacity', 'fill-opacity', 'data-board-ground'] })
+    attributeFilter: ['transform', 'style', 'fill', 'stroke', 'opacity', 'fill-opacity', 'data-board-ground'] })
   flush()
   return () => {
     observer.disconnect()
+    view.clearTimeout(rest)
     if (frame) view.cancelAnimationFrame(frame)
     el.removeAttribute('data-sb-canvas')
     el.removeAttribute('data-sb-mode')

@@ -9,7 +9,7 @@ import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import {
   CANVAS, DEFAULT_NOTE, LEGACY_DEFAULT_NOTE, BOARD_INK, BOARD_CARD, parseColor, contrast, followsTheme, canvasMode, liftInk, mix, toHex, resolveMode,
-  inkCanvas, withNativeInk,
+  inkCanvas, themeCanvas, withNativeInk,
 } from '../web/app/imports/ui/common/canvasTheme.mjs'
 import { JSDOM } from 'jsdom'
 import { presetNoteStyle } from '../web/app/imports/ui/common/noteStyle.mjs'
@@ -296,4 +296,63 @@ test('words on a page of a design keep the colors they were designed in; the pag
   assert.ok(contrast(shown(one('page').querySelector('[data-sb-page-label] > text')), CANVAS.dark.background) >= 4.5)
   inkCanvas(document.querySelector('svg'), 'light')
   assert.equal(shown(one('page').querySelector('[data-sb-page-label] > text')), '', 'and nothing is painted in light mode')
+})
+
+test('words on a clear note that lies on a solid one are read against that one, not against the dark canvas', () => {
+  // an infographic on an open slate: its page, a card on it, and its words on clear notes of their own
+  const note = (id, fill, ink) => `<g data-node-id="${id}"><path data-node-background-path="1" style="fill:${fill}"/>${ink ? `<text fill="${ink}">words</text>` : ''}</g>`
+  const { document } = new JSDOM(`<svg>${[
+    note('under-page', 'transparent', '#1d2359'),
+    note('page', 'url(#paper)'), note('title', 'transparent', '#1b2440'), note('card', '#ffffff'), note('label', 'transparent', '#1b2440'), note('tint', 'rgba(255, 255, 255, 0.3)', '#1b2440'),
+    note('beside', 'transparent', '#1b2440'),
+    note('lane', '#22362d'), note('on-lane', 'transparent', '#1b2440'),
+  ].join('')}</svg>`).window
+  const at = (id, left, top, width, height) => { for (const el of [document.querySelector(`[data-node-id="${id}"]`), document.querySelector(`[data-node-id="${id}"] path`)]) el.getBoundingClientRect = () => ({ left, top, width, height, right: left + width, bottom: top + height }) }
+  at('page', 100, 100, 400, 500); at('under-page', 120, 400, 100, 40); at('title', 120, 110, 300, 60); at('card', 120, 200, 360, 160); at('label', 140, 300, 100, 30); at('tint', 300, 300, 100, 30)
+  at('beside', 700, 120, 200, 80); at('lane', 700, 300, 300, 300); at('on-lane', 720, 320, 100, 30)
+  const svg = document.querySelector('svg'), shown = (id) => document.querySelector(`[data-node-id="${id}"] text`).style.getPropertyValue('fill')
+  inkCanvas(svg, 'dark')
+  for (const id of ['title', 'label', 'tint']) assert.equal(shown(id), '', `${id}: dark words on light paper stay dark`)
+  assert.ok(contrast(shown('beside') || '#1b2440', CANVAS.dark.background) >= 4.5, 'a note beside the page is still lifted')
+  assert.ok(contrast(shown('on-lane') || '#1b2440', '#22362d') >= 4.5, 'and so is one on a note that is shown dark')
+  assert.ok(contrast(shown('under-page') || '#1d2359', CANVAS.dark.background) >= 4.5, 'a note under the page does not stand on it')
+  inkCanvas(svg, 'light')
+  assert.equal(shown('beside'), '', 'nothing is painted in light mode')
+})
+
+test('the words of a clear note are read where they stand: in the middle of a ring, and over the top of a page their frame goes round', () => {
+  const note = (id, fill, ink) => `<g data-node-id="${id}"><path data-node-background-path="1" style="fill:${fill}"/>${ink ? `<text fill="${ink}">words</text>` : ''}</g>`
+  const { document, DOMPoint = class { constructor(x, y) { Object.assign(this, { x, y }) } matrixTransform() { return this } } } = new JSDOM(`<svg>${[
+    note('page', '#ffffff'), note('ring', '#7a1f10'), note('share', 'transparent', '#1b2440'), note('frame', 'transparent', '#1b2440'),
+  ].join('')}</svg>`).window
+  document.defaultView.DOMPoint = DOMPoint
+  const one = (id, part = '') => document.querySelector(`[data-node-id="${id}"]${part}`)
+  const at = (el, left, top, width, height) => { el.getBoundingClientRect = () => ({ left, top, width, height, right: left + width, bottom: top + height }) }
+  for (const part of ['', ' path']) { at(one('page', part), 100, 200, 600, 400); at(one('ring', part), 200, 300, 200, 200); at(one('share', part), 250, 380, 100, 40); at(one('frame', part), 50, 100, 700, 560) }
+  at(one('frame', ' text'), 60, 110, 90, 20)
+  const ring = one('ring', ' path')
+  ring.getScreenCTM = () => ({ inverse: () => null })
+  ring.isPointInFill = ({ x, y }) => { const far = Math.hypot(x - 300, y - 400); return far <= 100 && far >= 80 }
+  inkCanvas(document.querySelector('svg'), 'dark')
+  assert.equal(one('share', ' text').style.getPropertyValue('fill'), '', 'the number in a ring lies on the page behind it')
+  assert.ok(contrast(one('frame', ' text').style.getPropertyValue('fill') || '#1b2440', CANVAS.dark.background) >= 4.5, 'a title beside the page is read against the canvas')
+})
+
+test('a note that was moved off a page, here or by someone else, has its words read again when it rests', async () => {
+  const { document } = new JSDOM(`<div id="slateCanvas"><svg><g data-node-id="page"><path data-node-background-path="1" style="fill:#ffffff"/></g>
+    <g data-node-id="word"><path data-node-background-path="1" style="fill:transparent"/><text fill="#1b2440">words</text></g></svg></div>`, { pretendToBeVisual: true }).window
+  const word = document.querySelector('[data-node-id="word"]'), text = word.querySelector('text')
+  const at = (els, left, width) => els.forEach((el) => { el.getBoundingClientRect = () => ({ left, top: 0, width, height: 300, right: left + width, bottom: 300 }) })
+  const shown = () => text.style.getPropertyValue('fill')
+  at([...document.querySelectorAll('[data-node-id="page"], [data-node-id="page"] path')], 0, 400)
+  at([word], 100, 50)
+  const off = themeCanvas(document.getElementById('slateCanvas'), { mode: 'dark', getContainerStyle: () => null })
+  assert.equal(shown(), '')
+  const rest = () => new Promise((done) => { setTimeout(done, 400) })
+  await rest()
+  at([word], 600, 50)
+  word.setAttribute('transform', 'translate(600 0)')
+  await rest()
+  assert.ok(contrast(shown() || '#1b2440', CANVAS.dark.background) >= 4.5)
+  off()
 })
