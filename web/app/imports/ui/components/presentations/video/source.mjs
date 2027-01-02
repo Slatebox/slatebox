@@ -2,7 +2,7 @@
 // the one on screen now, so what somebody changed a moment ago is in it.
 import { cleanSlateSound } from '../../../../api/common/slate-sound.mjs'
 import { FIRST_PIECE, PIECES, pieceOf, standIn } from '../../../../api/common/bank-pieces.mjs'
-import { cleanTimetable } from '../../../../api/common/presentation-timetable.mjs'
+import { cleanTimetable } from '../../../../api/common/presentation-timetable.read.mjs'
 
 export const NO_DECK = 'This slate has no presentation yet. Press Present to make one, and then make the video.'
 export const STACKED = 'This presentation goes through more than one slate, and a video can show one. Make a presentation of this slate alone, and try again.'

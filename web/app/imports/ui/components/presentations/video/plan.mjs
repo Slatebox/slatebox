@@ -2,7 +2,7 @@
 // piece of music in, a timetable (docs/presentation-timetable.md) out, so the player that plays a timetable plays a film too.
 // Every landing falls on a stroke of the music (sound/grid.mjs LANDS says where in a move it is seen to land), and nothing is ever
 // shorter than it takes to read. A presentation that has its own timetable keeps it, to the millisecond.
-import { cleanTimetable, TIMETABLE_MOST } from '../../../../api/common/presentation-timetable.mjs'
+import { cleanTimetable, TIMETABLE_MOST } from '../../../../api/common/presentation-timetable.read.mjs'
 import { thingsOf, wholeAt } from '../sceneFrame.mjs'
 import { landsAt, wayOf } from '../sound/grid.mjs'
 import { SCORES } from '../sound/score.mjs'

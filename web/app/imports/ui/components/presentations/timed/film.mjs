@@ -1,5 +1,5 @@
 // A second of a presentation with a timetable → what is on then. Pure: no page, no time of its own and no memory, so any second
-// asked again, from anywhere, has the same answer. timetable: cleanTimetable's (imports/api/common/presentation-timetable.mjs).
+// asked again, from anywhere, has the same answer. timetable: cleanTimetable's (imports/api/common/presentation-timetable.read.mjs).
 import { calmCues, calmSteps } from '../../../../api/common/presentation-calm.mjs'
 
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v))

@@ -69,7 +69,8 @@ At most 5 minutes, 80 steps, 40 scenes, 200 captions, 600 cues (60 of them `drag
 
 ## What is checked, and where
 
-`imports/api/common/presentation-timetable.mjs` is the one place. The server takes only what it answers, and asks it again whenever a
+`imports/api/common/presentation-timetable.read.mjs` is the one place, for the page and the server (what only the server does with a
+timetable is in `presentation-timetable.mjs`, so a viewer never downloads it). The server takes only what it answers, and asks it again whenever a
 presentation is given out, published, copied, kept in the library or exported. The page asks it once more before it plays.
 
 - The whole picture changes at most three times in any one second, counting steps, darker moments, large lights, covers and large notes
