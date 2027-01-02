@@ -113,42 +113,27 @@ const CHURCH = 'a newsletter for my church', SLEDS = 'the january sledding tourn
 for (const [from, begin] of [
   ['the start page', async (page) => { await page.goto(`${ORIGIN}/new`); const text = page.locator('textarea[data-first-text]'); await expect(text).toBeVisible({ timeout: 60000 }); await quiet(page); await text.fill(CHURCH); await text.press('Enter'); await onCanvas(page) }],
   ['an empty slate', (page) => say(page, CHURCH)],
-]) test(`${CHURCH}, then ${SLEDS}, from ${from}`, async ({ page }) => {
+]) test(`${CHURCH} is made at once, and ${SLEDS} goes onto the page that is kept, from ${from}`, async ({ page }) => {
   test.skip(!IN_USE.newsletter, 'newsletters are not made this way')
   await member(page)
   await begin(page)
-  await expect(aside(page)).toContainText('?', { timeout: 60000 })
-  await page.waitForTimeout(1500)
-  expect(await pagesOf(page), 'nothing is made before the question is answered').toHaveLength(0)
-  await say(page, SLEDS)
+  // (no question first: the page, with samples, and what they are said beside it)
   await ready(page)
-  await expect(aside(page)).not.toContainText('Nothing changed')
-  const made = await kept(page, `owner-${from.replace(/\W+/g, '-')}`), said = await wordsOn(page, made.id)
-  expect(said).toMatch(/sledding tournament/i)
-  expect(said).toMatch(/January/)
-  // (what the stand-in agent made up is not on it)
-  expect(said).not.toMatch(/smooth and white|Hillside|Thank you to all/)
-})
-
-test(`${CHURCH} with samples, kept, then ${SLEDS}`, async ({ page }) => {
-  test.skip(!IN_USE.newsletter, 'newsletters are not made this way')
-  await member(page)
-  await say(page, CHURCH)
-  await expect(aside(page)).toContainText('?', { timeout: 60000 })
-  await page.waitForTimeout(1500)
-  await say(page, 'Start with samples')
-  await ready(page)
+  await expect(aside(page)).toContainText('Still stand-ins', { timeout: 60000 })
   await press(page.locator('[data-design-use]'))
   await expect.poll(async () => (await pagesOf(page)).length, { timeout: 120000 }).toBe(1)
   await page.waitForTimeout(3000)
   const had = (await all(page)).filter((one) => !preview(one)).map(({ text }) => text).join(' ')
   await say(page, SLEDS)
   await page.waitForTimeout(9000)
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/owner-samples-then-${TAG}.png` })
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/owner-${from.replace(/\W+/g, '-')}-then-${TAG}.png` })
   await expect(aside(page)).not.toContainText('Nothing changed')
   const now = (await all(page)).map(({ text }) => text).join(' ')
   expect(had).not.toMatch(/sledding/i)
   expect(now, 'their sentence is on a page').toMatch(/sledding tournament/i)
+  expect(await pagesOf(page), 'the same page, not a second one').toHaveLength(1)
+  // (what the stand-in agent made up is not on it)
+  expect(now).not.toMatch(/smooth and white|Hillside|Thank you to all/)
 })
 
 for (const [kind, words] of Object.entries(ASKED)) if (IN_USE[kind] && (!ONLY || ONLY.includes(kind))) test(`kept as shown: ${kind}`, async ({ page }) => {

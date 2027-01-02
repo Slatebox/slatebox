@@ -98,14 +98,13 @@ export function askedKind(text, { open = false } = {}) {
 
 // who a page is from says nothing yet of what it is about: "a newsletter for my church", "a flyer for our club"
 const WHO = new Set('church parish congregation temple mosque synagogue ministry school class classroom students parents pta team club group company business office work shop store restaurant cafe bar family friends friend neighborhood neighbors community town city hoa association nonprofit organization org library gym salon studio troop band league league the my our your a an some for of and in at to small little local new big nice simple quick please month monthly weekly week year this january february march april may june july august september october november december'.split(' '))
-/** The one question when nothing says yet what a page is about, with its quick answers, or null: then nothing is asked. */
+/** What its kind would be asked when nothing says yet what a page is about (it is made all the same, with samples), or null. */
 export function askFirst(text) {
   const kind = askedKind(text, { open: true })
   if (!kind?.ask || !familyOf(kind) || !inUse(kind)) return null
   const words = plain(text), found = firstNamed(words), rest = `${words.slice(LEAD.exec(words)?.[0].length ?? 0, found.at)} ${words.slice(found.end)}`.match(/[\p{L}\p{N}']+/gu) ?? []
   return rest.every((word) => WHO.has(word)) ? { question: kind.ask, quick: kind.quick } : null
 }
-export const SAMPLES = 'Start with samples'
 
 const LABEL_OF = { news: 'newsletter', event: 'flyer', invite: 'invitation', post: 'post', list: 'menu', cover: 'cover', card: 'card', business: 'business card', resume: 'resume', certificate: 'certificate', program: 'program', week: 'schedule', voucher: 'gift certificate' }
 export function readyAsk(text, options) {

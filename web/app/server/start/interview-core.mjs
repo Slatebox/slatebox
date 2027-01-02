@@ -32,7 +32,7 @@ import { DESIGN_LABELS, designNamed, designOf, designRoom, opensDesign, plainDes
 import { fitPlanToKind, namedKindOf, planKindProblem } from '../../imports/api/common/start-kind.mjs'
 import { designPlan, slidesPlan, wantedNow, wordsPlan } from '../../imports/api/common/design/start-plan.mjs'
 import { addressesWritten, onlyTheirAddresses } from '../exec/addresses.mjs'
-import { askFirst, plainAsk, readyAsk, SAMPLES } from '../design/ready/kinds.mjs'
+import { plainAsk } from '../design/ready/kinds.mjs'
 import { siteHostsFromTurns } from '../common/site-reader.mjs'
 import { chipFor, guessLines, nameCandidates, occasion } from '../common/site-guess.mjs'
 import { TILE_WORDS, validTileId } from '../../imports/api/common/personal-tiles.mjs'
@@ -382,17 +382,15 @@ export function createStartInterview(deps) {
     const turns = [...history, { role: 'user', content: words }]
     // The first message, when it is plainly a design ("make me a flyer for our bake sale"), is planned from its own words with
     // no model asked. Everything else, and every later message, is the agent's to read: its latest answer stands.
-    // A kind there are finished pages for (server/design/ready) is planned from its name too. When nothing says yet what it is
-    // about, one question goes first, ours and with quick answers; whatever they answer to it, the page is made.
+    // A kind there are finished pages for (server/design/ready) is planned from its name too, also when nothing says yet what it is
+    // about: the page comes with samples, and what it says of them is the question (the owner, 2027-01-02).
     // (words that only sound like a design, "open rates of our newsletters", are the agent's to read: plainAsk)
-    const opened = designHere() && deps.madeReady ? [...history, { role: 'user', content: words }][0].content : '', ask = opened && !siteHostsFromTurns([{ role: 'user', content: opened }]).length ? askFirst(opened) : null
-    const asked = ask && history.length === 2 && history[1].role === 'assistant' && history[1].content === ask.question
-    const ready = opened && (asked || (history.length === 0 && !siteHostsFromTurns(turns).length)) ? (asked ? readyAsk : plainAsk)(opened, { open: true }) : null, served = ready && deps.madeReady({ ...ready, words: turns.map(({ content }) => content).join('\n') }) ? ready : null
+    const ready = designHere() && deps.madeReady && history.length === 0 && !siteHostsFromTurns(turns).length ? plainAsk(words, { open: true }) : null, served = ready && deps.madeReady({ ...ready, words }) ? ready : null
     const first = served ?? (history.length === 0 && designHere() ? plainDesign(words) : null)
     // what they said, for a design's brief: every turn of theirs but the page's own "go ahead"; after "that is too long, send me
     // the final words", what they sent since
     const tooLong = START_TALK_WORDS.designLong.split('{kind}')[0]
-    const theirs = turns.slice(turns.findLastIndex((turn) => turn.role === 'assistant' && turn.content.startsWith(tooLong)) + 1).filter((turn) => turn.role === 'user' && !isGoOn(turn.content) && turn.content !== SAMPLES).map((turn) => turn.content)
+    const theirs = turns.slice(turns.findLastIndex((turn) => turn.role === 'assistant' && turn.content.startsWith(tooLong)) + 1).filter((turn) => turn.role === 'user' && !isGoOn(turn.content)).map((turn) => turn.content)
     try {
       await deps.allowed(user)
     } catch (refusal) {
@@ -411,8 +409,6 @@ export function createStartInterview(deps) {
     let told = {}, guessed = false
     try {
       if (rows.length) await deps.talk.readsFiles(user, input.shareId)
-      // (a file they sent says what it is about)
-      if (served && ask && !asked && !planNow && !rows.length) return { reply: ask.question, suggestions: ask.quick, siteStatus }
       if (first) return await keepPlan(designPlan(theirs, first), words.slice(0, START_LIMITS.summary))
       const turn = await deps.run(user._id, () => reading(rows, user, async (files) => {
         told = toldOf(files)

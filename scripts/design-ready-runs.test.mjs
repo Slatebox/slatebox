@@ -236,17 +236,13 @@ function startPage() {
   })
   return { sent, saved, turn: (message, history = []) => interview.turn({ userId: 'gus', address: '203.0.113.9' }, { shareId: 'talk1', message, history }) }
 }
-test('the start page asks one question, once, and then the page is planned from their words with no model asked', async () => {
-  const w = startPage(), first = 'a newsletter for my church', asked = await w.turn(first)
-  assert.match(asked.reply, /\?$/)
-  assert.ok(asked.suggestions.length >= 2 && asked.suggestions.length <= 4)
-  const { plan } = await w.turn('the january sledding tournament', [{ role: 'user', content: first }, { role: 'assistant', content: asked.reply }])
-  assert.equal(w.sent.length, 0)
-  assert.equal(plan.boards.length, 1)
-  for (const words of [/newsletter for my church/i, /january sledding tournament/i]) assert.match(plan.boards[0].brief, words)
-  // the quick answer that says nothing is not on the page
-  const samples = await startPage().turn('Start with samples', [{ role: 'user', content: first }, { role: 'assistant', content: asked.reply }])
-  assert.doesNotMatch(samples.plan.boards[0].brief, /start with samples/i)
+test('the start page asks nothing before a page it can make: it is planned from their words with no model asked', async () => {
+  // (the owner, 2027-01-02: what somebody names is made first; until then one question went before it)
+  for (const words of ['a newsletter for my church', 'make me a newsletter', 'a flyer for our club', 'convite de aniversário']) {
+    const w = startPage(), { plan, reply } = await w.turn(words)
+    assert.deepEqual([reply, w.sent.length, plan.boards.length], [undefined, 0, 1], words)
+    assert.ok(plan.boards[0].brief.includes(words), plan.boards[0].brief)
+  }
 })
 test('a request that says what it is about is planned at once; one that is no page of ours goes the way it went', async () => {
   const w = startPage(), { plan } = await w.turn('a flyer for our bake sale on Saturday at 10 in Hollis Hall')

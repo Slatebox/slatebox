@@ -15,7 +15,7 @@ import { designConfig } from '../web/app/server/design/config.mjs'
 import { pictureOf, pixelsOf } from '../web/app/server/design/picture.mjs'
 import { inPlans, placed, slateOf } from '../web/app/server/design/page.mjs'
 import { layoutOf } from '../web/app/server/design/ready/edit.mjs'
-import { askedKind, askFirst, familyOf, kindById, kindFor, KINDS, plainAsk, readyAsk, SAMPLES } from '../web/app/server/design/ready/kinds.mjs'
+import { askedKind, askFirst, familyOf, kindById, kindFor, KINDS, plainAsk, readyAsk } from '../web/app/server/design/ready/kinds.mjs'
 import { FAMILIES } from '../web/app/server/design/ready/lib/families.mjs'
 import { checkContent, leftOut, mended, placedIn, readAnswer, textsIn, writtenFault, factFault } from '../web/app/server/design/ready/guard.mjs'
 import { byRule, complete, subjectOf } from '../web/app/server/design/ready/complete.mjs'
@@ -449,7 +449,6 @@ test('what the agent may ask for on such a page, and what it may not', { skip: !
 
 test('one question when nothing says what a page is about, and none when something does', () => {
   for (const said of ['a newsletter for my church', 'make me a newsletter', 'a flyer for our club']) assert.ok(askFirst(said)?.quick.length >= 2, said)
-  assert.equal(askFirst('a newsletter for my church').quick.at(-1), SAMPLES)
   for (const said of ['a newsletter for my church about the january sledding tournament', 'flyer for our bake sale', 'birthday invitation for Leo, turning 6 on Feb 13', 'plan a trip']) assert.equal(askFirst(said), null, said)
 })
 
