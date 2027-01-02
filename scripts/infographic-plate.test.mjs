@@ -30,8 +30,10 @@ test('a normal plan compiles distinct movable illustrations, captions and linked
   const result = settlePlan({ ...content, variants: [{ styleId: 'editorial', layout: 'bands' }] }, content.facts, options)
   assert.deepEqual(result.problems, [])
   assert.deepEqual(result.advice, [])
-  assert.equal(result.content.variants[0].layout, 'stack')
-  const compiled = compile(result.content)
+  // the page of sections is the first look, the drawing the last (infographic-first-look.test.mjs)
+  assert.deepEqual(result.content.variants.map(({ layout }) => layout === 'stack'), [false, false, true])
+  const { styleId, layout } = result.content.variants[2]
+  const compiled = compile(result.content, { styleId, layout })
   assert.deepEqual(compiled.problems, [])
   assert.deepEqual(boxCheck(compiled, content).problems, [])
   const slate = applyPlanToJSON({options: {}, nodes: []}, compiled.plans[0], {requireMatches: false}).slate
@@ -49,7 +51,8 @@ test('bad coordinates, collisions, missing facts and unsafe SVG do not reach the
   ]) {
     const bad = structuredClone(content)
     Object.assign(bad.sections[0].data, patch)
-    assert.ok(settlePlan(bad, content.facts, options).advice.some(a => a.includes('pieces')))
+    // such a drawing is left out, and nobody waits for a second plan because of it
+    assert.deepEqual(settlePlan(bad, content.facts, options).advice, [])
     const compiled = compile(bad)
     assert.ok(!compiled.boxes.some(b => b.slot === 'art' && b.box.h === 310))
     for (const fact of content.facts) assert.ok(compiled.boxes.some(b => b.text === fact.display))
