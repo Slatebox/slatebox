@@ -5,30 +5,50 @@
 
 const DIRECTED = /^\s*(?:flowchart(?:-elk)?|graph)\s+(?:TB|TD|BT|RL|LR)\s*(?:;.*)?$/
 // (a drawing's name alone on a line may be anybody's word: only with what follows it is it Mermaid's)
-const BARE = /^\s*(?:flowchart|graph)\s*;?\s*$/
+const BARE = /^\s*(?:flowchart|graph)\s*;?$/
 const EXACT = /^\s*(?:sequenceDiagram|classDiagram(?:-v2)?|stateDiagram(?:-v2)?|erDiagram|quadrantChart|gitGraph|C4(?:Context|Container|Component|Dynamic|Deployment)|requirementDiagram|(?:architecture|sankey|xychart|block|packet|radar|treemap)-beta)(?:\s+(?:TB|TD|BT|RL|LR|horizontal))?\s*:?\s*;?\s*$/
 const INDENTED = /^(\s*)(?:mindmap|kanban)\s*$/
 const TITLED = /^\s*(?:gantt|journey|timeline)\s*$/
 const PIE = /^\s*pie(?:\s+showData)?(?:\s+title\s.*)?\s*$/
 // "Make this nicer: flowchart TD": the words end where the diagram's own first line begins
-const AFTER_WORDS = /^(.{0,600}?[:.!?,])\s+((?:(?:flowchart|graph)\s+(?:TB|TD|BT|RL|LR)|sequenceDiagram|classDiagram|stateDiagram(?:-v2)?|erDiagram|mindmap|gantt|kanban)\s*;?)\s*$/
+const AFTER_WORDS = /^(.{0,600}?[:.!?,])\s+((?:(?:flowchart|graph)\s+(?:TB|TD|BT|RL|LR)|sequenceDiagram|classDiagram|stateDiagram(?:-v2)?|erDiagram|mindmap|gantt|kanban)\s*;?)$/
 // a line of a flowchart, from one thing to another: a list under the word "flowchart" has brackets and dashes too
-const LINK = /[\p{L}\p{N}_\])}"'].*?(?:--[->]|--[ox]\s|==[=>]|-\.+-|\.->|~~~)/u
+const FROM = /[\p{L}\p{N}_\])}"']/u, ARROW = /--[->]|--[ox]\s|==[=>]|-\.+-|\.->|~~~/
+const links = (line) => { const from = FROM.exec(line); return Boolean(from) && ARROW.test(line.slice(from.index + from[0].length)) }
 // what a drawing's own lines hold and plain words under its name do not
 const MARK = /[-=~{}[\]()|"<>:;]/
 
 const says = (line) => line.trim() !== ''
-/** Whether a Mermaid diagram starts at line `at`, given that line as `head`. */
-function startsMermaid(lines, at, head = lines[at]) {
-  const exact = DIRECTED.test(head) || EXACT.test(head)
-  if (!exact && ![BARE, INDENTED, TITLED, PIE].some((kind) => kind.test(head))) return false
-  const rest = lines.slice(at + 1).filter((line) => says(line) && !/^\s*%%/.test(line))
-  if (exact) return /;\s*\S/.test(head) || rest.some((line) => MARK.test(line))
-  if (BARE.test(head)) return rest.some((line) => LINK.test(line))
+const TELLS = {
+  mark: (line) => MARK.test(line), link: links, colon: (line) => /\S\s*:\s*\S/.test(line),
+  titled: (line) => /^\s*(?:title|section|dateFormat|axisFormat)\s/.test(line), slice: (line) => /^\s*"[^"]*"\s*:\s*[\d.]+$/.test(line),
+}
+/**
+ * The lines, each read once however often it is asked what follows one of them: { lines, heads (without the spaces at their end),
+ * next(at): the first line of a diagram's own after that one, after(at, tell): whether any after it tells this }.
+ */
+function readOnce(lines) {
+  const heads = lines.map((line) => line.trimEnd()), own = heads.map((line) => line !== '' && !/^\s*%%/.test(line)), last = {}
+  let nexts = null
+  const after = (at, tell) => {
+    last[tell] ??= heads.findLastIndex((line, i) => own[i] && TELLS[tell](line))
+    return last[tell] > at
+  }
+  const next = (at) => {
+    if (!nexts) { nexts = []; for (let i = lines.length - 1, below = null; i >= 0; i -= 1) { nexts[i] = below; if (own[i]) below = heads[i] } }
+    return nexts[at]
+  }
+  return { lines, heads, next, after }
+}
+/** Whether a Mermaid diagram starts at line `at`, given what stands there after the person's own words as `said`. */
+function startsMermaid({ heads, next, after }, at, said = null) {
+  const head = said ?? heads[at]
+  if (DIRECTED.test(head) || EXACT.test(head)) return /;\s*\S/.test(head) || after(at, 'mark')
+  if (BARE.test(head)) return after(at, 'link')
   const flat = INDENTED.exec(head)
-  if (flat) return Boolean(rest[0]) && /^\s*/.exec(rest[0])[0].length > (head === lines[at] ? flat[1].length : 0)
-  if (TITLED.test(head)) return rest.some((line) => /^\s*(?:title|section|dateFormat|axisFormat)\s/.test(line)) && rest.some((line) => /\S\s*:\s*\S/.test(line))
-  return rest.some((line) => /^\s*"[^"]*"\s*:\s*[\d.]+\s*$/.test(line))
+  if (flat) return Boolean(next(at)) && /^\s*/.exec(next(at))[0].length > (said === null ? flat[1].length : 0)
+  if (TITLED.test(head)) return after(at, 'titled') && after(at, 'colon')
+  return PIE.test(head) && after(at, 'slice')
 }
 
 // Front matter (---, title: x, ---), %% comments and directives above the first line are the diagram's.
@@ -63,19 +83,26 @@ function wordsUnder(lines, from) {
   return cut
 }
 
-const FENCE = /^(.{0,600}?)(```|~~~)\s*([\w-]*)[^\n`]*$/
+/** A fence that opens in this line: { before: the words ahead of it, mark, name }, or null. None opens where a ` comes after it. */
+function fenceIn(line) {
+  for (let at = Math.max(0, line.lastIndexOf('`') - 2); at <= 600 && at < line.length; at += 1) {
+    const mark = line.slice(at, at + 3)
+    if (mark === '```' || mark === '~~~') return { before: line.slice(0, at), mark, name: /^\s*([\w-]*)/.exec(line.slice(at + 3))[1] }
+  }
+  return null
+}
 function fenced(lines) {
   for (let at = 0; at < lines.length; at += 1) {
-    const open = FENCE.exec(lines[at])
+    const open = fenceIn(lines[at])
     if (!open) continue
     let end = at + 1
-    while (end < lines.length && !lines[end].trim().startsWith(open[2])) end += 1
+    while (end < lines.length && !lines[end].trim().startsWith(open.mark)) end += 1
     const body = lines.slice(at + 1, end), first = body.findIndex(says)
     // a fence with no name holds a diagram when it opens as one
-    const head = open[3] ? -1 : body.findIndex((_, k) => startsMermaid(body, k))
-    if (first >= 0 && (/^mermaid$/i.test(open[3]) || (head >= 0 && withPrelude(body, head) === first))) {
+    const read = open.name ? null : readOnce(body), head = read ? body.findIndex((_, k) => startsMermaid(read, k)) : -1
+    if (first >= 0 && (/^mermaid$/i.test(open.name) || (head >= 0 && withPrelude(body, head) === first))) {
       const after = (lines[end] ?? '').trim().slice(3)
-      return { source: body.join('\n'), above: [...lines.slice(0, at), open[1]], below: [after, ...lines.slice(end + 1)] }
+      return { source: body.join('\n'), above: [...lines.slice(0, at), open.before], below: [after, ...lines.slice(end + 1)] }
     }
     at = end
   }
@@ -83,10 +110,10 @@ function fenced(lines) {
 }
 
 function bare(lines) {
+  const read = readOnce(lines)
   for (let at = 0; at < lines.length; at += 1) {
-    const along = startsMermaid(lines, at) ? null : AFTER_WORDS.exec(lines[at])
-    if (!along && !startsMermaid(lines, at)) continue
-    if (along && !startsMermaid(lines, at, along[2])) continue
+    const whole = startsMermaid(read, at), along = whole ? null : AFTER_WORDS.exec(read.heads[at])
+    if (!whole && !(along && startsMermaid(read, at, along[2]))) continue
     const from = along ? at : withPrelude(lines, at), end = wordsUnder(lines, at)
     const source = along ? [along[2], ...lines.slice(at + 1, end)] : lines.slice(from, end)
     return { source: source.join('\n'), above: [...lines.slice(0, from), along?.[1] ?? ''], below: lines.slice(end) }
@@ -116,8 +143,8 @@ function asFile(text) {
 
 // What the words are once the diagram is taken out of them; a lone mark or a colon left behind says nothing.
 const wordsOf = (parts) => {
-  const words = parts.join('\n').replace(/[ \t]+/g, ' ').replace(/ ?\n ?/g, '\n').replace(/\n{2,}/g, '\n').trim().replace(/\s*[:,]$/, '')
-  return /[\p{L}\p{N}]/u.test(words) ? words : ''
+  const words = parts.join('\n').replace(/[ \t]+/g, ' ').replace(/ ?\n ?/g, '\n').replace(/\n{2,}/g, '\n').trim(), said = /[:,]$/.test(words) ? words.slice(0, -1).trimEnd() : words
+  return /[\p{L}\p{N}]/u.test(said) ? said : ''
 }
 
 // A line above a diagram that is written as a heading ("## Late parcels", "**Late parcels**") or says the diagram's own title again: its

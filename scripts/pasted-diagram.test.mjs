@@ -2,6 +2,7 @@
 // come after. Before (2026-12-31, live 2.98.1) the same text was drawn as typed steps: 11 broken notes for these 6.
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { MESSAGE_MAX } from '../web/app/imports/api/common/words-limit.mjs'
 import { readFileSync } from 'node:fs'
 import { showImported } from '../web/app/imports/ui/common/showImported.mjs'
 import { asksAbout, pastedDiagram, pastedShown, pastedStopped } from '../web/app/imports/api/common/pasted-diagram.mjs'
@@ -305,4 +306,32 @@ test('any other line above a diagram is never taken for its title: a wish has no
     // either the agent has the whole text at once, or the words once the diagram stands
     if (found && /[\p{L}\p{N}]/u.test(line)) assert.equal(found.words, line.replace(/\s*[:,]$/, ''), line)
   }
+})
+
+test('long text is read at once, however it is made', () => {
+  const fill = (piece, end = '') => piece.repeat(Math.ceil(MESSAGE_MAX / piece.length)).slice(0, MESSAGE_MAX - end.length) + end, third = Math.floor(MESSAGE_MAX / 18)
+  const texts = {
+    'a name on many lines, then one long line': 'graph\n'.repeat(third) + 'a'.repeat(MESSAGE_MAX - third * 6), 'a name and short lines': fill('graph\na\n'),
+    ...Object.fromEntries(['gantt', 'pie', 'mindmap', 'timeline', 'sequenceDiagram', '```', '~~~'].map((name) => [`${name} on every line`, fill(`${name}\n`)])),
+    'names inside a fence': `\`\`\`\n${fill('graph\n').slice(4)}`, 'a name and spaces': `graph${fill(' ', 'x').slice(5)}`, 'a fence and spaces': '~'.repeat(600) + fill(' ', '`').slice(600),
+    'dashes': `graph\n${fill('-').slice(6)}`, 'dots': `graph\n${fill('a-.').slice(6)}`, 'spaces under a diagram': `graph TD\nA-->B\n\nhello you${fill('\u00a0', 'x').slice(25)}`, 'paragraphs under a diagram': `graph TD\nA-->B${fill('\n\nhello you').slice(14)}`,
+  }
+  for (const [name, text] of Object.entries(texts)) {
+    assert.ok(text.length <= MESSAGE_MAX && text.length > MESSAGE_MAX - 40, `${name}: ${text.length}`)
+    // (the quickest of three: another program on the machine may hold one of them up)
+    const took = Math.min(...[1, 2, 3].map(() => { const from = performance.now(); pastedDiagram(text); return performance.now() - from }))
+    assert.ok(took < 20, `${name}: ${took.toFixed(1)} ms`)
+  }
+})
+
+test('what follows a name decides, wherever it stands below it', () => {
+  const far = '\nplain words'.repeat(40)
+  assert.equal(pastedDiagram(`graph${far}\nA --> B`)?.source, `graph${far}\nA --> B`)
+  assert.equal(pastedDiagram(`graph${far}\n--> B`), null, 'an arrow from nothing')
+  assert.equal(pastedDiagram(`A --> B\ngraph${far}`), null, 'only what stands below it')
+  assert.equal(pastedDiagram(`graph${far}\n%% A --> B`), null, 'a comment says nothing')
+  assert.equal(pastedDiagram(`gantt\ntitle Plan${far}`), null)
+  assert.ok(pastedDiagram(`gantt\ntitle Plan${far}\nPaint : 3d`))
+  assert.equal(pastedDiagram('mindmap\n\n%% c\n  root\n    leaf')?.lines, 4)
+  assert.equal(pastedDiagram('Draw it: graph TD \nA --> B')?.words, 'Draw it')
 })
