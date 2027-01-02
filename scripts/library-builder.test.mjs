@@ -38,6 +38,23 @@ const boardOf = (world, shareId, id = "main") => {
   return id === "main" ? slate.creative?.model?.workshop : slate.boards?.[id]?.model?.workshop;
 };
 
+test("a workshop typed with its lanes is read at once, however long the text, and as before", () => {
+  const read = (text) => { const began = performance.now(); let board = null; try { board = workshopFromLaneBrief(text); } catch { /* it asks for two to five lanes */ } return { board, ms: performance.now() - began }; };
+  for (const fill of [" ", "\n", "\t ", "a, ", "a and ", ", limit", "a to "]) {
+    const text = ("Make a workshop with Ideas" + fill.repeat(3000)).slice(0, 2999) + "x";
+    const ms = Math.min(...[0, 1, 2].map(() => read(text).ms));
+    assert.ok(ms < 50, `${JSON.stringify(fill)}: ${Math.round(ms)} ms`);
+  }
+  const lanes = (text) => read(text).board?.lanes.map(({ label, capacity }) => (capacity === undefined ? label : `${label} ${capacity}`)) ?? null;
+  for (const [text, labels] of [
+    ["Make a workshop with Ideas and Pilot, limit Pilot to two cards.", ["Ideas", "Pilot 2"]],
+    ["Build a lane workshop using lanes: To do ,  Doing   and  Done", ["To do", "Doing", "Done"]],
+    ["Make a workshop with Sand and gravel", ["Sand", "gravel"]],
+    ["Make a workshop with Ideas", null],
+    ["Make a workshop with Ideas\nand Pilot", null],
+  ]) assert.deepEqual(lanes(text), labels, text);
+});
+
 test("the builder's links: /new#build starts from scratch, /new#build=<item> branches; nothing else is a builder", () => {
   assert.deepEqual(readBuildHash("#build"), { itemId: "new" });
   assert.deepEqual(readBuildHash("#build="), { itemId: "new" });

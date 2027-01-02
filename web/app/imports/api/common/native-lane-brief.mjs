@@ -7,7 +7,9 @@ const quantity = ['zero','one','two','three','four','five','six','seven','eight'
 // Parse explicit author-supplied labels and constraints only. Other requests can
 // be drafted by the configured provider and must pass the same model validator.
 export function workshopFromLaneBrief(text) {
-  const match = /^(?:make|create|build|start|add) (?:an? )?(?:interactive )?(?:lane )?workshop (?:with|using) (?:lanes?[: ]+)?(.+?)\s*[.]?$/iu.exec(text.trim())
+  // (several spaces read as one; an end of line stays one)
+  const words = text.trim().replace(/[^\S\n\r\u2028\u2029]+/g, ' ')
+  const match = /^(?:make|create|build|start|add) (?:an? )?(?:interactive )?(?:lane )?workshop (?:with|using) (?:lanes?[: ]+)?(.+?)\s*[.]?$/iu.exec(words)
   if (!match) throw Error(instructions)
   const [laneText,...rules] = match[1].split(/\s*[,;.]\s*(?=limit\s)/iu)
   const labels = laneText.split(/\s*(?:,\s*(?:and\s+)?|\s+and\s+)\s*/iu).map(label=>label.trim())
