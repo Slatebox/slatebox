@@ -28,6 +28,8 @@ const ABOUT_IT = new RegExp(`^[\\s¿]*(?:what(?:['’]?s| is| are| does)|how (?:
 const REFUSED = new RegExp(`(?<!\\p{L})(?:do not|don['’]?t|does not|doesn['’]?t|never|no longer)\\s+(?:want|need|make|draw|create|give)\\s[^.,;:!?\\n]{0,24}${NAME}|(?<!\\p{L})no (?:quiero|necesito|hagas)\\s[^.,;:!?\\n]{0,24}${NAME}|(?<!\\p{L})pas (?:une |d['’])${NAME}|(?<!\\p{L})keine ${NAME}|(?<!\\p{L})n[aã]o (?:quero|preciso|fa[cç]a)\\s[^.,;:!?\\n]{0,24}${NAME}`, 'iu')
 // another drawing named beside it ("a flowchart of our infographic process") is that drawing
 const OTHER_DRAWING = /(?<!\p{L})(?:\w*boards?|kanban|flow-?\s?charts?|diagrams?|mind-?\s?maps?|roadmaps?|org-?\s?charts?|tables?|checklists?|lists?|retros?|retrospectives?|stand-?ups?|workshops?|agendas?|calendars?|gantts?|presentations?|slides?|decks?|courses?|quiz\p{L}*|plan|invitations?|flyers?|logos?)(?!\p{L})/iu
+// ("periodic table infographic" is an infographic: the last word of a name says what it is)
+const ITS_KIND = new RegExp(`(?<=\\p{L} )(?<!(?<!\\p{L})(?:an?|the|our|for|of|and|or|with|on|into|to|from|about|as|than|not) )${NAME}[\\s.!]*(?:please|pls|thanks|thank you)?[\\s.!]*$`, 'iu')
 // where the name stands when it is what is asked for: first, last, or with its topic after a small word
 const ITS_PLACE = new RegExp(`^\\W*(?:(?:an?|one|new|please)\\s+)*${NAME}(?!\\p{L})(?!\\s+(?:is|are|was|were|looks?|teams?|tools?|production|process\\p{L}*|campaigns?|designers?)(?!\\p{L}))|(?<!\\p{L})${NAME}[\\s.!]*(?:please|pls|thanks|thank you)?[\\s.!]*$|(?<!\\p{L})${NAME}\\s+(?:about|on|of|for|with|showing|in)(?!\\p{L})`, 'iu')
 const LIKED = /^\W*(?:(?:i|we)\s+(?:really\s+)?(?:love|like|liked|hate|enjoy|saw|made|found|think)|(?:(?:such|what|a|an|very|really|so)\s+)*(?:nice|great|good|cool|lovely|beautiful|awesome|amazing|love|ugly|bad)\s+info)(?!\p{L}*\p{N})/iu
@@ -35,9 +37,9 @@ const LIKED = /^\W*(?:(?:i|we)\s+(?:really\s+)?(?:love|like|liked|hate|enjoy|saw
 export function namesInfographic(message) {
   const words = String(message ?? '').trim()
   if (asksInfographic(words)) return true
-  return words.length <= 300 && !ABOUT_IT.test(words) && !REFUSED.test(words) && ITS_PLACE.test(words) && /\p{L}{2}/u.test(words.replace(new RegExp(NAME, 'iu'), '').replace(/\b(?:an?|the|my|please)\b/gi, '')) && !NO_ASK.test(words) && !OTHER_DRAWING.test(words) && !LIKED.test(words) && !/\b(?:the|this|that|your|its|my)\s+info-?\s?graphic/i.test(words) && !/^\W*(?:change|edit|fix|update|move|make (?:the|this|that|my)|recolou?r|resize|shorten)\b/i.test(words)
+  return words.length <= 300 && !ABOUT_IT.test(words) && !REFUSED.test(words) && ITS_PLACE.test(words) && /\p{L}{2}/u.test(words.replace(new RegExp(NAME, 'iu'), '').replace(/\b(?:an?|the|my|please)\b/gi, '')) && !NO_ASK.test(words) && (!OTHER_DRAWING.test(words) || ITS_KIND.test(words)) && !LIKED.test(words) && !/\b(?:the|this|that|your|its|my)\s+info-?\s?graphic/i.test(words) && !/^\W*(?:change|edit|fix|update|move|make (?:the|this|that|my)|recolou?r|resize|shorten)\b/i.test(words)
 }
-const DROPPED = /^(?:(?:oh|ok|okay|no|actually|sorry|well)\s+)*(?:never ?mind|nvm|forget (?:it|about it|that)|leave it|cancel|stop|wait|hold on|not (?:now|yet|sure)|no|nope|nah|thanks?(?: you)?|hello|hi|hey|sorry|wrong \p{L}+|i (?:do not|dont|don t) know|i (?:am|m) not sure|let me think|later|maybe later|nada|olvidal[oa]|dejal[oa]|gracias|no (?:lo )?se|laisse (?:tomber|ca)|oublie|merci|je ne sais pas|vergiss (?:es|das)|lass (?:es|mal)|danke|(?:ich )?weiss nicht|deixa (?:pra|para) la|esquece|obrigad[oa]|nao sei)(?: (?:now|then|for now|please|that|it|so much|yet|olvidalo|mal))*$/u
+const DROPPED = /^(?:(?:oh|ok|okay|no|actually|sorry|well)\s+)*(?:never ?mind|nvm|forget (?:it|about it|that)|leave it|cancel|stop|wait|hold on|not (?:now|yet|sure)|no|nope|nah|thanks?(?: you)?|hello|hi|hey|sorry|wrong \p{L}+|i (?:do not|dont|don t) know|i (?:am|m) not sure|let me think|later|maybe later|nada|olvidal[oa]|dejal[oa]|gracias|no (?:lo )?se|laisse (?:tomber|ca)|oublie|merci|je ne sais pas|vergiss (?:es|das)|lass (?:es|mal)|danke|(?:ich )?weiss nicht|deixa (?:pra|para) la|esquece|obrigad[oa]|nao sei|ok|okay|yes|yep|sure|si|oui|ja|sim|non|nein|nao|h+m+|undo|help|what|why|nothing|(?:clear|delete|remove) (?:it|this|that|all|everything|the slate)|ayuda|aide|hilfe|ajuda|nichts|rien)(?: (?:now|then|for now|please|that|it|so much|yet|olvidalo|mal))*$/u
 const ELSE_ASKED = /(?<!\p{L})(?:instead|rather|en vez|mejor un\p{L}*|plutot|lieber|stattdessen|em vez)(?!\p{L})|^(?:please )?(?:draw|sketch|build|make|create|dibuja|dessine|zeichne|desenhe?) (?:me |us )?(?:an?|the|our|my|it|one|something|una?|une|eine?|uma?)(?!\p{L})(?!.*infogra)/u
 const TO_US = /^(?:(?:what|who|how|why) )?(?:can|could|do|are|will|would|did) you(?!\p{L})|^what (?:can|do|should) i(?!\p{L})/u
 /** Whether words said after "Make an infographic" can be its topic: not "never mind", not another drawing, not a question to us. */
@@ -192,7 +194,8 @@ const SAID = {
 }
 // (an answer is too short for spokenTo, which takes what it does not know for English)
 const ANSWERS = Object.entries({
-  en: "yes yeah sure ok okay please use keep leave them as they are it is take out remove drop without continue go on ahead the numbers we can after later full with fine",
+  // ("ok" is said in all of them)
+  en: "yes yeah sure please use keep leave them as they are it is take out remove drop without continue go on ahead the numbers we can after later full with fine",
   es: 'si claro vale usa usalos usalas usalo deja dejalos quita quitalos quitalas quitalo sin como estan sigue continua continue adelante numeros cifras luego despues',
   fr: "oui utilise utilisez garde laisse les enleve enlevez retire sans tels quels continue continuez vas-y chiffres apres ensuite d'accord",
   de: 'ja verwende nutze nimm lass sie so raus weg ohne weiter mach zahlen danach spater bitte wie sind',

@@ -255,3 +255,15 @@ test('after "Make an infographic" a topic is a topic; "never mind", a question t
   for (const words of ['global warming','bees','our school fair','how coffee is made','Plan B pills','the best boards for chess','sleep','why we sleep','el café','Klimawandel','stop smoking','wait times in hospitals','cancel culture','leave it to beavers','make-up through the ages','no-code tools','forget-me-nots','our flowchart of hiring','hello kitty','create value for customers']) assert.equal(saysTopic(words), true, words)
   for (const words of ['never mind','what can you do?','a flowchart instead','draw our onboarding steps','vergiss es','no','stop','olvídalo','laisse tomber','deixa pra lá']) assert.equal(saysTopic(words), false, words)
 })
+
+test('the last word of a name says what it is: "periodic table infographic" is asked for, a table for one is not', () => {
+  for (const words of ['periodic table infographic', 'business plan infographic', 'table manners infographic please', 'presentation skills infographic']) assert.ok(namesInfographic(words), words)
+  for (const words of ['table of infographics', 'plan our infographic', 'flowchart of our infographic process', 'infographic team standup board', 'a table, infographic']) assert.ok(!namesInfographic(words), words)
+})
+test('"ok", "undo" or "help" after "Make an infographic" is no topic, and nothing is made or charged for it', () => {
+  for (const words of ['ok', 'Yes', 'sure!', 'undo', 'help', 'hmm', 'what?', 'why?', 'nothing', 'delete it', 'clear the slate', 'sí', 'oui', 'ja', 'sim', 'nein', 'não', 'ayuda']) assert.ok(!saysTopic(words), words)
+  for (const words of ['global warming', 'help for new parents', 'why we sleep', 'nothing but the sea', 'undo and redo in editors', 'ja zum Leben']) assert.ok(saysTopic(words), words)
+})
+test('"ok" beside a no is answered in the language of the page', () => {
+  for (const [said, page, start] of [['ok nein', 'de', 'Die Infografik'], ['ok no', 'es', 'Ya está'], ['ok non', 'fr', "C'est dessiné"], ['ok', 'pt', 'Está desenhado'], ['ok no', 'en', "It's drawn"], ['ok', 'it', "It's drawn"]]) assert.ok(noSourceSaid('drawn', { said, page }, 4).startsWith(start), `${said} (${page})`)
+})
