@@ -36,7 +36,8 @@ export const title = defineKind('title', {
     const display = typeOf(ctx, 'display', { scale: (ctx.emphasis === 'minor' ? 0.8 : 1) * (ctx.titleScale || 1) })
     // (a title too long for two lines beside its subtitle has the whole width, and the subtitle stands under it)
     const side = data.subtitle && box.w >= 820 * ctx.scale && !center && measure(ctx, data.title, { ...display, size: display.size * 0.8 }, box.w * 0.58).lines <= 2
-    let tw = side ? box.w * 0.62 : box.w
+    // (before a picture on its right it keeps the gutter its subtitle keeps)
+    let tw = side ? box.w * 0.62 : ctx.heroRight ? box.w - Math.round(box.w * HERO_CLEAR) : box.w
     // The title never wraps a word apart: smaller type until its longest word fits.
     let size = display.size
     while (size > 28 && measure(ctx, data.title, { ...display, size }, tw + 2 * TEXT_PAD).longestWord > tw - 4) size *= 0.95
