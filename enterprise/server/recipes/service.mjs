@@ -45,7 +45,7 @@ import { describeSpec, specBranch, specHash, specIntegrations, stripRecipe } fro
 import { renderSpecMd } from '/imports/api/common/architecture/spec-md.mjs'
 import { architectureSlateUrl } from '/imports/api/common/architecture-public.mjs'
 import { INFRASTRUCTURE_RECIPE, repoIsPrivate } from './public-view.mjs'
-import { createRepoSync } from './repo-sync.mjs'
+import { createRepoSync, syncDetails } from './repo-sync.mjs'
 import { cardSaid } from './public-gate.mjs'
 import { byRoleKey } from './role-keys.mjs'
 import { filesIn } from '../../common/recipes/install-plan.mjs'
@@ -580,7 +580,7 @@ export function createRecipeService(deps) {
       if (instance.recipeId === ARCHITECTURE && instance.repoSync && set.config && typeof set.config.keepInRepo === 'boolean' && set.config.keepInRepo !== instance.config?.keepInRepo) {
         const mirrored = { ...instance.repoSync, on: set.config.keepInRepo, ...(set.config.keepInRepo && !instance.repoSync.repo && { repo: '@read' }), updated: new Date(clock()), updatedBy: principal.userId }
         await instances.updateOne({ _id: instance._id }, { $set: { repoSync: mirrored } })
-        await record('recipe.repo_sync_changed', instance, { on: mirrored.on, outcome: 'keepInRepo' })
+        await record('recipe.repo_sync_changed', instance, { ...syncDetails(mirrored), outcome: 'keepInRepo' })
       }
       if (instance.recipeId === ARCHITECTURE && (set.config || set.applyMode || set.firstRunKept)) await refreshCompanions(instance._id, { principal, grant: switchedOn })
       // "Comment on pull requests" turned on just now, or its repositories changed while on: the permission follows

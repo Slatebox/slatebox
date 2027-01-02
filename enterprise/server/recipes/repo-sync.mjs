@@ -55,6 +55,10 @@ export function grantFor(repoSync, repo, branch) {
   return { kind: 'github.commit', scope: { repos: [repo], branch, paths, ...(repoSync.mode === 'default_branch' && { defaultBranch: true }) } }
 }
 
+/** What the activity log keeps of a recipe's Sync to GitHub: where its files go and how, or that it is off. */
+export const syncPlace = (sync) => (sync.repo === EACH_READ_REPO ? 'each repository it reads' : sync.repo)
+export const syncDetails = (sync) => (sync.on ? { to: syncPlace(sync), mode: sync.mode || 'pull_request' } : { mode: 'off' })
+
 /** The repositories a source syncs to: its one, or each it reads ('@read'). */
 export function targetRepos(instance) {
   const sync = instance?.repoSync
@@ -462,7 +466,7 @@ export function createRepoSync(deps) {
     if (!agent && confirmSaid === null) changed()
     const after = await gate.giveYes(instance, asked, { by: principal.userId, at: new Date(clock()) })
     if (!after) changed()
-    await record('recipe.repo_sync_confirmed', instance, { kind: 'public', repo: asked.repo, viaAgent: agent ? principal.tokenId || principal.clientId || 'agent' : null })
+    await record('recipe.repo_sync_confirmed', instance, { mode: 'public', to: asked.repo })
     return after
   }
 
@@ -495,7 +499,7 @@ export function createRepoSync(deps) {
       const off = { ...instance, repoSync: next }
       if (usesCompanion(instance)) await refreshCompanions(instance._id)
       else for (const k of await keepersOf(instance._id)) await detach(k, instance._id)
-      if (current?.on) await record('recipe.repo_sync_changed', instance, { on: false })
+      if (current?.on) await record('recipe.repo_sync_changed', instance, syncDetails({ on: false }))
       return off
     }
     if (value.mode === 'default_branch' && value.repo === EACH_READ_REPO) refuse(400, 'bad_repo_sync', 'Commit to the default branch of one repository at a time.', { problems: ['Commit to the default branch of one repository at a time.'] })
@@ -569,10 +573,10 @@ export function createRepoSync(deps) {
     for (const k of keepers) if (k.state === 'paused' && k.pausedReason === 'repo_sync_failing') await resumeKeeper(k, principal.userId)
     const first = keepers[0]?._id ?? null
     if (first !== next.keeperId) await instances.updateOne({ _id: instance._id }, { $set: { 'repoSync.keeperId': first } })
-    await record('recipe.repo_sync_changed', instance, { on: true, repo: value.repo, mode: value.mode, viaAgent: stamp.viaAgent })
-    if (confirmPublic && confirmedPublic && unconfirmed.length) await record('recipe.repo_sync_confirmed', instance, { kind: 'public', repo: value.repo, viaAgent: stamp.viaAgent })
-    if (confirmDefaultBranch && confirmedDefaultBranch) await record('recipe.repo_sync_confirmed', instance, { kind: 'default_branch', repo: value.repo, viaAgent: stamp.viaAgent })
-    if (allowHeld?.length) await record('recipe.repo_sync_confirmed', instance, { kind: 'held', count: allowHeld.length })
+    await record('recipe.repo_sync_changed', instance, syncDetails(value))
+    if (confirmPublic && confirmedPublic && unconfirmed.length) await record('recipe.repo_sync_confirmed', instance, { mode: 'public', to: syncPlace(value) })
+    if (confirmDefaultBranch && confirmedDefaultBranch) await record('recipe.repo_sync_confirmed', instance, { mode: 'default_branch', to: syncPlace(value) })
+    if (allowHeld?.length) await record('recipe.repo_sync_confirmed', instance, { mode: 'held', count: allowHeld.length })
     return { ...on, repoSync: { ...next, keeperId: first } }
   }
 
@@ -657,7 +661,7 @@ export function createRepoSync(deps) {
     const source = await instances.findOne({ _id: sourceId })
     if (!source?.repoSync?.on) return false
     await instances.updateOne({ _id: sourceId }, { $set: { 'repoSync.on': false, 'repoSync.keeperId': null, updated: new Date(clock()) }, $inc: { rev: 1 } })
-    await record('recipe.repo_sync_changed', source, { on: false, outcome: 'revoked' })
+    await record('recipe.repo_sync_changed', source, { ...syncDetails({ on: false }), outcome: 'revoked' })
     if (!usesCompanion(source)) await detach(keeper, sourceId)
     return true
   }

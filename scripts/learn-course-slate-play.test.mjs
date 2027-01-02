@@ -22,6 +22,7 @@ import {
 } from '../web/app/imports/api/common/learn/course-play.mjs'
 import { noteId } from '../web/app/imports/api/common/learn/course-layout.mjs'
 import { COURSE_PACK_PREFIX, compiledCourse, seedCoursePack } from '../web/app/server/learn/course-pack.mjs'
+import { buildEntry, describeEntry } from '../web/app/server/audit/events.mjs'
 import { createCoursePublisher } from '../web/app/server/learn/course-publish.mjs'
 import { createCompiledFallback } from '../web/app/server/learn/course-compiled.mjs'
 import { createEnrollments } from '../web/app/server/learn/enrollments.mjs'
@@ -594,7 +595,10 @@ test('learn.build.slates: an agent-built course is compiled by the one compiler 
   assert.ok(root.nodes.length > 10, 'the art is baked in as notes')
   assert.ok(w.presentations.docs.find((p) => p._id === out.presentationId)?.deck?.steps?.length === out.stops, 'the tour is the root slate\'s presentation')
   assert.equal(buildStore.docs.find((d) => d._id === 'p1').slates.root, out.root, 'the build record names the course slates')
-  assert.equal(audits.at(-1).details.mode, 'course slates')
+  // the entry as the activity log keeps it: which course, and which version of its slates
+  const kept = buildEntry({ scope: 'org1', at: new Date(0), via: 'app', actor: { kind: 'person', userId: 'olga' }, ...audits.at(-1) })
+  assert.deepEqual([kept.action, kept.details], ['learn.course_changed', { projectId: 'p1', mode: 'course slates', revision: 1 }])
+  assert.match(describeEntry(kept), /^made the course .+ into slates \(version 1\)$/)
   const again = await builder.slates(person('olga'), { projectId: 'p1' })
   assert.equal(again.version, 2)
   assert.notEqual(again.root, out.root, 'a new version gets slates of its own; the earlier ones stay')

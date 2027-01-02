@@ -410,7 +410,7 @@ Meteor.methods({
     // the address is kept only until the decision
     await EducationReviews.updateAsync({ _id: id }, { $set: { status: approve ? 'approved' : 'denied', decidedBy: this.userId, decidedAt: new Date(now) }, $unset: { address: '' } })
     // the decision itself is in the activity log, like a grant or a revoke (never the address)
-    await audit.record({ scope: 'server', action: approve ? 'education.review.approved' : 'education.review.denied', target: { type: 'person', id: row.userId }, actor: staff(this.userId), details: { domain: row.domain, ...(blockDomain && !approve && { blocked: true }) } })
+    await audit.record({ scope: 'server', action: approve ? 'education.review.approved' : 'education.review.denied', target: { type: 'person', id: row.userId }, actor: staff(this.userId), details: { domain: row.domain, ...(blockDomain && !approve && { mode: 'blocked' }) } })
     return { decided: true }
   },
   async [M.adminSearch]({ q = '', status = 'verified' } = {}) {

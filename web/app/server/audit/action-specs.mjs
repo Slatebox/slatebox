@@ -5,9 +5,10 @@
 // action cannot skip the log. Writes that change nothing (readOnly) need none.
 //
 //   { action, target(input, output), details?(input, output), orgId?(input, output),
-//     scope?(input, output), coalesce? }
+//     scope?(input, output), when?(input, output), coalesce? }
 //       the registry records this entry (in the team orgId names, or the log scope names; else
 //       the slate's team, else the caller's)
+//       when: false for a call that only looked (a check before the write), which leaves nothing
 //   { inside: why }
 //       the action's own path records it (the save core for every slate write, deleteOwnedSlate
 //       for a delete, the action's handler): the registry records nothing more
@@ -120,8 +121,8 @@ export const ACTION_AUDIT = Object.freeze({
   'courses.setVisibility': { action: 'library.audience_changed', target: (input, output) => ({ type: 'library', id: output?.itemId || input.itemId }) },
   'courses.report': { off: 'a report of a public course, kept with the course (courseReports) for the review queue; reporters are counted, not logged as team activity' },
   'courses.rate': { off: "a learner's own rating of a course" },
-  'courses.feature': { action: 'library.published', target: (input) => ({ type: 'library', id: input.itemId }), details: (input) => ({ change: input.action }) },
-  'library.review.feature': { action: 'library.published', target: (input) => ({ type: 'library', id: input.itemId }), details: (input) => ({ change: input.action }) },
+  'courses.feature': { action: 'library.published', target: (input, output) => ({ type: 'library', id: input.itemId, name: output?.slug }), details: (input) => ({ mode: input.action }) },
+  'library.review.feature': { action: 'library.published', target: (input, output) => ({ type: 'library', id: input.itemId, name: output?.slug }), details: (input) => ({ mode: input.action }) },
   'library.review.refine': { off: "a reviewer's draft change to a submission, kept in the library's own events" },
   'library.review.update': { off: "a reviewer's change to a submission's listing, kept in the library's own events" },
   'library.review.requestChanges': { off: "the reviewer's answer to the submitter, kept in the library's own events" },
@@ -249,6 +250,6 @@ export function specProblem(spec) {
   if ('inside' in spec) return why(spec.inside) && !('action' in spec) ? null : 'inside needs a reason, and no action'
   if (typeof spec.action !== 'string') return 'needs an action, inside or off'
   if (typeof spec.target !== 'function') return 'needs target(input, output)'
-  for (const key of ['details', 'orgId', 'scope']) if (spec[key] !== undefined && typeof spec[key] !== 'function') return `${key} is a function`
+  for (const key of ['details', 'orgId', 'scope', 'when']) if (spec[key] !== undefined && typeof spec[key] !== 'function') return `${key} is a function`
   return null
 }

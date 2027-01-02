@@ -64,7 +64,7 @@ Slatebox can turn it back on, and the address cannot verify another account.
 - **Admin › Education** (Slatebox Cloud, server administrators): the review queue, verified people
   (grant a year by hand, revoke with a reason), and the allow and deny lists of school domains. Every
   change is in the activity log under Education (`education.verified`, `.granted`, `.revoked`,
-  `.lapsed`, `.domain.added`, `.domain.blocked`).
+  `.lapsed`, `.review.approved`, `.review.denied`, `.domain.added`, `.domain.blocked`).
 - **API, exec and MCP:** `GET /api/v1/education` (`get_education`), `POST /api/v1/education/verify`
   (`verify_education`: sends the link, never returns it) and `POST /api/v1/education/requests`
   (`request_education_review`). `GET /api/v1/me` keeps `education` (`none`, `requested`, `certified`)

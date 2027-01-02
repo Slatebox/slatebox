@@ -24,7 +24,10 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 const storage = new AsyncLocalStorage()
 let sink = null
 let sinkMany = null
-let logError = (error, entry) => console.error('[audit] entry not written', entry?.action, error?.message || error) // eslint-disable-line no-console
+// An entry the log refuses is a fault of the code that made it: one line with the entry's name and the field, never what the field held.
+let logError = (error, entry) => (error?.name === 'AuditEntryError'
+  ? console.error(`[audit] entry refused: ${entry?.action}, field ${error.field || 'unknown'}`) // eslint-disable-line no-console
+  : console.error('[audit] entry not written', entry?.action, error?.message || error)) // eslint-disable-line no-console
 
 // Through which door a principal's call came. MCP marks its principal (server/mcp/endpoint.mjs);
 // a script's calls carry the run they belong to (server/exec/gate.mjs).

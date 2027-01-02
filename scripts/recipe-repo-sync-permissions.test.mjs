@@ -62,7 +62,7 @@ test('recipes.get lists the keeper\'s grants for the recipe (via repoSync); revo
   const [keeper] = await keepers()
   assert.equal(keeper.state, 'active', 'the keeper keeps going for the other recipe')
   assert.deepEqual(keeper.config.sources.map((s) => s.instanceId), [b])
-  assert.ok(w.audits.some((e) => e.action === 'recipe.repo_sync_changed' && e.details?.outcome === 'revoked'))
+  assert.ok(w.audits.some((e) => e.action === 'recipe.repo_sync_changed' && e.details?.mode === 'off' && e.details?.outcome === 'revoked'))
 })
 
 test('an agent: with recipes:grant it turns sync on for its person (and the grant is made); without it, 403', async () => {
@@ -74,7 +74,8 @@ test('an agent: with recipes:grant it turns sync on for its person (and the gran
   assert.equal(done.repoSync.on, true)
   const [keeper] = await keepers()
   assert.equal((await w.store.grants.find({ instanceId: keeper._id, grantedFor: a, revokedAt: null }).toArray()).length, 1)
-  assert.ok(w.audits.some((e) => e.action === 'recipe.repo_sync_changed' && e.details?.viaAgent === 't_ana'), 'the log names the agent')
+  // (that the log names the agent: scripts/activity-log-complete.test.mjs)
+  assert.ok(w.audits.some((e) => e.action === 'recipe.repo_sync_changed' && e.details?.to === 'acme/web' && e.details?.mode === 'pull_request'))
   // turning it off narrows: recipes:write is enough
   await w.service.setRepoSync(agent(w, ['recipes:read', 'recipes:write']), a, { repoSync: { on: false } })
   assert.equal((await keepers()).length, 0)
@@ -91,7 +92,7 @@ test('a public repository with slates only the team can see: 409 confirm_public 
   }
   const yes = await w.service.setRepoSync(w.person('ana'), a, { ...on('acme/web', 'docs/a/'), confirmPublic: true })
   assert.equal(yes.repoSync.on, true)
-  assert.ok(w.audits.some((e) => e.action === 'recipe.repo_sync_confirmed' && e.details?.kind === 'public'))
+  assert.ok(w.audits.some((e) => e.action === 'recipe.repo_sync_confirmed' && e.details?.mode === 'public'))
   const d = repoSyncWorld({ repoCheck: facts({ branchProtected: false }) })
   const b = await d.made('ana')
   await assert.rejects(() => d.w.service.setRepoSync(d.w.person('ana'), b, on('acme/web', 'docs/b/', { mode: 'default_branch' })), (e) => e.code === 'confirm_default_branch' && /straight to main/.test(e.message))

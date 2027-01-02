@@ -54,6 +54,7 @@ test('cards printed before a class moved: its new teacher sees how many, the old
   // one print replaces exactly those
   const fresh = (await w.service.cards(as(sam), w.bioId, { before: true })).cards
   assert.deepEqual(fresh.map((c) => c.studentId).sort(), old.map((c) => c.studentId).sort())
+  assert.deepEqual(w.audit.filter((e) => e.action === 'class.cardsPrinted').at(-1).details, { count: old.length, mode: 'replaced' }, 'the activity log says these replace earlier ones')
   // a print that stopped half way replaces nothing: old and new both work, and the offer stays
   for (const card of old) assert.equal(await opens(w, card), true, 'the old card works until the print is back')
   for (const card of fresh) assert.equal(await opens(w, card), true)

@@ -864,7 +864,7 @@ export function createCourseBuilder({
       { $set: { slates: { version, at: now(), root: published.root, rootSlateId: published.rootSlateId, presentationId: published.presentationId, slates: published.slates, stops: compiled.tour.steps.length } } },
       { upsert: true },
     )
-    await record({ action: 'learn.course_changed', target: { type: 'project', id: drive._id, name: drive.course.title }, ...(drive.orgId && { orgId: drive.orgId }), details: { projectId: drive._id, mode: 'course slates', version } })
+    await record({ action: 'learn.course_changed', target: { type: 'project', id: drive._id, name: drive.course.title }, ...(drive.orgId && { orgId: drive.orgId }), details: { projectId: drive._id, mode: 'course slates', revision: version } })
     return {
       projectId: drive._id, version, root: published.root, url: linkTo(published.root), presentationId: published.presentationId,
       slates: Object.keys(published.slates).length, stops: compiled.tour.steps.length, quick: [...(compiled.tour.quick || [])], split: compiled.stats.split !== 'none', skipped, stats,

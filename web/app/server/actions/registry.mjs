@@ -483,6 +483,7 @@ export function createRegistry({
   // After a save: the spec's entry, and agent.write for a token's save that left no entry of its own.
   async function recordWrite(action, principal, input, body, context) {
     const spec = specOf(action)
+    if (spec?.when && quietly(spec.when, input, body) === false) return
     if (spec?.action) {
       const target = quietly(spec.target, input, body) || null
       const details = quietly(spec.details, input, body)

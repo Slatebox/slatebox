@@ -146,7 +146,7 @@ export function createJoinRequests({ requests, users, organizations, io, newId, 
         refuse('other-team', `${row.name || 'This person'} is in another team now. They need to leave it first.`)
       }
     }
-    const entry = { orgId: row.orgId, actor: { kind: 'person', userId }, target: { type: 'person', id: row.userId, name: row.name }, details: { via: 'request' } }
+    const entry = { orgId: row.orgId, actor: { kind: 'person', userId }, target: { type: 'person', id: row.userId, name: row.name } }
     await quietly(() => io.audit(decision === 'approve' ? { action: 'member.joinApproved', ...entry } : { action: 'member.joinDenied', ...entry }))
     return { status }
   }

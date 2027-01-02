@@ -194,7 +194,7 @@ export function trainingEvidenceActions(service) {
         additionalProperties: false,
       },
       output: { type: 'object', properties: { orgId: { type: 'string' }, schedule: scheduleOut, removed: { type: 'boolean' }, schedules: { type: 'array', items: scheduleOut } }, required: ['orgId', 'schedules'] },
-      audit: { action: 'integration.changed', target: (input) => ({ type: 'team', id: input.orgId || 'team' }), details: (input) => ({ actionId: 'learn.evidence.schedule', kind: input.kind || null, removed: Boolean(input.remove) }) },
+      audit: { action: 'integration.changed', target: (input) => ({ type: 'team', id: input.orgId || 'team' }), details: (input) => ({ actionId: 'learn.evidence.schedule', kind: input.kind || null, mode: input.remove ? 'evidence_stopped' : 'evidence_set' }) },
       handler: call('setSchedule'),
     }),
   ]

@@ -12,7 +12,9 @@ import { testMaster } from './connect-test-kit.mjs'
 import { createVault } from '../enterprise/server/credentials.mjs'
 import { infraProvider } from '../enterprise/common/recipes/infra-providers.mjs'
 import { cardSaid, createPublicGate } from '../enterprise/server/recipes/public-gate.mjs'
+import { auditEntry } from '../enterprise/server/recipes/index.mjs'
 import { noteId } from '../enterprise/server/recipes/reconcile.mjs'
+import { buildEntry } from '../web/app/server/audit/events.mjs'
 import { specBranch } from '../web/app/imports/api/common/recipe-spec.mjs'
 import { cloudOnSlate, idFor } from '../enterprise/recipes/_github-code/cloud-signs.mjs'
 import { BOTH, DO, REPO, world } from './fakes/repo-sync-clouds-world.mjs'
@@ -1176,6 +1178,10 @@ test('an agent says yes for one card with that card\'s words, and asks again whe
   const { details } = await asked({ confirmCard: card.cardId })
   await yes((await mine())[WEB], agent, { confirmSaid: null, confirmationId: details.confirmationId })
   assert.deepEqual((await row()).publicYes.map((one) => one.repo), [WEB])
+  // in the activity log: to what it was said (the agent is named by the log itself: activity-log-complete.test.mjs)
+  const said = t.w.audits.filter((one) => one.action === 'recipe.repo_sync_confirmed').at(-1)
+  assert.deepEqual([said.details.mode, said.details.to], ['public', WEB])
+  assert.doesNotThrow(() => buildEntry({ scope: 't1', at: new Date(0), via: 'mcp', actor: { kind: 'agent', userId: 'ana' }, ...auditEntry(said) }))
 })
 
 test('a card declined while its yes is being kept: no yes is kept, and nothing goes', async () => {

@@ -2699,7 +2699,7 @@ export function createRosterService({ stores: allStores, io: server }) {
       out.push({ studentId: id, name: studentName(identity), link: cardLink(io.origin(), identity._id, secret), ...(replaces && { replaces: true }) })
     }
     if (studentId && !out.length) refuseWaiting(people.get(studentId))
-    await record({ action: 'class.cardsPrinted', orgId: row.orgId, actor: { kind: 'person', userId: principal.userId }, target: { type: 'project', id: row.projectId, name: row.name }, details: { count: out.length, ...(before && { replaced: true }) } })
+    await record({ action: 'class.cardsPrinted', orgId: row.orgId, actor: { kind: 'person', userId: principal.userId }, target: { type: 'project', id: row.projectId, name: row.name }, details: { count: out.length, ...(before && { mode: 'replaced' }) } })
     // asks: some of these replace a card that is out, so the page asks whether the print came back
     const asks = out.some((c) => c.replaces)
     return { className: row.name, cards: out, ...(asks && { printId, asks }), ...(skipped.length && { skipped }), ...(waits.length && { waits }) }

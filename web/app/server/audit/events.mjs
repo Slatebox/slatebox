@@ -75,7 +75,20 @@ export const AUDIT_ACTIONS = Object.freeze({
   'walkthrough.recorded': { group: 'publishing', text: 'recorded a walkthrough of {target} ({count} seconds)' },
   'walkthrough.deleted': { group: 'publishing', text: 'deleted a walkthrough of {target}' },
   'library.submitted': { group: 'publishing', text: 'sent {target} to the library' },
-  'library.published': { group: 'publishing', text: 'published {target} in the library' },
+  'library.published': {
+    group: 'publishing',
+    text: 'published {target} in the library',
+    // what an administrator does with a published item (courses.feature, library.review.feature)
+    modes: {
+      index: 'let search engines and agents list {target}',
+      staff_pick: 'made {target} a staff pick',
+      unindex: 'stopped search engines and agents from listing {target}',
+      hide: 'hid {target} from the library',
+      restore: 'put {target} back in the library',
+      list: 'listed {target} in the library',
+      keep_link_only: 'kept {target} for people with its link',
+    },
+  },
   'library.unpublished': { group: 'publishing', text: 'took {target} out of the library' },
   'library.audience_changed': { group: 'publishing', text: 'changed who sees {target} in the library' },
   // library packages (library-everywhere): an item brought in from a package or the Slatebox library, and the server's switch
@@ -92,7 +105,7 @@ export const AUDIT_ACTIONS = Object.freeze({
   'integration.invited': { group: 'agents', text: 'brought an outside agent onto {target}' },
   'integration.removed': { group: 'agents', text: 'took an outside agent off a slate' },
   'integration.approved': { group: 'agents', text: 'kept what an outside agent suggested' },
-  'integration.changed': { group: 'agents', text: 'changed an integration ({actionId})' },
+  'integration.changed': { group: 'agents', text: 'changed an integration ({actionId})', modes: { evidence_set: 'set up a recurring evidence send', evidence_stopped: 'stopped a recurring evidence send' } },
   // A place entry run (places.run: "Make a Gamma version"): its action card made, nothing sent yet
   'integration.proposed': { group: 'agents', text: 'asked an outside agent for a change from a Slatebox menu ({source})' },
   // Synced work cards (enterprise/server/synced-cards): a card bound to an issue outside Slatebox
@@ -119,6 +132,18 @@ export const AUDIT_ACTIONS = Object.freeze({
   'recipe.hook_added': { group: 'recipes', text: 'added a {kind} webhook to {target}' },
   'recipe.hook_removed': { group: 'recipes', text: 'removed a webhook from {target}' },
   'recipe.hook_secret_rotated': { group: 'recipes', text: 'rotated a webhook secret of {target}' },
+  // Sync to GitHub: where a recipe keeps its files, and a warning about it the person said yes to
+  'recipe.repo_sync_changed': { group: 'recipes', text: 'set Sync to GitHub for {target}: {to}', modes: {
+    pull_request: 'set Sync to GitHub for {target}: pull requests in {to}',
+    branch: 'set Sync to GitHub for {target}: commits to a branch of {to}',
+    default_branch: 'set Sync to GitHub for {target}: commits to the default branch of {to}',
+    off: 'turned off Sync to GitHub for {target}',
+  } },
+  'recipe.repo_sync_confirmed': { group: 'recipes', text: 'said yes to a question about Sync to GitHub for {target}', modes: {
+    public: 'agreed that Sync to GitHub for {target} writes to a public repository: {to}',
+    default_branch: 'agreed that Sync to GitHub for {target} commits to the default branch of {to}',
+    held: 'let files of {target} that were held back go to GitHub ({count})',
+  } },
   'recipe.install_enabled': { group: 'recipes', text: 'turned recipes {outcome} on this server' },
   // Living architecture: infrastructure's clouds (a read-only key, sealed; never the key itself)
   'recipe.cloud_connected': { group: 'recipes', text: 'connected {provider} so a recipe can list what runs there' },
@@ -174,7 +199,7 @@ export const AUDIT_ACTIONS = Object.freeze({
   // Slatebox Classes (server/roster): a teacher's classes and a district's roster connections
   'class.created': { group: 'classes', text: 'added the class {target}' },
   'class.codeRotated': { group: 'classes', text: 'made a new class code for {target}' },
-  'class.cardsPrinted': { group: 'classes', text: 'printed {count} sign-in cards for {target}' },
+  'class.cardsPrinted': { group: 'classes', text: 'printed {count} sign-in cards for {target}', modes: { replaced: 'printed {count} new sign-in cards for {target}, to replace earlier ones' } },
   'class.studentAdded': { group: 'classes', text: 'added {count} students to {target}' },
   'class.studentRemoved': { group: 'classes', text: 'removed a student from {target}' },
   'class.ended': { group: 'classes', text: 'ended the class {target}' },
@@ -218,7 +243,7 @@ export const AUDIT_ACTIONS = Object.freeze({
   'education.revoked': { group: 'education', text: 'turned off free access for teachers and staff for {target}: {reason}' },
   'education.lapsed': { group: 'education', text: 'ended free access for teachers and staff for {target}: not renewed' },
   'education.review.approved': { group: 'education', text: 'approved a request for free access for teachers and staff ({domain})' },
-  'education.review.denied': { group: 'education', text: 'turned down a request for free access for teachers and staff ({domain})' },
+  'education.review.denied': { group: 'education', text: 'turned down a request for free access for teachers and staff ({domain})', modes: { blocked: 'turned down a request for free access for teachers and staff, and blocked {domain}' } },
   'education.domain.added': { group: 'education', text: 'added {target} to the recognized schools' },
   'education.domain.blocked': { group: 'education', text: 'blocked {target} from school verification' },
   // Slatebox staff's educator mode (imports/api/education/staff-mode.mjs): a preview, never a real verification
@@ -260,7 +285,7 @@ export const AUDIT_ACTIONS = Object.freeze({
   // Knowledge checks (server/learn): never the answers, only that they were changed
   'learn.keySet': { group: 'slates', text: 'changed the answers of the knowledge check on {target}' },
   // Courses (server/learn/courses.mjs): a project's course record and its published versions
-  'learn.course_changed': { group: 'projects', text: 'changed the course {target} ({mode})' },
+  'learn.course_changed': { group: 'projects', text: 'changed the course {target} ({mode})', modes: { 'course slates': 'made the course {target} into slates (version {revision})' } },
   'learn.course_published': { group: 'projects', text: 'published the course {target}: version {count}' },
   // Certificates and assignments (Learn U4): a certificate's place in its course's chain (seq, chain) is kept here,
   // so a certificate changed or removed later is seen on /verify
@@ -325,15 +350,17 @@ export const NAME_MAX = 120
 const ID = /^[A-Za-z0-9_.:@|-]{1,200}$/
 const SCOPE = /^(server|[A-Za-z0-9_-]{1,64})$/
 
+// field: which part of the entry the log does not keep, by its name (details.via, target.type), never what it held.
 export class AuditEntryError extends Error {
-  constructor(message) {
+  constructor(message, field = null) {
     super(message)
     this.name = 'AuditEntryError'
+    this.field = field
   }
 }
 
-const refuse = (message) => {
-  throw new AuditEntryError(message)
+const refuse = (message, field) => {
+  throw new AuditEntryError(message, field)
 }
 
 // A name as an entry keeps it: one line, at most NAME_MAX characters.
@@ -346,15 +373,15 @@ export const clipName = (value, max = NAME_MAX) => {
 }
 
 function cleanActor(actor) {
-  if (!actor || typeof actor !== 'object') refuse('An entry needs an actor.')
+  if (!actor || typeof actor !== 'object') refuse('An entry needs an actor.', 'actor')
   const allowed = ['kind', 'userId', 'tokenId', 'tokenName', 'integrationId', 'label', 'visitor']
   const extra = Object.keys(actor).filter((key) => !allowed.includes(key) && actor[key] !== undefined)
-  if (extra.length) refuse(`An actor holds no ${extra.join(', ')}.`)
-  if (!ACTOR_KINDS.includes(actor.kind)) refuse(`actor.kind is one of ${ACTOR_KINDS.join(', ')}.`)
+  if (extra.length) refuse(`An actor holds no ${extra.join(', ')}.`, `actor.${extra[0]}`)
+  if (!ACTOR_KINDS.includes(actor.kind)) refuse(`actor.kind is one of ${ACTOR_KINDS.join(', ')}.`, 'actor.kind')
   const out = { kind: actor.kind }
   for (const key of ['userId', 'tokenId', 'integrationId', 'visitor']) {
     if (actor[key] === undefined || actor[key] === null) continue
-    if (typeof actor[key] !== 'string' || !ID.test(actor[key])) refuse(`actor.${key} is an id.`)
+    if (typeof actor[key] !== 'string' || !ID.test(actor[key])) refuse(`actor.${key} is an id.`, `actor.${key}`)
     out[key] = actor[key]
   }
   const tokenName = clipName(actor.tokenName)
@@ -376,13 +403,13 @@ function defaultLabel(actor) {
 
 function cleanTarget(target) {
   if (target === undefined || target === null) return null
-  if (typeof target !== 'object') refuse('target is { type, id, name }.')
+  if (typeof target !== 'object') refuse('target is { type, id, name }.', 'target')
   const extra = Object.keys(target).filter((key) => !['type', 'id', 'name'].includes(key) && target[key] !== undefined)
-  if (extra.length) refuse(`A target holds no ${extra.join(', ')}.`)
-  if (!TARGET_TYPES.includes(target.type)) refuse(`target.type is one of ${TARGET_TYPES.join(', ')}.`)
+  if (extra.length) refuse(`A target holds no ${extra.join(', ')}.`, `target.${extra[0]}`)
+  if (!TARGET_TYPES.includes(target.type)) refuse(`target.type is one of ${TARGET_TYPES.join(', ')}.`, 'target.type')
   const out = { type: target.type }
   if (target.id !== undefined && target.id !== null) {
-    if (typeof target.id !== 'string' || !ID.test(target.id)) refuse('target.id is an id.')
+    if (typeof target.id !== 'string' || !ID.test(target.id)) refuse('target.id is an id.', 'target.id')
     out.id = target.id
   }
   const name = clipName(target.name)
@@ -392,14 +419,14 @@ function cleanTarget(target) {
 
 function cleanDetails(details) {
   if (details === undefined || details === null) return null
-  if (typeof details !== 'object' || Array.isArray(details)) refuse('details is an object.')
+  if (typeof details !== 'object' || Array.isArray(details)) refuse('details is an object.', 'details')
   const out = {}
   for (const [key, value] of Object.entries(details)) {
     if (value === undefined || value === null) continue
-    if (!DETAIL_KEYS.includes(key)) refuse(`An entry keeps no "${key}": only ${DETAIL_KEYS.join(', ')}.`)
+    if (!DETAIL_KEYS.includes(key)) refuse(`An entry keeps no "${key}": only ${DETAIL_KEYS.join(', ')}.`, `details.${key}`)
     if (typeof value === 'string') out[key] = clipName(value, DETAIL_MAX) ?? ''
     else if (typeof value === 'boolean' || (typeof value === 'number' && Number.isFinite(value))) out[key] = value
-    else refuse(`details.${key} is a short text, a number or true or false.`)
+    else refuse(`details.${key} is a short text, a number or true or false.`, `details.${key}`)
   }
   return Object.keys(out).length ? out : null
 }
@@ -413,29 +440,29 @@ export function buildEntry(input) {
   if (!input || typeof input !== 'object') refuse('An entry is an object.')
   const allowed = ['scope', 'at', 'action', 'actor', 'target', 'slateId', 'orgId', 'via', 'ipHash', 'details', 'expiresAt']
   const extra = Object.keys(input).filter((key) => !allowed.includes(key) && input[key] !== undefined)
-  if (extra.length) refuse(`An entry holds no ${extra.join(', ')}.`)
-  if (typeof input.scope !== 'string' || !SCOPE.test(input.scope)) refuse('scope is a team id or "server".')
-  if (!Object.hasOwn(AUDIT_ACTIONS, input.action)) refuse(`There is no action ${input.action} in the log's catalog.`)
+  if (extra.length) refuse(`An entry holds no ${extra.join(', ')}.`, extra[0])
+  if (typeof input.scope !== 'string' || !SCOPE.test(input.scope)) refuse('scope is a team id or "server".', 'scope')
+  if (!Object.hasOwn(AUDIT_ACTIONS, input.action)) refuse(`There is no action ${input.action} in the log's catalog.`, 'action')
   const at = input.at instanceof Date ? input.at : new Date(input.at)
-  if (Number.isNaN(at.getTime())) refuse('at is a time.')
-  if (!VIAS.includes(input.via)) refuse(`via is one of ${VIAS.join(', ')}.`)
+  if (Number.isNaN(at.getTime())) refuse('at is a time.', 'at')
+  if (!VIAS.includes(input.via)) refuse(`via is one of ${VIAS.join(', ')}.`, 'via')
   const entry = { scope: input.scope, at, action: input.action, actor: cleanActor(input.actor), via: input.via }
   const target = cleanTarget(input.target)
   if (target) entry.target = target
   for (const key of ['slateId', 'orgId']) {
     if (input[key] === undefined || input[key] === null) continue
-    if (typeof input[key] !== 'string' || !ID.test(input[key])) refuse(`${key} is an id.`)
+    if (typeof input[key] !== 'string' || !ID.test(input[key])) refuse(`${key} is an id.`, key)
     entry[key] = input[key]
   }
   if (input.ipHash !== undefined && input.ipHash !== null) {
-    if (typeof input.ipHash !== 'string' || !/^[a-f0-9]{16,64}$/.test(input.ipHash)) refuse('ipHash is a hex digest.')
+    if (typeof input.ipHash !== 'string' || !/^[a-f0-9]{16,64}$/.test(input.ipHash)) refuse('ipHash is a hex digest.', 'ipHash')
     entry.ipHash = input.ipHash
   }
   const details = cleanDetails(input.details)
   if (details) entry.details = details
   if (input.expiresAt !== undefined && input.expiresAt !== null) {
     const expiresAt = input.expiresAt instanceof Date ? input.expiresAt : new Date(input.expiresAt)
-    if (Number.isNaN(expiresAt.getTime())) refuse('expiresAt is a time.')
+    if (Number.isNaN(expiresAt.getTime())) refuse('expiresAt is a time.', 'expiresAt')
     entry.expiresAt = expiresAt
   }
   return entry
