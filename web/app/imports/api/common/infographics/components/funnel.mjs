@@ -2,7 +2,7 @@
 // stage, and it narrows to the next stage's width. Labels and values sit beside the bands.
 import { MIN_NOTE, outlineFits, trapezoidPath } from './geometry.mjs'
 import { defineKind } from './kind.mjs'
-import { displayOf, factOf, flagChip, measure, needsOk, seriesAt, mix, shapePart, textPart, typeOf, valueOf, STACK, approvedMark, approvedUnsourced } from './parts.mjs'
+import { displayOf, factOf, flagFor, measure, seriesAt, mix, shapePart, textPart, typeOf, valueOf, STACK, approvedMark, approvedUnsourced } from './parts.mjs'
 
 export default defineKind('funnel', {
   minW: 280,
@@ -44,10 +44,10 @@ export default defineKind('funnel', {
       parts.push(shapePart({ slot: 'band', index: i, role: 'chart-mark', x: cx - drawn / 2, y, w: drawn, h: bandH, shape, style: { backgroundColor: fill }, geom: { top, bottom: lower, share: top / fw, value: valueOf(ctx, stage.value), short: drawn !== w } }))
       const display = displayOf(ctx, stage.value)
       const v = textPart(ctx, { slot: 'value', index: i, role: 'stat', text: display, style: value, color: ctx.ink, x: tx, y: y + bandH / 2 - (value.size * 1.3 + 14) + 6, w: tw })
-      const l = textPart(ctx, { slot: 'label', index: i, role: 'label', text: stage.label, style: label, color: ctx.inkMuted, x: tx, y: v.note.y + v.h - STACK, w: tw })
-      parts.push(v, l)
+      const flag = flagFor(ctx, stage.value, v, { x: tx, w: tw, style: value })
+      const l = textPart(ctx, { slot: 'label', index: i, role: 'label', text: stage.label, style: label, color: ctx.inkMuted, x: tx, y: v.note.y + v.h - STACK + flag.below, w: tw })
+      parts.push(v, ...flag.parts, l)
       if (approvedUnsourced(factOf(ctx, stage.value))) parts.push(...approvedMark(ctx, { index: i, x: tx + Math.ceil(measure(ctx, display, value, tw + 14).width) + 2, y: v.note.y, size: value.size, color: ctx.ink }))
-      if (needsOk(factOf(ctx, stage.value))) parts.push(...flagChip(ctx, { index: i, x: tx + Math.ceil(measure(ctx, display, value, tw + 14).width) + 16, y: v.note.y + 4, sectionFill: ctx.cardFill }))
       // The next band starts where its words clear this one's.
       bottom = Math.max(bottom, y + bandH, l.note.y + l.h)
       y = Math.max(y + bandH + gap, l.note.y + l.h - bandH / 2 + v.h - STACK + gap)

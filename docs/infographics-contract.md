@@ -100,8 +100,8 @@ Owner decisions (2026-12-02):
   - `sourced`: has a url, document, slate or person source.
   - `computed`: `from` names the facts used and `method` says how. **The model checks the
     computation in code**; a mismatch is an error, not a warning.
-  - `unsourced`: lands only when `approved: true`, which only the person sets (the fact-sheet
-    card's "Use it" or the action's `approve` list).
+  - `unsourced`: drawn with the mark "No source yet" until `approved: true`, which only the person sets (the fact-sheet
+    card's "Use it", their words in Ask Slatebox, or the action's `approve` list). The page is never refused for it.
 - A section never holds a bare number for something it draws. It holds `{ fact: '<id>' }`
   (`FACT_REF`).
 - Parts reconcile with their total (segmented bar, funnel when it is a share).
@@ -507,9 +507,9 @@ fact-check the Miro piece before any public use.
   (budget.mjs `roomy`). The repair turn shows a correct section of each kind refused.
   `plan_unusable`, `plan_incomplete`, `edit_unusable` and `edit_unfit` end an Ask Slatebox turn
   (server/infographics/refusals.mjs), and so does any 5xx from `infographics.create`, `update` or `plan`, a limit or a model that cannot do it, in its own words,
-  each with what it did not cost (`budget.mjs notCharged`). A failed infographic of the turn holds nothing afterward,
-  and neither does one whose numbers have no source (`needs_approval`): the chat has no way to say yes to them, so its plan is given
-  back when the turn ends. Over the API that plan still waits 30 minutes for its `approve`.
+  each with what it did not cost (`budget.mjs notCharged`). A failed infographic of the turn holds nothing afterward. On a slate with
+  nothing on it a plan that cannot be used is drawn as notes instead. What a person answers about numbers with no source (use them,
+  take them out, go on) is done by code from the page that was made (`server/exec/no-source-turn.mjs`): no model, no charge.
   A change in words (`instructions`) that cannot be laid out is repaired once in the same agent request, then refused with
   `edit_unfit`; sections the caller wrote itself are still refused with `invalid_content` and its problems.
 

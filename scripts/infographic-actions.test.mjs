@@ -156,7 +156,7 @@ test('plan: the fact sheet, the numbers to ask about, three looks; kept for crea
   assert.equal(out.body.factSheet.facts.find((f) => f.id === 'f1').source.ref, 'https://example.com/survey')
   assert.deepEqual(out.body.cost, { route: 'allowance', micros: 1234 })
   assert.deepEqual(w.metered, ['plan'])
-  assert.match(out.body.message, /1 number has no source: ask the person/)
+  assert.match(out.body.message, /1 number has no source: it is drawn with a mark, which the person's yes \(approve\) takes off/)
   const previews = await world({ answers: [sheetAnswer, planAnswer()] }).registry.run(ana, 'infographics.plan', { brief: 'Remote work', text: SURVEY, previews: true })
   assert.ok(previews.body.variants.every((v) => v.previewOps.length === 4))
   await assert.rejects(w.registry.run(ana, 'infographics.plan', {}), (e) => e.status === 400)
@@ -179,10 +179,12 @@ test('an infographic planned from the notes of a class slate: the slate it lands
   }
 })
 
-test('create from a plan: unsourced numbers wait for the person\'s yes; then a person\'s save is one edit with the record', async () => {
+test('create from a plan: an unsourced number is drawn with its mark until the person\'s yes; then a person\'s save is one edit with the record', async () => {
   const w = world({ answers: [sheetAnswer, planAnswer()] })
   const { body: plan } = await w.registry.run(ana, 'infographics.plan', { brief: 'Remote work', text: SURVEY })
-  await assert.rejects(w.registry.run(ana, 'infographics.create', { planId: plan.planId, shareId: 'board' }), (e) => e.status === 409 && e.code === 'needs_approval' && e.details.facts[0].id === 'f3')
+  const open = await w.registry.run(ana, 'infographics.create', { planId: plan.planId, shareId: 'board', mode: 'preview' })
+  assert.match(open.body.message, /It's drawn\. One number on it has no source yet and is marked/)
+  assert.ok(open.body.operations.find((op) => op.changes?.infographic).changes.infographic.provenance.content.facts.every(({ approved }) => approved !== true), 'nobody\'s yes is invented')
   const out = await w.registry.run(ana, 'infographics.create', { planId: plan.planId, variant: 'v2', shareId: 'board', approve: ['f3'] })
   assert.equal(out.status, 201)
   assert.equal(out.body.outcome, 'saved')
@@ -527,7 +529,10 @@ const CONTENT = () => ({
 
 test('an agent\'s own content: no approval rides in, and a source nobody read is no source', async () => {
   const w = world({ suggestions: true })
-  await assert.rejects(w.registry.run(agent, 'infographics.create', { content: CONTENT(), shareId: 'board' }), (e) => e.status === 409 && e.code === 'needs_approval' && e.details?.facts?.[0]?.id === 'f1')
+  const marked = await w.registry.run(agent, 'infographics.create', { content: CONTENT(), shareId: 'board', mode: 'preview' })
+  const [read] = marked.body.operations.find((op) => op.changes?.infographic).changes.infographic.provenance.content.facts
+  assert.deepEqual([read.status, read.approved], ['unsourced', undefined])
+  assert.match(marked.body.message, /One number on it has no source yet and is marked/)
   // its approve list only lands as a suggestion the person keeps, never on a new slate it saves itself
   await assert.rejects(w.registry.run(agent, 'infographics.create', { content: CONTENT(), approve: ['f1'] }), (e) => e.status === 403 && e.code === 'needs_person')
   const out = await w.registry.run(agent, 'infographics.create', { content: CONTENT(), shareId: 'board', approve: ['f1'] })
@@ -546,7 +551,10 @@ test('an agent\'s own content: no approval rides in, and a source nobody read is
 test('an agent\'s instructions are not the person\'s words: a number in them stays unsourced', async () => {
   const patch = { summary: 'Added a number', newFacts: [{ id: 'f9', text: 'Fully remote', value: 87, unit: '%', display: '87%', quote: 'the figure is 87%' }], replace: [{ id: 'stats', kind: 'stat', data: { items: [{ label: 'Hybrid', value: { fact: 'f1' } }, { label: 'Remote', value: { fact: 'f9' } }] } }] }
   const asAgent = world({ slateOptions: { infographic: RECORD() }, nodes: NODES(), answers: [call('edit_infographic', patch)], suggestions: true })
-  await assert.rejects(asAgent.registry.run(agent, 'infographics.update', { shareId: 'board', instructions: 'the figure is 87%' }), (e) => e.status === 409 && e.code === 'needs_approval')
+  const marked = (await asAgent.registry.run(agent, 'infographics.update', { shareId: 'board', instructions: 'the figure is 87%' })).body
+  assert.match(marked.message, /has no source yet and is marked/)
+  const theirs = asAgent.suggested[0].settings.find((op) => op.changes.infographic).changes.infographic.provenance.content.facts.find((f) => f.id === 'f9')
+  assert.deepEqual([theirs.status, theirs.approved], ['unsourced', undefined])
   const asPerson = world({ slateOptions: { infographic: RECORD() }, nodes: NODES(), answers: [call('edit_infographic', patch)], suggestions: true })
   const out = await asPerson.registry.run(ana, 'infographics.update', { shareId: 'board', instructions: 'the figure is 87%' })
   assert.equal(out.body.outcome, 'suggested')

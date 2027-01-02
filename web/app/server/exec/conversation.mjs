@@ -10,6 +10,7 @@
 //            for are shown as warnings in the preview instead.
 // The principal is the person's session acting as an agent of their own account, with read
 // and write but never sharing; it is rate-limited through the account's window.
+import { noSourceSaid, unsourcedIds } from '../infographics/no-source.mjs'
 import { createHash } from 'node:crypto'
 import { nativeCanvasDraft } from '../../imports/api/common/native-canvas-conversation.mjs'
 import { draftToPlan } from '../../imports/api/common/canvas-draft-plan.mjs'
@@ -112,8 +113,6 @@ const planIdsOf = (writes) => [...new Set((writes || []).map(({ body }) => body?
 /** What the note ids of a new infographic start with in its preview: Keep makes it under the same ones, so the page finds its preview. */
 const pageShown = ({ method, body }) => (method === 'infographics.create'
   ? INFOGRAPHIC_PREFIX.exec((body?.operations || []).find((op) => op?.kind === 'add_nodes')?.ids?.[0] ?? '')?.[0] ?? null : null)
-/** The plans a program was refused because a number has no source (needs_approval), whether it went on from that or not. */
-const unsourcedOf = (ended) => (ended?.context?.refusals || []).filter(({ code, planId }) => code === 'needs_approval' && planId).map(({ planId }) => planId)
 
 export class TurnRefused extends Error {
   constructor(code, message) {
@@ -468,6 +467,20 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
     }
   }
 
+  /** One call of an infographic's action that the server makes itself, with no agent asked, previewed as a program's is (no-source-turn.mjs). */
+  async function previewCall({ principal, shareId, board, id, method, input, tell = '', planIds = [] }) {
+    const { body, status } = await registry.run(principal, method, { ...input, mode: 'preview' })
+    const writes = [{ n: 1, method, input, body }], picker = infographicPicker(writes, shareId), relaid = method === 'infographics.update' && body?.title
+    return {
+      id, mode: 'draw', format: 'drawing', provider: 'direct', ...describeWrites(board, writes), what: relaid ? [] : whatOfWrites(board, writes, shareId), lineWords: lineWordsOf(board, writes, shareId),
+      canvas: relaid ? null : canvasOfWrites(board, writes, shareId), ...(tell && { tell }),
+      warnings: await warningsFor(principal, writes, null, shareId, board),
+      calls: [{ n: 1, method, mode: 'preview', ok: true, status }],
+      writes: writes.map((write) => { const page = pageShown(write); return { ...remembered(write), ...(page && { page }) } }),
+      execId: newExecId(), ...(picker && { picker }), ...(relaid && { relaid }), ...(planIds.length && { planIds }),
+    }
+  }
+
   // The writes with the person's own list whole (named-list.mjs), previewed again as they will be saved; as the agent drew them when
   // nothing needs doing, or when the plan put right is refused.
   async function listed({ principal, board, message, shareId, writes }) {
@@ -632,11 +645,8 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
     // What a turn planned and does not show is nobody's to keep: a draft that is done over, before the next one starts (which
     // takes its place in the day's failures), and whatever is left when the turn ends with something else or with nothing.
     let planned = []
-    // Those whose numbers have no source wait while the turn runs, since its next program may use them with the person's yes.
-    // Once it is over nobody can: the chat has no way to say yes to one.
-    const unsourced = new Set()
-    const over = async (kept = [], waiting = []) => {
-      const left = [...new Set([...planned, ...waiting])].filter((planId) => !kept.includes(planId))
+    const over = async (kept = []) => {
+      const left = planned.filter((planId) => !kept.includes(planId))
       planned = []
       if (left.length) await giveBack(ask.principal.userId, left)
     }
@@ -647,10 +657,9 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
         // ended: what the program came back with, or the error of a runner that stopped under it (service.mjs), which has both too
         const planning = (ended) => {
           planned = planIdsOf(ended?.context?.writes)
-          for (const planId of unsourcedOf(ended)) unsourced.add(planId)
           // one still being made when its program's time ran out is shown to nobody: given back when it is there
           const known = planned
-          ended?.late?.then(() => giveBack(ask.principal.userId, [...planIdsOf(ended.context.writes), ...unsourcedOf(ended)].filter((planId) => !known.includes(planId))))
+          ended?.late?.then(() => giveBack(ask.principal.userId, planIdsOf(ended.context.writes).filter((planId) => !known.includes(planId))))
             .catch((error) => console.error('[canvasConversation] a late plan could not be given back yet', error.message)) // eslint-disable-line no-console
         }
         const ran = await run().catch((error) => { planning(error); throw error })
@@ -659,7 +668,7 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
       })
       return shown
     } finally {
-      await over(shown?.planIds, unsourced)
+      await over(shown?.planIds)
     }
   }
 
@@ -836,6 +845,10 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
       check = [told, design && designWarning(drawnNodes, unheldIn(design, held)), design && designSafety(drawnNodes, design, spokenTo(design.words))].filter(Boolean).join(' ') || null
       // (an infographic's own sheet knows best which facts it lacks: infographics/pipeline.mjs ownSheet)
       ownSay = writes.find(({ method, body }) => method === 'infographics.create' && typeof body?.says === 'string')?.body.says ?? own?.say ?? null
+      // (numbers with no source are drawn with their marks: how many, and what can be said of them)
+      const page = writes.find(({ method }) => method === 'infographics.create')
+      const marked = (page?.body?.operations ?? []).find((op) => op?.kind === 'update_slate' && op.changes?.infographic)?.changes.infographic.provenance?.content, open = unsourcedIds(marked).length
+      if (open) tell = [tell, noSourceSaid('drawn', { said: typed ?? message, page: marked.lang }, open)].filter(Boolean).join(' ')
       execId = outcome.result.execId
       readRank = outcome.result.context?.minReadRank ?? null
       calls = outcome.result.calls
@@ -945,5 +958,5 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
     }
   }
 
-  return { preview, previewDrawing, previewMore, previewPlan, withPlan, keep }
+  return { preview, previewDrawing, previewMore, previewPlan, previewCall, withPlan, keep }
 }

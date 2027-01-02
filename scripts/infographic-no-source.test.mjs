@@ -1,0 +1,158 @@
+// A page whose numbers have no source yet is drawn all the same, and every such number says so: a chip beside or under
+// it, in every kind of section, every look and every frame, in the lines of a poster and in the headline. A chip is easy
+// to read and covers nothing. Once the person says yes, the chips are gone.
+import { answerToNoSource } from '../web/app/server/infographics/no-source.mjs'
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { compile } from '../web/app/imports/api/common/infographics/compile.mjs'
+import { FRAME_IDS, LAYOUTS, THEME_IDS } from '../web/app/imports/api/common/infographics/contract.mjs'
+import { checkContent } from '../web/app/imports/api/common/infographics/model.mjs'
+import { lineWidth } from '../web/app/imports/api/common/infographics/components/text.mjs'
+import { contrast } from '../web/app/imports/api/common/infographics/components/parts.mjs'
+import { settlePlan } from '../web/app/server/infographics/pipeline.mjs'
+
+const none = (id, value, display, text = `What ${id} counts`) => ({ id, text, value, display, source: { kind: 'none' }, status: 'unsourced' })
+const yes = (content) => ({ ...content, facts: content.facts.map((fact) => ({ ...fact, approved: true })) })
+const facts = [none('f1', 1.2, '1.2°C'), none('f2', 420, '420 ppm'), none('f3', 62, '62%'), none('f4', 23, '23%'), none('f5', 15, '15%'), none('f6', 3600000000, '3.6 billion'), none('f7', 2050, '2050'), none('f8', 1900000, '1,900,000 km²')]
+const item = (label, fact, more = {}) => ({ label, value: { fact }, ...more })
+const SECTIONS = {
+  stat: { items: [item('warmer than before industry', 'f1', { note: 'global average' }), item('carbon dioxide in the air', 'f2'), item('people in places at high risk', 'f6'), item('of ice lost', 'f8')] },
+  bar: { items: [item('Energy', 'f3'), item('Farming and land use, forests included', 'f4'), item('Industry', 'f5')] },
+  columns: { orientation: 'vertical', items: [item('Energy', 'f3'), item('Farming', 'f4'), item('Industry', 'f5')] },
+  manyColumns: { orientation: 'vertical', items: [1, 2, 3, 4, 5, 6, 7, 8].map((n) => item(`Region ${n}`, ['f3', 'f4', 'f5'][n % 3])) },
+  ring: { items: [item('of emissions come from energy', 'f3', { note: 'electricity and heat' })] },
+  rings: { items: [item('energy', 'f3'), item('farming', 'f4'), item('industry', 'f5')] },
+  segmented: { total: { fact: 'f9' }, items: [item('Energy, heat and transport', 'f3'), item('Farming', 'f4'), item('Industry', 'f5')] },
+  timeline: { orientation: 'horizontal', events: [{ when: '1958', label: 'Measuring begins' }, { when: 'Today', label: 'The air now', value: { fact: 'f2' } }, { when: 'Later', label: 'Warmer', note: 'if nothing changes', value: { fact: 'f1' } }] },
+  timelineDown: { orientation: 'vertical', events: [{ when: '1958', label: 'Measuring begins' }, { when: 'Today', label: 'The air now', value: { fact: 'f2' } }] },
+  comparison: { columns: [{ label: 'Today', highlight: true }, { label: 'Later' }, { label: 'Goal' }], rows: [{ label: 'Warming', cells: [{ mark: 'text', value: { fact: 'f1' } }, { mark: 'text', text: 'more' }, { mark: 'yes', value: { fact: 'f4' } }] }, { label: 'In the air', cells: [{ mark: 'text', value: { fact: 'f2' } }, { mark: 'text', text: 'more' }, { mark: 'text', text: 'less' }] }] },
+  funnel: { stages: [item('emitted', 'f3'), item('stays in the air', 'f4'), item('goes into the sea', 'f5')] },
+  funnelInWords: { stages: [item('Opened the invitation in their mail', 'f3'), item('Joined the session with others', 'f4'), item('Shared a slate with someone after', 'f5')] },
+  ringInWords: { items: [item('of the emissions in the world come from energy', 'f3')] },
+  callout: { text: 'Warmer already', note: 'since factories began', value: { fact: 'f1' } },
+}
+const kindOf = (name) => ({ columns: 'bar', manyColumns: 'bar', rings: 'ring', ringInWords: 'ring', funnelInWords: 'funnel', timelineDown: 'timeline' })[name] ?? name
+const page = (names, more = {}) => ({
+  v: 1, title: 'Global warming', keyMessage: 'The planet is getting warmer.', facts: names.includes('segmented') ? [...facts, none('f9', 100, '100%')] : facts, ...more,
+  sections: [...names.map((name, i) => ({ id: `s${i}`, kind: kindOf(name), heading: 'What we know', data: SECTIONS[name] })), { id: 'footer', kind: 'footer', data: { sources: true } }],
+})
+const numbersOf = (data) => (data && typeof data === 'object' ? (typeof data.fact === 'string' ? [data.fact] : Object.values(data).flatMap(numbersOf)) : [])
+
+const chipsOn = (made) => made.operations.filter((op) => op.kind === 'add_nodes' && /--flag-\d+$/.test(op.ids?.[0] ?? ''))
+const box = (op) => ({ x: op.x, y: op.y, w: op.width, h: op.height })
+/** Where the words of a note really are, in its box. */
+function ink(op) {
+  const style = { family: op.style.fontFamily, size: op.style.fontSize, weight: op.style.fontWeight, tracking: op.style.letterSpacing, case: op.style.textTransform }
+  const wide = Math.min(op.width - 14, op.text.includes('\n') ? op.width - 14 : lineWidth(op.text, style))
+  const align = op.style.textXAlign ?? 'left'
+  const room = op.width - 14 - wide
+  return { x: op.x + 7 + (/middle|center/.test(align) ? room / 2 : /right|end/.test(align) ? room : 0), y: op.y + 7, w: wide, h: op.height - 14 }
+}
+const over = (a, b) => Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > 1 && Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > 1
+
+function readable(made, where) {
+  const chips = chipsOn(made)
+  const words = made.operations.filter((op) => op.kind === 'add_nodes' && op.text && !chips.includes(op))
+  for (const [i, chip] of chips.entries()) {
+    assert.match(chip.text, /^No source yet/, where)
+    assert.ok(chip.style.fontSize >= 11, `${where}: a chip in ${chip.style.fontSize}`)
+    assert.ok(contrast(chip.style.foregroundColor, chip.style.backgroundColor) >= 4.5, `${where}: a chip that is hard to read`)
+    assert.ok(chip.x >= 0 && chip.y >= 0 && chip.x + chip.width <= made.frame.w + 1 && chip.y + chip.height <= made.frame.h + 1, `${where}: a chip outside the page`)
+    // (letters are drawn a little higher than their line: under a chip there is room, or its edge lies on their tops)
+    for (const op of words) assert.ok(!over({ ...box(chip), h: chip.height + 4 }, ink(op)), `${where}: a chip over "${op.text}" (${chip.ids[0]}, ${op.ids[0]})`)
+    for (const other of chips.slice(i + 1)) assert.ok(!over(box(chip), box(other)), `${where}: two chips on each other`)
+  }
+  return chips
+}
+
+for (const name of Object.keys(SECTIONS)) {
+  test(`no source yet: ${name} says so at every number, covers nothing, and is rid of it after a yes`, () => {
+    const content = page([name])
+    assert.deepEqual(checkContent(content).errors, [])
+    for (const frame of FRAME_IDS) for (const layout of LAYOUTS) for (const styleId of THEME_IDS) {
+      const where = `${name}, ${frame}, ${layout}, ${styleId}`
+      const made = compile(content, { styleId, layout, frame })
+      const chips = readable(made, where)
+      const numbers = numbersOf(SECTIONS[name]).length
+      assert.ok(chips.length === numbers || (chips.length === 1 && chips[0].text.includes(String(new Set(numbersOf(SECTIONS[name])).size))), `${where}: ${chips.length} chips for ${numbers} numbers`)
+      const after = compile(yes(content), { styleId, layout, frame })
+      assert.equal(chipsOn(after).length, 0, where)
+      assert.ok(after.operations.some((op) => /author approved these figures/.test(op.text ?? '')), `${where}: the footer's note`)
+    }
+  })
+}
+
+test('no source yet: a full page keeps what it says; where there is no room for a chip at each number a section says it once', () => {
+  for (const names of [['stat', 'bar', 'rings', 'timeline'], ['bar', 'funnel', 'segmented', 'ring'], ['stat', 'columns', 'comparison']]) for (const layout of LAYOUTS) {
+    const content = page(names)
+    const made = compile(content, { styleId: 'editorial', layout, frame: 'portrait' }), after = compile(yes(content), { styleId: 'editorial', layout, frame: 'portrait' })
+    const said = (one) => one.operations.filter((op) => op.text && !/No source/.test(op.text)).map((op) => op.text)
+    for (const words of said(after).filter((text) => text !== '*' && !/author approved/.test(text))) assert.ok(said(made).includes(words), `${layout}: "${words}"`)
+    
+    readable(made, layout)
+  }
+})
+
+test('no source yet: on a full page, in its smaller type, a chip covers nothing either, in every look and frame', () => {
+  for (const names of [['comparison', 'funnelInWords', 'ringInWords'], ['stat', 'funnelInWords', 'timeline'], ['ringInWords', 'timelineDown', 'segmented', 'bar']]) {
+    const content = page(names)
+    for (const frame of FRAME_IDS) for (const layout of LAYOUTS) for (const styleId of THEME_IDS) readable(compile(content, { styleId, layout, frame }), `${names.join(' + ')}, ${frame}, ${layout}, ${styleId}`)
+  }
+})
+
+test('no source yet: a sentence or a headline that prints such a number says so too, a sourced one never', () => {
+  const sourced = { id: 'g1', text: 'Countries in the agreement', value: 195, display: '195', source: { kind: 'url', ref: 'https://example.org/a', title: 'A page' }, status: 'sourced' }
+  const content = { ...page([]), facts: [...facts, sourced], title: 'Earth is 1.2°C warmer', subtitle: '195 countries agreed', sections: [
+    { id: 'p', kind: 'process', heading: 'How it goes', data: { steps: [{ label: 'We burn coal', note: 'The air holds 420 ppm now' }, { label: 'Heat stays', note: '195 countries signed' }] } },
+    { id: 's', kind: 'stat', data: { items: [{ label: 'countries', value: { fact: 'g1' } }] } },
+    { id: 'footer', kind: 'footer', data: { sources: true } },
+  ] }
+  for (const layout of LAYOUTS) {
+    const made = compile(content, { styleId: 'editorial', layout, frame: 'portrait' }), texts = made.operations.map((op) => op.text).filter(Boolean)
+    assert.equal(readable(made, layout).length, 1, `${layout}: the headline's`)
+    assert.ok(texts.includes('The air holds 420 ppm now (no source yet)'), layout)
+    assert.ok(texts.includes('195 countries signed') && texts.includes('195 countries agreed'), layout)
+  }
+  // what is kept with the page is as it was written
+  assert.ok(!JSON.stringify(compile(content, { styleId: 'editorial', layout: 'stack' }).record).includes('no source yet'))
+})
+
+const hero = { id: 'hero', kind: 'hero', data: {
+  concept: 'The air around the earth keeps more of its heat.', paper: '#fff9eb',
+  pieces: ["100 230 880 310|<path d='M440 5V150L140 300M440 150L740 300' fill='none' stroke='#124131' stroke-width='14'/>", "200 500 80 80|<circle cx='40' cy='40' r='40' fill='#ff5533'/>", "800 500 80 80|<circle cx='40' cy='40' r='40' fill='#11aa77'/>"],
+  labels: ['40 60 1000 72 #123456 CB|Why it gets warmer', '40 620 400 56 #123456 LB|{f1}', '40 690 400 26 #123456 L|warmer than before', '640 620 400 56 #123456 RB|{f2}', '640 690 400 26 #123456 R|in the air'],
+} }
+const poster = { v: 1, title: 'Why it gets warmer', keyMessage: 'The air keeps more heat.', facts: facts.slice(0, 2), sections: [hero, { id: 's', kind: 'stat', data: { items: [item('warmer', 'f1'), item('in the air', 'f2')] } }, { id: 'footer', kind: 'footer', data: { sources: true } }] }
+
+test('no source yet: a poster is drawn as it was planned, each such number in its lines with its chip', () => {
+  const options = { checkContent, maxSections: 6, topic: 'global warming' }
+  const planned = settlePlan({ ...poster, variants: [{ styleId: 'editorial', layout: 'stack' }] }, poster.facts, options)
+  // (it used to be called unusable, and the whole plan was asked for again)
+  assert.deepEqual([planned.problems, planned.advice], [[], []])
+  for (const styleId of THEME_IDS) {
+    const made = compile(planned.content, { styleId, layout: 'stack', frame: 'portrait' })
+    assert.ok(made.operations.some((op) => op.text === '1.2°C' && op.style.part?.slot === 'key'), `${styleId}: the poster, not the cards`)
+    assert.equal(readable(made, styleId).length, 2, styleId)
+    assert.equal(chipsOn(compile(yes(planned.content), { styleId, layout: 'stack', frame: 'portrait' })).length, 0)
+  }
+})
+
+test('no source yet: a poster with no room beside its numbers names them in one line under the drawing', () => {
+  const rows = Array.from({ length: 30 }, (_, i) => `20 ${10 + i * 40} 1040 60 #123456 L|${i === 7 ? '{f1} is how much warmer it is than before the factories came' : 'The air around the earth keeps more of its heat now'}`)
+  const full = { ...poster, sections: [{ ...hero, data: { ...hero.data, labels: rows } }, ...poster.sections.slice(1)] }
+  const made = compile(full, { styleId: 'editorial', layout: 'stack', frame: 'portrait' })
+  const chips = readable(made, 'full poster')
+  assert.ok(made.operations.some((op) => op.style?.part?.slot === 'key'), 'the poster')
+  assert.deepEqual(chips.map((op) => op.text), ['No source yet: 1.2°C'])
+})
+
+test('no source yet: what people say to it, read by rule in five languages; anything more is the agent\'s to read', () => {
+  const says = {
+    go: ['yes please continue with the full infographic, we can vet the numbers after', 'continue', 'go ahead', 'just draw it', 'Continue please!', 'yes, go on, we will check them later', 'sí, continúa, luego verificamos los números', 'continuez, on vérifiera les chiffres plus tard', 'mach weiter, wir prüfen die Zahlen später', 'sim, continue, depois verificamos os números'],
+    use: ['use them', 'yes, use them as they are', 'keep them', 'they are fine', 'use all of them', 'úsalos como están', 'sí, úsalos', 'déjalos así', 'utilise-les tels quels', 'oui, garde-les', 'verwende sie so', 'nimm sie so', 'ja, lass sie so', 'use-os como estão', 'sim, pode usar'],
+    out: ['take them out', 'remove them', 'please leave them out', 'without the numbers', 'quítalos', 'sin los números', 'enlève-les', 'sans les chiffres', 'nimm sie raus', 'ohne die Zahlen', 'tire-os', 'sem os números', 'remova os números'],
+    yes: ['yes', 'Yes please', 'ok', 'sí', 'oui', 'ja', 'sim', 'sure'],
+    none: ['', 'no', 'don\'t use them', 'do not use these', 'no los uses', 'ne les utilise pas', 'nicht verwenden', 'não use', 'use them but make it blue', 'take out the second one', 'use these: 1.1°C and 419 ppm', 'are they right?', 'it comes from https://www.ipcc.ch/report', 'the last one is wrong', 'make it shorter', 'use the blue theme', 'remove the footer', 'yes and add a ring'],
+  }
+  for (const [answer, all] of Object.entries(says)) for (const words of all) assert.equal(answerToNoSource(words) ?? 'none', answer, words)
+})

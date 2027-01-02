@@ -1,7 +1,8 @@
 // ring: one to three donut rings, each sweeping exactly share x 360 degrees from twelve o'clock.
 import { MIN_NOTE, annulusPath, arcBand } from './geometry.mjs'
 import { defineKind } from './kind.mjs'
-import { accentAt, approvedMark, approvedUnsourced, displayOf, factOf, flagChip, iconBadge, measure, needsOk, shapePart, textPart, typeOf, valueOf, LAYER, STACK } from './parts.mjs'
+import { TEXT_PAD } from './text.mjs'
+import { accentAt, approvedMark, approvedUnsourced, displayOf, factOf, flagFor, iconBadge, measure, shapePart, textPart, typeOf, valueOf, LAYER, STACK } from './parts.mjs'
 import { statSize } from './stat.mjs'
 
 /** The share (0..1) a ring item shows: a % fact out of 100, else value out of `of`. null if none. */
@@ -77,8 +78,9 @@ export default defineKind('ring', {
       const v = textPart(ctx, { slot: 'value', index: 0, role: 'stat', text: display, style: { ...big, size }, color: ctx.anchorOnCard, x: tx, y, w: left, h: Math.ceil(size * 1.12 + 14) })
       parts.push(v)
       if (approvedUnsourced(factOf(ctx, item.value))) parts.push(...approvedMark(ctx, { index: 0, x: tx + Math.min(left - 14, measure(ctx, display, { ...big, size }, left + 14).width + 2), y, size, color: ctx.anchorOnCard }))
-      if (needsOk(factOf(ctx, item.value))) parts.push(...flagChip(ctx, { index: 0, x: tx, y: y - 26 * ctx.scale, sectionFill: ctx.cardFill }))
-      y += v.h - STACK
+      const flag = flagFor(ctx, item.value, v, { x: tx, w: left, style: { ...big, size } })
+      parts.push(...flag.parts)
+      y += v.h - STACK + flag.below
       const l = textPart(ctx, { slot: 'label', index: 0, role: 'label', text: item.label, style: label, color: ctx.ink, x: tx, y, w: left })
       parts.push(l)
       y += l.h - STACK
@@ -104,8 +106,10 @@ export default defineKind('ring', {
       const size = statSize(ctx, display, inner, { ...big, size: Math.min(big.size, g.r * 0.9) })
       const vh = Math.ceil(size * 1.12 + 14)
       parts.push(textPart(ctx, { slot: 'value', index: i, role: 'stat', text: display, style: { ...big, size }, color: ctx.anchorOnCard, x: cx - inner / 2, y: box.y + D / 2 - vh / 2, w: inner, align: 'center', valign: 'center', h: vh }))
-      if (needsOk(factOf(ctx, item.value))) parts.push(...flagChip(ctx, { index: i, x: cx - 55 * ctx.scale, y: box.y + D - 10, sectionFill: ctx.cardFill }))
-      let y = box.y + D + 10 * ctx.scale
+      // (the number is inside its ring: its chip stands under the ring, over the words)
+      const flag = flagFor(ctx, item.value, { index: i, note: { text: display, y: box.y, height: D + TEXT_PAD } }, { x: cx - cw / 2, w: cw, style: big, align: 'center', under: true })
+      parts.push(...flag.parts)
+      let y = box.y + D + 10 * ctx.scale + flag.below
       const l = textPart(ctx, { slot: 'label', index: i, role: 'label', text: item.label, style: label, color: ctx.ink, x: cx - cw / 2, y, w: cw, align: 'center' })
       parts.push(l)
       y += l.h - STACK

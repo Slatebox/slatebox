@@ -16,7 +16,7 @@ import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import Typography from '@mui/material/Typography'
 import FactSheetCard from './FactSheetCard.jsx'
 import VariantPreview from './VariantPreview.jsx'
-import { allClear, factRows, frameChoices, letterOf, MORE_LIKE_MAX, moreLike, variantsShown, variantTitle } from './picker-model.mjs'
+import { factRows, frameChoices, letterOf, MORE_LIKE_MAX, moreLike, variantsShown, variantTitle } from './picker-model.mjs'
 
 export default function VariantPicker({ variants, content, frame = 'portrait', onFrame, onPick, onMoreLike, onApprove, busy = false, pickId = 'picker' }) {
   const shown = variantsShown(variants)
@@ -24,7 +24,7 @@ export default function VariantPicker({ variants, content, frame = 'portrait', o
   const ratio = (frames.find((f) => f.id === frame) || frames[0]).ratio
   const [likeIndex, setLikeIndex] = useState(1)
   const [words, setWords] = useState('')
-  const clear = allClear(factRows(content))
+  const marked = factRows(content).some((row) => row.flagged)
   const ask = () => {
     const request = moreLike(shown, likeIndex, words)
     if (!request) return
@@ -39,7 +39,7 @@ export default function VariantPicker({ variants, content, frame = 'portrait', o
           {frames.map((f) => <ToggleButton key={f.id} value={f.id} disabled={busy}>{f.label}</ToggleButton>)}
         </ToggleButtonGroup>
       </Box>
-      {!clear && <Typography variant="body2" color="warning.main">Some numbers have no source. Under the looks, choose Use it for each one, or edit the content. Then pick a look.</Typography>}
+      {marked && <Typography variant="body2" color="text.secondary">Some numbers have no source yet, and each look marks them. Under the looks, Use it takes a number's mark off.</Typography>}
       <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', md: `repeat(${Math.max(1, shown.length)}, minmax(0, 1fr))` } }}>
         {shown.map((variant, index) => (
           <Box key={`${variant.styleId}-${variant.layout}-${index}`} component="figure" sx={{ m: 0, display: 'grid', gap: 1 }}>
@@ -49,7 +49,7 @@ export default function VariantPicker({ variants, content, frame = 'portrait', o
                 <Typography variant="subtitle2" component="span">{variantTitle(variant, index)}</Typography>
                 {variant.why && <Typography variant="caption" color="text.secondary" component="p" sx={{ m: 0 }}>{variant.why}</Typography>}
               </Box>
-              <Button variant="contained" size="small" disabled={busy || !clear} onClick={() => onPick?.(index)} aria-label={`Use ${letterOf(index)}`} data-use-look={letterOf(index)}>
+              <Button variant="contained" size="small" disabled={busy} onClick={() => onPick?.(index)} aria-label={`Use ${letterOf(index)}`} data-use-look={letterOf(index)}>
                 Use this one
               </Button>
             </Box>

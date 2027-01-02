@@ -323,6 +323,8 @@ import { readFileSync } from 'node:fs'
 // Interview refusals on the audit row (13bfb0b47, 2026-12-09) return rejected {check, sample} beside each start:* retry's
 // code and retryPrompt; it goes to the aiAudit row only, never to the provider: start:first, :known, :plan, :talkFirst,
 // :talkSite and :talkPlan were recorded again (2026-12-11), each retryPrompt and all prompt text kept its bytes.
+// An infographic is always drawn (2027-01-02): exec:first, :fix and :noChange say a number with no source is marked on the
+// page, where they said to ask about it first. That one sentence of the infographic paragraph; every other site kept its bytes.
 import { CODE_PROMPTS, CODE_SLOTS, PROMPT_IDS, prompts, promptRef, promptText } from '../web/app/server/ai-control/prompts/index.mjs'
 import { promptFor } from '../web/app/server/ai-control/resolve.mjs'
 import { buildSnapshot, emptySnapshot } from '../web/app/server/ai-control/snapshot.mjs'

@@ -10,7 +10,8 @@ import { shareIdInput } from '../slate-schemas.mjs'
 import { refuseOwnDrawing, unpausedSlate } from '../slate-import-core.mjs'
 import { contentProblems } from '../../infographics/content.mjs'
 import { applyPatch, PATCH_PROPERTIES } from '../../infographics/edit.mjs'
-import { agentFacts, needsApproval, speaksForPerson, withApprovals } from '../../infographics/facts.mjs'
+import { agentFacts, speaksForPerson, withApprovals } from '../../infographics/facts.mjs'
+import { noSourceSaid, unsourcedIds } from '../../infographics/no-source.mjs'
 import { patchFromWords } from '../../infographics/pipeline.mjs'
 import { notesIn, suggestOnSlate } from '../../infographics/land.mjs'
 import { notCharged } from '../../infographics/budget.mjs'
@@ -18,7 +19,7 @@ import { heroStays, picturesNotes, wantsPlace } from '../../infographics/hero.mj
 import { hashOf } from '../../../imports/api/common/infographics/model.mjs'
 import { landingOperations } from './create.mjs'
 import { originOf, placedNoteIds } from '../../../imports/api/common/infographics/compile.mjs'
-import { TOOLSET, approveInput, askFor, configOf, contentInput, costOutput, insideAsk, landing, noInfographic, recordOf, run, sayingUncharged, serviceOf, shownWords } from './shared.mjs'
+import { TOOLSET, approveInput, configOf, contentInput, costOutput, insideAsk, landing, noInfographic, recordOf, run, sayingUncharged, serviceOf, shownWords } from './shared.mjs'
 
 const FAILURE = { code: 'infographic_update_failed', message: 'The infographic could not be changed. Retry with the same key.' }
 const PATCH_KEYS = Object.keys(PATCH_PROPERTIES)
@@ -125,10 +126,14 @@ export default defineAction({
     const slate = await unpausedSlate(principal, input.shareId, ctx)
     refuseOwnDrawing(slate, 'an infographic')
     const record = recordOf(slate)
+    let kept = null
     if (!record) throw noInfographic(slate, 'This slate has no infographic. Make one with infographics.create.')
     if (input.planId !== undefined) {
-      if (!input.content || input.instructions) throw problem(400, 'invalid_request', 'planId names the plan that content came from: give it with content, and without instructions.')
-      if (!await service.plans.get(principal.userId, input.planId)) throw problem(404, 'plan_expired', 'That plan is gone (plans are kept 30 minutes). Plan it again.')
+      if (input.instructions) throw problem(400, 'invalid_request', 'planId names the plan to lay out, or the one that content came from: give it without instructions.')
+      if (!input.content && PATCH_KEYS.some((key) => input[key] !== undefined)) throw problem(400, 'invalid_request', 'planId alone lays out that plan as it is: give a change without it, or the whole page as content.')
+      kept = await service.plans.get(principal.userId, input.planId)
+      if (!kept) throw problem(404, 'plan_expired', 'That plan is gone (plans are kept 30 minutes). Plan it again.')
+      if (!input.content && !kept.content) throw problem(400, 'invalid_request', 'That plan holds a change in words, not a page: ask for the change again.')
     }
     const named = Object.fromEntries(PATCH_KEYS.filter((k) => input[k] !== undefined).map((k) => [k, input[k]]))
     const change = changing(principal, input, { service, config, record })
@@ -136,11 +141,11 @@ export default defineAction({
     const check = (patch) => (input.content ? [] : change.problemsOf(change.patched({ ...patch, ...named }).content))
     const asked = input.instructions ? await askedFor(service, principal, config, slate, record, input.instructions, check) : null
     made.planId = asked?.planId ?? null
-    return reLayOut(principal, input, ctx, { service, slate, record, asked, named, change, made })
+    return reLayOut(principal, input, ctx, { service, slate, record, asked, named, change, made, kept })
   }),
 })
 
-async function reLayOut(principal, input, ctx, { service, slate, record, asked, named, change, made }) {
+async function reLayOut(principal, input, ctx, { service, slate, record, asked, named, change, made, kept }) {
   // what the caller named outright wins over what the agent read
   const patch = { ...asked?.patch, ...named }
   const summary = asked?.summary || ''
@@ -153,6 +158,10 @@ async function reLayOut(principal, input, ctx, { service, slate, record, asked, 
   if (input.content) {
     next = speaksForPerson(principal) ? input.content : { ...input.content, facts: keptApprovals(agentFacts(input.content.facts), record.content?.facts) }
     all = true
+  } else if (kept) {
+    // (a page the server keeps itself: its facts are as it read them)
+    next = kept.content
+    all = true
   } else {
     const applied = change.patched(patch)
     ;({ content: next, look, notes } = applied)
@@ -160,11 +169,12 @@ async function reLayOut(principal, input, ctx, { service, slate, record, asked, 
     changed = applied.changed.sections
   }
   const problems = change.problemsOf(next)
+  // a yes changes the page: the marks of those numbers come off, and its foot says who approved them
+  const open = unsourcedIds(next).length
   next = change.approved(next)
+  const unsourced = unsourcedIds(next).length
+  if (unsourced < open) all = true
   if (problems.length) throw problem(422, 'invalid_content', `That change cannot be laid out.${asked ? ' Say it another way, or ask for a smaller change.' : ''}`, { details: { problems: problems.slice(0, 12) } })
-  const waiting = needsApproval(next.facts)
-  if (waiting.length) throw problem(409, 'needs_approval', `${waiting.length} ${waiting.length === 1 ? 'number has' : 'numbers have'} no source. Ask the person whether to use ${waiting.length === 1 ? 'it' : 'them'}, then pass the ids they accept as approve.`, { details: { facts: askFor(next.facts, waiting), ...(asked?.planId && { planId: asked.planId }) } })
-  if (asked?.planId) await service.plans.refused?.(asked.planId, false)
   if (!all && !changed.size) {
     if (asked?.planId) await service.plans.drop(asked.planId)
     return { status: 200, body: { ok: true, mode: ctx.mode, shareId: slate.shareId, revision: slate.revision ?? 0, outcome: 'unchanged', title: record.content.title, redrawn: [], ...(summary && { summary }), notes, ...(cost && { cost }), message: [notes[0] || 'Nothing to change.', notCharged({ route: cost?.route, inside: insideAsk() })].filter(Boolean).join(' ') } }
@@ -189,7 +199,7 @@ async function reLayOut(principal, input, ctx, { service, slate, record, asked, 
       ok: true, mode: ctx.mode, shareId: slate.shareId, revision: landed.body.revision ?? 0, outcome: landed.body.outcome, title: record.content.title, redrawn,
       ...(summary && { summary }), notes, ...(landed.body.suggestions && { suggestions: landed.body.suggestions }), ...(ctx.mode === 'preview' && { operations, ...(asked?.planId && { planId: asked.planId }) }), ...(cost && { cost }),
       message: landed.body.outcome === 'saved' ? `Laid out "${record.content.title}" again from its facts (${notesIn(operations)} notes).`
-        : `${landed.body.outcome === 'preview' ? 'Would suggest' : 'Suggested'} "${record.content.title}" laid out again from its facts (${notesIn(operations)} notes) for people to keep or discard.${charged && ` ${charged}`}`,
+        : `${landed.body.outcome === 'preview' ? 'Would suggest' : 'Suggested'} "${record.content.title}" laid out again from its facts (${notesIn(operations)} notes) for people to keep or discard.${unsourced ? ` ${noSourceSaid('drawn', { said: input.instructions ?? next.title, page: next.lang }, unsourced)}` : ''}${charged && ` ${charged}`}`,
     },
   }
 }

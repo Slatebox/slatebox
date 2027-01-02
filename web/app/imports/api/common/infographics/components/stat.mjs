@@ -1,6 +1,6 @@
 // stat (KPI): one to four big numbers, each with its label and a short note.
 import { defineKind } from './kind.mjs'
-import { approvedMark, approvedUnsourced, displayOf, factOf, flagChip, iconBadge, measure, needsOk, readable, textPart, typeOf, accentAt, STACK } from './parts.mjs'
+import { approvedMark, approvedUnsourced, displayOf, factOf, flagFor, iconBadge, measure, readable, textPart, typeOf, accentAt, STACK } from './parts.mjs'
 import { lineWidth } from './text.mjs'
 
 /** The stat size at which `display` fits one line of width w. */
@@ -54,11 +54,9 @@ export default defineKind('stat', {
       parts.push(value)
       const fact = factOf(ctx, item.value)
       if (approvedUnsourced(fact)) parts.push(...approvedMark(ctx, { index: i, x: x + Math.min(cw - 14, measure(ctx, display, valueStyle, cw + 14).width + 2), y, size, color }))
-      if (needsOk(fact)) {
-        const m = measure(ctx, display, valueStyle, cw + 14)
-        parts.push(...flagChip(ctx, { index: i, x: Math.min(x + m.width + 10, x + cw - 110 * ctx.scale), y: y + 4, sectionFill: ctx.cardFill }))
-      }
-      y += value.h - STACK
+      const flag = flagFor(ctx, item.value, value, { x, w: cw, style: valueStyle })
+      parts.push(...flag.parts)
+      y += value.h - STACK + flag.below
       const labelPart = textPart(ctx, { slot: 'label', index: i, role: 'label', text: item.label, style: label, color: ctx.ink, x, y, w: cw })
       parts.push(labelPart)
       y += labelPart.h - STACK

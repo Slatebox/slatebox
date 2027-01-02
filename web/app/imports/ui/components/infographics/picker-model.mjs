@@ -64,8 +64,6 @@ export function factRows(content) {
   }))
 }
 
-/** Whether every number may land: no row is flagged. */
-export const allClear = (rows) => rows.every((row) => !row.flagged)
 
 // What a page with no numbers holds, by its sections' kinds (G1 run 3: the bill page of six steps said "No numbers
 // yet", as if something were missing).
@@ -93,8 +91,8 @@ export function factSheetWords(rows, content = null) {
   return {
     heading: 'Here\'s what I\'ll use',
     note: flagged
-      ? `${flagged === 1 ? '1 number has' : `${flagged} numbers have`} no source. Choose Use it to keep ${flagged === 1 ? 'it' : 'them'}, or edit the content.`
-      : rows.length ? 'Every number has a source.' : held ? `${held}. No numbers to check.` : 'Words only. No numbers to check.',
+      ? `${flagged === 1 ? '1 number has' : `${flagged} numbers have`} no source yet and ${flagged === 1 ? 'is' : 'are'} marked on the page. Use it takes ${flagged === 1 ? 'its mark' : 'a mark'} off.`
+      : rows.some((row) => row.approved) ? 'Every number has a source or your yes.' : rows.length ? 'Every number has a source.' : held ? `${held}. No numbers to check.` : 'Words only. No numbers to check.',
   }
 }
 

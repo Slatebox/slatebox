@@ -307,7 +307,7 @@ test('e: notes drawn after a caught refusal are kept when nobody asked for an in
   assert.equal(kept.error, undefined)
   assert.deepEqual(kept.out.writes.map((w) => w.method), ['slates.applyOperations'])
   assert.deepEqual(kept.count, { model: 1, runs: 1 })
-  const asked = await chat({ runs: (n) => (n === 1 ? { status: 'failed', calls: [], error: { code: 'needs_approval', status: 409, message: 'Two numbers have no source.' } } : drew) })
+  const asked = await chat({ runs: (n) => (n === 1 ? { status: 'failed', calls: [], error: { code: 'invalid_request', status: 400, message: 'frame is not one of them.' } } : drew) })
   assert.equal(asked.error?.code, 'plan_unusable')
   // a model that did not answer is the same: the drawing stands
   const down = { ...drew, calls: [{ ...drew.calls[0], status: 503, code: 'agent_unavailable' }, drew.calls[1]] }
@@ -442,7 +442,7 @@ async function firstDrawing({ instead = true, first, then = [DREW], language = '
     run: async () => runs[Math.min(ran++, runs.length - 1)],
   }).then((out) => ({ out, asked, ran }), (error) => ({ error, asked, ran }))
 }
-for (const error of [REFUSED, { ...REFUSED, code: 'plan_incomplete' }, { code: 'needs_approval', status: 409, message: '3 numbers have no source.' }]) {
+for (const error of [REFUSED, { ...REFUSED, code: 'plan_incomplete' }]) {
   test(`f: the first drawing of an empty slate is drawn another way when no infographic can be made (${error.code})`, async (t) => {
     flagOn(t)
     const { out, asked, ran, error: ended } = await firstDrawing({ first: { status: 'failed', calls: [], error } })

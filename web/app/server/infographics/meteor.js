@@ -259,6 +259,8 @@ export function createInfographicsService({ storePicture }) {
     render,
     plans: {
       put: (userId, plan, key = null) => keptPlans.put(userId, plan, { key, bill: billNow() }),
+      /** The same page put another way by code alone (no-source.mjs): it is paid for with the plan it came from, and costs nothing of its own. */
+      putLike: async (userId, plan, planId = null) => keptPlans.put(userId, plan, { bill: planId ? await keptPlans.billOf(planId) : null }),
       find: keptPlans.find,
       get: keptPlans.get,
       /**

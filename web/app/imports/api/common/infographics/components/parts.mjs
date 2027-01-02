@@ -256,20 +256,85 @@ export function approvedMark(ctx, { index = 0, x, y, size, color }) {
   return [textPart(ctx, { slot: 'mark', index, role: 'source', text: APPROVED_MARK, style, color, x, y, w: Math.max(12, style.size) })]
 }
 
+/** What the chip says beside a number whose fact has no source and no yes from the person. */
+export const FLAG_WORDS = 'No source yet'
+/** The space between a number's words and its chip, and above and under a chip that stands on a row of its own. */
+const FLAG_GAP = 8
+const FLAG_RISE = 4
+/** The room between a chip and the words under it. */
+const FLAG_CLEAR = 4
+const FLAG_STYLE = { weight: 700, scale: 0.92 }
+
+/** Whether the number a FACT_REF names wears the chip here (flags false: one chip speaks for the whole section, kind.mjs). */
+export const flagged = (ctx, ref) => ctx.flags !== false && needsOk(factOf(ctx, ref))
+
+/** The chip's size on this page: one line, or two where maxW holds no more. */
+export function flagSize(ctx, maxW = Infinity, words = FLAG_WORDS) {
+  const style = typeOf(ctx, 'caption', FLAG_STYLE)
+  const line = Math.max(style.size * 1.3, ctx.support?.lineHeight ? style.size * style.lineHeight : 0)
+  const wide = Math.ceil(measure(ctx, words, style, 4000).width) + 2 * TEXT_PAD + 12
+  if (wide <= maxW) return { w: wide, h: Math.max(MIN_NOTE, Math.ceil(line) + 10) }
+  const most = Math.max(MIN_NOTE * 2, maxW)
+  const m = measure(ctx, words, style, most - 12)
+  return { w: Math.min(most, Math.ceil(m.width) + 2 * TEXT_PAD + 12), h: Math.max(MIN_NOTE, Math.ceil(line * m.lines) + 10) }
+}
+
 /**
- * The "no source yet" chip beside a number whose fact the person has not said yes to. Never
- * hidden: every number carries its source or this flag until the person decides.
+ * The chip beside a number whose fact the person has not said yes to. Never hidden: every number carries its source or
+ * this chip until the person decides. maxW: the room it has (flagSize).
  */
-export function flagChip(ctx, { index = 0, x, y, sectionFill }) {
-  const style = typeOf(ctx, 'caption', { weight: 700, scale: 0.92 })
-  const text = 'No source yet'
-  const m = measure(ctx, text, style, 400)
-  const w = Math.ceil(m.width) + 2 * TEXT_PAD + 12
-  const h = Math.max(MIN_NOTE, Math.ceil(style.size * 1.3) + 10)
-  const fill = '#FFF1C2'
+export function flagChip(ctx, { index = 0, x, y, sectionFill, maxW = Infinity, words = FLAG_WORDS, slot = 'flag' }) {
+  const style = typeOf(ctx, 'caption', FLAG_STYLE)
+  const { w, h } = flagSize(ctx, maxW, words)
   return [shapePart({
-    slot: 'flag', index, role: 'badge', layer: LAYER.chip, x, y, w, h, text,
+    slot, index, role: 'badge', layer: LAYER.chip, x, y, w, h, text: words,
     shape: pillShape(w, h),
-    style: { ...textStyle(style, '#6B4A00', { align: 'center', valign: 'center' }), backgroundColor: fill, borderColor: mix('#E0A800', sectionFill || '#FFFFFF', 0.2), borderWidth: 1 },
+    style: { ...textStyle(style, '#6B4A00', { align: 'center', valign: 'center' }), backgroundColor: '#FFF1C2', borderColor: mix('#E0A800', sectionFill || '#FFFFFF', 0.2), borderWidth: 1 },
   })]
 }
+
+/** How much lower what stands under a number begins when its chip has a row of its own there. */
+export const flagRow = (ctx, maxW) => flagSize(ctx, maxW).h + 6
+
+/**
+ * The chip of the number printed in `part` (a text part: its words start at x and have w). Beside the words when the
+ * line has room for it, else on a row of its own under them, where it covers nothing. under: always under.
+ * → { parts, below }: below is how much lower what follows begins
+ */
+export function flagFor(ctx, ref, part, { index = part.index ?? 0, x, w, style, align = 'left', under = false }) {
+  if (!flagged(ctx, ref)) return { parts: [], below: 0 }
+  const { note } = part
+  const size = flagSize(ctx, w)
+  const beside = x + measure(ctx, note.text, style, w + 2 * TEXT_PAD).width + FLAG_GAP
+  if (!under && align === 'left' && beside + size.w <= x + w) {
+    // (letters are drawn a little higher than their line: the chip's middle is the number's, and what follows begins clear of it)
+    const y = note.y + (note.height - size.h) / 2 - FLAG_RISE
+    return { parts: flagChip(ctx, { index, x: beside, y, sectionFill: ctx.cardFill, maxW: w }), below: Math.max(0, Math.ceil(y + size.h + FLAG_CLEAR - (note.y + note.height - STACK + TEXT_PAD))) }
+  }
+  const left = align === 'center' ? x + (w - size.w) / 2 : align === 'right' ? x + w - size.w : x
+  return { parts: flagChip(ctx, { index, x: left, y: note.y + note.height - TEXT_PAD + 2, sectionFill: ctx.cardFill, maxW: w }), below: flagRow(ctx, w) }
+}
+
+/** The chip that speaks for n numbers at once, where the page has no room for one each (compile.mjs flagOnce). */
+export const flagWordsFor = (n) => `${FLAG_WORDS} for these ${n} numbers`
+
+/**
+ * Whether a sentence prints a number that has no source and no yes: every number of some such fact's display stands in
+ * it. A lone digit is never taken for one ("4 steps"), unless it stands there with its unit ("4%").
+ */
+export function saysUnsourced(text, facts) {
+  const words = String(text ?? '')
+  if (!/\d/.test(words)) return false
+  const there = new Set(words.match(/\d+(?:[.,]\d+)*/g) || [])
+  const all = [...facts.values()], numbersOf = (display) => String(display ?? '').match(/\d+(?:[.,]\d+)*/g) || []
+  // (the same number with a source, or a yes, is that one)
+  const backed = new Set(all.filter((fact) => !needsOk(fact)).map(({ display }) => numbersOf(display).join(' ')))
+  return all.filter((fact) => needsOk(fact) && !backed.has(numbersOf(fact.display).join(' '))).some(({ display }) => {
+    const shown = String(display ?? '').trim()
+    const numbers = numbersOf(shown)
+    if (!numbers.length || !numbers.every((n) => there.has(n))) return false
+    return numbers.join('').length > 1 || (shown.length > 1 && words.includes(shown))
+  })
+}
+/** What such a sentence says of it, in the line itself. */
+export const PROSE_FLAG = '(no source yet)'

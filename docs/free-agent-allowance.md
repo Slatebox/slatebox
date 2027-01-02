@@ -107,8 +107,7 @@ Each is kept with one conditional database update, so requests at the same momen
   putting it on a slate by its id is what counts it. One nobody used comes off the day's counts within about a minute after
   that, and at once when the person cancels the request while it is prepared, or asks for something else before it is shown. One
   still being made when an ask ran out of time comes off as soon as it is done. One
-  the slate refused comes off at once too, whatever the reason, and one whose numbers have no source when the message to
-  Ask Slatebox that asked for it ends, since the chat has no way to say yes to them. When what is left is held only
+  the slate refused comes off at once too, whatever the reason. When what is left is held only
   by plans that wait, the refusal says so, and that using one or waiting about 30 minutes frees it.
   A hero picture, and a change asked for in words, work the same way.
 - Content sent in place of a plan's id is taken as the caller's own, and nobody is charged for a plan that only looks like it.

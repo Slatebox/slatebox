@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { allClear, factRows, factSheetWords, frameChoices, letterOf, moreLike, variantsShown, variantTitle } from '../web/app/imports/ui/components/infographics/picker-model.mjs'
+import { factRows, factSheetWords, frameChoices, letterOf, moreLike, variantsShown, variantTitle } from '../web/app/imports/ui/components/infographics/picker-model.mjs'
 import { FRAME_IDS } from '../web/app/imports/api/common/infographics/contract.mjs'
 import { sampleSlate } from './fixtures-infographic-export.mjs'
 import { React, renderToStaticMarkup } from './jsx-render.mjs'
@@ -38,7 +38,7 @@ test('every frame preset is offered, the default first, with its shape', () => {
   assert.equal(frames.find((f) => f.id === 'wide').ratio, 1920 / 1080)
 })
 
-test('the fact-sheet card: every number as printed with its source; a number with no source is flagged until Use it', () => {
+test('the fact-sheet card: every number as printed with its source; a number with no source is flagged, and marked on the page, until Use it', () => {
   const content = sampleSlate().options.infographic.content
   const rows = factRows(content)
   assert.deepEqual(rows.map((r) => r.display), ['62%', '9', '4', '6 h'])
@@ -46,13 +46,11 @@ test('the fact-sheet card: every number as printed with its source; a number wit
   assert.equal(rows[0].href, 'https://example.org/survey-2026')
   assert.equal(rows[1].href, null, 'a document is not a link')
   assert.equal(rows[3].flagged, true)
-  assert.equal(allClear(rows), false)
-  assert.deepEqual(factSheetWords(rows), { heading: 'Here\'s what I\'ll use', note: '1 number has no source. Choose Use it to keep it, or edit the content.' })
+  assert.deepEqual(factSheetWords(rows), { heading: 'Here\'s what I\'ll use', note: '1 number has no source yet and is marked on the page. Use it takes its mark off.' })
   content.facts[3].approved = true
   const after = factRows(content)
-  assert.equal(allClear(after), true)
   assert.equal(after[3].approved, true)
-  assert.equal(factSheetWords(after).note, 'Every number has a source.')
+  assert.equal(factSheetWords(after).note, 'Every number has a source or your yes.')
   // A javascript: "url" is never a link.
   assert.equal(factRows({ facts: [{ id: 'x', display: '1', text: 't', source: { kind: 'url', ref: 'javascript:alert(1)' }, status: 'sourced' }] })[0].href, null)
 })
@@ -80,7 +78,8 @@ test('Compare looks shows the looks first, then the numbers and their sources; a
   assert.ok(at(page, 'data-use-look="C"') < at(page, 'data-fact="f1"'), 'every look comes before the facts')
   assert.doesNotMatch(page, /no source/)
   const flagged = html([...facts, { id: 'f2', display: '27', text: 'layers', source: { kind: 'none' }, status: 'unsourced' }])
-  const why = at(flagged, 'Some numbers have no source. Under the looks, choose Use it for each one')
-  assert.ok(why < at(flagged, 'data-use-look="A"'), 'why no look can be used yet is said where the buttons are')
+  const why = at(flagged, 'Some numbers have no source yet, and each look marks them')
+  assert.ok(why < at(flagged, 'data-use-look="A"'), 'it is said where the buttons are')
+  assert.doesNotMatch(flagged, /<button[^>]*disabled[^>]*data-use-look/, 'every look can be used as it is')
   assert.ok(at(flagged, 'data-use-look="C"') < at(flagged, 'data-fact="f2"'))
 })

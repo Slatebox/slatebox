@@ -15,6 +15,7 @@ import { roomsHere } from '../../../imports/api/common/rooms/flag.mjs'
 import { CREDIT_REFUSALS } from '../../../imports/api/common/native-canvas-conversation.mjs'
 import { designHere } from '../../../imports/api/common/design/flag.mjs'
 import { infographicAsk } from '../../../imports/api/common/start-goals.mjs'
+import { asksInfographic, lastInfographicAsk } from '../../infographics/no-source.mjs'
 import { designLines } from '../../exec/design-draft.mjs'
 import { tellOf, withTell } from '../../exec/tell.mjs'
 import { DESIGN_LABELS, frameAsked, pageLines } from '../../../imports/api/common/design/request.mjs'
@@ -112,8 +113,7 @@ export { infographicAsk }
 
 // G1 run 3 (2026-12-03): the Miro ask was routed to infographics.create, which the meter refused (ai-today), and the
 // refusal was handed to the model as a repair: it drew the comparison as plain notes. A refusal the model cannot fix
-// (the meter, the feature off, an account, the run's own time) is the person's to hear, in its own words; numbers that
-// wait for a yes go back to the model, which may only call infographics.create again.
+// (the meter, the feature off, an account, the run's own time) is the person's to hear, in its own words.
 // 2026-12-21: a plan that failed used to go back too. The maker has already repaired it once by then (pipeline.mjs), so
 // each program that called it again ran the whole maker again: one request made and paid for three refused plans in 100
 // seconds. A refused plan now ends the turn, once, with its own message (makerRefusal), and so does a maker whose model
@@ -123,7 +123,7 @@ export const infographicStop = (error) => Boolean(error) && (INFOGRAPHIC_STOPS.h
 
 // The methods that ask the agent for a whole page or a change to one, so running one again costs the person again.
 const MAKERS = new Set([...INFOGRAPHIC_METHODS, 'infographics.plan'])
-const CALLS_MAKER = /\binfographics\s*\.\s*(?:create|update|plan)\b/
+const CALLS_MAKER = /\binfographics\s*\.\s*(?:create|update|plan)\b/, NEW_PAGE = /\binfographics\s*\.\s*(?:create|plan)\b/
 // What a maker answers that another program cannot change: infographicStop, or a model that cannot do this. The program's
 // own slip (another slate, one that is not there, an address it may not open: gate.mjs, before anything runs) goes back to the model.
 const OWN_SLIPS = new Set(['out_of_scope', 'forbidden', 'not_found', 'not_here'])
@@ -167,7 +167,7 @@ const AN_INFOGRAPHIC = /^\s*(?:make|create|draw)\s+(?:an?\s+)?(?:[\w-]+\s+){0,2}
 export const DRAW_INSTEAD = 'their words give no facts for an infographic, so make the next best thing: draw it on the slate as notes with slates.applyOperations, never with infographics.create. ' +
   'A comparison is a table: one column for each thing compared, one row for each point they name, and in every cell what goes there, in words of its own (Apartment A rent: ____), so they can fill it in. ' +
   'Anything else is the drawing that explains it best. Never write a number they did not give. In tell, say in one sentence, in their language, that you drew this to fill in because there were no numbers yet'
-const notFor = (result) => result?.status !== 'completed' && (Object.hasOwn(PLAN_REFUSALS, result?.error?.code ?? '') || result?.error?.code === 'needs_approval')
+const notFor = (result) => result?.status !== 'completed' && Object.hasOwn(PLAN_REFUSALS, result?.error?.code ?? '')
 
 /** infographics.create's input for an ask: the person's words as the brief (and as text when they pasted more), the pages they named, the notes they selected. */
 // a link inside a text they pasted is read only when they say so ("make an infographic from this email and the page it links to: ...")
@@ -293,12 +293,6 @@ function endWhileMaking(result) {
   if (making) throw new ChatUnavailable(tookTooLong(making.method), 'failed', { said: true, code: 'timeout' })
 }
 
-// Numbers with no source, when the program that asked could not ask the person: in words for the person.
-const needsSourceWords = (message) => {
-  const one = /^1 number\b/.test(message ?? '')
-  return `${/^\d+ numbers? ha(?:s|ve) no source\b/.exec(message ?? '')?.[0] ?? 'Some numbers have no source'}, so your slate is as it was. Say where ${one ? 'it comes' : 'they come'} from, or ask for it without ${one ? 'that number' : 'those numbers'}.`
-}
-
 // An infographic of what only the person knows (pipeline.mjs needs_facts): it ends the turn as the agent's own question, in its words, and is
 // never the conversation model's to answer for them. → own-facts.mjs own, or null
 function factsAskedFor(result, writes, { asked, wrote }) {
@@ -386,21 +380,28 @@ async function drafted({ first, model, manifest, tool, shareId, board, message, 
   let looked = 0
   let redrafted = 0
   let insisted = false
-  // an explicit ask for an infographic is made with infographics.create first; what it could not do (numbers with no
-  // source, a page the slate refused) goes to the model with the runner's words, as a repair does
+  // an explicit ask for an infographic is made with infographics.create first, with no program of a model's; what it could not do (a page
+  // the slate refused) goes to the model with the runner's words, as a repair does
   // (a poster may be one of facts or one to hang up: the agent says which)
   // (a change to a preview that waits is never a new one)
-  const wanted = !waiting && !design && infographicsHere() && infographicAsk(message)
+  const wanted = !waiting && !design && infographicsHere() && asksInfographic(message)
   let other = false
-  let infographic = wanted && !(designs && !infographicAsk(message.replace(/\bposters?\b/gi, '')))
+  let infographic = wanted && !(designs && !asksInfographic(message.replace(/\bposters?\b/gi, '')))
+  const intent = 'Make the infographic the person asked for'
+  let call = null, slips = 0
+  /** The server's own call for their words (with those that asked for it before, when these only go on with it). → what it made, or null */
+  const made = async () => {
+    const first = wanted ? null : lastInfographicAsk(history)
+    call = `return await slatebox.infographics.create(${JSON.stringify(infographicCall({ shareId, message: first ? `${first}\n${message}` : message, selection, files, language }))})`
+    last = await run(intent, call, { wallMs: INFOGRAPHIC_WALL_MS })
+    const writes = writesTo(last, shareId)
+    return last.status === 'completed' && writes.length ? { result: last, writes } : null
+  }
   // (a picture or a PDF only the agent can read: it asks for the infographic with what it read there)
   if (infographic && !(files?.parts.length > 1)) {
-    const input = infographicCall({ shareId, message, selection, files, language })
-    const intent = 'Make the infographic the person asked for'
-    const code = `return await slatebox.infographics.create(${JSON.stringify(input)})`
-    last = await run(intent, code, { wallMs: INFOGRAPHIC_WALL_MS })
+    const page = await made()
+    if (page) return page
     const writes = writesTo(last, shareId)
-    if (last.status === 'completed' && writes.length) return { result: last, writes }
     // (the first drawing of an empty slate that lacks what only they know is drawn to fill in, as one whose plan failed is: never a question over an empty slate)
     const lacks = factsAskedFor(last, writes, { asked: true, wrote })
     other = instead && (Boolean(lacks) || notFor(last))
@@ -415,7 +416,7 @@ async function drafted({ first, model, manifest, tool, shareId, board, message, 
     }
     prompts = [
       ...prompts,
-      { role: 'assistant', content: `exec ${JSON.stringify(other ? { intent } : { intent, code })}` },
+      { role: 'assistant', content: `exec ${JSON.stringify(other ? { intent } : { intent, code: call })}` },
       { role: 'user', content: promptText('exec.chat.fix', { why: other ? DRAW_INSTEAD : `${last.status !== 'completed' ? failureWhy(last.error) : 'it made no change to this slate'}; ${INFOGRAPHIC_ONLY}`, shareId: String(shareId) }) },
     ]
   }
@@ -503,6 +504,15 @@ async function drafted({ first, model, manifest, tool, shareId, board, message, 
     endWhileMaking(last)
     if (infographic && last.status !== 'completed' && infographicStop(last.error))
       throw stopped(last.error)
+    // an infographic is never lost to programs that do not run: after the second the server asks for it itself
+    if (!call && last.status !== 'completed' && (infographic || NEW_PAGE.test(code)) && programFailure(last.error) && ++slips === 2) {
+      const page = await made()
+      if (page) return page
+      const lacks = factsAskedFor(last, [], { asked: true, wrote })
+      if (lacks) return { reply: lacks.say, own: lacks }
+      endOnMakerRefusal(last, [], { asked: true, direct: true })
+      if (last.status !== 'completed' && infographicStop(last.error)) throw stopped(last.error)
+    }
     const look = last.status === 'completed' && looked < looks && onlyRead(last)
     if (look) looked += 1
     else failures += 1
@@ -518,8 +528,6 @@ async function drafted({ first, model, manifest, tool, shareId, board, message, 
     ]
   }
   if (last?.status === 'completed') throw new ChatUnavailable('It made no change to this slate.', 'no_change')
-  if (last?.error?.code === 'needs_approval' && last.calls?.some((call) => MAKERS.has(call.method) && call.code === 'needs_approval'))
-    throw new ChatUnavailable(needsSourceWords(last.error.message), 'failed', { said: true, code: last.error.code })
   const problems = planProblems(last?.error)
   const program = !problems.length && programFailure(last?.error)
   const status = last?.error?.status

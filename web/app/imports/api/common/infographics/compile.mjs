@@ -17,7 +17,7 @@ import { NODE_KEYS, NOTE_ROLES, SLATE_KEYS, validatePlan } from 'slateboxjs/oper
 import { BACKDROP_ROLE, CITE_KEY, CONFIG_DEFAULTS, DEFAULT_FRAME, DEFAULT_VARIANT_THEMES, FRAME_PRESETS, LAYOUTS, SLATE_KEY, VARIANT_COUNT } from './contract.mjs'
 import { KINDS } from './components/index.mjs'
 import { FALLBACK_STYLES } from './components/fallback-styles.mjs'
-import { LAYER, accentAt, cardPart, contrast, iconBadge, inkOn, mix, readable, textPart, typeOf, shapePart, pillShape, textStyle } from './components/parts.mjs'
+import { LAYER, PROSE_FLAG, accentAt, cardPart, contrast, iconBadge, inkOn, mix, needsOk, readable, saysUnsourced, textPart, typeOf, shapePart, pillShape, textStyle } from './components/parts.mjs'
 import { composePlate, illustratedPlan } from './plate.mjs'
 import { calloutChip, vectorDrawing } from './components/chrome.mjs'
 import { overlaps, MIN_NOTE } from './components/geometry.mjs'
@@ -351,13 +351,26 @@ function leaderParts(ctx, { from, to, color, on }) {
   })]
 }
 
+// What the engine takes in one plan (plansOf): a page lands as one, or not whole.
+const PLAN_MOST = 50
+
 /**
  * One variant. → Compiled. options: CompileOptions.
+ * A number with no source wears a chip, and a chip is a note: on a page that has no room left for one each, a section
+ * none of whose numbers has a source says so once (flagOnce), before any of its content is left out.
  */
 export function compile(content, options = {}) {
+  const made = compilePage(content, options)
+  const full = (page) => page.operations.length > PLAN_MOST || page.problems.length > 0
+  if (options.flagOnce || !full(made) || !made.boxes.some((b) => b.slot === 'flag')) return made
+  const once = compilePage(content, { ...options, flagOnce: true })
+  return once.operations.length < made.operations.length && once.problems.length <= made.problems.length || once.problems.length < made.problems.length ? once : made
+}
+
+function compilePage(content, options) {
   // a page that is to hold a picture (heroPlace) keeps a place for it, unless its words need all of the page
   if (options.heroPlace && !options.heroAsked) {
-    const placed = compile(content, { ...options, heroAsked: true }), plain = placed.problems.length ? compile(content, { ...options, heroPlace: false }) : null
+    const placed = compilePage(content, { ...options, heroAsked: true }), plain = placed.problems.length ? compilePage(content, { ...options, heroPlace: false }) : null
     return plain && plain.problems.length < placed.problems.length ? plain : placed
   }
   // A page whose sections still overflow after every shrink step gives back title room: the title band is drawn
@@ -379,13 +392,32 @@ export function compile(content, options = {}) {
     }
   }
   if (titleScale > 0.75 && overflows(compiled)) {
-    const smaller = compile(content, { ...options, titleScale: Math.round(titleScale * 0.85 * 100) / 100 })
+    const smaller = compilePage(content, { ...options, titleScale: Math.round(titleScale * 0.85 * 100) / 100 })
     if (!smaller.problems.some((p) => p.message.startsWith(OVERFLOW)) || smaller.problems.length < compiled.problems.length) return smaller
   }
   return compiled
 }
 
 const OVERFLOW = 'The sections need '
+
+/**
+ * The sections with every sentence that prints a number with no source saying so in the line itself (the numbers a
+ * section draws wear their chip; the headline's stands under it: chrome.mjs title). A label beside its own number's chip
+ * is left alone. Only what is drawn: the content stays as it was written.
+ */
+function withProseFlags(sections, facts) {
+  if (![...facts.values()].some(needsOk)) return sections
+  const own = (value) => value && typeof value === 'object' && typeof value.fact === 'string' && needsOk(facts.get(value.fact))
+  const marked = (text) => (saysUnsourced(text, facts) ? `${text} ${PROSE_FLAG}` : text)
+  const read = (value) => {
+    if (Array.isArray(value)) return value.map(read)
+    if (!value || typeof value !== 'object') return value
+    const beside = own(value.value)
+    return Object.fromEntries(Object.entries(value).map(([key, one]) => [key, typeof one === 'string' ? (['label', 'note', 'text'].includes(key) && !(beside && key !== 'note') ? marked(one) : one) : read(one)]))
+  }
+  const section = (sec) => (sec && { ...sec, ...(sec.heading && { heading: marked(sec.heading) }), ...(sec.data && !['title', 'hero'].includes(sec.kind) && { data: read(sec.data) }) })
+  return { ...sections, data: sections.data.map(section), callouts: sections.callouts.map(section), ...(sections.footer && { footer: section(sections.footer) }) }
+}
 
 function compileAt(content, options, titleScale) {
   const support = options.engine || installedSupport()
@@ -420,7 +452,8 @@ function compileAt(content, options, titleScale) {
     // the credit's link (an http(s) address): the item's library page, or the slate's own canvas
     creditLink: /^https?:\/\/\S+$/.test(String(options.creditLink || '')) ? options.creditLink : null,
   }
-  const sections = sectionsOf(content, fixes)
+  base.flagOnce = options.flagOnce === true
+  const sections = withProseFlags(sectionsOf(content, fixes), facts)
   const used = []
   for (const sec of [...sections.data, ...sections.callouts]) used.push(...factsOf(sec))
   base.usedFacts = [...new Set(used)]

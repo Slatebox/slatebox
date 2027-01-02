@@ -1,5 +1,5 @@
 // The fact-sheet card: "Here's what I'll use". Every number the infographic will print, exactly as
-// it is printed, with its source; a number with no source is flagged and lands only once the
+// it is printed, with its source; a number with no source is flagged, and marked on the page until the
 // person chooses Use it (onApprove: infographics.create's approve list). docs/infographics-contract.md §2.1.
 import React from 'react'
 import Box from '@mui/material/Box'

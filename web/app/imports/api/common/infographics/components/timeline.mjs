@@ -4,12 +4,14 @@
 import { stepDrawings } from '../kit/explainers.mjs'
 import { MIN_NOTE } from './geometry.mjs'
 import { defineKind } from './kind.mjs'
-import { accentAt, connectSteps, displayOf, factOf, flagChip, mix, needsOk, pillShape, shapePart, textPart, textStyle, typeOf, LAYER, STACK } from './parts.mjs'
+import { accentAt, connectSteps, displayOf, flagChip, flagFor, flagged, flagRow, flagSize, mix, pillShape, shapePart, textPart, textStyle, typeOf, LAYER, STACK } from './parts.mjs'
 import { TEXT_PAD, measureText } from './text.mjs'
 
 export const timelineAcross = (data, w, ctx) => {
   const n = (data.events || []).length
-  return data.orientation !== 'vertical' && data.orientation !== 'road' && n <= 6 && w / n >= 130 * ctx.scale
+  // (a number with no source wears its chip under it: where the events stand too close for that, they go down the page)
+  const room = (data.events || []).some((event) => event?.value && flagged(ctx, event.value)) ? flagSize(ctx).w + 8 : 0
+  return data.orientation !== 'vertical' && data.orientation !== 'road' && n <= 6 && w / n >= Math.max(130 * ctx.scale, room)
 }
 
 /** An event's number as a tinted chip, centered on cx. */
@@ -65,8 +67,11 @@ export default defineKind('timeline', {
           // the event's number as a chip under its label ("Decision", then a "10 days" chip), never a second heading
           const v = valueChip(ctx, { index: i, text: displayOf(ctx, event.value), cx, y: y + 2, color })
           parts.push(v)
-          if (needsOk(factOf(ctx, event.value))) parts.push(...flagChip(ctx, { index: i, x: cx + v.note.width / 2 + 6, y: y + 2, sectionFill: ctx.cardFill }))
           y += v.note.height + 8 * ctx.scale
+          if (flagged(ctx, event.value)) {
+            parts.push(...flagChip(ctx, { index: i, x: cx - flagSize(ctx).w / 2, y: y - 2, sectionFill: ctx.cardFill }))
+            y += flagRow(ctx)
+          }
         }
         if (event.note) {
           const t = textPart(ctx, { slot: 'note', index: i, role: 'body', text: event.note, style: note, color: ctx.inkMuted, x: cx - step / 2 + 6, y, w: step - 12, align: 'center' })
@@ -83,7 +88,8 @@ export default defineKind('timeline', {
     const w = box.w - (tx - box.x)
     const rowOf = (event) => {
       const whenH = Math.ceil(when.size * 1.3 + 14)
-      const v = event.value ? Math.max(MIN_NOTE, Math.ceil(value.size * 1.3 + 14)) - STACK : 0
+      const drawn = event.value ? textPart(ctx, { slot: 'value', index: 0, role: 'stat', text: displayOf(ctx, event.value), style: value, color: ctx.ink, x: 0, y: 0, w }) : null
+      const v = drawn ? drawn.h - STACK + flagFor(ctx, event.value, drawn, { x: 0, w, style: value }).below : 0
       const l = textPart(ctx, { slot: 'label', index: 0, role: 'label', text: event.label, style: label, color: ctx.ink, x: 0, y: 0, w }).h - STACK
       const t = event.note ? textPart(ctx, { slot: 'note', index: 0, role: 'body', text: event.note, style: note, color: ctx.inkMuted, x: 0, y: 0, w }).h : 0
       return whenH - STACK + v + l + t
@@ -104,8 +110,9 @@ export default defineKind('timeline', {
       if (event.value) {
         const v = textPart(ctx, { slot: 'value', index: i, role: 'stat', text: displayOf(ctx, event.value), style: value, color: ctx.ink, x: tx, y, w })
         parts.push(v)
-        if (needsOk(factOf(ctx, event.value))) parts.push(...flagChip(ctx, { index: i, x: tx + w - 120 * ctx.scale, y, sectionFill: ctx.cardFill }))
-        y += v.h - STACK
+        const flag = flagFor(ctx, event.value, v, { x: tx, w, style: value })
+        parts.push(...flag.parts)
+        y += v.h - STACK + flag.below
       }
       const l = textPart(ctx, { slot: 'label', index: i, role: 'label', text: event.label, style: label, color: ctx.ink, x: tx, y, w })
       parts.push(l)

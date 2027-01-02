@@ -6,6 +6,7 @@
 // Pure: no Meteor, no model.
 import { labelFacts } from '../../imports/api/common/infographics/model.mjs'
 import { defaultLayoutsFor } from '../../imports/api/common/infographics/compile.mjs'
+import { needsOk, saysUnsourced } from '../../imports/api/common/infographics/components/parts.mjs'
 import { CONTENT_SCHEMA, KIND_DATA_SCHEMAS } from '../../imports/api/common/infographics/schema.mjs'
 import { CONFIG_DEFAULTS, DEFAULT_VARIANT_THEMES, LAYOUTS, SECTION_KINDS, THEME_IDS, VARIANT_COUNT, EMPHASIS, CONTENT_VERSION } from '../../imports/api/common/infographics/contract.mjs'
 import { validate } from '../actions/schema.mjs'
@@ -238,6 +239,15 @@ export function fillVariants(given = [], sections = []) {
   return out.slice(0, VARIANT_COUNT)
 }
 
+/** The facts a page carries: those a section draws, and those with no source whose number a sentence of it prints. */
+export function factsOnPage({ title, subtitle, kicker, keyMessage, sections }, sheet) {
+  const used = new Set(factRefs(sections).map((r) => r.fact))
+  const words = (value) => (typeof value === 'string' ? [value] : Array.isArray(value) ? value.flatMap(words) : value && typeof value === 'object' ? Object.entries(value).flatMap(([key, one]) => (['svg', 'pieces'].includes(key) ? [] : words(one))) : [])
+  const said = [title, subtitle, kicker, keyMessage, ...words((sections ?? []).map(({ heading, data }) => [heading, data]))].filter((text) => /\d/.test(String(text ?? '')))
+  const others = sheet.filter((fact) => !needsOk(fact))
+  return sheet.filter((fact) => used.has(fact.id) || (said.length && needsOk(fact) && said.some((text) => saysUnsourced(text, new Map([...others, fact].map((one) => [one.id, one]))))))
+}
+
 /**
  * Content from the agent's plan and the fact sheet: the sheet's facts the sections use (in the sheet's order; the
  * agent never writes a fact here), the variants filled to three. → content (not yet checked)
@@ -245,19 +255,17 @@ export function fillVariants(given = [], sections = []) {
 export function contentFrom(raw, sheetFacts) {
   const sections = (Array.isArray(raw?.sections) ? raw.sections : []).map((s) => pruneTo(CONTENT_SCHEMA.properties.sections.items, s))
     .map((s) => (s && typeof s === 'object' && KIND_DATA_SCHEMAS[s.kind] ? { ...s, data: pruneTo(KIND_DATA_SCHEMAS[s.kind], s.data ?? {}) } : s))
-  const used = new Set(factRefs(sections).map((r) => r.fact))
   const content = {
     v: CONTENT_VERSION,
     title: typeof raw?.title === 'string' ? raw.title.trim() : '',
     ...(typeof raw?.subtitle === 'string' && raw.subtitle.trim() && { subtitle: raw.subtitle.trim() }),
     ...(typeof raw?.kicker === 'string' && raw.kicker.trim() && { kicker: raw.kicker.trim() }),
     keyMessage: typeof raw?.keyMessage === 'string' ? raw.keyMessage.trim() : '',
-    facts: sheetFacts.filter((f) => used.has(f.id)),
     sections,
     variants: fillVariants(raw?.variants, sections),
     ...(typeof raw?.lang === 'string' && /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(raw.lang) && { lang: raw.lang }),
   }
-  return content
+  return { ...content, facts: factsOnPage(content, sheetFacts) }
 }
 
 /**

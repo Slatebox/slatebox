@@ -1,5 +1,5 @@
 // infographics.plan (docs/infographics-contract.md §8): the agent reads the person's words, pages, text or notes into
-// a fact sheet (a source for every number; numbers no source holds are flagged for the person's yes) and plans the
+// a fact sheet (a source for every number; numbers no source holds are flagged and drawn with a mark) and plans the
 // content; code lays out three variants and checks them. Nothing is drawn: the answer is the fact sheet, the content
 // and the three previews, kept for 30 minutes under planId so infographics.create lands the one picked without
 // asking the agent again. One agent request (the free agent allowance, then Pro credits or the person's own key).
@@ -166,7 +166,7 @@ export default defineAction({
         warnings: [...plan.warnings, ...hidden],
         ...(cost && { cost }),
         ...(plan.leftOut && { leftOut: plan.leftOut }),
-        message: `Planned "${plan.content.title}": ${plan.content.facts.length} ${plan.content.facts.length === 1 ? 'fact' : 'facts'}, ${plan.content.sections.length} sections, ${variants.length} looks.${unsourced.length ? ` ${unsourced.length} ${unsourced.length === 1 ? 'number has' : 'numbers have'} no source: ask the person before using ${unsourced.length === 1 ? 'it' : 'them'}.` : ''} Land one with infographics.create({ planId, variant }).${plan.leftOut ? ` ${plan.leftOut}` : ''}${charged && ` ${charged}`}`,
+        message: `Planned "${plan.content.title}": ${plan.content.facts.length} ${plan.content.facts.length === 1 ? 'fact' : 'facts'}, ${plan.content.sections.length} sections, ${variants.length} looks.${unsourced.length ? ` ${unsourced.length} ${unsourced.length === 1 ? 'number has' : 'numbers have'} no source: ${unsourced.length === 1 ? 'it is' : 'they are'} drawn with a mark, which the person\'s yes (approve) takes off.` : ''} Land one with infographics.create({ planId, variant }).${plan.leftOut ? ` ${plan.leftOut}` : ''}${charged && ` ${charged}`}`,
       },
     }
   }),

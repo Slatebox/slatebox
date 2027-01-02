@@ -63,7 +63,7 @@ export const METER_RATE_LIMITS = Object.freeze([
   ...rules(AI, 20, 60),
   // a design being made is asked after once a second, then every two (common/design/watch.mjs): a read of the person's own
   // run, which spends nothing. An address holds a class of forty all making one at once.
-  ...rules(['canvasConversation.designProgress'], 100, 2400),
+  ...rules(['canvasConversation.designProgress', 'canvasConversation.making'], 100, 2400),
   ...rules(['canvasConversation.designStop', 'canvasConversation.designPick'], 20, 60),
   // a team's logo for a design: reads a file of up to 20 MB (server/design/team-logo.mjs)
   ...rules(['canvasConversation.teamLogo', 'canvasConversation.teamKit'], 20, 60),

@@ -4,7 +4,7 @@ import { sanitizeArtwork } from 'slateboxjs/operations'
 import { EXPLAINERS } from '../kit/explainers.mjs'
 import { MIN_NOTE, outlineFits } from './geometry.mjs'
 import { defineKind } from './kind.mjs'
-import { accentAt, cardPart, displayOf, factOf, flagChip, inkOn, mix, needsOk, pillShape, roundedShape, shapePart, textPart, textStyle, typeOf, measure, LAYER, STACK } from './parts.mjs'
+import { accentAt, cardPart, displayOf, flagChip, flagged, flagRow, flagSize, saysUnsourced, inkOn, mix, pillShape, roundedShape, shapePart, textPart, textStyle, typeOf, measure, LAYER, STACK } from './parts.mjs'
 import { TEXT_PAD } from './text.mjs'
 import { CREDIT_TEXT } from '../contract.mjs'
 
@@ -73,6 +73,12 @@ export const title = defineKind('title', {
         parts.push(s)
         bottom += s.h - STACK
       }
+    }
+    // a number in the headline or under it that has no source: the chip stands under both
+    if ([data.kicker, data.title, data.subtitle].some((text) => saysUnsourced(text, ctx.facts))) {
+      const chip = flagSize(ctx, box.w)
+      parts.push(...flagChip(ctx, { index: 0, x: center ? box.x + (box.w - chip.w) / 2 : box.x, y: bottom + 4, sectionFill: ctx.theme.colors.paper, maxW: box.w }))
+      bottom += flagRow(ctx, box.w) + 4
     }
     return { parts, height: bottom - box.y }
   },
@@ -239,8 +245,11 @@ export function calloutChip(data, box, ctx, n) {
   const nh = nm ? Math.max(MIN_NOTE, nm.height) - 8 : 0
   const th = Math.max(MIN_NOTE, m.height)
   const vh = value ? Math.ceil(val.size * 1.3 + 14) : 0
-  const h = Math.max(badgeD + 2 * pad - 8, th + nh + (value ? vh - 8 : 0) + 2 * pad - 14)
-  const w = Math.max(tw, nw, value ? measure(ctx, value, val, 2000).width : 0) + pad * 2 + badgeD + 12 * ctx.scale
+  // a number with no source: its chip stands under it, inside the card
+  const flag = value && flagged(ctx, data.value) ? flagSize(ctx, inner) : null
+  const fh = flag ? flagRow(ctx, inner) : 0
+  const h = Math.max(badgeD + 2 * pad - 8, th + nh + (value ? vh - 8 : 0) + fh + 2 * pad - 14)
+  const w = Math.max(tw, nw, value ? measure(ctx, value, val, 2000).width : 0, flag?.w ?? 0) + pad * 2 + badgeD + 12 * ctx.scale
   const x = box.x
   const y = box.y
   const fill = ctx.theme.card.fill
@@ -253,7 +262,7 @@ export function calloutChip(data, box, ctx, n) {
     style: { backgroundColor: color, ...textStyle({ ...typeOf(ctx, 'item', { weight: 800, size: Math.round(badgeD * 0.5) }), case: 'none', tracking: 0, lineHeight: 1 }, inkOn(color, ctx.theme), { align: 'center', valign: 'center' }) },
   }))
   const tx = x + pad + badgeD + 12 * ctx.scale
-  const ty = y + (h - th - nh - (value ? vh - 8 : 0)) / 2
+  const ty = y + (h - th - nh - (value ? vh - 8 : 0) - fh) / 2
   const t = textPart(ctx, { slot: 'text', index: 0, role: 'callout', text: data.text, style: text, color: inkOn(fill, ctx.theme), x: tx, y: ty, w: tw })
   t.layer = LAYER.chipText
   parts.push(t)
@@ -266,7 +275,7 @@ export function calloutChip(data, box, ctx, n) {
     const v = textPart(ctx, { slot: 'value', index: 0, role: 'stat', text: value, style: val, color: mix(inkOn(fill, ctx.theme), fill, 0.25), x: tx, y: ty + th + nh - 8, w: w - (tx - x) - pad })
     v.layer = LAYER.chipText
     parts.push(v)
-    if (needsOk(factOf(ctx, data.value))) parts.push(...flagChip(ctx, { index: 0, x: x + w - 100 * ctx.scale, y: y - 14 * ctx.scale, sectionFill: fill }))
+    if (flag) parts.push(...flagChip(ctx, { index: 0, x: tx, y: v.note.y + v.h - 5, sectionFill: fill, maxW: inner }))
   }
   return { parts, height: h, width: w }
 }

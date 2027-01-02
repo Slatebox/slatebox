@@ -208,16 +208,16 @@ test('3: with infographics on, the ask is made with infographics.create before t
   assert.equal(ran.length, 1)
   assert.match(ran[0].code, /^return await slatebox\.infographics\.create\(\{"shareId":"board","brief":"Make a comparison infographic: Miro vs Slatebox"\}\)$/)
   assert.deepEqual(out.writes, [{ n: 1, method: 'infographics.create', input: { shareId: 'board', planId: 'plan1', variant: 'v2' }, body }])
-  // what it could not do (numbers with no source) goes to the model with the runner's words
+  // what it could not do (a call the slate refused) goes to the model with the runner's words
   const turns = []
   const replied = await execChat({
-    model: async ({ prompts }) => { turns.push(prompts); return { text: 'Two numbers have no source. Use them?' } }, manifest: MANIFEST, tool: {}, shareId: 'board', board: { nodes: [] },
+    model: async ({ prompts }) => { turns.push(prompts); return { text: 'Which page is it for?' } }, manifest: MANIFEST, tool: {}, shareId: 'board', board: { nodes: [] },
     message: 'Make an infographic on remote work', history: [],
-    run: async () => ({ status: 'failed', calls: [], error: { code: 'needs_approval', message: '2 numbers have no source.' } }),
+    run: async () => ({ status: 'failed', calls: [], error: { code: 'invalid_request', message: 'frame is not one of them.' } }),
   })
-  assert.equal(replied.reply, 'Two numbers have no source. Use them?')
+  assert.equal(replied.reply, 'Which page is it for?')
   assert.match(JSON.stringify(turns[0].at(-2)), /infographics\.create/)
-  assert.match(JSON.stringify(turns[0].at(-1)), /2 numbers have no source/)
+  assert.match(JSON.stringify(turns[0].at(-1)), /frame is not one of them/)
 })
 
 test('3: an infographic the model makes counts as a change; with infographics off the model is asked as before', async (t) => {

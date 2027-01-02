@@ -49,6 +49,10 @@ import { writesPages } from '../design/meteor'
 import { typedBy } from '../classroom/outside-search.mjs'
 import { agentPicturesRefusal } from '../classroom/outside-search-meteor.js'
 import { designHere } from '../../imports/api/common/design/flag.mjs'
+import { infographicsHere } from '../../imports/api/common/infographics/flag.mjs'
+import { createNoSourceTurn } from '../exec/no-source-turn.mjs'
+import { asksInfographic } from '../infographics/no-source.mjs'
+import { hearingSteps } from '../infographics/steps.mjs'
 import { asksChange, doorAsk, startAsk } from '../../imports/api/common/design/say.mjs'
 import { actionOf } from '../../imports/api/common/design/actions.mjs'
 import { resolvePresentationSlate } from './creative-slates'
@@ -124,6 +128,8 @@ const conversation = createCanvasConversation({
 async function giveBack(userId, planIds, options) {
   return await deps.infographics?.plans?.giveBack?.(userId, planIds, options) || false
 }
+// An answer about an infographic's numbers that have no source: done by code, from the page that was made (exec/no-source-turn.mjs)
+const noSource = createNoSourceTurn({ previewCall: (one) => conversation.previewCall(one), plans: () => deps.infographics.plans })
 const previews = createPreviewPlans({ giveBack, put: (connection, p) => held.hold(connection, KEY, p) })
 /**
  * Holds a preview and answers with it (shown). An infographic is not sent yet, only that it is there: a Cancel, or a closed tab,
@@ -509,6 +515,11 @@ async function answeredHere(call, { board, base, id, principal, shareId, message
   return rest
 }
 
+async function aboutNoSource(call, { board, id, shareId, message, history, selection, page, waits = null }) {
+  if (!infographicsHere() || !deps.infographics?.plans) return null
+  return noSource.answered({ message, history, selection, waits, principal: sessionPrincipal(call.userId, call.connection.id, shownTeam(page)), shareId, board, id })
+}
+
 async function revised(call, { board, shareId, message, history, selection, view, page = null, rows = [] }) {
   const was = held.find(call.connection, KEY, view.revise), base = digest(board)
   if (!was) throw gone()
@@ -525,6 +536,13 @@ async function revised(call, { board, shareId, message, history, selection, view
       const { writes, execId, ...shown } = answered
       held.hold(call.connection, KEY, { ...before, id, writes, execId, mayOpen: was.mayOpen ?? null, said: [...(was.said ?? [was.message]), message], before, workshopOrigin: unrecordedWorkshopOrigin(board) })
       return { ...shown, before: true, ...await presented(shareId, call.userId) }
+    }
+    const numbers = await aboutNoSource(call, { board, id, shareId, message, history, selection, page, waits: was }).catch((error) => { throw fail(error) })
+    if (numbers?.reply) return heldReply(id, numbers.reply)
+    if (numbers) {
+      const { writes, execId, planIds, ...shown } = numbers
+      return holdShown(call.connection, { ...before, id, writes, planIds, execId, mayOpen: was.mayOpen ?? null, said: [...(was.said ?? [was.message]), message], before, workshopOrigin: unrecordedWorkshopOrigin(board) },
+        { ...shown, before: true, ...await presented(shareId, call.userId) })
     }
   }
   // (a picture is drawn again from words alone: with a file beside them the agent makes the whole of it anew, below)
@@ -792,6 +810,10 @@ Meteor.methods(onSlates({
   // (view.ask: the name a newer page gives its request. Taken here before any page sends it: while a release goes out, a new page
   // can reach a server of the one before.)
   'canvasConversation.preview': held.sealing(KEY, landsWhenEmpty(async function preview(shareId, message, history = [], selection = null, view = null, page = null, lands = false) {
+    // what this page's newest request is at (canvasConversation.making): nothing, until it is an infographic that says so. A run the
+    // person stopped goes on, and has a token of its own, which is no longer the connection's.
+    const { connection } = this, making = { shareId, step: null, told: false }
+    if (connection) connection.slateboxMaking = making
     if (typeof message !== 'string' || !message.trim() || !fitsWords(message, MESSAGE_MAX)) throw new Meteor.Error('invalid-turn', `Write a request of up to ${WORDS_SAID} characters.`)
     if (!isTalk(history)) throw new Meteor.Error('invalid-turn', 'Reload the conversation and try again.')
     if (!validSelection(selection)) throw new Meteor.Error('invalid-turn', 'Reload the conversation and try again.')
@@ -804,6 +826,7 @@ Meteor.methods(onSlates({
     // their files (whose they are and that they are here; nothing of them is read until the request may be answered)
     const rows = await filesOfMessage(view?.files, { userId: this.userId, slateId: board._id })
     const attached = rows.length > 0
+    let again = null
     // words about the preview that waits for Keep: they change that one
     if (view?.revise) return revised(this, { board, shareId, message, history, selection, view, page, rows })
     if (!attached && !view?.does) {
@@ -811,6 +834,16 @@ Meteor.methods(onSlates({
       const answered = await answeredHere(this, { board, base, id, principal: sessionPrincipal(this.userId, this.connection.id, shownTeam(page)), shareId, message, history, view, selection,
         begin: async ({ texts: _texts, ...made }) => { const run = await startDesign({ id, user: await Meteor.userAsync(), board, shareId, message, design: { ...againOf(board, message, history, made), answered: true } }); return run ? begun(id, run) : null } }).catch((error) => { throw fail(error) })
       if (answered) return answered
+      const numbers = await aboutNoSource(this, { board, id, shareId, message, history, selection, page }).catch((error) => { throw fail(error) })
+      if (numbers?.reply) return heldReply(id, numbers.reply)
+      if (numbers?.again) {
+        // (never drawn when it was asked for: made now, from those words)
+        again = { ...numbers.again, message }
+        message = again.words
+      } else if (numbers) {
+        const { writes, execId, planIds, ...shown } = numbers
+        return holdShown(this.connection, { id, uid: this.userId, boardId: board._id, base, writes, planIds, execId, message, workshopOrigin: unrecordedWorkshopOrigin(board) }, { ...shown, ...await presented(shareId, this.userId) })
+      }
     }
     const design = settledDesign(board, message)
     // a change to a page of a design that a sentence or a press already chose, and needs somebody to think of the words
@@ -936,10 +969,11 @@ Meteor.methods(onSlates({
           const writes = useAI && designHere() && await writesPages(this.userId)
           // (a page is laid out again only from words it could be made of: length.mjs)
           const layout = useAI && designHere() && !does && readable(message) ? await designPages.layout(board, view?.pageId, selection).catch(() => null) : null
-          const answer = await wholeOrFree(() => conversation.preview({ principal, shareId, board, message, typed: design ? null : message, history, useAI, guest: () => isGuest(this.userId), id, design, paper: paperHere(this.connection), selection, view, model: useAI ? modelFor(shareId, 'canvas', this.userId) : null, files,
-            // the plan's own drawing, on a slate with nothing on it yet: another kind when the one it chose cannot be made (exec-chat.mjs)
-            instead: !board.nodes?.length && Boolean(message.trim()) && board.options?.startTalk?.drawBrief === message.trim(),
+          const first = await wholeOrFree(() => conversation.preview({ principal, shareId, board, message, typed: design ? null : message, history, useAI, guest: () => isGuest(this.userId), id, design, paper: paperHere(this.connection), selection, view, model: useAI ? modelFor(shareId, 'canvas', this.userId) : null, files,
+            // on a slate with nothing on it yet an infographic that cannot be planned is drawn another way: never words over an empty slate (exec-chat.mjs)
+            instead: !board.nodes?.length,
             picture: picture && !does, handed: (one) => !usual && (!files || Boolean(files.brief)) && Boolean(writes && servedHere(one, board)), actions: useAI && designHere() ? createDesignActions({ board, pageId: view?.pageId, selection, does, layout }) : null, told: card?.says ?? null }))
+          const answer = again ? await noSource.settled(first, { ...again, principal, shareId, board, id }) : first
           chosen = answer.picture === true
           // (the slate moved on meanwhile: what was made for it is not shown, and not counted)
           if (useAI && !chosen && !answer.reply && !answer.action && !await still(answer.writes)) throw changed()
@@ -973,7 +1007,9 @@ Meteor.methods(onSlates({
         if (!same) throw changed()
         return made
       }
-      const result = useAI ? await runAIAction(CANVAS_ASK_METER, kept) : await kept()
+      // (an infographic takes a while: its page asks meanwhile what it is at, canvasConversation.making)
+      if (useAI && infographicsHere() && asksInfographic(message)) { making.told = true; this.unblock?.() }
+      const result = useAI ? await hearingSteps((step) => { making.step = step }, () => runAIAction(CANVAS_ASK_METER, kept)).finally(() => { making.told = false }) : await kept()
       if (result.drawing) return result
       if (result.handed) {
         const run = await startDesign({ id, user: await Meteor.userAsync(), board, shareId, message, design: pagesContext(card?.design ?? designOf(result.handed), message, board, new Date(), history, files, paperHere(this.connection), selection), teamId: shownTeam(page), choose: view?.choose === true && designHere() })
@@ -1003,6 +1039,12 @@ Meteor.methods(onSlates({
       throw fail(error, { builder: board.library?.mode === 'build', design: design?.[0] ?? null })
     }
   })),
+
+  /** What the infographic this page waits for is at: { step: 'read' | 'facts' | 'plan' | 'draw' }, or null (none is being made here). */
+  'canvasConversation.making'(shareId) {
+    const making = this.connection?.slateboxMaking
+    return this.userId && making?.told && making.step && making.shareId === shareId ? { step: making.step } : null
+  },
 
   // The preview itself, once the page is there to show it (ui/components/shownPreview.js): it is marked as shown as it is sent, and
   // charged where it is (metering/unmade-limit.mjs), so nobody has one that counts as canceled. charged: the words that say

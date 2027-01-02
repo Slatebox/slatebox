@@ -2,7 +2,7 @@
 // picked), from content the caller planned itself, or in one step from a brief, text, pages or notes (planned first,
 // one agent request). On a slate it is placed beside what is there as agent edits people keep or discard (an agent's
 // save, or mode propose: the picker's "Use this one"); a person's save is one edit; without shareId it becomes a new
-// private slate. Numbers no source holds land only when the person said yes (approve).
+// private slate. A number no source holds is drawn with its mark, until the person said yes to it (approve).
 import { randomInt } from 'node:crypto'
 import { defineAction } from '../registry.mjs'
 import { problem } from '../errors.mjs'
@@ -11,10 +11,11 @@ import { placementOn, refuseOwnDrawing, unpausedSlate } from '../slate-import-co
 import { DEFAULT_FRAME, RECORD_MAX_CHARS } from '../../../imports/api/common/infographics/contract.mjs'
 import { withOwnGhosts } from '../../agents/suggestions.mjs'
 import { contentProblems } from '../../infographics/content.mjs'
-import { agentFacts, needsApproval, speaksForPerson, withApprovals, withoutApprovals } from '../../infographics/facts.mjs'
+import { agentFacts, speaksForPerson, withApprovals, withoutApprovals } from '../../infographics/facts.mjs'
+import { noSourceSaid, unsourcedIds } from '../../infographics/no-source.mjs'
 import { landOnNewSlate, landOnSlate, notesIn } from '../../infographics/land.mjs'
 import { hasSources, planFor } from './plan.mjs'
-import { TOOLSET, approveInput, askFor, configOf, contentInput, costOutput, frameInput, landing, layoutInput, run, sayingUncharged, serviceOf, shownWords, sourcesInput, themeInput } from './shared.mjs'
+import { TOOLSET, approveInput, configOf, contentInput, costOutput, frameInput, landing, layoutInput, run, sayingUncharged, serviceOf, shownWords, sourcesInput, themeInput } from './shared.mjs'
 
 // A slate's note ids are never used twice. The room of an open slate, and every page that joins it, remembers by id what an Undo
 // or a delete took away, so notes that came back under the same ids (ig-1-title ...) would be taken away again. A Keep in Ask
@@ -157,15 +158,11 @@ export default defineAction({
       variants = planned.plan.variants.map(({ variantId, styleId, layout, fixes }) => ({ variantId, styleId, layout, fixes }))
     }
     made.planId = planId
-    // the person's yes on numbers no source holds; without it they never land. An agent's own content carries no
-    // approval and no source the server read; an agent's approve list lands only as a suggestion the person keeps.
+    // the person's yes on numbers no source holds; without it each of them is drawn with its mark. An agent's own content carries
+    // no approval and no source the server read; an agent's approve list lands only as a suggestion the person keeps.
     const typed = input.content !== undefined
     const facts = typed && !person ? agentFacts(content.facts) : typed ? content.facts : withoutApprovals(content.facts)
     content = { ...content, facts: withApprovals(facts, input.approve) }
-    const waiting = needsApproval(content.facts)
-    if (waiting.length)
-      throw problem(409, 'needs_approval', `${waiting.length} ${waiting.length === 1 ? 'number has' : 'numbers have'} no source. Ask the person whether to use ${waiting.length === 1 ? 'it' : 'them'}, then pass the ids they accept as approve (or change the content).`, { details: { facts: askFor(content.facts, waiting), planId } })
-    if (planId) await service.plans.refused?.(planId, false)
     const picked = pickVariant(variants, input.variant)
     const look = { styleId: input.styleId || picked.styleId, layout: input.layout || picked.layout, frame: frame || DEFAULT_FRAME }
     const changedLook = look.styleId !== picked.styleId || look.layout !== picked.layout
@@ -187,7 +184,9 @@ export default defineAction({
     const said = landed.body.outcome === 'suggested'
       ? `Suggested "${content.title}" on the slate (${notes} notes) for people to keep or discard.`
       : landed.body.outcome === 'preview' ? `"${content.title}" would place ${notes} notes.` : `Made "${content.title}" (${notes} notes).`
-    const told = [said, leftOut, says, ...hidden.map((words) => `${words}, so this was made without ${/^1 note /.test(words) ? 'it' : 'them'}.`)].filter(Boolean).join(' ')
+    // (a page that holds what is made up, or lacks what only they know, says so itself: says)
+    const unsourced = unsourcedIds(content).length
+    const told = [said, unsourced ? noSourceSaid('drawn', { said: input.brief ?? input.text ?? content.title, page: content.lang }, unsourced) : '', leftOut, says, ...hidden.map((words) => `${words}, so this was made without ${/^1 note /.test(words) ? 'it' : 'them'}.`)].filter(Boolean).join(' ')
     const charged = ctx.mode === 'preview' ? await shownWords(service, planId) : ''
     return {
       status: landed.status,

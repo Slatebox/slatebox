@@ -8,7 +8,7 @@ import { FRAME_IDS, LAYOUTS, THEME_IDS } from '../../imports/api/common/infograp
 import { CONTENT_SCHEMA, KIND_DATA_SCHEMAS } from '../../imports/api/common/infographics/schema.mjs'
 import { promptText } from '../ai-control/prompts/index.mjs'
 import { KINDS_HELP } from '../ai-control/prompts/infographic.mjs'
-import { factRefs, pruneTo } from './content.mjs'
+import { factsOnPage, pruneTo } from './content.mjs'
 import { quoteHolds } from './facts.mjs'
 import { countsInWords } from '../methods/ai/answer-mode.mjs'
 import { kindNeeds, sectionForms, sharedParts } from './wire.mjs'
@@ -130,9 +130,8 @@ export function applyPatch(content, patch = {}, { instructions = '' } = {}) {
     if (at >= 0) next.facts[at] = fact
     else next.facts.push(fact)
   }
-  // only the facts the sections still draw stay on the sheet the infographic carries
-  const used = new Set(factRefs(next.sections).map((r) => r.fact))
-  next.facts = next.facts.filter((f) => used.has(f.id))
+  // only the facts the page still draws, or says with no source, stay on the sheet the infographic carries
+  next.facts = factsOnPage(next, next.facts)
   const look = {}
   for (const key of ['styleId', 'layout', 'frame']) if (patch[key]) look[key] = patch[key]
   if (Object.keys(look).length) all = true

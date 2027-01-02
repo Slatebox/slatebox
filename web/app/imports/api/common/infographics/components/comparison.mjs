@@ -3,7 +3,7 @@
 // on a tinted card.
 import { MIN_NOTE } from './geometry.mjs'
 import { defineKind } from './kind.mjs'
-import { contrast, factOf, flagChip, iconBadge, mix, needsOk, roundedShape, shapePart, textPart, typeOf, LAYER } from './parts.mjs'
+import { contrast, factOf, flagChip, flagged, flagRow, flagSize, iconBadge, mix, roundedShape, shapePart, textPart, typeOf, LAYER } from './parts.mjs'
 
 // What a mark means, drawn as a kit glyph in a tinted disc: a check, a cross, a half disc.
 const MARK_WORDS = Object.freeze({ yes: 'Yes', partial: 'Partly', no: 'No' })
@@ -97,6 +97,8 @@ export default defineKind('comparison', {
     let y = box.y + pad + headH + 6 * ctx.scale
     const rowTops = []
     const used = new Set()
+    // the marks that stand at the top of their row, with a chip under them
+    const chipped = new Set()
     rows.forEach((row, r) => {
       const l = textPart(ctx, { slot: 'rowlabel', index: r, role: 'label', text: row.label, style: label, color: ctx.ink, x: box.x, y, w: labelW - 12 })
       let h = Math.max(l.h, mark + 12 * ctx.scale)
@@ -109,8 +111,11 @@ export default defineKind('comparison', {
           const { text, from } = shows
           const t = textPart(ctx, { slot: 'cell', index, role: from === 'fact' ? 'stat' : 'body', text, style: from === 'fact' ? { ...cellText, weight: 800 } : cellText, color: ctx.ink, x: cx - cw / 2 + 6, y, w: cw - 12, align: 'center' })
           cells.push(t)
-          if (cell.value && needsOk(factOf(ctx, cell.value))) cells.push(...flagChip(ctx, { index, x: cx - 50 * ctx.scale, y: y + t.h - 6, sectionFill: ctx.cardFill }))
           h = Math.max(h, t.h)
+          if (cell.value && flagged(ctx, cell.value)) {
+            cells.push(...flagChip(ctx, { index, x: cx - flagSize(ctx, cw - 12).w / 2, y: y + t.h - 5, sectionFill: ctx.cardFill, maxW: cw - 12 }))
+            h = Math.max(h, t.h + flagRow(ctx, cw - 12))
+          }
         } else {
           const kind = MARK_WORDS[cell.mark] ? cell.mark : 'no'
           const color = markColor(ctx, kind, columns[c]?.highlight)
@@ -134,10 +139,16 @@ export default defineKind('comparison', {
             }
             cells.push(...glyph)
           }
+          // (what a mark claims may have no source either: its chip stands under it)
+          if (cell.value && flagged(ctx, cell.value)) {
+            cells.push(...flagChip(ctx, { index, x: cx - flagSize(ctx, cw - 12).w / 2, y: y + mark + 6, sectionFill: ctx.cardFill, maxW: cw - 12 }))
+            h = Math.max(h, mark + 6 + flagRow(ctx, cw - 12))
+            chipped.add(index)
+          }
         }
       })
       // Marks sit in the row's middle (a glyph keeps its place in its disc).
-      for (const p of cells) if (p.slot === 'mark' || p.slot === 'markbg') p.note.y += (h - mark) / 2
+      for (const p of cells) if ((p.slot === 'mark' || p.slot === 'markbg') && !chipped.has(p.index)) p.note.y += (h - mark) / 2
       parts.push(l, ...cells)
       rowTops.push(y)
       y += h + 6 * ctx.scale

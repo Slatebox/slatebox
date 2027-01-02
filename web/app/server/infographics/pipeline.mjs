@@ -23,6 +23,7 @@ import { BUDGET_WORDS, droppedWords, imageTokensOf, overWords, pngSize, runBudge
 import { checkFacts, factsRequest, FACTS_TOOL, needsApproval } from './facts.mjs'
 import { contentFrom, contentProblems, dropUnbackedProductClaims, dropUnsourcedClaims, headerCells, normalizeContent, PLAN_TOOL, planRequest, retryTurns, tidyComparisons, tidyTimelines, withIcons } from './content.mjs'
 import { comparisonAsk, countedLists, listOf, plainAsks, requestedCounts, sectionForCount } from './compare.mjs'
+import { atStep } from './steps.mjs'
 import { boxCheck, critiqueRequest, mergeFixes, readFixes, CRITIQUE_TOOL } from './check.mjs'
 import { applyPatch, editRequest, EDIT_TOOL } from './edit.mjs'
 import { gatherSources, sourceList } from './sources.mjs'
@@ -366,16 +367,20 @@ export async function planInfographic(context, input) {
   let sheet = { facts: [], checks: {}, dropped: [], gaps: [] }
   let content = input.content
   if (!content) {
+    atStep('read')
     ;({ sources, warnings } = await gatherSources(input, deps))
     if (!sources.length) fail(400, 'nothing_to_read', 'Say what the infographic is about, or give a page, a document or notes to make it from.')
+    atStep('facts')
     sheet = await factSheet(deps, principal, { brief: input.brief, sources, config, budget })
     if (sheet.says) warnings = [...warnings, sheet.says]
+    atStep('plan')
     content = await planContent(deps, principal, { brief: input.brief, facts: sheet.facts, config, budget })
   } else {
     const problems = contentProblems(content, { checkContent: deps.checkContent, maxSections: config.maxSections })
     if (problems.length) fail(422, 'invalid_content', 'That content cannot be laid out.', { problems: problems.slice(0, 12) })
     sheet = { ...sheet, facts: content.facts }
   }
+  atStep('draw')
   const seed = Number.isInteger(input.seed) ? input.seed : 1
   const base = { frame, origin: input.origin || { x: 0, y: 0 }, seed, ...(input.existingIds && { existingIds: input.existingIds }) }
   // every look must land as one engine plan (at most 50 operations): what is too big loses its least important parts

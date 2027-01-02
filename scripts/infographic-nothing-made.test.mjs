@@ -257,7 +257,7 @@ const ENDINGS = {
   'the plan cannot be used, twice': { run: (s) => { answers.plan_infographic = { title: 'T', keyMessage: 'K', sections: [{ id: 's', kind: 'stat', data: { items: [{ label: 'X', value: { fact: 'zz' } }] } }] }; return refuses(() => s.create(), (e) => assert.equal(e.code, 'plan_unusable')) } },
   'the plan comes back cut off, twice': { run: (s) => { answers.plan_infographic = { abort: true, shape: true }; return refuses(() => s.create(), (e) => { assert.equal(e.code, 'plan_incomplete'); assert.equal(asked.length, 3) }) } },
   'laying it out fails': { run: (s) => { s.service.compileVariants = () => { throw new Error('no layout') }; return refuses(() => s.create()) } },
-  'its numbers need a yes that never comes': { run: async (s) => { Object.assign(answers, { record_facts: GUESS, plan_infographic: GUESSED }); await refuses(() => s.create(), (e) => assert.equal(e.code, 'needs_approval')); await s.later(36) } },
+  'its numbers have no source: it is drawn with their marks': { made: true, run: async (s) => { Object.assign(answers, { record_facts: GUESS, plan_infographic: GUESSED }); await s.create(); await s.later(36) } },
   'the look cannot be drawn': { run: async (s) => { s.service.compile = () => { throw new Error('no look') }; await refuses(() => s.create()); await s.later(36) } },
   'the slate cannot be written': { run: async (s) => { s.wrong.before = Object.assign(new Error('changed'), { code: 'slate_changed' }); await refuses(() => s.create()); await s.later(36) } },
   'only planned, and never used': { seen: true, run: async (s) => { await s.act('infographics.plan', { brief: 'How our bakery bakes a croissant in 3 days' }); await s.later(36) } },
@@ -275,7 +275,7 @@ const ENDINGS = {
     await s.create({ variant: 'v2' })
     assert.equal(asked.length, calls) } },
   'refused, then landed on a second try': { made: true, run: async (s) => { s.wrong.before = lost(); await refuses(() => s.create()); s.wrong.before = null; await s.create() } },
-  'its numbers get their yes': { made: true, run: async (s) => { Object.assign(answers, { record_facts: GUESS, plan_infographic: GUESSED }); await refuses(() => s.create()); await s.create({ approve: ['f4'] }) } },
+  'its numbers get their yes': { made: true, run: async (s) => { Object.assign(answers, { record_facts: GUESS, plan_infographic: GUESSED }); await s.create({ mode: 'preview' }); await s.create({ approve: ['f4'] }) } },
 }
 
 /**
@@ -804,15 +804,17 @@ test('every ending of ours says what it did not cost and what to do next: laying
   }
 })
 
-test('a refusal keeps its status, its code and its details when it says that nothing was charged; a yes to numbers is no failure', async () => {
+test('a refusal keeps its status, its code and its details when it says that nothing was charged; numbers with no source are no failure', async () => {
   const s = await start(PAYERS.Pro)
   s.wrong.before = Object.assign(new Error('The slate changed.'), { status: 409, code: 'slate_changed', details: { revision: 7 } })
   const error = await said(() => s.create())
   assert.deepEqual([error.status, error.code, error.details], [409, 'slate_changed', { revision: 7 }])
-  // its numbers wait for a yes: nothing has ended yet
+  // its numbers have no source: it is drawn, with nothing to say about what was not charged
   const other = await start(PAYERS.Pro)
   Object.assign(answers, { record_facts: GUESS, plan_infographic: GUESSED })
-  assert.doesNotMatch((await said(() => other.create())).message, /didn't use|charged/)
+  const drawnNow = await other.create()
+  assert.equal(drawnNow.body.outcome, 'saved')
+  assert.doesNotMatch(drawnNow.body.message, /didn't use|charged/)
 })
 
 test('"Try again in a minute." is said only when that may help: not where the feature is off, or its model cannot do this', async () => {
@@ -1065,8 +1067,10 @@ test('content is the caller\'s own: only a request that names a plan uses it, an
   await s.later(36)
   assert.deepEqual(charged(), NOTHING)
   endedOnce('own balance', { discarded: true })
-  for (const input of [{ planId: 'p' }, { planId: 'p', title: 'Croissants' }, { planId: 'p', content, instructions: 'shorter' }])
+  for (const input of [{ planId: 'p', title: 'Croissants' }, { planId: 'p', instructions: 'shorter' }, { planId: 'p', content, instructions: 'shorter' }])
     await refuses(() => s.act('infographics.update', input), (e) => assert.equal(e.status, 400))
+  // alone it names a page the server keeps, and there is none by that name
+  await refuses(() => s.act('infographics.update', { planId: 'p' }), (e) => assert.deepEqual([e.status, e.code], [404, 'plan_expired']))
 })
 
 test('free previews stay off while what one shows can be sent back through the API and land unpaid', async () => {
@@ -1110,19 +1114,6 @@ test('Discard: what a preview holds is back at once, for its own person only, an
     assert.equal(await s.service.plans.discard('u1', made.planId), false)
     assert.deepEqual(charged(), paid, who)
   }
-})
-
-test('a number with no source, planned again in the same message: one plan waits, not one for each try', async () => {
-  const s = await start(PAYERS.guest)
-  Object.assign(answers, { record_facts: GUESS, plan_infographic: GUESSED })
-  await runAIAction({ ...CANVAS_ASK_METER, userId: 'u1' }, async () => {
-    await pay(100)
-    for (let i = 0; i < 3; i++) await refuses(() => s.create({ brief: `Croissants ${i}` }), (e) => assert.equal(e.code, 'needs_approval'))
-  })
-  assert.equal(charged().bills, 1)
-  await s.create({ brief: 'Croissants 2', approve: ['f4'] })
-  await s.later(36)
-  assert.equal(row(`user:u1:unmade:${DAY}`).unmade || 0, 0, 'and its yes makes it: no failure')
 })
 
 test('Ask Slatebox does not add "Try saying it another way." to words that say what to do next', async () => {
@@ -1312,7 +1303,7 @@ test('Ask Slatebox after six messages in a row that made no infographic: it says
   }
 })
 
-test('the program of the agent, refused before anything was asked, or for numbers with no source: words a person can act on', async (t) => {
+test('the program of the agent, refused before anything was asked, words a person can act on', async (t) => {
   const flag = process.env.SLATEBOX_INFOGRAPHICS
   process.env.SLATEBOX_INFOGRAPHICS = '1'
   t.after(() => { if (flag === undefined) delete process.env.SLATEBOX_INFOGRAPHICS; else process.env.SLATEBOX_INFOGRAPHICS = flag })
@@ -1322,7 +1313,6 @@ test('the program of the agent, refused before anything was asked, or for number
     [no({ disabled: true, abortMessage: 'This feature is turned off by your administrator.' }), /^This feature is turned off by your administrator\./, 1],
     [no({ unusable: true, abortMessage: 'The model chosen for this is gone. Choose another.' }), /^The model chosen for this is gone\. Choose another\./, 1],
     [no({ status: 422, abortMessage: 'Planner cannot call tools. Choose another model.' }), /^Planner cannot call tools\. Choose another model\./, 1],
-    [() => Object.assign(answers, { record_facts: GUESS, plan_infographic: GUESSED }), /^1 number has no source, so your slate is as it was\. Say where it comes from, or ask for it without that number\.$/, 3],
   ]) {
     const s = await start(PAYERS.guest)
     wrong(s)
@@ -1331,43 +1321,26 @@ test('the program of the agent, refused before anything was asked, or for number
     assert.doesNotMatch(turn.error.message, /another way|approve|couldn't make/)
     assert.equal(turn.error.said, true)
     assert.equal(turn.runs, runs, turn.error.message)
-    // nothing waits: the chat has no way to say yes to numbers with no source
     assert.equal(charged().bills, 0)
   }
 })
 
-test('a message that ends because numbers have no source gives its plan back at once, for each payer: one failure, nothing held', async (t) => {
+test('numbers with no source never end a message: one program draws them with their marks, for each payer, and one plan waits for Keep', async (t) => {
   const flag = process.env.SLATEBOX_INFOGRAPHICS
   process.env.SLATEBOX_INFOGRAPHICS = '1'
   t.after(() => { if (flag === undefined) delete process.env.SLATEBOX_INFOGRAPHICS; else process.env.SLATEBOX_INFOGRAPHICS = flag })
   const make = (brief) => `return await slatebox.infographics.create({"shareId":"board","brief":"${brief}"})`
-  const OWN = { message: 'Show how our bakery works, please', code: make('How our bakery bakes') }
-  const noSource = () => Object.assign(answers, { record_facts: GUESS, plan_infographic: GUESSED })
-  // a change in words that brings a number no source holds
-  const newNumber = () => { answers.edit_infographic = { summary: 'Layers', newFacts: [{ id: 'f9', text: 'Layers', display: '27 layers', value: 27 }], add: [{ id: 'n', kind: 'stat', data: { items: [{ label: 'Layers', value: { fact: 'f9' } }] } }] } }
-  const CHANGE = { message: 'Show the layers in it too, please', code: 'return await slatebox.infographics.update({"shareId":"board","instructions":"show the layers"})' }
-  for (const [ending, ask, wrong] of [
-    ['its own program', OWN, noSource],
-    ['a program that went on from it and then tripped', { ...OWN, trips: true }, noSource],
-    ['asked for in the message', { message: 'Make an infographic about how our bakery bakes a croissant in 3 days', code: make('How our bakery bakes a croissant') }, noSource],
-    ['it ran out of time first', { ...OWN, outOfTime: true }, noSource],
-    ['a change', CHANGE, newNumber],
+  for (const [ending, ask] of [
+    ['its own program', { message: 'Show how our bakery works, please', code: make('How our bakery bakes') }],
+    ['asked for in the message', { message: 'Make an infographic about how our bakery bakes a croissant in 3 days', code: make('How our bakery bakes a croissant') }],
   ]) for (const [who, payer] of Object.entries(PAYERS)) {
-    const label = `${who}, ${ending}`
-    const s = await start(payer)
-    if (ask === CHANGE) { await s.slates.deleteMany({}); await s.slates.insertOne(structuredClone(drawn)) }
-    wrong(s)
+    const label = `${who}, ${ending}`, s = await start(payer)
+    Object.assign(answers, { record_facts: GUESS, plan_infographic: GUESSED })
     const turn = await turnOf(s, ask)
-    if (turn.late) { await turn.late; for (let i = 0; i < 50; i++) await new Promise((resolve) => setImmediate(resolve)) }
-    assert.ok(turn.error, label)
-    if (!ask.trips && !ask.outOfTime) assert.equal(turn.error.code, 'needs_approval', label)
-    assert.deepEqual([charged().held, charged().bills], [0, 0], `${label}: nothing is held for it`)
-    const day = row(`user:u1:unmade:${DAY}`)
-    assert.deepEqual([day.unmade, day.unmadeRunning || 0], [1, 0], `${label}: one failure`)
-    // the call tick finds nothing more to do
-    const now = charged()
-    await s.later(36)
-    assert.deepEqual([charged(), row(`user:u1:unmade:${DAY}`).unmade], [now, 1], label)
+    assert.equal(turn.error, null, label)
+    assert.deepEqual([turn.runs, turn.shown.planIds.length, charged().bills], [1, 1, 1], label)
+    assert.match(turn.shown.tell, /One number on it has no source yet/, label)
+    assert.equal(row(`user:u1:unmade:${DAY}`)?.unmade || 0, 0, `${label}: no failure`)
   }
 })
 
@@ -1417,7 +1390,7 @@ test('an infographic drawn from the facts there are names the ones that are miss
   assert.equal(body.says, lacks); assert.ok(body.message.includes(lacks))
 })
 
-test('a number with no source that gets its yes in the same message is shown, and its plan waits to be kept', async (t) => {
+test('a number with no source is shown with its mark, and its plan waits to be kept', async (t) => {
   const flag = process.env.SLATEBOX_INFOGRAPHICS
   process.env.SLATEBOX_INFOGRAPHICS = '1'
   t.after(() => { if (flag === undefined) delete process.env.SLATEBOX_INFOGRAPHICS; else process.env.SLATEBOX_INFOGRAPHICS = flag })
@@ -1426,7 +1399,8 @@ test('a number with no source that gets its yes in the same message is shown, an
   const brief = 'How our bakery bakes a croissant in 3 days'
   const first = await turnOf(s, { message: `Make an infographic about ${brief}`, code: `return await slatebox.infographics.create(${JSON.stringify({ shareId: 'board', brief: `Make an infographic about ${brief}`, approve: ['f4'] })})` })
   assert.equal(first.error, null)
-  assert.equal(first.runs, 2)
+  assert.equal(first.runs, 1, 'drawn by the first call, with its mark')
+  assert.match(first.shown.tell, /One number on it has no source yet/)
   assert.equal(first.shown.planIds.length, 1)
   assert.equal(charged().bills, 1, 'the one shown')
   await s.act('infographics.create', { planId: first.shown.planIds[0], approve: ['f4'] })
@@ -1480,8 +1454,9 @@ test('Keep in Ask Slatebox saves what it showed, a change to an infographic too:
     Object.assign(answers, given)
     const turn = await turnOf(s, ask)
     assert.equal(turn.error, null, label)
-    // the numbers it says yes to are named before the person does
-    assert.equal(turn.shown.labels.some((line) => line === 'Uses a number with no source: 27 layers'), what.includes('no source'), label)
+    // the program's own yes is nobody's: the number is marked and the reply says so (the person's yes: infographic-always-drawn.test.mjs)
+    assert.ok(!turn.shown.labels.some((line) => /with no source/.test(line)), label)
+    assert.equal(/One number on it has no source yet/.test(turn.shown.tell ?? ''), what.includes('no source'), label)
     const calls = asked.length
     const was = (await s.slates.findOne({ shareId: 'board' })).revision
     const [saved] = await turn.keep()

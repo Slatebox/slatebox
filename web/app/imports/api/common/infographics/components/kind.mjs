@@ -1,6 +1,22 @@
 // The shape every section kind shares (owner AppA, A1): measure from layout, write-back from
 // bindings, centering in a taller box. See components/index.mjs for the SectionKind interface.
 import { KIND_DATA_SCHEMAS } from '../schema.mjs'
+import { flagChip, flagSize, flagWordsFor, needsOk } from './parts.mjs'
+
+const factsIn = (value, out = new Set()) => {
+  if (Array.isArray(value)) for (const one of value) factsIn(one, out)
+  else if (value && typeof value === 'object') {
+    if (typeof value.fact === 'string') out.add(value.fact)
+    for (const one of Object.values(value)) factsIn(one, out)
+  }
+  return out
+}
+/** What one chip says for a whole section: only where none of its numbers has a source, so it is true of each. → words or null */
+function forAll(data, ctx) {
+  if (ctx.flagOnce !== true) return null
+  const ids = [...factsIn(data)]
+  return ids.length > 1 && ids.every((id) => needsOk(ctx.facts?.get(id))) ? flagWordsFor(ids.length) : null
+}
 
 /** A copy of `data` with the string at `path` (array of keys) set to `text`. */
 export function setPath(data, path, text) {
@@ -35,7 +51,13 @@ export function shiftParts(parts, dx, dy) {
 export function defineKind(kind, { draw: drawParts, bindings, check = () => [], present = null, minW = 160 }) {
   // The height a section uses reaches the last word's line (a text note's padding aside).
   const draw = (data, box, ctx) => {
-    const out = drawParts(data, box, ctx)
+    const words = forAll(data, ctx)
+    const row = words ? flagSize(ctx, box.w, words).h + 8 : 0
+    const out = drawParts(data, row ? { ...box, y: box.y + row } : box, words ? { ...ctx, flags: false } : ctx)
+    if (words) {
+      out.parts.push(...flagChip(ctx, { index: 200, x: box.x, y: box.y, sectionFill: ctx.cardFill, maxW: box.w, words }))
+      out.height += row
+    }
     const bottom = Math.max(0, ...out.parts.map((p) => p.note.y + p.note.height - (p.note.preset === 'text' ? 7 : 0) - box.y))
     return { parts: out.parts, height: Math.max(out.height, bottom) }
   }
