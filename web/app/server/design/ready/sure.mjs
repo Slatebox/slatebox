@@ -78,7 +78,7 @@ const SMALL = new Set(('please pls hi hello hey can could would will i im need w
 // (the dash of a list is no part of what stands behind it)
 const ASKS = new Set('make create design draw write build need want like haz hazme crea necesito quiero faca crie preciso quero fais cree besoin veux mach erstelle brauche mochte'.split(' '))
 const linesOf = (words) => String(words ?? '').split(/\n+/).flatMap((line) => sentencesOf(line.trim().replace(/^[-–—•*]\s+/, ''))).filter((one) => /[\p{L}\d]/u.test(one))
-const PIECES = /(?:(?<!\s)\s+)?[,;:](?=\s|$)\s*|(?:(?<!\s)\s+)?[()]\s*|(?<!\s)\s+[–—-]\s+|[.!?…]+(?=\s|$)|(?<!\s)\s+(?=(?:and|but|then|y|pero|e|mas|et|mais|und|aber) (?:the|our|my|we|i|you|they|there|el|la|nuestr\p{L}*|o|a|noss\p{L}*|le|notre|nos|der|die|das|unser\p{L}*) )/iu
+const PIECES = /(?:(?<!\s)\s+)?[,;:](?=\s|$)\s*|(?:(?<!\s)\s+)?[()]\s*|(?<!\s)\s+[–—-]\s+|(?<![.!?…])[.!?…]+(?=\s|$)|(?<!\s)\s+(?=(?:and|but|then|y|pero|e|mas|et|mais|und|aber) (?:the|our|my|we|i|you|they|there|el|la|nuestr\p{L}*|o|a|noss\p{L}*|le|notre|nos|der|die|das|unser\p{L}*) )/iu
 const MARK = '\u0001'
 /** A sentence with the facts of the page taken out, piece by piece. */
 const piecesOf = (sentence, facts) => { let text = sentence; for (const fact of [...facts].sort((a, b) => b.length - a.length)) text = text.split(fact).join(` ${MARK} `); return text.replace(/(?<!\p{L})(?:at|a las|as|um) \d{1,2}(?::\d\d)?(?=\s*(?:[,;.]|$))/giu, ` ${MARK} `).split(PIECES).filter((piece) => piece?.trim()) }

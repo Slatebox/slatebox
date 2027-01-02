@@ -117,7 +117,7 @@ for (const [group, cases] of Object.entries(GROUPS))
   })
 
 test('what somebody types and the files they bring are read at once, whatever they begin with', async () => {
-  const MESSAGE = 6400, FILLS = [' ', '\u00a0', '\n', '\t ', 'a', '7', 'a ', 'a, ', '. ', '-', '@a', 'a.', '@', ':a@', '7@']
+  const MESSAGE = 6400, FILLS = [' ', '\u00a0', '\n', '\t ', 'a', '7', 'a ', 'a, ', '. ', '-', '@a', 'a.', '@', ':a@', '7@', '!', '…']
   const GREETINGS = ['hi', 'hello', 'hey', 'dear', 'good morning', 'hallo', 'buenos días', 'buongiorno', 'liebe', 'lieber', 'sehr geehrte', 'guten tag', 'hola', 'estimada', 'bonjour', 'cher', 'ciao']
   const READERS = [
     ['a message of one\'s own', SERVER + 'common/pasted.mjs', (m, text) => m.ownPart(text), ['', ...GREETINGS.map((word) => `${word} `), 'hi all ', 'hi team, ', 'subject: a\nhi '], MESSAGE],
