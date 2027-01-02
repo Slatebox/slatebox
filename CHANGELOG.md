@@ -65,6 +65,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **Sign in, on the start page.** app.slatebox.com/new has a Sign in link at the top right for everybody who is not signed in, and our
   mark at the top left leads to slatebox.com. What you had typed is in the box again when you press Create slate after signing in, for half
   an hour and on this device only.
+- **Save as video (MP4), where you look for it.** Beside Export, it is in the menu next to Present, in the presenter under More, and in
+  the presentation's settings where you publish it. The presentation pauses while you make the video.
 
 ## [2.103.0] - 2027-01-01
 

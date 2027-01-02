@@ -11,15 +11,16 @@ import { missing, openTimedPage, rowOf } from './lib/timed-page.mjs'
 
 const ui = (path) => JSON.stringify(fileURLToPath(new URL(`../web/app/imports/ui/components/presentations/${path}`, import.meta.url)))
 const ENTRY = `
-import { openVideo } from ${ui('video/open.jsx')}
+import { closeVideo, openVideo } from ${ui('video/open.jsx')}
 import { jobNow } from ${ui('video/job.mjs')}
 import { makeFilm, whatItMakes } from ${ui('video/make.mjs')}
 let row = null
 window.ask = (given, shape) => {
   row = given
   window.Meteor.callAsync = async (name) => (name === 'presentations.forPlayer' ? { presentations: [{ ...row, slateJSON: undefined }] } : name === 'presentations.getSound' ? window.sound ?? null : null)
-  return openVideo({ shareId: 'abc', title: row.name, slateJSON: row.slateJSON, shape })
+  return openVideo({ shareId: 'abc', title: row.name, slateJSON: row.slateJSON, shape, onClose: () => { window.gone = (window.gone ?? 0) + 1 } })
 }
+window.closeVideo = closeVideo
 window.job = () => { const { state, share, seconds, bytes, error } = jobNow(); return { state, share, seconds, bytes, error } }
 window.hosts = () => [...document.querySelectorAll('body > div')].filter((el) => el.style.contain === 'strict').length
 window.can = async (width, height) => whatItMakes({ width, height }, 30)
@@ -175,11 +176,29 @@ test('it goes on without its dialog, one at a time, and Stop leaves nothing', { 
   await tab.click('[data-video-make]')
   await tab.waitForSelector('[data-video-stop]')
   await tab.waitForSelector('[data-video-sheet]', { state: 'detached' })
+  assert.equal(await tab.evaluate(() => window.gone), 1, 'whoever asked knows the dialog has gone')
   assert.equal(await tab.evaluate((row) => window.ask(row, 'wide'), rowOf({ timetable: false })), false)
+  assert.equal(await tab.evaluate(() => window.gone), 1)
   await tab.click('[data-video-stop]')
   await tab.waitForFunction(() => window.job().state === 'idle')
   assert.equal(await tab.locator('[data-video-job]').count(), 0)
   assert.equal(await tab.evaluate(() => window.hosts()), 0)
+  await tab.close()
+})
+
+test('whoever asked hears once that the dialog has gone, by its own button or closed from outside', { skip, timeout: 120000 }, async () => {
+  const tab = await site.page(), gone = () => tab.evaluate(() => window.gone ?? 0)
+  await dialog(tab, 'wide')
+  assert.equal(await tab.textContent('#sb-video-title'), 'Save as video (MP4)')
+  assert.equal(await gone(), 0)
+  await tab.keyboard.press('Escape')
+  await tab.waitForSelector('[data-video-sheet]', { state: 'detached' })
+  assert.equal(await gone(), 1)
+  await dialog(tab, 'wide')
+  await tab.evaluate(() => window.closeVideo())
+  await tab.waitForSelector('[data-video-sheet]', { state: 'detached' })
+  await tab.evaluate(() => window.closeVideo())
+  assert.equal(await gone(), 2)
   await tab.close()
 })
 

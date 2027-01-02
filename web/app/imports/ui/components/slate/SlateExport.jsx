@@ -39,6 +39,7 @@ import { ONLY_HIDDEN, hiddenWords, shownOf, withoutHidden } from '../../common/h
 import { notesForFile } from '../../common/everyNote.mjs'
 import { contentBounds, deckPdfBytes, deckPptxBytes, drawableScale, drawnDataUrl, PNG_MAIL_BYTES, presentationSteps, saveFile, slatePdfBytes, smallerPngWords } from './slatePdf'
 import { stageCopy } from '../presentations/stageCopy.mjs'
+import { saveAsVideo } from '../presentations/saveAsVideo.mjs'
 import { copyTextLater } from '../../common/copyTextLater.mjs'
 import { slateToDiagram } from '../../../api/common/diagram-export/index.mjs'
 import { PPTX_MIME } from '../../../api/common/export-pptx.mjs'
@@ -284,11 +285,8 @@ export default function SlateExport({ onExport, slate: canvasSlate, editable = t
     if (busy || !engine()) return
     setBusy(true)
     try {
-      const { openVideo } = await import('../presentations/video/open.jsx')
-      if (openVideo({ shareId: slate?.shareId, title: slate?.options?.name || 'Presentation', slateJSON: stageCopy(engine()) })) setSlateOutput(null)
-      else msg('A video is being made. The next one can start when it is ready.')
-    } catch {
-      msg('The video maker could not be loaded. Check your connection, and try again.')
+      const why = await saveAsVideo({ engine: engine(), shareId: slate?.shareId, title: slate?.options?.name })
+      if (why) msg(why); else setSlateOutput(null)
     } finally {
       setBusy(false)
     }

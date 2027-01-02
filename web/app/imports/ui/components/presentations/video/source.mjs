@@ -22,13 +22,15 @@ export function musicFor(value) {
 }
 
 /**
- * shareId: the slate; slateJSON: as it is now, a string; call(name, input): a server method
+ * shareId: the slate; slateJSON: as it is now, a string; call(name, input): a server method; presentationId: the version on screen,
+ * if the presenter asks (else, and when it is gone, the newest one that plays)
  * → { deck, slateJSON, name, told, timetable, music } for openFilm, or { problem }
  */
-export async function videoOf({ shareId, slateJSON, title = '', call }) {
+export async function videoOf({ shareId, slateJSON, title = '', call, presentationId = null }) {
   const [{ playableDeck, saysItself }, { isStacked }] = await Promise.all([import('../presentationBake.mjs'), import('../presentationDrill.mjs')])
   const own = await call('presentations.forPlayer', { slateShareId: shareId, asPublished: false }).catch(() => null)
-  const row = (own?.presentations ?? []).find(plays) ?? await call('presentations.forPlayer', { slateShareId: shareId, asPublished: true }).then((got) => (plays(got?.presentation) ? got.presentation : null), () => null)
+  const mine = (own?.presentations ?? []).filter(plays)
+  const row = mine.find(({ _id }) => presentationId && _id === presentationId) ?? mine[0] ?? await call('presentations.forPlayer', { slateShareId: shareId, asPublished: true }).then((got) => (plays(got?.presentation) ? got.presentation : null), () => null)
   if (!row) return { problem: NO_DECK }
   let deck = null
   try { deck = playableDeck({ deck: row.deck ?? null, viewpoints: row.viewpoints, slateJSON }) } catch { deck = null }

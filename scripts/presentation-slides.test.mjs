@@ -277,7 +277,7 @@ test('the dialog: a Download list, a named region with one plain line, one row p
   const labelled = /aria-labelledby="([^"]+)"/.exec(sections[0])[1]
   assert.match(html, new RegExp(`<h3[^>]*id="${labelled}"[^>]*>Download</h3>`))
   assert.deepEqual([...html.matchAll(/data-export-row="([a-z]+)"/g)].map((m) => m[1]), ['png', 'svg', 'pdf', 'pptx', 'video', 'diagram'])
-  assert.deepEqual([...html.matchAll(/<h4[^>]*>([^<]+)<\/h4>/g)].map((m) => m[1]), ['PNG', 'SVG', 'PDF', 'PowerPoint', 'Video', 'Diagram tools'])
+  assert.deepEqual([...html.matchAll(/<h4[^>]*>([^<]+)<\/h4>/g)].map((m) => m[1]), ['PNG', 'SVG', 'PDF', 'PowerPoint', 'Save as video (MP4)', 'Diagram tools'])
   const words = text(html)
   for (const said of ['A picture of the whole slate, at 2x.', 'Sharp at any size, for the web or to edit in a design tool.', 'The whole slate on one Letter page.', '6 slides with your speaker notes.', 'For draw.io, Excalidraw or Mermaid.'])
     assert.ok(words.includes(said), said)

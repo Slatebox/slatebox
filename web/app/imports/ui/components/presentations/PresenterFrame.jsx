@@ -9,6 +9,7 @@ import useCanvasTheme from '../../common/useCanvasTheme'
 import { presentersOnScreen } from '../../jotai/atoms'
 import { CANVAS, canvasMode } from '../../common/canvasTheme.mjs'
 import { plainBackground } from '../../../api/common/svg-values.mjs'
+import { PRESENTER_ESCAPE } from './presenterEscape.mjs'
 
 /**
  * The presenter's frame: the whole screen. It asks the browser for full screen (the Fullscreen
@@ -31,8 +32,7 @@ const covering = (surface) => ({
   ...(surface && { '&::before': { content: '""', position: 'absolute', inset: 0, zIndex: -1, background: surface } }),
 })
 
-/** Told when leaving the browser's full screen would end the presentation: whatever is open over the stage may take it. */
-export const PRESENTER_ESCAPE = 'slatebox:presenter-escape'
+export { PRESENTER_ESCAPE }
 
 export default function PresenterFrame({ open, label = 'Presentation', title, status, exitLabel = 'Exit presentation', onExit,
   keepOutOfFullScreen = false, escapeExits = true, background, error, immersive = false, ownInk = false, children }) {

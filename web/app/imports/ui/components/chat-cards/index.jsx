@@ -44,7 +44,7 @@ CutOutCard.what = 'Cut out'
 
 // The presentation as a video: its own chunk too, and the maker behind it only on its press.
 const VideoCard = lazy(() => import('./VideoCard'))
-VideoCard.what = 'Make a video'
+VideoCard.what = 'Save as video (MP4)'
 
 // A page of a design checked, or its file (the design studio): their own chunk.
 const DesignCheckCard = lazy(() => import('../design/PageCards').then((m) => ({ default: m.DesignCheckCard })))

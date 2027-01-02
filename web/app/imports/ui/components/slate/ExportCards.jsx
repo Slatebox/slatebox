@@ -29,6 +29,7 @@ import Typography from '@mui/material/Typography'
 import ArrowDropDownIcon from '@mui/icons-material/ArrowDropDown'
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
 import MoreHorizIcon from '@mui/icons-material/MoreHoriz'
+import { SAVE_VIDEO } from '../presentations/saveAsVideo.mjs'
 import ExportCard from './ExportCard.jsx'
 import { fontsAwaitedWords } from '../../common/slateLetters.mjs'
 
@@ -209,7 +210,7 @@ export default function ExportCards({
                 ]}>Download</MenuButton>
                 : download('PowerPoint', { 'data-export-pptx': '' }, onEditablePptx)}
             </Row>
-            <Row id="video" name="Video" about={about.video} busy={busy}>
+            <Row id="video" name={SAVE_VIDEO} about={about.video} busy={busy}>
               <Button variant="outlined" color="secondary" size="small" disableElevation disabled={busy || !hasDeck} data-export-video="" onClick={onVideo} sx={{ minWidth: 112 }}>Make video</Button>
             </Row>
             <Row id="diagram" name="Diagram tools" about={about.diagram} busy={busy}>

@@ -1,4 +1,4 @@
-// Make a video: its shape, a small preview that is the film itself (the same canvas the file is made from), sound and the closing
+// Save as video (MP4): its shape, a small preview that is the film itself (the same canvas the file is made from), sound and the closing
 // picture on or off, and one button. Making goes on in the chip (VideoChip.jsx) after this has closed.
 import React, { useEffect, useRef, useState } from 'react'
 import Alert from '@mui/material/Alert'
@@ -24,6 +24,7 @@ import { COVERED, FPS, SHAPES, TOO_LONG, TOO_MANY, sizeOf } from './plan.mjs'
 import { openFilm, soundOf, Stopped, whatItMakes } from './make.mjs'
 import { turn } from './sound.mjs'
 import { TO_TAKE } from './source.mjs'
+import { SAVE_VIDEO } from '../saveAsVideo.mjs'
 import { NO_SOUND, sizeWords, whyNoVideo } from './support.mjs'
 
 /** How high the preview is, on a phone and on anything wider. */
@@ -216,7 +217,7 @@ export default function VideoSheet({ source, shape: asked = 'wide', nameFor = ()
   return (
     <Dialog open onClose={onClose} maxWidth={stopped && !long ? 'sm' : 'md'} fullWidth aria-labelledby="sb-video-title" data-video-sheet="">
       <DialogTitle id="sb-video-title" sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', pr: 1.5, pb: 1 }}>
-        Make a video
+        {SAVE_VIDEO}
         <IconButton aria-label="Close" onClick={onClose}><CloseIcon /></IconButton>
       </DialogTitle>
       <DialogContent sx={{ display: 'grid', gap: 1.5, pb: 1 }}>

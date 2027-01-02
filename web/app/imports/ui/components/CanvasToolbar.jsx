@@ -48,6 +48,7 @@ import CastIcon from '@mui/icons-material/Cast'
 import GroupAdd from '@mui/icons-material/GroupAdd'
 import Save from '@mui/icons-material/Save'
 import Login from '@mui/icons-material/Login'
+import MovieOutlined from '@mui/icons-material/MovieOutlined'
 import SettingsOutlined from '@mui/icons-material/SettingsOutlined'
 import VerifiedOutlined from '@mui/icons-material/VerifiedOutlined'
 import UploadFile from '@mui/icons-material/UploadFile'
@@ -76,6 +77,7 @@ import { originCredit } from './library/libraryCopy.mjs'
 import confirmService from '../common/confirm'
 import { builderHeaderSlot, chatAskAtom, collaborationUsers, connectAgentOpen, conversationArrival, conversationAvailable, conversationOpen, exportFormatAsked, globalMessage, huddleVisitorHidden, importDiagramDialog, isPresentOpen, mermaidDialog, presentersOnScreen, shareDialogAsk, signOffDialog, slateDrawnFor, slateOutputOpen, slateRoom } from '../jotai/atoms'
 import { toggledConversation } from '../../api/common/conversation-toggle.mjs'
+import { SAVE_VIDEO, saveAsVideo } from './presentations/saveAsVideo.mjs'
 import { PRESENT_LINK_WAIT_MS, presentedBoards } from './presentations/workshopScenes.mjs'
 import usePhoneView from '../common/usePhoneView'
 import { PHONE_MORE_TOOLS, openMadeSlateEditing } from '../common/phoneView.mjs'
@@ -490,6 +492,11 @@ export default function CanvasToolbar({ slate, title: appTitle, privacy: appPriv
     setRoomAdopted(liveRoom)
     setRoomOpen(true)
   }, [presenting, roomOpen, liveRoom])
+  // The presentation as a video, from beside Present too: whoever has Export has it, and a guest is asked to save first, as there.
+  const saveVideo = async () => {
+    if (guest) { onOutput('export'); return }
+    setTold(await saveAsVideo({ shareId: route, title: slate?.options?.name }))
+  }
   const presentItems = [
     { key: 'here', label: 'Present on this screen', icon: <PlayArrow />, run: startPresentation },
     live.canStart && { key: 'everyone', label: 'Present to everyone here',
@@ -499,6 +506,7 @@ export default function CanvasToolbar({ slate, title: appTitle, privacy: appPriv
     rooms && { key: 'join', label: 'Let people join', hint: 'A QR code and a short code people answer with from their phones',
       icon: <QrCode2 />, run: () => setRoomOpen(true), off: roomOpen ? WAITS.roomOpen : null },
     rooms && { key: 'ask-room', label: 'Ask the room', hint: 'Make a step a poll, rating or pace check', icon: <Poll />, run: () => setAskRoomOpen(true) },
+    manage && slate && { key: 'video', label: SAVE_VIDEO, icon: <MovieOutlined />, run: saveVideo },
     ...walkthroughs.items.filter((item) => desk || item.key !== 'walkthrough'),
     ...(desk ? placeItems.items : []),
   ].filter(Boolean)

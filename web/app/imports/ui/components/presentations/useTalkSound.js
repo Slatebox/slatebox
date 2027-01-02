@@ -22,6 +22,7 @@ const asks = (projectKey) => (name, input, idempotencyKey) => Meteor.callAsync(n
  *     { sound, heard, busy, making, say, canEdit, toggle(), change(change), describe({ describe } | { vibe }), tryOut(id), playing,
  *       wanted, suggest(words), open(), bank, readBank(), tryMusic(piece), fetching }
  * bank: the music there is to choose from, once readBank was asked for it (null before, false when it could not be read).
+ * hush({ remember: false }), play(sound): quiet for a while, and on again, which this browser does not take for a choice.
  * tryMusic: a few seconds of one of them; playing is then `music:<id>`, and while it is on the way fetching is.
  * making: a piece is being made, here or by somebody else. Everything but asking for another goes on meanwhile.
  * listen: Play was pressed, which is a press for the sound too: it is heard, unless this person muted this slate here before.
@@ -224,5 +225,5 @@ export default function useTalkSound({ shareId: slate, library = null, address =
   }, [on, toggle])
 
   const step = useCallback((index, count) => talk.current?.step(index, count), [])
-  return { hooks: on ? hooks : null, step, listen, talk: on && sound ? { sound, heard, busy, making: making || Boolean(sound.making), say, canEdit, toggle, change, describe, tryOut, playing, wanted, suggest, open, bank, readBank, tryMusic, fetching } : null }
+  return { hooks: on ? hooks : null, step, listen, talk: on && sound ? { sound, heard, busy, making: making || Boolean(sound.making), say, canEdit, toggle, hush, play, change, describe, tryOut, playing, wanted, suggest, open, bank, readBank, tryMusic, fetching } : null }
 }

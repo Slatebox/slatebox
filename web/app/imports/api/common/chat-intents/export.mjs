@@ -10,7 +10,7 @@
 //   "the selected notes as a PNG", "a PDF on A2"
 //       -> the same card, on that kind of the file (askedOf): the Export dialog's own kinds; a kind the file does not
 //          come in ("an editable PDF") is said on the card, never dropped (unmetKinds)
-//   "make a TikTok of this", "download as MP4" -> the Video card (opens Make a video, in the shape the words ask for)
+//   "make a TikTok of this", "download as MP4" -> the Video card (opens Save as video (MP4), in the shape the words ask for)
 //   "give me the Mermaid" -> the Mermaid card (the text, Copy, Download)
 //   "make an embed", "embed code" -> the Embed card (the code, Copy; says so when the slate is private)
 // Where a slate is saved to is never a vendor list here: the words after "to" go to the Save to card,

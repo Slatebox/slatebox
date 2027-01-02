@@ -1,8 +1,10 @@
 # A presentation as a video
 
-**Export > Video** (or "make a TikTok of this" in Ask Slatebox) makes an MP4 of a slate's presentation: wide (16:9), tall (9:16) or
-square, 1080 lines, 30 pictures a second, H.264 and AAC. It is made in the person's own browser. Nothing is uploaded, no server
-works for it, and it costs nothing.
+**Save as video (MP4)** is in the menu beside **Present**, in **Export**, in the presenter behind **More presenter options**, and in
+the presentation's settings where you publish it. "Make a TikTok of this" in Ask Slatebox opens it too.
+
+It makes an MP4 of a slate's presentation: wide (16:9), tall (9:16) or square, 1080 lines, 30 pictures a second, H.264 and AAC. It is
+made in the person's own browser. Nothing is uploaded, no server works for it, and it costs nothing.
 
 ## How it is made
 

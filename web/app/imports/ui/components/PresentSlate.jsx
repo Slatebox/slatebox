@@ -15,6 +15,7 @@ import IconButton from '@mui/material/IconButton'
 import Typography from '@mui/material/Typography'
 import SvgIcon from '@mui/material/SvgIcon'
 import Grid from '@mui/material/Grid2'
+import MovieOutlined from '@mui/icons-material/MovieOutlined'
 import PublishIcon from '@mui/icons-material/Publish'
 import SettingsIcon from '@mui/icons-material/Settings'
 import AutoFixHighIcon from '@mui/icons-material/AutoFixHigh'
@@ -97,6 +98,8 @@ import { solidsHere } from '../../api/common/solids/flag.mjs'
 import { viewKey } from '../../api/common/solids/keys.mjs'
 import { ANGLE_AND_LIGHT, AngleButton, BOARD_2D, LiftOptions, NO_STEP, ONE_STEP, REFINE_3D, StepSwitch, WholeTalkOffer, boardSteps, liftState, simple2D } from './presentations/LiftButton'
 import { NOT_SAVED, NOT_SAVED_YET } from './presentations/SceneSaved'
+import { PRESENTER_ESCAPE } from './presentations/presenterEscape.mjs'
+import { SAVE_VIDEO, closeVideoDialog, saveAsVideo } from './presentations/saveAsVideo.mjs'
 import { drawsSolids, flatWords } from './presentations/liftLoader.mjs'
 import useSceneEdits from './presentations/useSceneEdits'
 import { asKeptThere, namedAsKept, saveCarried } from './presentations/otherDeck.mjs'
@@ -1348,9 +1351,52 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
     }
     return askSteps({ [kind]: { step, nodeIds, look, ...(lift && { lift }) } }, kind === 'make' ? 'The step is added.' : 'The step shows these notes now.')
   }
+  // "Save as video (MP4)", for whoever may export the slate: the presentation stops and is quiet while the dialog is open, no key
+  // reaches it, and it stands where it was when the dialog has gone. What is filmed is the version on screen, as Publish takes it.
+  const filmed = authoring && !Meteor.user()?.isAnonymous
+  const [filming, setFilming] = useState(false)
+  const talkNow = useRef(null)
+  talkNow.current = talkSound
+  const saveVideo = async () => {
+    const heard = talkSound?.heard
+    setMoreAnchorEl(null)
+    handleSettingsClose()
+    setFilming(true)
+    setCurPresentation((prev) => ({ ...prev, isPlaying: false }))
+    if (heard) talkSound.hush({ remember: false })
+    const over = () => {
+      setFilming(false)
+      if (heard && talkNow.current?.sound.on) void talkNow.current.play(talkNow.current.sound, { quiet: true })
+    }
+    let why = ''
+    try {
+      // (a talk whose plan did not come has no saved copy yet: it is made first)
+      if (presentationId ? edits.failed && !await edits.again() : copyOf.current && !await saveCopy()) why = NOT_SAVED
+      else {
+        await edits.done()
+        const own = await keepOwn()
+        sayKept(own)
+        why = await saveAsVideo({ engine: slate?.v2 ?? slate, shareId: slate?.shareId, title: slate?.options?.name, presentationId: own.presentationId, onClose: over })
+      }
+    } catch (error) { why = error?.reason || NOT_SAVED }
+    if (why) { over(); sayLift(why) }
+  }
+  useEffect(() => {
+    if (!filming) return undefined
+    const key = (event) => event.stopPropagation() // (the presenter listens on the window: presentations/BasePresent.jsx, useTalkSound)
+    const leaves = (event) => { event.preventDefault(); void closeVideoDialog() }
+    document.addEventListener('keydown', key)
+    document.addEventListener(PRESENTER_ESCAPE, leaves)
+    return () => { document.removeEventListener('keydown', key); document.removeEventListener(PRESENTER_ESCAPE, leaves) }
+  }, [filming])
+  /** The quiet line to it: in the sheet behind More, and in the settings under what they say of publishing. */
+  const videoLine = (where) => filmed && (
+    <Button color="inherit" size="small" data-present-video={where} disabled={planning} onClick={() => void saveVideo()}
+      startIcon={<MovieOutlined />} sx={{ mt: 1, minHeight: 44, justifyContent: 'flex-start', fontWeight: 600 }}>{SAVE_VIDEO}</Button>
+  )
   // Shift+2 and Shift+3, as on the canvas
   const pressSide = useRef(null)
-  pressSide.current = lifting && authoring && !planning && !meanwhile ? (to) => {
+  pressSide.current = lifting && authoring && !planning && !meanwhile && !filming ? (to) => {
     if (noStep) { sayLift(`${NO_STEP}.`); return }
     if ((to === '3d') !== (liftsNow.here && !liftDark && Boolean(curPresentation.deckLook))) void handleLiftAsk({ want: to === '3d' ? 'on' : 'off', step: lifts.step, quiet: true })
   } : null
@@ -2243,6 +2289,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
             disabled={!presentationId || planning} disabledReason={!presentationId ? 'Make the presentation first.' : ''} />
         </Box>
       )}
+      {videoLine('settings')}
     </Box>
   )
 
@@ -2863,6 +2910,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
           )}
           {deckTools({ publish: Boolean(liveDeck) || !roomPublish, sheet: true })}
         </Box>
+        {videoLine('more')}
         {photosSaid && <Typography variant="caption" component="p" data-photos-not-shown="" sx={{ opacity: 0.85, mt: 1, mx: 0.5, lineHeight: 1.35 }}>{photosSaid}</Typography>}
         {lifting && liveDeck && <LiftOptions state={liftsNow} more={more3D} disabled={planning} onAsk={handleLiftAsk} onSteps={authoring ? () => { setMoreAnchorEl(null); setScenesOpen('list') } : null} />}
       </Popover>

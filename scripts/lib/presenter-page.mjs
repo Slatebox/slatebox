@@ -77,5 +77,5 @@ export async function present({ canAuthor = true, workshop = null, notes = nodes
   const close = async () => { if (open.delete(close)) await act(async () => root.unmount()) }
   open.add(close)
   globalThis.__goTo = (currentView) => store.set(currentPresentation, (was) => ({ ...was, currentView }))
-  return { now, at: (currentView) => act(async () => { store.set(currentPresentation, (was) => ({ ...was, currentView })) }), close }
+  return { now, set: (change) => store.set(currentPresentation, change), at: (currentView) => act(async () => { store.set(currentPresentation, (was) => ({ ...was, currentView })) }), close }
 }
