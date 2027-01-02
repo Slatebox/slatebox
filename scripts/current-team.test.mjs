@@ -169,7 +169,7 @@ const PLACES = [
       'actions/slate-copy.mjs': 'copyDocument',
       'create-slate-api.mjs': 'create',
       'learn/course-publish.mjs': 'courseSlateDoc publish',
-      'methods/canvas-conversation.js': 'drawForDesign drawFor designDrawings.keep put',
+      'methods/canvas-conversation.js': 'drawnFor designDrawings.keep put',
       'methods/creative-slates.js': 'creativeSlates.create',
       'methods/draw-link.js': 'keep',
       'methods/native-slate-save.mjs': 'saveNativeSlate',

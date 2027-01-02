@@ -115,7 +115,8 @@ export function cleanArt(art) {
  * → { requestId, candidates: [{ candidateId, title, svg, width, height, viewBox, kind?, tokens?, fit?, parts?, source?, words? }], cached, charged }
  */
 export async function generateDrawings({ principal, describe, look, colors, change, fresh = false, tries = false, take: takeNumber = 0, art: asked = null, words = null }, deps) {
-  if (!principal?.userId || principal.isAnonymous) throw new ShapeProblem('sign_in', 'Sign in to describe a drawing.', 401)
+  // a guest's only where the caller asked their free agent requests first (the chat: methods/no-agent.js noGuestPicture)
+  if (!principal?.userId || (principal.isAnonymous && principal.allowanceAsked !== true)) throw new ShapeProblem('sign_in', 'Sign in to describe a drawing.', 401)
   if (tries && deps.allowTries !== true) throw new ShapeProblem('not_allowed', 'This server does not answer unchecked tries.', 403)
   const text = cleanDrawingDescribe(describe)
   if (!text) throw new ShapeProblem('invalid_request', `Describe the drawing in 1 to ${MAX_DRAWING_DESCRIBE} characters.`)

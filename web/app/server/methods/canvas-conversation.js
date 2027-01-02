@@ -66,7 +66,7 @@ import { markNothingMade, paidWhenWhole, runAIAction, secondTry } from '../meter
 import { onSlates } from '../teams/working-on.mjs'
 import { CANVAS_ASK_METER } from '../metering/canvas-ask.mjs'
 import { canStartAI } from '../metering/meteor'
-import { noAgentFor } from './no-agent'
+import { noAgentFor, noGuestPicture } from './no-agent'
 import { withHeldFiles } from './ai/held-file.mjs'
 import { asMeteorError, filesOfMessage, filesRefusal, messageFiles } from '../chat-files/meteor'
 import { ChatFileError } from '../chat-files/kinds.mjs'
@@ -275,8 +275,10 @@ function designTurn(board, message, selection, view, chosen = false) {
 const drawingTurn = (board, message, selection, view, chosen) => (drawingsHere() ? designTurn(board, message, selection, view, chosen) : null)
 
 const MOST_TAKES = 6
+// (a guest's is drawn here only once noGuestPicture let them: everywhere else a drawing needs an account, drawing-core.mjs)
+const drawnFor = (user) => ({ userId: user._id, teamId: user.orgId ?? null, isAnonymous: Boolean(user.isAnonymous), ...(user.isAnonymous && { allowanceAsked: true }) })
 async function drawForDesign(user, { describe, change, colors, design: { asked, from, noteId, pageId } }, fresh, take) {
-  const { candidates } = await deps.shapes.draw({ userId: user._id, teamId: user.orgId ?? null, isAnonymous: false }, {
+  const { candidates } = await deps.shapes.draw(drawnFor(user), {
     describe, fresh, take, ...(asked ? { art: asked.art, words: asked.words, ...(asked.change && { change: asked.change }) } : { colors, ...(from && { change: from.svg }) }),
   })
   return { candidates, change, design: { noteId, pageId } }
@@ -285,7 +287,7 @@ async function drawFor(user, wanted, fresh, take = 0) {
   if (wanted.design && deps.shapes) return drawForDesign(user, wanted, fresh, take)
   const { describe, change, colors } = wanted
   if (!deps.shapes) throw new Meteor.Error('unavailable', 'Drawings are not available on this server.')
-  const { candidates } = await deps.shapes.draw({ userId: user._id, teamId: user.orgId ?? null, isAnonymous: false }, {
+  const { candidates } = await deps.shapes.draw(drawnFor(user), {
     describe, colors, fresh, take, ...(change && { change: change.svg }),
   })
   return { candidates, change: change && { noteId: change.noteId } }
@@ -293,9 +295,10 @@ async function drawFor(user, wanted, fresh, take = 0) {
 
 // Whether a picture can be made for this person now: the agent is offered one only then, so nobody pays for a turn that
 // chooses what cannot be had. The same reasons drawnPreview, the meter and the hourly limit refuse one for.
-async function canDraw(userId) {
+async function canDraw(userId, shareId) {
   const user = await Meteor.userAsync()
-  if (!deps.shapes || !user || user.isAnonymous || await surfaceOffFor({ feature: 'shape', userId, probe: true })) return false
+  if (!deps.shapes || !user || await surfaceOffFor({ feature: 'shape', userId, probe: true })) return false
+  if (user.isAnonymous && await noGuestPicture(user, shareId)) return false
   const model = await resolveRequestConnection({ feature: 'shape', request: {}, userId }).catch(() => null)
   return Boolean(model?.connection && !model.gap && !model.error) && await canStartAI(user, 'shape') && deps.shapes.roomToDraw({ userId })
 }
@@ -303,9 +306,11 @@ async function canDraw(userId) {
 // The picture drawn and previewed: what the page shows, and what Keep, another take and a change go on from.
 async function drawnPreview(call, { shareId, board, base, id, principal, message, wanted, still }) {
   const user = await Meteor.userAsync()
-  if (!user || user.isAnonymous) throw new Meteor.Error('guest', GUEST_AGENT_REASON)
+  if (!user) throw new Meteor.Error('guest', GUEST_AGENT_REASON)
   const off = await surfaceOffFor({ feature: 'shape', userId: call.userId })
   if (off) throw new Meteor.Error('draft-unavailable', off.message)
+  const refused = user.isAnonymous ? await noGuestPicture(user, shareId) : null
+  if (refused) throw refused
   // the same words again want another take, not the one just shown
   const last = call.connection.slateboxLastDrawing
   const again = last?.uid === call.userId && last.message === message
@@ -438,9 +443,11 @@ const asShown = new WeakMap() // a drawing that waits → the same as it was bef
 async function redrawn(call, { board, shareId, p, change }) {
   const current = () => call.connection.slateboxCanvasPreview === p && !p.kept && p.until >= Date.now()
   const user = await Meteor.userAsync()
-  if (!user || user.isAnonymous) throw new Meteor.Error('guest', GUEST_AGENT_REASON)
+  if (!user) throw new Meteor.Error('guest', GUEST_AGENT_REASON)
   const off = await surfaceOffFor({ feature: 'shape', userId: call.userId })
   if (off) throw new Meteor.Error('draft-unavailable', off.message)
+  const refused = user.isAnonymous ? await noGuestPicture(user, shareId) : null
+  if (refused) throw refused
   p.drawing = true
   try {
     const shownNow = p.drawn.candidates.find((candidate) => candidate.candidateId === p.picked)
@@ -692,8 +699,8 @@ async function put(call, { shareId, board, id, p, design = null, fence = null })
   p.kept = true
   // what is on the slate is the person's to use again, on any slate (drawings.list)
   if (p.drawn?.design && p.picked) {
-    const user = await Meteor.users.findOneAsync({ _id: call.userId }, { fields: { orgId: 1 } })
-    await deps.shapes.keepDrawing({ userId: call.userId, teamId: user?.orgId ?? null }, p.picked).catch(() => {})
+    const user = await Meteor.users.findOneAsync({ _id: call.userId }, { fields: { orgId: 1, isAnonymous: 1 } })
+    if (!user?.isAnonymous) await deps.shapes.keepDrawing({ userId: call.userId, teamId: user?.orgId ?? null }, p.picked).catch(() => {})
   }
   // A workshop drawn beside new notes stays where it was: its place, as it was drawn at the
   // preview, is recorded once the notes are saved.
@@ -934,7 +941,7 @@ Meteor.methods(onSlates({
     const off = useAI ? await surfaceOffFor({ feature: 'canvas', userId: this.userId }) : null
     if (off) throw new Meteor.Error('draft-unavailable', off.message)
     // asked before the turn is paid for, and only when the words leave it open
-    const picture = useAI && read === 'unsure' && await canDraw(this.userId)
+    const picture = useAI && read === 'unsure' && await canDraw(this.userId, shareId)
     // one place among today's drafts for this message, whichever way below makes it
     let placeTaken = false
     const draftPlace = async (take = takeCanvasDraftSlot) => {

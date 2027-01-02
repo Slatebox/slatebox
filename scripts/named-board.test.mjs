@@ -87,7 +87,7 @@ const realFetch = globalThis.fetch
 globalThis.fetch = async (url) => { throw new Error(`no network in this test (${String(url).slice(0, 80)})`) }
 test.after(() => { globalThis.fetch = realFetch })
 meteor.mock('server/cloud-lock-meteor', { cloudOn: () => false, paymentsOn: () => false, requireCloudLicense() {} })
-meteor.mock('server/methods/no-agent', { noAgentFor: async () => ({ error: 'ai-unavailable', reason: 'The agent is not available just now.' }) })
+meteor.mock('server/methods/no-agent', { noGuestPicture: async () => null, noAgentFor: async () => ({ error: 'ai-unavailable', reason: 'The agent is not available just now.' }) })
 await import('../web/app/server/main.js').catch(() => {})
 await import('../web/app/server/methods/canvas-conversation.js')
 await import('../web/app/server/methods/native-conversation.js')

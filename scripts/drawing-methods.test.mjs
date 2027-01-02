@@ -15,6 +15,8 @@ import { keptReply } from '../web/app/imports/api/common/chat-words.mjs'
 import { previewArtwork, previewHeading, previewShownLine } from '../web/app/imports/api/common/conversation-preview.mjs'
 import { previewAnswer } from '../web/app/imports/api/common/voice-answers.mjs'
 import { DRAWINGS_OFF } from '../web/app/imports/api/common/design/parts.mjs'
+import { CLASS_SLATE_MAKING_WORDS, refusalCode } from '../web/app/server/classroom/outside-search.mjs'
+import * as refusalPay from '../web/app/server/metering/refusal-pay.mjs'
 import { heldPreviews } from './fakes/held-previews.mjs'
 import { makeExecWorld } from './exec-test-world.mjs'
 
@@ -31,12 +33,14 @@ const nothing = new Proxy(function () {}, { get: (_t, key) => (key === 'then' ? 
 class MeteorError extends Error { constructor(error, reason, details) { super(reason || error); Object.assign(this, { error, reason, details }) } }
 
 const world = makeExecWorld({ rateLimits: { perToken: 1000, perAccount: 1000, windowSeconds: 60 } })
-const said = { canGenerate: true, meter: null, user: null, asked: [], request: null, slates: null, userReads: 0, agent: [], metered: 0, inside: [], nothingMade: 0, off: null, mayDraw: true, model: { connection: {} } }
+const said = { canGenerate: true, meter: null, user: null, asked: [], request: null, slates: null, userReads: 0, agent: [], metered: 0, inside: [], nothingMade: 0, requests: [], mayAsk: [], off: null, mayDraw: true, model: { connection: {} } }
 const memory = () => { const docs = []; return { docs, insertOne: async (doc) => { docs.push(doc) }, createIndex: async () => {},
   findOne: async (query) => docs.find((doc) => (query.key ? doc.key === query.key : doc.candidates?.some((c) => c.candidateId === query['candidates.candidateId']))) ?? null } }
 let id = 0
 const newService = () => createShapeService({
-  shapes: memory(), generations: memory(), newId: () => `drawn${++id}`, model: 'm', run: (fn) => fn(),
+  shapes: memory(), generations: memory(), newId: () => `drawn${++id}`, model: 'm', 
+  // counted as shapes/meteor.js has it: for the person, and inside the request of theirs that runs, where one does
+  run: (fn, who) => { said.requests.push({ feature: 'shape', userId: who.userId, within: said.metered > 0 }); return fn() },
   request: async (options) => { said.asked.push(options); said.inside.push(said.metered); return said.request ? said.request(options) : { message: { content: FOX }, model: 'm' } },
 })
 const deps = { shapes: newService() }
@@ -55,9 +59,11 @@ const stubs = {
   'meteor/mongo': { Mongo: { Collection: class { constructor(name) { this.name = name } rawCollection() { return collection(this.name) } } } },
   'meteor/check': { check: () => {}, Match: nothing },
   'server/methods/ai/req': { default: async (options) => { reqs.push(options); if (options.feature === 'canvas') return { toolCall: { name: 'exec', arguments: { intent: 'Draw it', code: said.agent.shift() } } }; return { message: { content: FOX }, model: 'm' } } },
-  'server/metering/context.mjs': { runAIAction: async (_opts, fn) => { said.metered++; try { return await fn() } finally { said.metered-- } }, paidWhenWhole: (fn) => fn(), secondTry() {}, markNothingMade: () => { said.nothingMade++ }, requestSpent: () => 0, requestSpentUp: () => false, stoppedAtCeiling: () => false },
-  'server/metering/meteor': { aiRefusal: async () => said.meter, canStartAI: async (_user, feature) => (feature === 'shape' ? said.mayDraw : said.canGenerate) },
-  'server/metering/refusal-pay.mjs': { refusalErrorArgs: (refusal) => [refusal.error, refusal.reason] },
+  'server/metering/context.mjs': { runAIAction: async (opts, fn) => { said.requests.push({ ...opts, within: said.metered > 0 }); said.metered++; try { return await fn() } finally { said.metered-- } }, paidWhenWhole: (fn) => fn(), secondTry() {}, markNothingMade: () => { said.nothingMade++ }, requestSpent: () => 0, requestSpentUp: () => false, stoppedAtCeiling: () => false },
+  'server/metering/meteor': { aiRefusal: async (user, feature) => { said.mayAsk.push([user?._id, feature]); return said.meter }, canStartAI: async (user, feature) => { said.mayAsk.push([user?._id, feature]); return feature === 'shape' ? said.mayDraw : said.canGenerate } },
+  'server/metering/refusal-pay.mjs': refusalPay,
+  'server/classroom/outside-search-meteor': { outsideSearchRefusal: async (who) => (said.classSlate === who.shareId && who.making ? CLASS_SLATE_MAKING_WORDS : null), agentPicturesRefusal: async () => null },
+  'server/classroom/outside-search.mjs': { refusalCode, typedBy: () => true },
   'server/methods/ai/ai-settings': { surfaceOffFor: async ({ feature }) => (feature === 'shape' ? said.off : null), resolveRequestConnection: async () => said.model },
   'server/methods/creative-slates': { resolvePresentationSlate: async (shareId) => said.slates.get(shareId) ?? null },
   'server/actions/mount': { deps, exec: { pool: null } },
@@ -83,7 +89,7 @@ const DRAWN = sanitizeArtwork(FOX).svg
 function sitting({ nodes = null } = {}) {
   const demo = world.slates.find((slate) => slate.shareId === 'demo')
   if (nodes) demo.nodes = nodes
-  Object.assign(said, { canGenerate: true, meter: null, user: { _id: 'owner', orgId: null }, asked: [], request: null, userReads: 0, agent: [], metered: 0, inside: [], nothingMade: 0, off: null, mayDraw: true, model: { connection: {} },
+  Object.assign(said, { canGenerate: true, meter: null, user: { _id: 'owner', orgId: null }, asked: [], request: null, userReads: 0, agent: [], metered: 0, inside: [], nothingMade: 0, requests: [], mayAsk: [], off: null, mayDraw: true, model: { connection: {} },
     slates: new Map([['demo', { canEdit: true, slateBase: demo }]]) })
   deps.shapes = newService()
   Meteor.settings.public = {}
@@ -301,10 +307,63 @@ test('a turn that was not offered a picture cannot buy one either: it is told to
   assert.match(JSON.stringify(turns[1].prompts.at(-1)), /as notes with slates\.applyOperations/)
 })
 
+// What the meter says of a guest whose free agent requests of today are used (metering/meteor.js aiRefusal).
+const USED_UP = { code: 'guest', message: 'You have used the free agent requests of today. Save your work to go on.', allowance: 'used-up', limit: 'agent', next: [{ label: 'Save your work', url: '/save' }] }
+const guest = () => { said.user = { _id: 'owner', isAnonymous: true } }
+
+test('a guest\'s picture comes from the free agent requests: "draw a fox" is drawn and counted once, a second take is a second one, and Keep puts it on the slate', async () => {
+  const { call, answer, turns } = await asked('draw a fox', [], guest)
+  assert.equal(answer.error, undefined, answer.error?.reason)
+  assert.deepEqual([turns.length, said.asked.length, answer.drawing.candidates.length], [0, 1, 1])
+  const counted = () => said.requests.filter(({ feature, within }) => feature === 'shape' && !within).map(({ userId }) => userId)
+  assert.deepEqual(counted(), ['owner'])
+  assert.ok(said.mayAsk.some(([id, feature]) => id === 'owner' && feature === 'shape'), 'the meter was asked')
+  assert.equal((await call('redraw', 'demo', answer.id)).drawing.candidates.length, 2)
+  assert.deepEqual(counted(), ['owner', 'owner'])
+  await call('keep', 'demo', answer.id)
+})
+
+test('a guest\'s "draw a quokka": a picture is offered, and drawn within the one request', async () => {
+  const { answer, turns } = await asked('draw a quokka', [PICKS_PICTURE], guest)
+  assert.equal(answer.error, undefined, answer.error?.reason)
+  assert.equal(turnSaid(turns[0]).pictureOrNotes, PICTURE_CHOICE)
+  assert.deepEqual([turns.length, said.asked.length, answer.drawing.candidates.length, said.requests.filter(({ within }) => !within).length], [1, 1, 1, 1])
+})
+
+test('a guest with nothing left hears the meter\'s own sentence and the way on, for a picture and for another take; nothing is asked for or counted', async () => {
+  const usedUp = (error) => { assert.deepEqual([error.error, error.reason, error.details], ['guest', USED_UP.message, { allowance: 'used-up', limit: 'agent', next: USED_UP.next }]); return true }
+  const at = await asked('draw a fox', [], guest)
+  const before = [said.asked.length, said.requests.length]
+  Object.assign(said, { mayDraw: false, meter: USED_UP })
+  await assert.rejects(at.call('redraw', 'demo', at.answer.id), usedUp)
+  await assert.rejects(at.call('preview', 'demo', 'draw a whale'), usedUp)
+  assert.deepEqual([said.asked.length, said.requests.length], before)
+})
+
+test('a guest on a class\'s slate may be a student who is not signed in: no picture is offered or drawn there', async () => {
+  const onClass = () => { guest(); said.classSlate = 'demo' }
+  try {
+    const fox = await asked('draw a fox', [], onClass)
+    assert.deepEqual([fox.answer.error?.error, fox.answer.error?.reason, said.asked.length, said.requests.length], ['classroom_blocked', CLASS_SLATE_MAKING_WORDS, 0, 0])
+    const quokka = await asked('draw a quokka', [writesNotes('Quokka: a small wallaby')], onClass)
+    assert.deepEqual([turnSaid(quokka.turns[0]).pictureOrNotes, quokka.answer.labels, said.asked.length], [undefined, ['Quokka: a small wallaby'], 0])
+    // somebody with an account is not asked that here: theirs is as it was
+    assert.equal((await asked('draw a fox', [], () => { said.classSlate = 'demo' })).answer.drawing.candidates.length, 1)
+  } finally { said.classSlate = null }
+})
+
+test('a guest\'s drawings are for the slate alone: none goes into a library, and shapes.draw by itself is still for an account', async () => {
+  sitting(); guest()
+  await assert.rejects(methods['shapes.draw'].call({}, { describe: 'a fox' }), { error: 'sign_in', reason: 'Sign in to describe a drawing.' })
+  await assert.rejects(deps.shapes.draw({ userId: 'owner', isAnonymous: true }, { describe: 'a fox' }), { code: 'sign_in' })
+  assert.deepEqual([said.asked.length, said.requests.length], [0, 0])
+  assert.deepEqual(await methods['designDrawings.keep'].call({ userId: 'owner' }, 'drawn1'), { id: null, problem: null })
+})
+
 test('someone no picture can be made for is not offered one: notes for "draw a quokka", and "draw a fox" is refused before any agent is asked', async () => {
   const full = async () => { for (let i = 0; i < DRAWINGS_PER_HOUR; i++) await deps.shapes.draw({ userId: 'owner' }, { describe: `fox ${i}`, fresh: true }); said.asked = [] }
   for (const [why, setUp, error] of [
-    ['a guest', () => { said.user = { _id: 'owner', isAnonymous: true } }, 'guest'],
+    ['a guest with nothing left', () => { said.user = { _id: 'owner', isAnonymous: true }; said.mayDraw = false; said.meter = USED_UP }, 'guest'],
     ['drawings turned off', () => { said.off = { message: 'Drawings are off here.' } }, 'draft-unavailable'],
     ['no allowance or key for drawings', () => { said.mayDraw = false }, null],
     ['no model draws', () => { said.model = null }, null],

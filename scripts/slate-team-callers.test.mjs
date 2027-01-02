@@ -64,7 +64,7 @@ const HOW = {
   [`${W}methods/images.js`]: { asks: 2, here: 2 },
   [`${W}methods/interview.js`]: { asks: 4, none: 'about the person' },
   [`${W}methods/native-conversation.js`]: { asks: 3, here: 1 },
-  [`${W}methods/no-agent.js`]: { asks: 1, by: [`${W}methods/canvas-conversation.js`, `${W}chat-files/meteor.js`] },
+  [`${W}methods/no-agent.js`]: { asks: 2, by: [`${W}methods/canvas-conversation.js`, `${W}chat-files/meteor.js`] },
   [`${W}methods/openai.js`]: { asks: 6, here: 1 },
   [`${W}methods/presentations.js`]: { asks: 8, here: 3 },
   [`${W}methods/profile-import.js`]: { asks: 4, none: 'about the person' },

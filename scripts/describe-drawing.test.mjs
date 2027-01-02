@@ -166,7 +166,9 @@ test("another take is its own counted request, asked for differently", async () 
   // Restated (chat that flows, 2026-12-26): a drawing changed by words written while it waits takes the same way, so the checks stand in one function.
   const redraw = chat.slice(chat.indexOf("async function redrawn("), chat.indexOf("Meteor.methods(", chat.indexOf("async function redrawn("))) + chat.slice(chat.indexOf("'canvasConversation.redraw': "), chat.indexOf("async 'canvasConversation.keep'"));
   assert.match(redraw, /shown = await redrawn\(this, \{ board, shareId, p, change \}\)[^]*?return shown/);
-  assert.match(redraw, /isAnonymous\) throw new Meteor\.Error\('guest'/);
+  // Restated (a guest's picture, 2027-01-02): nobody at all is refused here; a guest's own free requests are asked about, before anything is drawn.
+  assert.match(redraw, /if \(!user\) throw new Meteor\.Error\('guest'/);
+  assert.match(redraw, /user\.isAnonymous \? await noGuestPicture\(user, shareId\) : null\n\s*if \(refused\) throw refused[\s\S]*drawFor\(/);
   assert.match(redraw, /surfaceOffFor\(\{ feature: 'shape'/);
   assert.match(redraw, /if \(p\.drawing\) throw/, "one at a time");
   assert.match(chat, /colors, fresh, take,/);
