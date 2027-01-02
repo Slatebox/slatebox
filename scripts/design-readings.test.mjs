@@ -796,7 +796,7 @@ test('the server draws a planned design whatever its words are, and tells the co
   const slate = { _id: 's', options: { startTalk: { drawBrief: message, design: ['flyer'] } }, nodes: [] }
   const stubs = {
     'meteor/meteor': { Meteor: { methods: (all) => Object.assign(methods, all), Error: class extends Error { constructor(error, reason) { super(reason || error); this.error = error } }, settings: { public: {} }, userAsync: async () => ({ _id: 'ana' }), callAsync: async () => ({ canGenerate: true }), startup() {}, users: { updateAsync: async () => 1, findOneAsync: async () => ({ _id: 'ana' }) } } },
-    'server/exec/conversation': { TurnRefused: class extends Error {}, boardDigest: () => 'same', aiQualifies: (asked) => { qualified.push(asked); return true }, sessionPrincipal: () => ({}), sessionAuthorization: () => null, createCanvasConversation: () => ({ preview: async (asked) => { previews.push(asked); return { reply: 'Done.' } } }) },
+    'server/exec/conversation': { TurnRefused: class extends Error {}, boardDigest: () => 'same', plannedBrief: (board, words) => board?.options?.startTalk?.drawBrief === words, aiQualifies: (asked) => { qualified.push(asked); return true }, sessionPrincipal: () => ({}), sessionAuthorization: () => null, createCanvasConversation: () => ({ preview: async (asked) => { previews.push(asked); return { reply: 'Done.' } } }) },
     'server/methods/ai/exec-chat': { ChatUnavailable: class extends Error {} },
     'server/metering/context': { runAIAction: (_opts, run) => run(), paidWhenWhole: (run) => run(), secondTry() {}, markNothingMade() {} },
     'server/exec/held-meteor': { held: { sealing: (_key, method) => method, find: () => null, bring: () => false, hold() {} } },
