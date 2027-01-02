@@ -9,11 +9,11 @@ import { creditIn, creditsToPost, shortCredits } from '../web/app/imports/ui/com
 import { creditText } from '../web/app/imports/api/common/picture-credit.mjs'
 import { gradientOf, layersOf, readLayer } from '../web/app/imports/ui/components/presentations/video/ground.mjs'
 import { mp4Of } from '../web/app/imports/ui/components/presentations/video/mp4.mjs'
-import { CLOSING, FPS, IN_SIGHT, SHAPES, TOO_LONG, TOO_MANY, planOf, planOwn, shorten, sizeOf, sooner, standsFor, steadied } from '../web/app/imports/ui/components/presentations/video/plan.mjs'
+import { CLOSING, FPS, IN_SIGHT, SHAPES, TOO_LONG, TOO_MANY, layoutOf, planOf, planOwn, shorten, sizeOf, sooner, standsFor, steadied } from '../web/app/imports/ui/components/presentations/video/plan.mjs'
 import { piecesOf } from '../web/app/imports/ui/components/presentations/timed/sound.mjs'
 import { laidFor } from '../web/app/imports/ui/components/presentations/video/room.mjs'
 import { lagOf } from '../web/app/imports/ui/components/presentations/video/sound.mjs'
-import { NO_VIDEO, NOT_SECURE, videoAs, whatItMakes, whyNoVideo } from '../web/app/imports/ui/components/presentations/video/support.mjs'
+import { NO_VIDEO, NOT_SECURE, pictureAs, sizeWords, videoAs, whatItMakes, whyNoVideo } from '../web/app/imports/ui/components/presentations/video/support.mjs'
 import { SCORES } from '../web/app/imports/ui/components/presentations/sound/score.mjs'
 import { landsAt } from '../web/app/imports/ui/components/presentations/sound/grid.mjs'
 
@@ -295,18 +295,56 @@ test('a CSS background is read as it is written', () => {
 })
 test('a browser that writes no AAC makes the picture alone; one that writes no H.264 makes none', async () => {
   const Yes = class { static async isConfigSupported() { return { supported: true } } }, No = class { static async isConfigSupported() { return { supported: false } } }, size = { width: 1920, height: 1080 }
-  assert.deepEqual(await whatItMakes(size, 30, { VideoEncoder: Yes, VideoFrame: 1, AudioEncoder: Yes, AudioData: 1 }), { codec: 'avc1.640028', sound: true })
-  assert.deepEqual(await whatItMakes(size, 30, { VideoEncoder: Yes, VideoFrame: 1, AudioEncoder: No, AudioData: 1 }), { codec: 'avc1.640028', sound: false })
-  assert.deepEqual(await whatItMakes(size, 30, { VideoEncoder: Yes, VideoFrame: 1 }), { codec: 'avc1.640028', sound: false })
-  assert.deepEqual(await whatItMakes(size, 30, { VideoEncoder: No, VideoFrame: 1, AudioEncoder: Yes, AudioData: 1 }), { codec: null, sound: false })
-  assert.deepEqual(await whatItMakes(size, 30, {}), { codec: null, sound: false })
+  assert.deepEqual(await whatItMakes(size, 30, { VideoEncoder: Yes, VideoFrame: 1, AudioEncoder: Yes, AudioData: 1 }), { codec: 'avc1.640028', even: true, sound: true })
+  assert.deepEqual(await whatItMakes(size, 30, { VideoEncoder: Yes, VideoFrame: 1, AudioEncoder: No, AudioData: 1 }), { codec: 'avc1.640028', even: true, sound: false })
+  assert.deepEqual(await whatItMakes(size, 30, { VideoEncoder: Yes, VideoFrame: 1 }), { codec: 'avc1.640028', even: true, sound: false })
+  assert.deepEqual(await whatItMakes(size, 30, { VideoEncoder: No, VideoFrame: 1, AudioEncoder: Yes, AudioData: 1 }), { codec: null, even: false, sound: false })
+  assert.deepEqual(await whatItMakes(size, 30, {}), { codec: null, even: false, sound: false })
   // (a server at a plain http address: Chrome has no encoder there either, so it is not told to open Chrome)
   assert.equal(whyNoVideo({ isSecureContext: false }), NOT_SECURE)
   // (nor sent to an address that may not be there or opens nothing: no https one is promised, localhost is not named, as only its port 7070 answers)
   assert.doesNotMatch(NOT_SECURE, /Chrome|Safari|localhost|\bopen\b/i)
   assert.equal(whyNoVideo({ isSecureContext: true }), NO_VIDEO)
   assert.match(readFileSync(new URL('../web/app/imports/ui/components/presentations/video/VideoSheet.jsx', import.meta.url), 'utf8'), /none \? whyNoVideo\(\) : problem/)
-  assert.equal(videoAs('avc1.640028', size, 30).latencyMode, 'quality')
+  for (const even of [true, false]) assert.equal(videoAs({ codec: 'avc1.640028', even }, size, 30).latencyMode, 'quality')
+})
+test('where a browser can, every picture is as good as the next and a still one takes next to nothing; else 4 million bits a second', async () => {
+  const size = { width: 1920, height: 1080 }, Steady = class { static async isConfigSupported({ bitrateMode }) { return { supported: bitrateMode !== 'quantizer' } } }
+  assert.equal((await whatItMakes(size, 30, { VideoEncoder: Steady, VideoFrame: 1 })).even, false)
+  const even = { codec: 'avc1.640028', even: true }, steady = { ...even, even: false }
+  assert.equal(videoAs(even, size, 30).bitrateMode, 'quantizer'); assert.equal('bitrate' in videoAs(even, size, 30), false)
+  assert.equal(videoAs(steady, size, 30).bitrate, 4e6); assert.equal('bitrateMode' in videoAs(steady, size, 30), false)
+  assert.deepEqual(pictureAs(steady, true), { keyFrame: true })
+  const { keyFrame, avc } = pictureAs(even, false)
+  assert.equal(keyFrame, false); assert.ok(avc.quantizer >= 20 && avc.quantizer <= 28)
+})
+test('the dialog says about how large the file gets where it was weighed, and the most it can be where not', () => {
+  assert.equal(sizeWords(60, { rate: 200e3, sound: false }), 'about 12 MB')
+  assert.equal(sizeWords(60, { rate: 200e3 }), 'about 13 MB')
+  assert.equal(sizeWords(77.5, { sound: false }), 'up to 40 MB')
+  assert.equal(sizeWords(1, { rate: 1000 }), 'about 1 MB')
+  assert.ok(parseInt(sizeWords(77.5).split(' ')[2], 10) * 1e6 >= (4e6 / 8) * 77.5)
+})
+test('a tall video of a presentation with a timetable has what that says of a screen held upright: its words, its things, its camera', () => {
+  const nodes = ['a', 'b', 'wide-title', 'tall-title'].map((id, k) => note(id, k * 500, 0, 400, 300)), own = lift(10, 40, { set: true })
+  const steps = [{ sid: 'one', box: box(0, 0), nodeIds: ['a', 'b'], lift: own, hide: ['tall-title'] }, { sid: 'two', box: box(500, 0), nodeIds: ['b'] }]
+  const timetable = { seconds: 9, steps: [{ step: 'one', from: 0, to: 0, tall: { lift: { turn: -30, near: 2 }, hold: ['a'], hide: ['wide-title'], show: ['tall-title'] } }, { step: 'two', from: 4, to: 6 }] }
+  const played = (shape) => laidFor({ deck: { steps }, notes: nodes, timetable, pen }, shape).deck.steps
+  for (const shape of ['tall', 'phone']) {
+    const [first, second] = played(shape)
+    assert.deepEqual([first.lift.turn, first.lift.near, first.lift.tilt], [-30, 2, 40], shape); assert.deepEqual(first.nodeIds, ['a']); assert.deepEqual(first.hide, ['wide-title'])
+    assert.deepEqual(second.nodeIds, ['b'])
+  }
+  for (const shape of ['wide', 'square']) { const [first] = played(shape); assert.equal(first.lift.turn, 10, shape); assert.deepEqual(first.nodeIds, ['a', 'b']); assert.deepEqual(first.hide, ['tall-title']) }
+})
+test('a video for the whole screen of a phone is as large as one for TikTok, keeps nothing clear, and is framed as Present frames a phone', () => {
+  assert.deepEqual(sizeOf(layoutOf('phone')), { width: 1080, height: 1920 }); assert.equal(layoutOf('tall'), SHAPES.tall)
+  const lines = ['It began flat.', 'Now it stands up.', ''], phone = solo(lines, {}, 'phone'), tall = solo(lines)
+  assert.equal(phone.framed, null); assert.deepEqual(tall.framed, { narrow: true }); assert.deepEqual(solo(lines, {}, 'wide').framed, { narrow: false })
+  assert.equal(phone.words, null); assert.equal(phone.covers, null)
+  assert.ok(phone.footOf(lines[0]) < 50, 'what is said stands at the foot, where Present has it')
+  // (and a board nobody can read on a phone is looked at no longer there than in any tall one)
+  assert.deepEqual(phone.reads.map(({ look }) => look), tall.reads.map(({ look }) => look))
 })
 test('nothing made with a model gets into a file: the sound comes from our own code alone', () => {
   const source = readFileSync(new URL('../web/app/imports/ui/components/presentations/video/sound.mjs', import.meta.url), 'utf8')
