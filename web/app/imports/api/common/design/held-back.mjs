@@ -20,7 +20,7 @@
 // phone, "everything but my number" or a new page never do. Pure.
 import { CONTACT } from './facts.mjs'
 import { ALLOW, AWAY, MAY_SPEAK, NOT_OFF, WISH, WITHOUT_MY, FOR_US, KEPT_SO, TAKES, PAPER, TIRED, LOOKS, ONLY, MAYBE_PRIVATE } from './held-words.mjs'
-import { ONLY_PRIVATE, priceWritten, privateReader } from './held-private.mjs'
+import { NOT_SHOWN, ONLY_PRIVATE, priceWritten, privateReader } from './held-private.mjs'
 
 const WISHES = new RegExp(WISH.source, 'giu')
 const NUMBER = "(?:(?:phone|cell|mobile|telephone|contact|private|home) ){0,2}numbers?(?! (?:of(?!\\p{L})|\\d{1,3}(?!\\d)))|(?:phone|cell|mobile|telephone)(?! (?:case|shop|store|repair|bank|icon|picture|booth))|digits|(?:telefon|handy|mobil)?nummer(?! \\d{1,3}(?!\\d))|telefon|handy|n[úu]mero(?: de (?:tel[ée]fono|telefone|celular|m[óo]vil))?(?! (?:de(?!\\p{L})|\\d{1,3}(?!\\d)))|tel[ée]fono|celular|num[ée]ro(?: de (?:t[ée]l[ée]phone|portable))?(?! (?:de(?!\\p{L})|\\d{1,3}(?!\\d)))|t[ée]l[ée]phone|telefone"
@@ -340,7 +340,7 @@ export function openOn({ texts, messages, held = null, from = 0 }) {
     for (const [i, clause] of clauses.entries()) {
       // ("555-0175, strictly confidential", "confidential: 555-0175")
       const its = givenThere(clause), beside = its.length ? its : [...givenThere(clauses[i - 1] ?? ''), ...givenThere(clauses[i + 1] ?? '')]
-      if (at >= from && beside.length && ONLY_PRIVATE.test(its.reduce((left, one) => left.replace(patternOf(one), ' '), clause))) found.push({ values: beside, at })
+      if (at >= from && beside.length && (NOT_SHOWN.test(clause) || ONLY_PRIVATE.test(its.reduce((left, one) => left.replace(patternOf(one), ' '), clause)))) found.push({ values: beside, at })
       before = [...before.slice(-2), givenThere(clause).length > 0]
       const about = at >= from && speaksOf(clause, { near: before.some(Boolean) || (at > 0 && givenThere(said[at - 1]).length > 0), late: first >= 0 && at > first })
       // (a preview drawn again brings its first words along: what stands in those was said then)
