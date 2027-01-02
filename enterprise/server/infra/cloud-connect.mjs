@@ -99,10 +99,10 @@ const failSignIn = (code, message) => {
  * deps: { vault, accounts { get(id), put(doc), update(id, set), remove(id) }, signIn (signin.mjs), fetch (the clouds' guarded
  *         fetch), google() → googleSettings(...), azureApp() → { clientId, clientSecret } | null (the app of its
  *         own), signInClientId() → the client id "Continue with Microsoft" uses, or null, settings(),
- *         sharesGoogle(userId) → whether Drive or Classroom stands on the same Google grant, audit, now, log,
- *         waitMs: how long a list of places may take }
+ *         sharesGoogle(userId) → whether Drive or Classroom stands on the same Google grant, audit (this server's
+ *         own lines), record(entry) (the activity log), now, log, waitMs: how long a list of places may take }
  */
-export function createCloudConnect({ vault, accounts, signIn, fetch, google, azureApp, signInClientId = async () => null, settings = () => ({}), sharesGoogle = async () => false, audit = () => {}, now = Date.now, log = console, waitMs = CLOUD_CONNECT_LIMITS.waitMs }) {
+export function createCloudConnect({ vault, accounts, signIn, fetch, google, azureApp, signInClientId = async () => null, settings = () => ({}), sharesGoogle = async () => false, audit = () => {}, record = async () => {}, now = Date.now, log = console, waitMs = CLOUD_CONNECT_LIMITS.waitMs }) {
   const rowId = (userId, provider) => `${userId}:${provider}`
   const rowOf = (userId, provider) => accounts.get(rowId(userId, provider))
   const gone = (changed) => changed === 0 || changed === false
@@ -255,6 +255,9 @@ export function createCloudConnect({ vault, accounts, signIn, fetch, google, azu
     const signInId = randomBytes(9).toString('hex')
     await accounts.put({ _id: id, ownerId: flow.userId, provider, scopes, places: [], more: false, placesAt: null, signInId, connectedAt: before?.connectedAt || at, updatedAt: at, ...extra })
     if (!(await vault.describe(flow.userId, ADDRESS[provider]))) return void (await accounts.remove(id))
+    // The activity log, as for a pasted key (recipes/service.mjs cloudsConnect; a disconnect is written there too). The vendor's answer
+    // arrives with no session, so the person is named here. Which cloud, and nothing of what is in it.
+    await Promise.resolve(record({ action: 'recipe.cloud_connected', actor: { kind: 'person', userId: flow.userId }, via: 'app', details: { provider } })).catch(() => {})
     const found = await listPlaces(flow.userId, provider).catch(() => null)
     if (found) await accounts.update(id, { places: found.places, more: Boolean(found.more), placesAt: new Date(now()) }, { signInId })
     audit({ action: 'cloud.connected', userId: flow.userId, provider, scopes: scopes.length, places: found?.places.length ?? null })

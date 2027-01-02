@@ -506,6 +506,10 @@ export function retentionDays({ cloud, settings }) {
 
 export const expiryFor = (at, days) => (days === null ? null : new Date(new Date(at).getTime() + days * DAY))
 
+// A recipe's cloud by its name (enterprise/common/recipes/infra-providers.mjs; scripts/infra-cloud-connect.test.mjs holds them equal)
+const CLOUDS = { hetzner: 'Hetzner Cloud', aws: 'AWS', gcp: 'Google Cloud', azure: 'Azure', linode: 'Akamai (Linode)', scaleway: 'Scaleway' }
+const CLOUD_ENTRY = /^recipe\.cloud_/
+
 /** The row's sentence, after the person's name. */
 export function describeEntry(entry) {
   const spec = AUDIT_ACTIONS[entry?.action]
@@ -514,7 +518,7 @@ export function describeEntry(entry) {
   const target = entry.target?.name || (entry.target?.type ? `a ${entry.target.type}` : 'something')
   return (spec.modes?.[details.mode] || spec.text).replace(/\{([a-zA-Z]+)\}/g, (_, key) => {
     if (key === 'target') return target
-    const value = details[key]
+    const value = (key === 'provider' && CLOUD_ENTRY.test(entry.action) && CLOUDS[details[key]]) || details[key]
     return value === undefined || value === null || value === '' ? '?' : String(value)
   })
 }

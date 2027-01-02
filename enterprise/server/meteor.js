@@ -829,6 +829,7 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
     settings: () => Meteor.settings,
     sharesGoogle: (userId) => googleSharedBeyond(userId, GOOGLE_CLOUD_ADDRESS),
     audit: (entry) => console.log('[clouds]', JSON.stringify({ ...entry, at: new Date().toISOString() })),
+    record: (entry) => activityLog.record(entry),
   })
   Object.assign(natives, cloudConnect.natives)
   restarts.googlecloud = (principal, flow) => cloudConnect.restart(principal.userId, 'gcp', flow)

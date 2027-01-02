@@ -17,12 +17,13 @@ import { AZURE_ACCOUNT_ADDRESS, GOOGLE_CLOUD_ADDRESS, createAccountRecords, cred
 import { createSignIn } from '../enterprise/server/signin.mjs'
 import { createRegistryClouds } from '../enterprise/server/recipes/vendors/clouds/registry-clouds.mjs'
 import { patchRow, pickedPlaces, placeLabel, toggleRow } from '../enterprise/client/recipes/infraPicks.mjs'
-import { disconnectedWords } from '../enterprise/common/recipes/infra-providers.mjs'
+import { INFRA_PROVIDERS, disconnectedWords } from '../enterprise/common/recipes/infra-providers.mjs'
 import { createRecipeService } from '../enterprise/server/recipes/service.mjs'
 import { createRecipeStore } from '../enterprise/server/recipes/store.mjs'
 import { createCloudsVendor } from '../enterprise/server/recipes/vendors/clouds/index.mjs'
 import { createMemoryDb } from './fakes/mongo-memory.mjs'
 import { manifestFor } from '../enterprise/common/recipes/catalog.mjs'
+import { buildEntry, describeEntry } from '../web/app/server/audit/events.mjs'
 import { validate } from '../web/app/server/actions/schema.mjs'
 import { loadMasterKey } from '../web/app/server/metering/vault.mjs'
 
@@ -63,12 +64,13 @@ function memoryStore() {
   }
 }
 
-function world({ settings = VERIFIED, grant = null, renew = null, projects = PROJECTS, subscriptions = SUBS, refresh = true, listFails = false, google = true, microsoft = true, azureApp = { clientId: AZURE_APP, clientSecret: 'ms-secret' }, listAnswer = null, sharesGoogle = () => false, waitMs } = {}) {
+function world({ settings = VERIFIED, grant = null, renew = null, projects = PROJECTS, subscriptions = SUBS, refresh = true, listFails = false, google = true, microsoft = true, azureApp = { clientId: AZURE_APP, clientSecret: 'ms-secret' }, listAnswer = null, sharesGoogle = () => false, waitMs, record = null } = {}) {
   // starts at the real time: a renewed token's end is counted from the server's own clock (oauth.mjs)
   const at = { now: Date.now() }
   const state = { settings, grant, renew, projects, subscriptions, refresh, listFails, listed: [], shares: sharesGoogle, before: null }
   const calls = []
   const spoken = []
+  const logged = [] // the activity log
   let n = 0
   const fetch = async (url, init = {}) => {
     const u = new URL(url)
@@ -113,7 +115,7 @@ function world({ settings = VERIFIED, grant = null, renew = null, projects = PRO
     vault, accounts, signIn, fetch,
     google: () => (google ? { clientId: 'client.apps.googleusercontent.com', clientSecret: 'google-secret', bases: { oauth: 'https://oauth2.googleapis.com' } } : { clientId: null, clientSecret: null, bases: { oauth: 'https://oauth2.googleapis.com' } }),
     azureApp: async () => (microsoft ? azureApp : null), signInClientId: async () => SIGN_IN_APP,
-    settings: () => state.settings, sharesGoogle: async (userId) => state.shares(userId), audit: (x) => spoken.push(x), now: () => at.now, log: { warn: (x) => spoken.push(x) }, ...(waitMs && { waitMs }),
+    settings: () => state.settings, sharesGoogle: async (userId) => state.shares(userId), audit: (x) => spoken.push(x), record: record || (async (x) => { logged.push(x) }), now: () => at.now, log: { warn: (x) => spoken.push(x) }, ...(waitMs && { waitMs }),
   })
   Object.assign(natives, service.natives)
   for (const [kind, id] of [['googlecloud', 'gcp'], ['azure', 'azure']]) {
@@ -134,7 +136,7 @@ function world({ settings = VERIFIED, grant = null, renew = null, projects = PRO
   }
   const back = (o, query = {}, binding = o.binding) => signIn.finish({ query: { state: o.url.searchParams.get('state'), ...query }, bindingFor: () => binding })
   const connect = async (userId, provider, options) => back(await open(userId, provider, options), { code: 'c0de' })
-  return { service, clouds, vault, signIn, state, calls, spoken, credentials, accounts, at, open, back, connect }
+  return { service, clouds, vault, signIn, state, calls, spoken, logged, credentials, accounts, at, open, back, connect }
 }
 const clean = (w, ...answers) => {
   const said = JSON.stringify([answers, [...w.accounts.rows.values()], [...w.credentials.rows.values()], w.spoken])
@@ -401,6 +403,26 @@ test('disconnect: Google is told to end it, unless Drive or Classroom stands on 
   await w.connect('ana', 'azure')
   assert.deepEqual(await w.service.disconnect('ana', 'azure'), { connected: false, manageUrl: 'https://myapplications.microsoft.com/' })
   assert.equal(w.accounts.rows.size + w.credentials.rows.size, 0)
+})
+
+test('a sign-in to Google Cloud or Azure is in the activity log as a pasted key is: who, and which cloud, and nothing else', async () => {
+  const w = world()
+  const canceled = await w.back(await w.open('ana', 'gcp'), { error: 'access_denied' })
+  assert.notEqual(canceled.ok, true)
+  assert.deepEqual(w.logged, [], 'a Cancel connected nothing')
+  for (const provider of ['gcp', 'azure']) assert.equal((await w.connect('ana', provider)).ok, true)
+  assert.deepEqual(w.logged, ['gcp', 'azure'].map((provider) => ({ action: 'recipe.cloud_connected', actor: { kind: 'person', userId: 'ana' }, via: 'app', details: { provider } })))
+  const kept = w.logged.map((one) => buildEntry({ scope: 't1', at: new Date(0), ...one }))
+  assert.deepEqual(kept.map(describeEntry), ['connected Google Cloud so a recipe can list what runs there', 'connected Azure so a recipe can list what runs there'])
+  const said = JSON.stringify(w.logged)
+  for (const one of [...SECRETS, SUB_A, 'shop-prod', 'Shop', 'Production', DIRECTORY, AZURE_APP]) assert.ok(!said.includes(one), `the entry holds ${one}`)
+  // a log that fails never undoes a sign-in
+  const bad = world({ record: async () => { throw new Error('log away') } })
+  assert.equal((await bad.connect('ana', 'gcp')).ok, true)
+  // and the cloud's name reads the same in the log as on the page
+  for (const { id, name } of INFRA_PROVIDERS.filter((one) => ['key', 'role', 'oauth'].includes(one.via))) {
+    assert.equal(describeEntry(buildEntry({ scope: 't1', at: new Date(0), via: 'app', actor: { kind: 'person', userId: 'ana' }, action: 'recipe.cloud_disconnected', details: { provider: id } })), `disconnected ${name} from their recipes`)
+  }
 })
 
 test('a refused second try never ends the connection that stands', async () => {
@@ -760,6 +782,7 @@ test('the server wires it: sign-in finishers, the shared Google grant, the sweep
   assert.match(src, /McpCredentials\.updateAsync\(\{ \.\.\.match, _id: id \}/)
   assert.match(src, /CloudAccounts\.updateAsync\(\{ \.\.\.match, _id: id \}/)
   assert.match(src, /await cloudConnect\.forgetPerson\(id\)/)
+  assert.match(src, /'\[clouds\]', JSON\.stringify\(\{ \.\.\.entry, at: new Date\(\)\.toISOString\(\) \}\)\),\n\s+record: \(entry\) => activityLog\.record\(entry\),/)
   assert.match(src, /azureApp: async \(\) => \(await integrationApps\.apps\(\)\)\.azure \|\| null,\n\s+signInClientId: microsoftSignInClientId,/)
   assert.match(src, /restarts\.azure = \(principal, flow\) => cloudConnect\.restart\(principal\.userId, 'azure', flow\)/)
   assert.match(src, /clouds: \{ fetch: cloudsFetch, signIns: cloudConnect \}/)

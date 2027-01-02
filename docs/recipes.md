@@ -186,6 +186,9 @@ Turning sync on, changing it, turning it off and each yes are in the activity lo
 (`recipe.repo_sync_changed`, `recipe.repo_sync_confirmed`). Each sync is a run of the recipe's
 keeper, listed in its Runs with the files written, held and waiting.
 
+Connecting a cloud, with a key, a role or a sign-in, and disconnecting one are there too
+(`recipe.cloud_connected`, `recipe.cloud_disconnected`): who, and the cloud's name, nothing else.
+
 ## Build your own recipe
 
 Say in plain words what should stay up to date, and Slatebox drafts the recipe:
