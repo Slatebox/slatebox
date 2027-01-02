@@ -115,12 +115,13 @@ for (const [group, cases] of Object.entries(GROUPS))
   })
 
 test('what somebody types and the files they bring are read at once, whatever they begin with', async () => {
-  const MESSAGE = 6400, FILLS = [' ', '\u00a0', '\n', '\t ', 'a', '7', 'a ', 'a, ', '. ', '-', '@a', 'a.']
+  const MESSAGE = 6400, FILLS = [' ', '\u00a0', '\n', '\t ', 'a', '7', 'a ', 'a, ', '. ', '-', '@a', 'a.', '@', ':a@', '7@']
   const GREETINGS = ['hi', 'hello', 'hey', 'dear', 'good morning', 'hallo', 'buenos días', 'buongiorno', 'liebe', 'lieber', 'sehr geehrte', 'guten tag', 'hola', 'estimada', 'bonjour', 'cher', 'ciao']
   const READERS = [
     ['a message of one\'s own', SERVER + 'common/pasted.mjs', (m, text) => m.ownPart(text), ['', ...GREETINGS.map((word) => `${word} `), 'hi all ', 'hi team, ', 'subject: a\nhi '], MESSAGE],
     ['a likely homepage', SERVER + 'common/site-guess.mjs', (m, text) => { m.nameCandidates(text); m.nameLabel(text); m.occasion(text); m.techWords(text) }, ['', 'hi ', 'we are ', 'my company is '], MESSAGE],
     ['a board by its lanes', SHARED + 'native-lane-brief.mjs', (m, text) => m.workshopFromLaneBrief(text), ['Make a workshop with Ideas', 'Build a lane workshop using lanes: To do', 'Create a workshop with Ideas and Pilot'], MESSAGE],
+    ['how to reach somebody', SHARED + 'design/facts.mjs', (m, text) => { m.isSite(text); m.sameKind(text, 'ana@example.org'); m.CONTACT.test(text) }, ['', 'Write to ', 'mailto:', 'ana@', 'Call 555 0142', 'https://example.org'], MESSAGE],
     ['a graphviz file, or not', SERVER + 'diagram-import/readers/dot.mjs', (m, text) => m.sniffDot(text), ['graph', 'digraph', 'strict graph', 'strict digraph', 'graph a', 'digraph "a"'], 64 * 1024],
   ]
   const slow = []
