@@ -8,7 +8,7 @@ const profile = readFileSync(new URL('../web/app/imports/ui/pages/Profile.jsx', 
 const tab = profile.slice(profile.indexOf('<TabPanel value={tabValue} index={1}>'), profile.indexOf('<TabPanel value={tabValue} index="sign-in">'))
 
 test('the person first, the plan second, deleting the account last', () => {
-  const at = ['data-profile-person', 'data-profile-plan', 'title="Change email"', 'data-profile-integrations', 'data-profile-server-admin', 'handleAccountDeletion', 'Would you like to remove your account?'].map((part) => {
+  const at = ['data-profile-person', 'data-profile-plan', 'title="Change email"', 'data-profile-integrations', 'data-profile-server-admin', 'handleAccountDeletion', '{accountRemovalWords(user'].map((part) => {
     assert.ok(tab.includes(part), part)
     return tab.indexOf(part)
   })

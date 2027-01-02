@@ -163,7 +163,9 @@ test('someone else left in the team: nothing is removed, the account least of al
 test('Profile tells a team owner the true way: delete the team, the account stays, then Delete account here', async () => {
   const { readFileSync } = await import('node:fs')
   const profile = readFileSync(new URL('../web/app/imports/ui/pages/Profile.jsx', import.meta.url), 'utf8')
-  assert.match(profile, /\{Meteor\.user\(\)\?\.isOrgOwner && \(\n\s*<>&nbsp;Delete your team in Team settings first \(your account stays\), then delete your account here\.<\/>/)
+  const { accountRemovalWords } = await import('../web/app/imports/ui/components/profile/account-removal-words.mjs')
+  for (const canLeave of [false, true]) assert.equal(accountRemovalWords({ orgId: 'T', isOrgOwner: true }, { canLeave }), 'To remove your account: you own this team, so delete it in Team settings first (your account stays), then delete your account here.')
+  assert.match(profile, /\{accountRemovalWords\(user, \{ canLeave: canLeaveTeam\(\) \}\)\}/)
   // the Delete account button is there once they are in no team (users.delete's own rule)
   assert.match(profile, /\{user && !user\?\.orgId \? \(/)
 })

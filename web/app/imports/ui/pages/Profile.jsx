@@ -4,6 +4,7 @@ import { useTracker } from 'meteor/react-meteor-data'
 import TipPreference from '../components/TipPreference'
 import { isStudentAccount, STUDENT_LOCKS } from '../../api/common/classroom.mjs'
 import { CLASSES_END } from '../components/teams/team-settings-model.mjs'
+import { accountRemovalWords } from '../components/profile/account-removal-words.mjs'
 import { updateAccessLoginPath } from '../../api/common/login-return.mjs'
 import { Link as RouterLink, useSearchParams } from '../router'
 import { Accounts } from 'meteor/accounts-base'
@@ -27,7 +28,6 @@ import Credits from '../components/billing/Credits'
 import { Avatar, displayName } from '../components/AccountMenu'
 import { planName } from '../common/planName.mjs'
 import { registrationDetails, globalMessage } from '../jotai/atoms'
-import AuthManager from '../../api/common/AuthManager'
 import Alert from '@mui/material/Alert'
 import AlertTitle from '@mui/material/AlertTitle'
 import DeveloperAccess from '../components/profile/DeveloperAccess'
@@ -169,7 +169,7 @@ export default function Profile() {
 
   const handleNewEmail = async () => {
     if (email.indexOf('@') > -1) {
-      if (email === Meteor.user().emails[0].address) {
+      if (email === Meteor.user()?.emails?.[0]?.address) {
         setMessage({
           visible: true,
           text: `Your email didn't change! It's still ${email}.`,
@@ -191,7 +191,7 @@ export default function Profile() {
     } else {
       setMessage({
         visible: true,
-        text: `Your email doesn't look right: (${email})`,
+        text: email.trim() ? `Your email doesn't look right: (${email})` : 'Type your email address first.',
         severity: 'error',
         autoHide: 60000,
       })
@@ -469,26 +469,7 @@ export default function Profile() {
               ) : (
                 <AccountSection>
                   <FinePrint>
-                    Would you like to remove your account?
-                    {canLeaveTeam() && (
-                      <>&nbsp;Leave the team first, then delete your account here.</>
-                    )}
-                    {Meteor.user()?.isOrgOwner && (
-                      <>&nbsp;Delete your team in Team settings first (your account stays), then delete your account here.</>
-                    )}
-                    {!canLeaveTeam() && !Meteor.user()?.isOrgOwner && (AuthManager.userHasClaim(Meteor.userId(), [
-                      CONSTANTS.claims.admin._id,
-                    ]) ? (
-                      <>
-                        &nbsp;As your organization's admin, you must first
-                        remove all of the members on the team page.
-                      </>
-                    ) : (
-                      <>
-                        &nbsp;Ask a team admin to remove you from the team,
-                        then delete your account here.
-                      </>
-                    ))}
+                    {accountRemovalWords(user, { canLeave: canLeaveTeam() })}
                   </FinePrint>
                 </AccountSection>
               )}

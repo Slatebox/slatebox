@@ -1,6 +1,7 @@
 // The name a person's published work credits (users.setCreditName), through the server's own method (scripts/meteor-stubs.mjs):
 // a name a class list or a company's directory keeps is never written over.
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { beforeEach, test } from 'node:test'
@@ -38,4 +39,17 @@ test("the library's question names someone who has no name, and never writes ove
   await models.ScimTokens.updateAsync('tok', { $set: { revokedAt: 1 } })
   assert.deepEqual(await credit('Anna Maria Lima'), { name: 'Anna Maria Lima' }, 'the directory no longer writes: their own again')
   assert.deepEqual(await profile(), { firstName: 'Anna', lastName: 'Maria Lima' })
+})
+
+test('the account page says whom to ask about removing an account in a team, and an account with no address does not stop it', async () => {
+  const { accountRemovalWords } = await import('../web/app/imports/ui/components/profile/account-removal-words.mjs')
+  assert.match(accountRemovalWords({ orgId: 't', classroom: { student: true } }), /ask them/)
+  assert.match(accountRemovalWords({ orgId: 't', isOrgOwner: true }), /you own this team/)
+  assert.match(accountRemovalWords({ orgId: 't' }), /ask the owner of your team/)
+  assert.match(accountRemovalWords({ orgId: 't' }, { canLeave: true }), /first leave the team on the team page/)
+  assert.match(accountRemovalWords({ orgId: 't', classroom: { student: true } }, { canLeave: true }), /ask them/)
+  const page = readFileSync(new URL('../web/app/imports/ui/pages/Profile.jsx', import.meta.url), 'utf8')
+  assert.match(page, /email === Meteor\.user\(\)\?\.emails\?\.\[0\]\?\.address/)
+  assert.match(page, /\{accountRemovalWords\(user, \{ canLeave: canLeaveTeam\(\) \}\)\}/)
+  assert.doesNotMatch(page, /userHasClaim/, 'a claim is read later: unread, it counted as yes for everyone')
 })
