@@ -825,3 +825,53 @@ test('the card lists the words that change on arrows beside the notes it rewrite
   assert.equal(host.querySelectorAll('li').length, 0, 'said once')
   await act(async () => root.unmount())
 })
+
+// Finished designs that wait (the agent makes no new one today) and something else asked for meanwhile: both stay (design/useDesignTalk.jsx).
+const engine = { getAllNodes: () => [], getNode: () => null, getSelectedNodes: () => [], element: document.createElement('div') }
+for (const [where, View, given] of panels) test(`${where}: ready-made designs are offered at the day's pause, go on waiting while a drawing is made, and are taken after it`, async (t) => {
+  calls.length = 0; failing = false; localStorage.clear()
+  const reason = "Designs didn't work out several times today, so new ones go on tomorrow. You weren't charged for them. You can still ask for a board, a drawing or a presentation."
+  let hold = null
+  first = async (_share, message) => {
+    if (/Instagram/.test(message)) throw Object.assign(new Error(reason), { error: 'nothing-made-limit', reason, details: { paused: 'designs' } })
+    if (/slowly/.test(message)) await new Promise((resolve) => { hold = resolve })
+    return preview('boxes', ['Welcome', 'This week', 'Bake sale'])
+  }
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = createRoot(host)
+  t.after(async () => { first = null; hold?.(); await act(async () => root.unmount()); host.remove() })
+  await act(async () => root.render(React.createElement(MemoryRouter, null, React.createElement(View, { ...given, canEdit: true, slateNow: () => ({ shareId: 'share1', options: {}, v2: engine }) }))))
+  await settle(() => document.querySelector('textarea[aria-label="Message Slatebox"]'))
+  const use = () => document.querySelector('[data-design-use]'), waits = () => [...document.querySelectorAll('[data-designs-wait]')].map((el) => el.textContent.trim())
+  await say("Make an Instagram post for our bakery grand opening, Saturday May 3 at 9am, 12 Oak Street")
+  await settle(() => use())
+  assert.ok(words().includes(`${reason} These are ready-made, and cost nothing.`), words().slice(-900))
+  assert.deepEqual([use().disabled, waits()], [false, []])
+
+  // stopped on the way: they are still there
+  await say('Draw three boxes slowly: Welcome, This week, Bake sale')
+  await settle(() => hold)
+  await act(async () => { document.querySelector('[data-ask-stop]').click() })
+  hold()
+  await settle(() => /Stopped\. Nothing was added\./.test(words()))
+  assert.ok(use(), 'they go on waiting')
+
+  await say('Draw three boxes: Welcome, This week, Bake sale')
+  await settle(() => button('Keep changes'))
+  assert.doesNotMatch(words(), /I did not understand that|One thing at a time/)
+  assert.deepEqual(waits(), ['The three designs still wait.'])
+  assert.equal(use().disabled, true, 'what waits for its Keep comes first')
+  assert.match(document.querySelector('[data-design-after]').textContent, /^Keep or discard what is on the slate first\.$/)
+  const asked = calls.length
+  await say('the second one')
+  await settle(() => /the second one[^]*Keep or discard what is on the slate first\./.test(words()))
+  assert.equal(calls.length, asked, 'said without the agent')
+  assert.ok(document.querySelector('[data-designs-wait]').classList.contains('MuiTypography-body2'), 'in the size of the reply it stands under')
+  await act(async () => { button('Discard preview').click() })
+  await settle(() => !button('Keep changes'))
+  assert.deepEqual([use().disabled, waits(), document.querySelector('[data-design-after]')], [false, ['The three designs still wait.'], null])
+  await act(async () => { document.querySelector('[data-design-drop]').click() })
+  await settle(() => !use())
+  assert.deepEqual(waits(), [], 'put away, and no longer said to wait')
+})

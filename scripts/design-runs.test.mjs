@@ -42,7 +42,9 @@ function charging(model) {
 
 async function world({ which = 'bakery', overrides, meter = {}, config = {}, now, routes = ROUTES, rows = createMemoryCollection('designRuns'), beatMs = 5 } = {}) {
   installMeter(null)
-  const w = meter ? await meterWorld(meter) : null
+  // (what the error carries to the page goes along, as meteor.js refusalError sends it)
+  const makeError = (code, reason, { paused } = {}) => Object.assign(new Error(reason), { error: code, reason, ...(paused && { details: { paused } }) })
+  const w = meter ? await meterWorld({ makeError, ...meter }) : null
   const store = createRunStore(rows, { ...(now && { now }) })
   const model = standIn(which, overrides)
   const runs = createDesignRuns({ store, metered: (opts, fn) => runAIAction({ feature: 'design', kind: 'ai', designs: true, ...opts }, fn), holdCharges, settleCharges, ask: charging(model), picture: pictureOf, pixels: pixelsOf, examples: async () => [], beatMs, warn() {} })
@@ -130,7 +132,7 @@ const BALANCE = { balanceMicros: 50_000_000, refundableMicros: 50_000_000, first
 const failing = { idea: () => ({ message: { content: 'no' }, usage: { inputTokens: 3000, outputTokens: 500 } }) }
 const lostToday = (w, micros) => w.stores.counters.set(`user:u1:unmade:${dayKey(NOW)}`, { designsMicros: micros })
 const failedToday = (w) => w.stores.counters.get(`user:u1:unmade:${dayKey(NOW)}`)?.designsFailed || 0
-const says = (words) => (error) => { assert.deepEqual([error.error, error.reason], ['nothing-made-limit', words]); return true }
+const says = (words) => (error) => { assert.deepEqual([error.error, error.reason, error.details?.paused], ['nothing-made-limit', words, 'designs']); return true }
 const paused = says("Many designs were started today and not used, so new ones go on tomorrow. You weren't charged for them. You can still ask for a board, a drawing or a presentation.")
 const didNotWork = says("Designs didn't work out several times today, so new ones go on tomorrow. You weren't charged for them. You can still ask for a board, a drawing or a presentation.")
 

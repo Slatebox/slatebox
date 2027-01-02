@@ -52,12 +52,13 @@ const onDesign = (o) => Boolean(o?.page || o?.pageId || o?.sbRole === 'backgroun
 
 /**
  * made() → the ready-made design this slate was opened with: { make, starter, text }.
+ * drafted: something else waits for its own Keep, so nothing of a design is taken before that.
  * onAgent(message): asks the agent for a change of the page that just landed, past what is read by rule.
  * onLeave(id, stop): this chat goes while the design id is being made: another one may go on with it, else stop() (useHandOver.js leaves).
  * slateNow() → the open slate; readNodes() → its notes as stored, as JSON; frame: what is selected (Canvas selectionFrame);
  * viewed() → the open slate where somebody who may edit it only looks at it (a phone, before Edit), else null; nearby: with nothing selected, the page that fills the view is spoken about as if it were; onTurn(id, { reply, attach }) says something under a turn; onKeeping, onKeep, onStay: Canvas's own Keep.
  */
-export default function useDesignTalk({ shareId, slateNow, readNodes, selection, readFrame, onTurn, onKeeping, onKeep, onStay, onLanded = null, made = null, busy = false, nearby = true, viewed = null, onAgent = null, onLeave = null, planned = null }) {
+export default function useDesignTalk({ shareId, slateNow, readNodes, selection, readFrame, onTurn, onKeeping, onKeep, onStay, onLanded = null, made = null, busy = false, drafted = false, nearby = true, viewed = null, onAgent = null, onLeave = null, planned = null }) {
   const on = designHere() && Boolean(slateNow)
   const phone = useMediaQuery('(max-width:599.95px)')
   const [lib, setLib] = useState(null)
@@ -183,6 +184,12 @@ export default function useDesignTalk({ shareId, slateNow, readNodes, selection,
   }, [on, open, shareId])
 
   const { choice, last } = state
+  // Something else was asked for and made while finished designs wait: they step aside once it is on the slate (a kept drawing is drawn a moment later)
+  useEffect(() => {
+    if (busy || drafted || choice?.source !== 'ready') return undefined
+    const looks = [0, 700, 2500].map((ms) => setTimeout(() => talk.current?.stepAside(), ms))
+    return () => looks.forEach(clearTimeout)
+  }, [busy, drafted, choice?.source])
   // a page, or something on one, selected: what is said next is about it
   const engine = on ? slateNow()?.v2 : null
   // a page has no words: selected, it is said by its name (the engine announces a note by its words)
@@ -257,12 +264,16 @@ export default function useDesignTalk({ shareId, slateNow, readNodes, selection,
     },
     take: async (answered, about) => { drawn.current = answered; return (await open()).take(answered, about) },
     refused: async (error, message, about) => (on && (readyFor(error) || error?.error === 'guest') ? (await open()).refused(error, message, about) : null),
-    leave() { talk.current?.drop() },
+    leave() { talk.current?.stopped() },
+    /** Which of the finished designs they mean while something else waits for its Keep: that comes first, and no agent is asked. */
+    keepFirst: (message) => (drafted && choice?.source === 'ready' ? talk.current?.keepFirst(message) ?? null : null),
+    /** What the answer to something else says of the finished designs that wait, or null. */
+    stillWait: (turnId) => (choice?.source === 'ready' ? talk.current?.stillWait(turnId) ?? null : null),
     canvas: useMemo(() => (choice ? talk.current?.canvas() ?? null : null), [choice]),
     /** What is selected, when it is not to be told to the agent. */
     ignores: whole === key && pressed.length > 0,
     room: choice || selected ? 'talk' : null,
-    placeholder: choice ? (['keep', 'drawing'].includes(choice.source) ? 'Say “do it”, or what to change' : choice.source === 'ops' ? 'The first one' : 'The second one, in green') : selected ? 'Say what to change' : null,
+    placeholder: drafted ? null : choice ? (['keep', 'drawing'].includes(choice.source) ? 'Say “do it”, or what to change' : choice.source === 'ops' ? 'The first one' : 'The second one, in green') : selected ? 'Say what to change' : null,
     /** What the button says: what is typed here changes the page at once, or picks one. Nothing is a preview then. */
     // (once it is being kept the button is off, not gone: the line over the message box keeps its height)
     hold: waiting ? { reason: designStepWords(choice.step), actions: null } : finishing ? { reason: designStepWords(choice.step), actions: <Button size="small" disabled={choice.step === 'keep'} onClick={() => talk.current?.enough()}>Keep it as it is</Button> } : null,
@@ -274,7 +285,7 @@ export default function useDesignTalk({ shareId, slateNow, readNodes, selection,
     /** What stands under a reply that changed or offers a design. */
     under: (turnId) => {
       const mine = choice?.turn === turnId ? choice : null, done = last?.turn === turnId ? last : null
-      return mine || done ? <Suspense fallback={null}><TakesCard choice={mine} last={done} busy={busy || working} phone={phone}
+      return mine || done ? <Suspense fallback={null}><TakesCard choice={mine} last={done} busy={busy || working} drafted={drafted} phone={phone}
         onPick={(one) => press((t) => t.pick(one))} onMore={() => press((t) => t.more())} onDrop={() => press((t) => { t.drop(); return { reply: 'Gone. Nothing on your slate changed.', turn: turnId } })}
         onUndo={() => press((t) => t.undo())} onOthers={() => press((t) => t.others())} onSlide={(value) => press((t) => t.slide(value))} onFill={(id) => focusNote(props.current.slateNow()?.v2 ?? props.current.slateNow(), id, { reduced: Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) })}
         onLook={(one) => { talk.current?.mark(one.key); if (phone) { marked.current = one.page; lookAt() } }} /></Suspense> : null

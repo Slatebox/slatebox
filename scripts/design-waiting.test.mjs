@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 import { kitchen } from './fixtures/design-made.mjs'
 import { world } from './fixtures/design-world.mjs'
 import { optionsOf } from '../web/app/imports/api/common/design/pages.mjs'
-import { anotherDesign, forOthers, somethingElse, takesMarked } from '../web/app/imports/ui/components/design/waiting.mjs'
+import { anotherDesign, forOthers, newAsk, somethingElse, takesMarked } from '../web/app/imports/ui/components/design/waiting.mjs'
 
 const NOW = new Date(2026, 11, 25, 12)
 const until = async (done) => { for (let i = 0; i < 400; i += 1) { if (done()) return; await new Promise((resolve) => { setTimeout(resolve, 2) }) } assert.fail('it never came') }
@@ -203,7 +203,14 @@ test('ready-made ones that wait, when no agent could make any, answer the same w
     return w
   }
   const w = await open(), name = w.state().choice.items[1].name
-  for (const said of ['make it feel like autumn', 'make a retro for our sprint']) assert.match((await w.ask(said)).reply, /so nothing changed\. The three still wait: say “you choose”, “the second one” or “none”\.$/)
+  assert.match((await w.ask('make it feel like autumn')).reply, /^I did not understand that, so nothing changed\. The three still wait: say “you choose”, “the second one” or “none”\.$/)
+  // a request of its own is no word about them: it is made, they go on waiting, and its answer says so
+  for (const said of ['Draw three boxes: Welcome, This week, Bake sale', 'make a retro for our sprint']) assert.equal(await w.ask(said), null, said)
+  assert.equal(w.state().choice.items.length, 3)
+  assert.deepEqual([w.talk.stillWait('t9'), w.talk.stillWait(w.state().choice.turn)], ['The three designs still wait.', null])
+  // Stop on that request leaves them; "none" puts them away
+  w.talk.stopped()
+  assert.equal(w.state().choice.items.length, 3)
   assert.equal((await w.ask('now a menu for the cafe')).send, 'a menu for the cafe')
   assert.match((await w.ask('its at 3 not 2')).reply, /All three have it\. Which one\?$/)
   assert.ok((await w.ask('looks good')).reply.startsWith(`“${name}” it is. Done, and on your slate.`))
@@ -236,4 +243,31 @@ test('a whole reply over designs in a language we do not have is in English, eve
   assert.equal(overItems([page, page, page]), 'Three ways to do it. Which one? Not on it: 16-20. The wording is mine; every name, day and number is yours.')
   assert.equal(`${awayWords(2, lang)} ${moreLike('X', lang)} ${shortWords([], { rest: true, lang })}`, 'The two before are put away. Nothing of them was on your slate. More like X. Not on this one: the rest of the resume.')
   assert.equal(shortWords([]), null)
+})
+
+test('what plainly asks for something else, and what is said of the designs that wait', () => {
+  for (const said of ['Draw three boxes: Welcome, This week, Bake sale', 'now draw three boxes', 'Can you make a flowchart of our checkout?', 'make three boxes', 'draw a balloon', 'create a plan for the day', 'make a mind map for the second semester', 'make a retro for the design team', 'make a timeline', 'please draw a map of the place', 'draw the org chart', 'make a day plan', 'make a poster plan']) assert.equal(newAsk(said), true, said)
+  for (const said of ['draw a cat on it', 'make a bit more room', 'make a small change to the title', 'make a bigger headline', 'draw attention to the date', 'draw a star behind the title', 'make another one', 'make it warmer', 'make a border', 'draw a heart in the corner', 'make two lines bigger', 'add Black tie', 'bigger names', '3 pm', 'draw a sun on the first one', 'paint it pink', 'paint the background green', 'start an hour later', 'start a week later', 'draw the title in red', 'make a nicer layout', 'make a few lines bigger', 'make a different style', 'draw a line under the date, please']) assert.equal(newAsk(said), false, said)
+})
+
+test('new designs paused for today: the ready-made ones are still offered, with the reason first, and stand clear of what comes meanwhile', async () => {
+  const there = [], w = world({ nodes: [], host: { pageInView: () => null, now: () => NOW, made: () => null, nodes: () => structuredClone(there) } }), reason = 'Designs didn\'t work out several times today, so new ones go on tomorrow. You weren\'t charged for them. You can still ask for a board, a drawing or a presentation.'
+  const error = { error: 'nothing-made-limit', reason, details: { paused: 'designs' } }
+  const out = await w.talk.refused(error, "make an invitation for Theo's birthday, he is turning six, March 7 at 2 pm, 31 Alder Street", { turn: 't0' })
+  assert.ok(out.reply.startsWith(`${reason} These are ready-made, and cost nothing. Change anything by hand.`), out.reply)
+  assert.deepEqual([w.state().choice.source, w.state().choice.items.length, out.failed], ['ready', 3, undefined])
+  // the other limit of that name (pictures) offers none, and neither does what is no design
+  assert.equal(await w.talk.refused({ ...error, details: {} }, 'make a flyer for a bake sale, May 9', { turn: 't1' }), null)
+  assert.equal(await w.talk.refused(error, 'Draw three boxes: Welcome, This week, Bake sale', { turn: 't1' }), null)
+  // nothing came: they stay where they are
+  const was = structuredClone(w.state().choice.items.map(({ page }) => page))
+  w.talk.stepAside()
+  assert.deepEqual(w.state().choice.items.map(({ page }) => page), was)
+  const { x, y } = was[0]
+  there.push({ options: { id: 'box', text: 'Welcome', xPos: x + 10, yPos: y + 10, width: 300, height: 200 } })
+  w.talk.stepAside()
+  const now = w.state().choice.items
+  assert.ok(now.every(({ page }) => page.x >= x + 310), JSON.stringify(now.map(({ page }) => page)))
+  assert.ok(now.every(({ page, nodes }) => nodes.every(({ options: o }) => o.xPos >= page.x - 400)), 'with everything on them')
+  w.talk.close()
 })

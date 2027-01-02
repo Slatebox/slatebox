@@ -33,6 +33,18 @@ export function anotherDesign(words) {
 }
 /** Something else to be made that is no design: "make a retro for our sprint", "draw a flow of our checkout". */
 export const somethingElse = (words) => /^\s*(?:please\s+)?(?:now\s+)?(?:make|create|build|draw|start|set up)\s+(?:(?:me|us)\s+)?(?:an?|another|some)\s/iu.test(words)
+// what is said of the ones that wait, or of a part of a page: "draw a cat on it", "make a bigger headline", "make a bit more room"
+const OF_THEM = /(?<!\p{L})(?:on|to|in|into|onto|inside|behind|under|over|above|below|beside|around|between|next to|of|from|for|with) (?:it|them|this|that|these|those|all (?:three|of them))(?!\p{L})|(?<!\p{L})(?:on|to|in|into|onto|inside|behind|under|over|above|below|beside|around|between|next to|at) (?:the|its|their) (?:\p{L}+ )?(?:title|headline|heading|date|day|time|place|address|name|price|text|words?|lines?|page|design|flyer|poster|card|invitation|post|menu|newsletter|photo|picture|drawing|logo|background|border|corner|top|bottom|middle|left|right|first|second|third|last|marked)(?: one)?(?=\s*(?:$|[.,!?;:]|(?:of|and|in|on|please|too)(?!\p{L})))/iu
+const A_PART = /^\S+ (?:(?:me|us) )?(?:an?|another|some|more) (?:[\p{L}-]+ ){0,2}(?:bit|little|tad|touch|lot|room|space|change|version|copy|border|frame|background|headline|heading|title|subtitle|line|text|words?|shadow|font|color|colour|size|one|ones|page|design)(?!\p{L})/iu
+const DRAW = /^(?:draw|sketch|paint|illustrate)\s+(?!(?:(?:more|some)\s+)?attention(?!\p{L}))\S/iu
+const SOME = /^(?:make|create|build|set up|start)\s+(?:(?:me|us)\s+)?(?:two|three|four|five|six|seven|eight|nine|ten|\d{1,2}|several|a few)\s+(?:[\p{L}-]+\s+){0,2}(?:boxes|circles|notes|stick(?:y|ies)(?: notes)?|lanes|diagrams|charts|lists|boards|slides|steps|shapes)(?!\p{L})/iu
+// "paint it blue", "draw the title in red", "make a nicer layout", "make a few lines bigger", "start an hour later"
+const THE_ONES = /^\S+ (?:(?:me|us) )?(?:(?:it|them|this|that|these|those)(?!\p{L})|(?:the|its|their|all the) (?:\p{L}+ )?(?:titles?|headlines?|headings?|dates?|days?|times?|places?|address|names?|prices?|text|words?|lines?|page|designs?|photos?|pictures?|logo|background|borders?|corners?|colors?|colours?)(?!\p{L}))|^\S+ (?:an?|some|a few|another) (?:[\p{L}-]+ ){0,2}(?:lines|layout|style|look|photos?|pictures?|colors|colours|changes|versions)(?!\p{L})|^\S+ an? (?:bigger|larger|smaller|darker|lighter|brighter|warmer|cooler|nicer|cuter|bolder|softer|simpler|cleaner|different)(?!\p{L})|^start (?:an?|another|some) (?:[\p{L}-]+ )?(?:minutes?|hours?|days?|weeks?|months?)(?!\p{L})|(?<!\p{L})(?:less|more) attention(?!\p{L})|(?<!\p{L})(?:behind|around|over|across) (?:everything|the edges?|all of it)(?!\p{L})|(?<!\p{L})(?:instead of|all over)(?!\p{L})|(?<!\p{L})(?:bigger|larger|smaller)[.!?]*$/iu
+/** Plainly a request of its own, and nothing of the finished designs that wait: "draw three boxes: Welcome, This week", "make a retro for our sprint". */
+export function newAsk(words) {
+  const bare = String(words).trim().replace(NEXT, '')
+  return (DRAW.test(bare) || SOME.test(bare) || somethingElse(bare)) && !OF_THEM.test(bare) && !A_PART.test(bare) && !THE_ONES.test(bare)
+}
 /** What another part of Slatebox answers: a question, or a command that is no change of a design. */
 export const forOthers = (words) => /^\s*(?:(?:please|ok|okay|and|so|but)[, ]+)*(?:(?:what|how|who|whose|where|why|when|which)(?!\p{L})(?!.{0,3} about )|(?:is|are|do|does|did|will|am) |(?:import|export|share|invite|connect|help|feedback|vote|search|sign|open|save|send|download|present|schedule)(?!\p{L}))/iu.test(words)
 /** "I don't like any of them": others may be made, and what is wrong with these was not said. */
@@ -40,6 +52,8 @@ export const noneOfThem = (words) => /^(?:(?:hmm+|sorry|no|ok|okay)[,. ]+)*(?:(?
 
 const NTH = { first: 1, '1st': 1, one: 1, 1: 1, second: 2, '2nd': 2, two: 2, 2: 2, middle: 2, center: 2, third: 3, '3rd': 3, three: 3, 3: 3, last: -1, left: 1, right: -1 }
 const WHICH = new RegExp(`^${'(?:(?:ok|okay|yes|yeah|yep|sure|great|well|hmm+|oh|omg|um+|honestly|please|no|nah|actually|wait|sorry|i think|i guess|maybe|probably|definitely|let[\'’]?s (?:do|use|go with|take)|go with|give me|i(?:[\'’]?ll)? (?:like|love|want|prefer|choose|pick|take))[,.! ]+)*'}(?:(?:the )?(?<nth>first|second|third|last|middle|center|1st|2nd|3rd)(?: (?:one|design|version|option))?|(?:the )?(?:(?:number|option|design|version|no\\.?|nr\\.?) ?|#)(?<number>one|two|three|[123])|(?:the )?(?:one )?(?:on|to) the (?<side>left|right)|the one in the (?<mid>middle|center)|the (?<shade>dark|light|darker|darkest|lighter|lightest|bright|black|white) (?:one|design|version)|the (?<look>[\\p{L}]{3,12}) (?:one|design|version))${END}$`, 'iu')
+/** While something else on the slate waits for its own Keep. */
+export const KEEP_FIRST = 'Keep or discard what is on the slate first.'
 /** Which of the ones that wait is meant, said by its number, its place or how dark it is: its place among them,
  * -1 when it is not plain which, or null when they mean something else. dark(item) → 0 to 1. */
 export function whichOne(words, items, dark) {

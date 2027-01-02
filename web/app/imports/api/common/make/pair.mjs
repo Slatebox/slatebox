@@ -186,6 +186,8 @@ function placeOf(text, nth) {
   for (let n = 0; at < text.length; at += 1) if (/\S/.test(text[at]) && (n += 1) > nth) break
   return at
 }
+// where a sentence ends: not at "am 8. Mai", "9 a.m. on", "St. Mary"
+const ENDS = /(?<!(?<!\p{L})(?:\p{L}|\p{L}\.\p{L}|st|dr|mr|mrs|ms|no|nr))\.(?=\s+\S)(?!(?<=\d\.)\s+(?:jan|feb|mär|apr|mai|jun|jul|aug|sep|okt|nov|dez))|[!?](?=\s|$)|\.(?=\s*$)|\s*[\n\r]/iu
 const letters = (text) => text.replace(/\s+/g, '').length
 
 /**
@@ -227,7 +229,7 @@ export function besideOf(text, { design = false } = {}) {
   // ("..., apple pie $4. And a timetable for the staff.": one full stop is enough)
   if (first) return answer(`${head}${kept}${/[.!?]$/.test(head) && !kept ? after.replace(/^\s*[.!?]+/, '') : after}`)
   // the work first: what it is for goes behind the design
-  const rest = after.replace(BEGIN, ''), end = /[.!?](?=\s|$)|\s*[\n\r]/.exec(rest)?.index ?? rest.length
+  const rest = after.replace(BEGIN, ''), end = ENDS.exec(rest)?.index ?? rest.length
   return answer(`${before}${rest.slice(0, end)}${kept}${rest.slice(end)}`)
 }
 
@@ -327,10 +329,14 @@ export { JOINED as AND_MORE, PAID, REACH }
 const PLEASE = /[,;]\s*(?:please|pls|bitte|por favor|s['’]il (?:vous|te) pla[iî]t|merci)\s*(?=[.!]?\s*$)/iu
 const REQUESTS = /^\s*(?:(?:hi|hello|hey|hallo|hola|bonjour|salut)[\s,!]+)?(?:make|create|design|draw|print|build|(?:can|could|would) you|(?:i|we) (?:need|want)|i['’]d like|mach\p{L}*|erstell\p{L}*|gestalt\p{L}*|(?:ich|wir) (?:brauche|brauchen|möchte|möchten)|haz(?:me|nos)?|crea(?:me|nos)?|diseña\p{L}*|necesit\p{L}+|quier\p{L}+|fais|faites|crée[rz]?|je (?:veux|voudrais)|nous voulons)(?!\p{L})/iu
 const TO_PRINT = /[:"“”„«»]|(?<!\p{L})(?:says?|saying|reads?|reading|words?|text|sagt|steht|dass|dice|diga|que|dit|disant)(?!\p{L})/iu
+const BRIEF = /^Draw an? [^:\n]{1,80}: /, TURN = '\nThen: '
 /** "Make a flyer for our bake sale, please": the last word is said to us, no line of the page. On "a sign that says no shoes, please" it is theirs to print. */
 export function withoutPlease(text) {
-  const said = String(text ?? ''), at = PLEASE.exec(said)?.index
+  const said = String(text ?? ''), [start] = BRIEF.exec(said) ?? ['']
+  // (the start page sends "Draw a flyer: " and their own words, turn by turn)
+  if (start) return start + said.slice(start.length).split(TURN).map(withoutPlease).join(TURN)
+  const at = PLEASE.exec(said)?.index
   if (at === undefined) return said
-  const last = said.slice(0, at).split(/[.!?](?=\s)|[\n\r]/).at(-1)
+  const last = said.slice(0, at).split(ENDS).at(-1)
   return REQUESTS.test(last) && !TO_PRINT.test(last) ? said.replace(PLEASE, '') : said
 }

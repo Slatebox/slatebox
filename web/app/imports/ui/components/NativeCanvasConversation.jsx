@@ -376,7 +376,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
   // Designs (design/useDesignTalk.jsx): what is selected, what a sentence does to it, and the cards under its reply.
   const madeNow=useRef(null)
   // (planned: a drawing the start page's plan asked for, which makes what stands beside it too)
-  const design=useDesignTalk({planned:id=>historyNow.current.find(turn=>turn.id===id)?.quiet===true,onLeave:hand.leaves,made:()=>madeNow.current,onAgent:message=>ask(message,{notFeedback:true,byAgent:true}),shareId,slateNow:canEdit ? slateNow : null,viewed:!canEdit && mayEdit ? slateNow : null,readNodes,selection:frame,readFrame,busy:Boolean(busy),onKeeping,onStay,onKeep,onLanded:one=>landed.put(one),
+  const design=useDesignTalk({planned:id=>historyNow.current.find(turn=>turn.id===id)?.quiet===true,onLeave:hand.leaves,made:()=>madeNow.current,onAgent:message=>ask(message,{notFeedback:true,byAgent:true}),shareId,slateNow:canEdit ? slateNow : null,viewed:!canEdit && mayEdit ? slateNow : null,readNodes,selection:frame,readFrame,busy:Boolean(busy),drafted:Boolean(draft),onKeeping,onStay,onKeep,onLanded:one=>landed.put(one),
     onTurn:(turnId,said)=>{const row=historyNow.current.find(turn=>turn.id===turnId);if(row) remember({...row,...said,pending:false,failed:false,next:undefined})}})
   // What is made on an empty slate of theirs is on it at once (useLanded.jsx). landing: what is drawn until its notes are here.
   const [landing,setLanding]=useState(null)
@@ -538,6 +538,8 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
         tell({reply:PANE_WORDS.can})
         return replyAnswer(PANE_WORDS.can)
       }
+      const first=settled || withFiles || under || byAgent ? null : design.keepFirst(message)
+      if(first) { tell({reply:first}); return replyAnswer(first) }
       const changed=settled || direct || under ? null : byAgent ? {send:message} : await design.answer(message,{turn:id})
       if(turn!==asked.current) return
       if(changed?.reply) {
@@ -1441,7 +1443,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
           ? <><Box component="span" sx={{display:'flex',flexWrap:'wrap',gap:.5,mb:turn.message ? .75 : 0}}>{turn.files.map((file,i)=><FileChip key={i} name={file.name} />)}</Box>{turn.message && <Typography component="span" variant="body2" sx={{whiteSpace:'pre-wrap'}}>{turn.message}</Typography>}</>
           : turn.message}</ChatTurn>}
         {turn.pending && !card_ ? <><ChatWait words={doing || previewWaitWords(waited)} agent={turn.agent ?? null}>{design.hold?.actions}</ChatWait>{drawingNow && <Suspense fallback={null}><DrawingWait /></Suspense>}</>
-          : card_ ? <ChatTurn who="slatebox" as="div">{card}</ChatTurn>
+          : card_ ? <ChatTurn who="slatebox" as="div">{card}{turn===last && design.stillWait(turn.id) && <Typography variant="body2" data-designs-wait="" sx={{mt:1}}>{design.stillWait(turn.id)}</Typography>}</ChatTurn>
           : <ChatTurn who={turn.agent ? 'agent' : 'slatebox'} agent={turn.agent ?? null} as="div" after={turn.attach?.type!=='design' && landed.under(turn.id) ? <>{landed.under(turn.id)}{turn.suggest && turn===last && <EnterpriseSlot name="place.ask.suggest" shareId={shareId} />}</>
             : turn.answers ? <Answers inSight items={turn.answers.map(({label,message})=>({label,disabled:Boolean(busy),onClick:()=>send(message)}))} />
             : turn.either && turn===last && draft ? <Answers label="Which first" inSight items={[
@@ -1483,7 +1485,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
               {/* The person's words back in the box, to say it another way (never lost to a failed turn). */}
               <Button size="small" data-turn-next="edit" disabled={Boolean(busy)} onClick={()=>{setText(turn.message);requestAnimationFrame(()=>input.current?.focus())}}>Edit request</Button>
             </Box>
-            : null}>{turn.reply}{turn.quiet && turn.reply && !turn.failed && !turn.waiting && turn.reply!==PANE_WORDS.discarded && <OpenPoint words={openPoint(began)} />}{turn.signIn && turn===last && <Box {...buttonsInSight()} sx={{mt:1}}><SignInToAsk shareId={shareId} words={text.trim() || turn.message} /></Box>}</ChatTurn>}
+            : null}>{turn.reply}{turn===last && turn.reply && !turn.agent && turn.attach?.type!=='design' && design.stillWait(turn.id) && <Typography component="span" variant="body2" data-designs-wait="" sx={{display:'block',lineHeight:1.5}}>{design.stillWait(turn.id)}</Typography>}{turn.quiet && turn.reply && !turn.failed && !turn.waiting && turn.reply!==PANE_WORDS.discarded && <OpenPoint words={openPoint(began)} />}{turn.signIn && turn===last && <Box {...buttonsInSight()} sx={{mt:1}}><SignInToAsk shareId={shareId} words={text.trim() || turn.message} /></Box>}</ChatTurn>}
       </Box>})}
       {/* Something made that no turn waits for (a press under a reply, designs still coming): said here. */}
       {working && !pending && <ChatWait as="li" words={doing}>{design.hold?.actions}</ChatWait>}

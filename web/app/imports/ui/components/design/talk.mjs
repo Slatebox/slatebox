@@ -28,7 +28,7 @@ import { colorsAsked, plainDesign } from '../../../api/common/design/request.mjs
 import { designEndWords, notMadeYet } from '../../../api/common/chat-words.mjs'
 import { designDrawingOf, pageInView } from '../../../api/common/design-art/brief.mjs'
 import { SWAP_OPEN, swapSaid, thingName, titleOf } from '../../../api/common/design/swap.mjs'
-import { NO_AGENT, readyFor, readyWhy } from '../../../api/common/design/ready-for.mjs'
+import { NO_AGENT, designsPaused, readyFor, readyWhy } from '../../../api/common/design/ready-for.mjs'
 import { daysOn, placeOn, timesOn } from '../../../api/common/design/facts.mjs'
 import { langOf } from '../../../api/common/design/lang.mjs'
 import { awayWords, langOfItems, moreLike, overItems, shortWords } from './choose-words.mjs'
@@ -36,7 +36,7 @@ import { differNote } from '../../../api/common/design/differ.mjs'
 import { logoAlso, overlaps, roomSaid } from '../../../api/common/design/room.mjs'
 import { notOurs } from '../../../api/common/brand-apply.mjs'
 import { oneSize } from '../../../api/common/design/sizes-said.mjs'
-import { anotherDesign, answersIt, forOthers, isKeepIt, noneOfThem, somethingElse, takesMarked, wantsMore, whichOne } from './waiting.mjs'
+import { anotherDesign, answersIt, forOthers, isKeepIt, KEEP_FIRST, newAsk, noneOfThem, somethingElse, takesMarked, wantsMore, whichOne } from './waiting.mjs'
 import { slidesOf } from '../presentations/presentationPages.mjs'
 
 export { boxOf, pageInView, readPages, readSelected, sentencesFor }
@@ -180,6 +180,8 @@ export function createDesignTalk(host) {
     const next = choice && choice.phase !== 'finishing' && ['run', 'ops', 'ready'].includes(choice.source) && !['pick', 'more', 'sizes'].includes(found?.id) ? anotherDesign(words) : null
     if (next) return { send: next }
     if (drawn && !(found && (found.named || ['pick', 'undo', 'draw', 'start'].includes(found.id)))) return redrawn(words, { turn })
+    // finished designs to choose from: what plainly asks for something else is made, and they go on waiting (stillWait)
+    if (choice?.source === 'ready' && !found && newAsk(words)) return null
     // finished designs to choose from, and no agent: what is said is about all of them, as it would be about the one
     if (choice?.source === 'ready' && !['pick', 'more', 'start'].includes(found?.id)) return await onEach(words, found, { turn }) ?? stillWaiting(words)
     // ... and while an agent's own wait, the words are kept for the one they choose
@@ -910,7 +912,7 @@ export function createDesignTalk(host) {
     const was = choice, lib = await host.starters()
     if (found?.id === 'undo') {
       if (!was.before) return { reply: 'There is nothing of yours to undo.' }
-      setChoice({ ...was.before, turn })
+      setChoice({ ...was.before, turn, items: inClear(was.before.items) })
       return { reply: 'Back as it was. Which one?', attach: { type: 'design' } }
     }
     // (something else to be made is a request of its own)
@@ -931,6 +933,17 @@ export function createDesignTalk(host) {
     const names = (list) => several(list.map(({ name }) => `“${name}”`)), done = first.took ? 'Done.' : first.reply.replace(/ The [^.“”]* (?:says?|ha(?:s|ve)) (?:so|it) too\./g, '').replace(/ I (?:moved|set) the other lines[^.]*\./g, '').replace(/ There is no room for it on the [^.“”]*\./g, '')
     const each = !others.length ? (was.items.length > 1 ? ` ${was.items.length === 3 ? 'All three have' : 'Both have'} it.` : '') : ` ${names(others)} ${others.length > 1 ? 'have' : 'has'} no room for it and ${others.length > 1 ? 'stay as they were' : 'stays as it was'}.`
     return { reply: `${done}${each} ${was.items.length > 1 ? 'Which one?' : 'Use it?'}`, attach: { type: 'design' } }
+  }
+  /** The finished ones as they stand, or moved beside what has come where they stood. */
+  function inClear(items) {
+    const all = around(host.nodes()), taken = optionsOf(all).filter((o) => Number(o?.width) > 0).map(boxOf)
+    return items.some(({ page: p }) => taken.some((b) => b.x < p.x + p.width && p.x < b.x + b.width && b.y < p.y + p.height && p.y < b.y + b.height)) ? rowBeside(all, items) : items
+  }
+  /** Something else was made while the finished ones waited: they stand clear of it. */
+  function stepAside() {
+    if (choice?.source !== 'ready' || choice.phase !== 'choose') return
+    const items = inClear(choice.items)
+    if (items !== choice.items) setChoice({ ...choice, items })
   }
   async function landReady(item, { turn, others, then }) {
     const lib = await host.starters(), nodes = host.nodes()
@@ -956,7 +969,7 @@ export function createDesignTalk(host) {
     const { selected, pages, page: seen } = here(), page = selected?.page ?? pages.find(({ id }) => id === seen) ?? (pages.length === 1 ? pages[0] : null)
     const made = guest ? null : await ready(message, { turn, why: readyWhy(error), loose: !page, agent: error.error === 'draft-unavailable' })
     // (the agent is here and did not answer: its own words, and Try again)
-    if (!made && choice?.source === 'ready' && error.error !== 'draft-unavailable' && !A_NEW_ONE.test(message) && !startAsk(message) && !plainDesign(message)) { setChoice({ ...choice, turn }); return { reply: CHOOSE, attach: { type: 'design' }, keep: true } }
+    if (!made && choice?.source === 'ready' && error.error !== 'draft-unavailable' && !designsPaused(error) && !newAsk(message) && !A_NEW_ONE.test(message) && !startAsk(message) && !plainDesign(message)) { setChoice({ ...choice, turn }); return { reply: CHOOSE, attach: { type: 'design' }, keep: true } }
     if (made || !page) return made
     // (a miss of the agent's on a design: nothing changed, and what can be said of this page, not where else to ask. What else went wrong it says itself)
     const missed = error.error === 'draft-unavailable'
@@ -1033,6 +1046,12 @@ export function createDesignTalk(host) {
     press: first((id, input, target, turn) => doIt({ id, input, target }, here(), { turn, message: '' })),
     /** What the canvas draws of it, or null. */
     canvas: () => (choice?.items.length ? { ...canvasOf(choice.items, choice.phase === 'finishing' ? choice.items[0].key : null), ...(choice.yours && { yours: choice.yours }) } : null),
+    stepAside,
+    /** Stop, pressed on another ask: finished designs that waited before it go on waiting. */
+    stopped() { if (choice?.source === 'ready' && choice.phase === 'choose') leave(); else dropped() },
+    /** Said with the answer to something else, while finished designs wait: "The three designs still wait." turn: the one it stands in. */
+    keepFirst: (words) => (choice?.source === 'ready' && (whichOne(String(words).trim(), choice.items, darkOf) ?? -1) >= 0 ? KEEP_FIRST : null),
+    stillWait: (turn) => (choice?.source === 'ready' && choice.phase === 'choose' && choice.items.length && choice.turn !== turn ? (choice.items.length > 1 ? `The ${COUNTED[choice.items.length]} designs still wait.` : 'The design still waits.') : null),
     /** "Keep it as it is", while one is being finished. */
     enough: () => watch?.stop(),
     leave() { leave(); choice = null },

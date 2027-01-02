@@ -661,10 +661,12 @@ installMeter(createMeter({
   placeOf: (address, at) => placeOf(addressBucket(address), at),
   newId: () => Random.id(),
   // who was refused is read again here, so the refusal carries the pay sheet's action for them
-  makeError: (code, message, { userId, wallet, allowance, limit } = {}) => (async () => {
+  makeError: (code, message, { userId, wallet, allowance, limit, paused } = {}) => (async () => {
     if (code === 'staff-cap') checkStaffAlerts(Date.now(), { reached: true }).catch(error => console.error('meter staff alert check failed', error.message))
     const user = userId ? await Meteor.users.findOneAsync(userId, userFields) : null
-    return refusalError(user, code, message, { ...(wallet && { wallet }), ...(allowance === 'used-up' && { allowance, limit }) })
+    const error = await refusalError(user, code, message, { ...(wallet && { wallet }), ...(allowance === 'used-up' && { allowance, limit }) })
+    // (new designs paused for today: the page offers its ready-made ones, design/ready-for.mjs designsPaused)
+    return paused ? new Meteor.Error(code, message, { ...error.details, paused }) : error
   })(),
   async decide(opts) {
     const userId = opts.userId ?? Meteor.userId()

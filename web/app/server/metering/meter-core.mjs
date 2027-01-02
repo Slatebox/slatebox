@@ -102,7 +102,7 @@ export function createMeter({ enabled, io, settings: loadSettings, decide, crede
       // makeError may be async: meteor.js adds the pay sheet's action for who was refused (refusal-pay.mjs)
       // allowance 'used-up': a free allowance ran out (limit: agent requests or personal, policy.mjs), so the refusal offers the next step
       // (free pictures are paused, and they have nothing else that pays: that is what they read)
-      if (!decision.ok && opts.freePaused) throw await makeError(opts.designs ? TOO_MANY_CODE : LIMIT_CODE, opts.freePaused, { userId })
+      if (!decision.ok && opts.freePaused) throw await makeError(opts.designs ? TOO_MANY_CODE : LIMIT_CODE, opts.freePaused, { userId, ...(opts.designs && { paused: 'designs' }) })
       if (!decision.ok) throw await makeError(decision.code, decision.message, { userId, ...(decision.allowance === 'used-up' && { allowance: 'used-up', limit: decision.limit }) })
       // a design that came to nothing is never charged: past so many that failed, or what all of them may cost in a day (unmade-limit.mjs
       // designsFailed, freeDesignsMicros), no new one starts for who pays nothing; a balance goes on, and a count that can't be read stops nobody
@@ -116,7 +116,7 @@ export function createMeter({ enabled, io, settings: loadSettings, decide, crede
         : lostPlace && (await lostOn(`address:unmade:${lostPlace}:${dayKey(now())}`)).designsMicros >= lostMost.freeDesignsMicrosPerAddress ? 'network' : null
       if (pause) {
         if (decision.route === 'allowance') return meter.start({ ...opts, allowanceTaken: 'person', freePaused: designsPausedWords(pause) })
-        if (!((await io.get('wallets', `user:${userId}`))?.balanceMicros > 0)) throw await makeError(TOO_MANY_CODE, designsPausedWords(pause), { userId })
+        if (!((await io.get('wallets', `user:${userId}`))?.balanceMicros > 0)) throw await makeError(TOO_MANY_CODE, designsPausedWords(pause), { userId, paused: 'designs' })
       }
       // what makes nothing is never charged, so past the day's limit of a person's own nothing more of the kind starts
       const mayLose = (decision.route === 'free' || decision.route === 'balance') && (opts.allOrNothing === true || opts.untilShown === true)

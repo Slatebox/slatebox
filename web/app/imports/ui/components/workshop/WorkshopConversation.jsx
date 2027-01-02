@@ -348,7 +348,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   // Designs beside the board, as on a slate of plain notes: what is selected, what a sentence does to it, the cards under its
   // reply. A page is spoken about without being pressed only while the talk is about designs: else the board is.
   const talkingDesign = Boolean(history.findLast(turn => turn.role === 'assistant')?.design)
-  const design = useDesignTalk({ onLeave: hand.leaves, onAgent: message => askDesign(message, 'talk', content => ({ role: 'user', content }), 0, true), shareId, slateNow, readNodes, selection: pressedOn, readFrame, busy, onKeeping, onStay: () => onStay?.(), onKeep: kept => onKept?.(kept), onLanded: one => landed.put(one),
+  const design = useDesignTalk({ onLeave: hand.leaves, onAgent: message => askDesign(message, 'talk', content => ({ role: 'user', content }), 0, true), shareId, slateNow, readNodes, selection: pressedOn, readFrame, busy, drafted: Boolean(drawing), onKeeping, onStay: () => onStay?.(), onKeep: kept => onKept?.(kept), onLanded: one => landed.put(one),
     nearby: talkingDesign && !board.focus && !board.selection,
     onTurn: (id, said) => setHistory(prev => keep(prev.map(turn => (turn.role === 'assistant' && turn.id === id ? { ...turn, retry: false, content: said.reply || turn.content, ...(said.attach?.type === 'design' && { design: true, routed: null }) } : turn)))) })
   // What was made on an empty slate of theirs is on it at once (useLanded.jsx): a board, or the drawing asked for with the start page's boards.
@@ -644,6 +644,8 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
       append(userTurn(said), { role: 'assistant', content: PANE_WORDS.either('this'), either: { next: thing === 'go on' ? thing : 'make the ' + thing, said, chosenId, more: thing === 'go on' ? more : { ...more, apart: true } } })
       return replyAnswer(PANE_WORDS.either('this'))
     }
+    const first = chosenId || batch || byAgent || more.under ? null : design.keepFirst(said)
+    if (first) { append(userTurn(said), { role: 'assistant', content: first }); return replyAnswer(first) }
     if (!waitsNow && !batch && askedWhatYouDo(said)) {
       append(userTurn(said), { role: 'assistant', content: PANE_WORDS.can })
       return replyAnswer(PANE_WORDS.can)
@@ -1535,7 +1537,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
       {!talk && (firstRun ? <ChatTurn who="slatebox">{firstRunGreeting(firstRun, { own: isOwner })}</ChatTurn> : !creationBrief && <ChatTurn who="slatebox" data-first-words="">{PANE_WORDS.slate}</ChatTurn>)}
       {history.map((turn, index) => {
         const last = index === history.length - 1
-        if (turn.preview && drawing?.turn === turn.id) return <ChatTurn who="slatebox" key={index}>{card}</ChatTurn>
+        if (turn.preview && drawing?.turn === turn.id) return <ChatTurn who="slatebox" key={index}>{card}{last && design.stillWait(turn.id) && <Typography variant="body2" data-designs-wait="" sx={{ mt: 1 }}>{design.stillWait(turn.id)}</Typography>}</ChatTurn>
         return turn.role === 'user'
           ? yourWords(turn, index)
           : <ChatTurn who={turn.agent ? 'agent' : 'slatebox'} agent={turn.agent ?? null} key={index} after={(landed.under(turn.id) || turn.opens || turn.catalog || turn.feedback || turn.routed || turn.chip || turn.design || (last && (turn.retry || turn.signIn || (broughtHere && turn.content === PANE_WORDS.discarded))) || (last && (turn.adds || turn.boards || turn.choices || turn.answers || turn.either))) && <>
@@ -1580,7 +1582,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
             // The refusal's ways on inside its own message: Pro or a balance, in the same pay sheet; the request runs again once paid.
             ? isGuestRefusal(payRefusal) ? <GuestSaveTurn reason={payRefusal.reason} agentLimit={isAgentLimitRefusal(payRefusal)} asked={payRefusal.message} />
               : <PayNotice refusal={payRefusal} from="draft" retry={() => submit(payRefusal.message, null, { quiet: payRefusal.quiet })} inline ownKey />
-            : <>{turn.content}{index === boardTurn && boardCard}</>}</ChatTurn>
+            : <>{turn.content}{last && turn.content && !turn.agent && !turn.design && design.stillWait(turn.id) && <Typography component="span" variant="body2" data-designs-wait="" sx={{ display: 'block', lineHeight: 1.5 }}>{design.stillWait(turn.id)}</Typography>}{index === boardTurn && boardCard}</>}</ChatTurn>
       })}
       {boardCard && boardTurn < 0 && <ChatTurn who="slatebox">{boardCard}</ChatTurn>}
       {going && yourWords(going, 'going')}
