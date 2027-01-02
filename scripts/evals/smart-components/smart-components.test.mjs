@@ -126,7 +126,7 @@ test('a board described again within the minute is drafted again: three a minute
   const fourth = await replay.draft('A board for the jobs of our garden day', 'component', [good], { users })
   assert.deepEqual([fourth.error?.error, fourth.sent.length], ['busy', 0])
   assert.ok(fourth.error.details.retryAfterMs > 50000 && fourth.error.details.retryAfterMs <= 60000)
-  assert.match(fourth.error.reason, /^One moment: I can start the next drawing in \d+ seconds\.$/)
+  assert.match(fourth.error.reason, /^One moment: I can start the next one in \d+ seconds\.$/)
   const together = usersOf({ _id: 'ada' })
   const four = await Promise.all([1, 2, 3, 4].map(() => replay.draft('A board for the jobs of our garden day', 'component', [good, good, good], { users: together })))
   assert.deepEqual(four.filter(({ error }) => error?.error === 'busy').length, 1)
