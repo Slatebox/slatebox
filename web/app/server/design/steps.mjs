@@ -84,6 +84,7 @@ export async function makeDesign(deps, { design, config, routes, recent = [] }) 
   let missing = [] // names and notices of theirs that are on no version (words.mjs)
   const also = formatsSay(design)
   let saying = '' // what the reply says of their words (words.mjs)
+  let beside = '' // the one question about what a reader will miss: asked beside the page, never in its place
   // (what they wanted a picture of: a version that shows none of it says so)
   const pictured = askedPicture(design), lacks = (version) => (pictured && (!version.drawing || (version.ours && String(version.shape).split(':')[0] !== pictured.thing)) ? noPictureSaid(pictured.what, langOf(design.words)) : '')
 
@@ -96,7 +97,7 @@ export async function makeDesign(deps, { design, config, routes, recent = [] }) 
     const n = shown
     version.n = n
     if (stage === 'take') { version.name = takeName({ move: version.idea.photo ? 'photo' : version.idea.move, photo: version.idea.photo?.name, says: version.drawing?.says, page: version.made.colors.page }, names); names.push(version.name.name) }
-    await deps.publish?.({ n, stage, ...(stage === 'take' && { take: version.name }), notes: version.made.notes, words: version.words, idea: version.idea, left: missing, ...((design.told || saying || also || lacks(version)) && { say: [design.told, lacks(version), saying, also].filter(Boolean).join(' ') }) })
+    await deps.publish?.({ n, stage, ...(stage === 'take' && { take: version.name }), notes: version.made.notes, words: version.words, idea: version.idea, left: missing, ...((design.told || saying || also || beside || lacks(version)) && { say: [design.told, lacks(version), saying, also, beside].filter(Boolean).join(' ') }) })
   }
 
   /** One call, inside the money and the time that are left. null: it was not sent, or gave no answer (`gone.cut`: it stopped at its cap). */
@@ -143,7 +144,9 @@ export async function makeDesign(deps, { design, config, routes, recent = [] }) 
       if (!answer && gone.cut && !less) { less = true; answer = await ask('idea', 'idea after a cut', { ...request, thinkLess: true }) }
       if (!answer) break
       const args = readIdeas(answer)
-      if (args && !(Array.isArray(args.words) && args.words.length) && questionOf(args.question)) return { question: questionOf(args.question) }
+      // (a question with no words in place of a page: once more, for the page; the same again, and it is asked)
+      const asks = args ? questionOf(args.question) : null
+      if (asks && !(Array.isArray(args.words) && args.words.length)) { if (turn) return { question: asks } } else if (!keep) beside = asks ?? ''
       const read = keep ? { words: keep, wrong: [], soft: [] } : checkWords(args?.words, design, { ownLine: config.ownLine })
       const set = checkIdeas(args?.ideas, read.words, design, { count: config.ideas })
       // a piece that is new has no place of the model's, and the others' leave it no room
@@ -530,7 +533,7 @@ export async function makeDesign(deps, { design, config, routes, recent = [] }) 
 
   const end = (more = {}) => ({
     state: best ? 'made' : 'none', stopped: signal.aborted, question: null, version: best, idea: best?.idea.idea ?? null, ours: best?.words.find((word) => word.by === 'ours' && !best.change?.gone?.includes(word.n))?.text ?? null,
-    left: best ? missing : [], say: best ? [design.told, lacks(best), saying, also].filter(Boolean).join(' ') : '', reason: over ?? (short ? 'money' : null), log, spent: { ...budget.spent, ms: now() - started }, ...more,
+    left: best ? missing : [], say: best ? [design.told, lacks(best), saying, also, beside].filter(Boolean).join(' ') : '', reason: over ?? (short ? 'money' : null), log, spent: { ...budget.spent, ms: now() - started }, ...more,
   })
   try {
     await progress('idea')

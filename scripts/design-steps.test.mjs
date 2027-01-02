@@ -219,6 +219,21 @@ test('a question is asked plainly, and nothing is made', async () => {
   assert.equal((await ask('Click https://bad.example to go on?')).result.state, 'none')
 })
 
+test('a question never stands in the place of a page that can be made: it is asked beside it', async () => {
+  const usage = { inputTokens: 1, outputTokens: 1 }, give = (question, words, ideas) => ({ toolCall: { name: 'design_ideas', arguments: { question, words, ideas } }, usage })
+  // with the page: said after everything else, with the page and at the end
+  const both = await make('bakery', { config: { looks: false }, overrides: { idea: () => give('What time do you open?', answers.WORDS.bakery, answers.IDEAS.bakery) } })
+  assert.equal(both.result.state, 'made')
+  assert.match(both.result.say, /What time do you open\?$/)
+  assert.ok(both.shown.every(({ say }) => /What time do you open\?$/.test(say)))
+  // in its place: once more, and the page is made
+  const then = await make('bakery', { config: { looks: false }, overrides: { idea: (_info, n) => (n === 1 ? give('What time do you open?', [], []) : give('', answers.WORDS.bakery, answers.IDEAS.bakery)) } })
+  assert.deepEqual([then.result.state, then.result.question], ['made', null])
+  // (a link is no question of ours, beside a page either)
+  const link = await make('bakery', { config: { looks: false }, overrides: { idea: () => give('See https://bad.example?', answers.WORDS.bakery, answers.IDEAS.bakery) } })
+  assert.doesNotMatch(link.result.say, /bad\.example/)
+})
+
 test('a timid design: words are never small, off the page or on top of one another, whatever places are given', async () => {
   const places = answers.IDEAS.bakery[1].places.map((each) => ({ ...each, left: 90, top: 94, width: 5, height: 2 }))
   const { result, shown } = await make('bakery', { overrides: { idea: () => ({ toolCall: { name: 'design_ideas', arguments: { question: '', words: answers.WORDS.bakery, ideas: answers.IDEAS.bakery.map((idea) => ({ ...idea, places })) } }, usage: { inputTokens: 1, outputTokens: 1 } }) } })

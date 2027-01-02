@@ -127,7 +127,7 @@
   [["business card: Ana Ruiz, ana@ruiz.com, 612 555 0142"],["Ana Ruiz","612 555 0142"],"ana@ruiz.com is not on it",true],
   [["flyer for the fair, tickets at oakfair.org"],["The fair","Get your tickets"],"oakfair.org is not on it",true],
   [["flyer for the play saturday, tickets $12"],["The play","Saturday"],"$12 is not on it",true],
-  [["menú: sopa 5 €, pollo 8,50 €"],["Sopa 5 €","Pollo"],"8,50 € is not on it",true],
+  [["menú: sopa 5 €, pollo 8,50 €"],["Sopa 5 €","Pollo"],"Revísalo antes de usarlo: no está en la página: 8,50 €.",true],
   [["Flyer für den Flohmarkt, Info 030 1234567"],["Flohmarkt","Samstag"],"Bitte vor dem Verwenden prüfen: nicht auf der Seite: 030 1234567.",true],
   [["affiche pour la kermesse","rajoute le 06 12 34 56 78"],["Kermesse","06 12 34 56"],"Vérifiez avant de l’utiliser : absent de la page : 06 12 34 56 78.",true],
   [["flyer for quiz night at the fox"],["Quiz night","The Fox","Call 555-0199"],"it shows 555-0199, which you did not give",false],

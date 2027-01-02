@@ -23,7 +23,7 @@ const IDEA = [
     '- "I fix bikes, need a flyer. saturdays, the garage at 4 Elm Court, 20 dollars": # Bike repairs / + Saturdays, the garage at 4 Elm Court / 20 dollars.',
     '- "menu for Kettle & Spoon. Soups: leek 6, red lentil 5. Bread 2. Closed mondays": # Kettle & Spoon / Soups / Leek 6 / Red lentil 5 / Bread 2 / Closed Mondays.',
   ].join('\n'),
-  'One line may be yours, marked ours: on a card or an invitation one short, warm sentence, which may play on a note ("May every rose behave" for a gardener); on anything else only if they left the wording to you. It holds no fact, no number and no promise. If the piece cannot be made without something they left out, ask one short question and stop: leave words and ideas empty.',
+  'One line may be yours, marked ours: on a card or an invitation one short, warm sentence, which may play on a note ("May every rose behave" for a gardener); on anything else only if they left the wording to you. It holds no fact, no number and no promise. The piece is always made. If they left out something a reader will miss, make it without that, with no blank and no guess, and put one short question about it in question: it is asked beside the finished page.',
   'Then the ideas, as many as asked for. A subject is not an idea. "A chess piece with the title above it" is a subject. "The chessboard fills the lower half, the king lies on its side, and the date stands in the one empty square" is an idea: words and picture need each other. Test each: if you could swap the picture for another and lose nothing, think again.',
   [
     'Each idea uses a different move:',

@@ -325,6 +325,8 @@ import { readFileSync } from 'node:fs'
 // :talkSite and :talkPlan were recorded again (2026-12-11), each retryPrompt and all prompt text kept its bytes.
 // An infographic is always drawn (2027-01-02): exec:first, :fix and :noChange say a number with no source is marked on the
 // page, where they said to ask about it first. That one sentence of the infographic paragraph; every other site kept its bytes.
+// A named kind of thing is made first (the owner, 2027-01-02): design:idea no longer stops to ask, its question stands beside the
+// page; the start talk plans "make me a post", and waits only for words that name no thing at all. Every other site kept its bytes.
 import { CODE_PROMPTS, CODE_SLOTS, PROMPT_IDS, prompts, promptRef, promptText } from '../web/app/server/ai-control/prompts/index.mjs'
 import { promptFor } from '../web/app/server/ai-control/resolve.mjs'
 import { buildSnapshot, emptySnapshot } from '../web/app/server/ai-control/snapshot.mjs'
@@ -379,6 +381,15 @@ test('designs on: the start talk is told what a design is, and nothing else it s
   // the exec client gains the design studio's own methods (scripts/exec-client-render.test.mjs); every other site is as it was
   const off = JSON.parse(readFileSync(here('./fixtures/ai-request/prompt-sites.golden.json'), 'utf8'))
   assert.deepEqual(Object.keys(off).filter((site) => JSON.stringify(on[site]) !== JSON.stringify(off[site])).sort(), ['exec:first', 'exec:fix', 'exec:noChange', ...Object.keys(golden)].sort())
+})
+
+test('what is asked for by its name is made, with the question beside it: no prompt about a design says to ask and stop', () => {
+  for (const id of ['exec.chat.system', 'design.idea', 'start.talk.system'].filter((one) => CODE_PROMPTS[one])) assert.doesNotMatch(CODE_PROMPTS[id].body, /call nothing|ask one short question and stop|ask what it is for and what it says before you plan/, id)
+  assert.match(CODE_PROMPTS['design.idea'].body, /The piece is always made\./)
+  const canvas = Object.entries(CODE_PROMPTS).filter(([, { body }]) => /draw it all the same, with a marked blank in their language/.test(body)).map(([id]) => id)
+  assert.ok(canvas.length > 0, 'and Ask Slatebox is told so')
+  assert.ok(Object.values(CODE_PROMPTS).some(({ body }) => /plan it all the same: what is missing is marked on the page/.test(body)), 'and the start talk')
+  assert.ok(!Object.values(CODE_PROMPTS).some(({ body }) => /call nothing: ask in one line/.test(body)))
 })
 
 test('every prompt in the registry is one those sites ask for, so the golden proves each one', () => {

@@ -22,7 +22,7 @@ const oneOf = (values, description) => ({ type: 'string', enum: [...values], ...
 
 // Every key required, nothing extra allowed, and no counts: some providers refuse a schema that has them.
 export const IDEA_SCHEMA = object({
-  question: string('one short question, or empty'),
+  question: string('one short question about what a reader will miss, or empty'),
   // (sorted out first, so that it is not on the page by habit; only their words decide what is missed: words.mjs)
   notes: list(string(), 'what they wrote for you and not for the reader'),
   words: list(object({ n: { type: 'integer' }, text: string(), by: oneOf(['them', 'ours']), level: oneOf(['headline', 'second', 'small']) })),
