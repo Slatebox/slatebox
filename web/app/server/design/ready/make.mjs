@@ -33,7 +33,7 @@ import { checkContent, heldOff, offBills, isForUs, leftOut, mended, placedIn, pr
 import { inUse } from './in-use.mjs'
 import { readable } from './length.mjs'
 import { billsOf, withoutBills } from './bills.mjs'
-import { familyOf, isSign, kindById, kindFor, nameTongue, plain } from './kinds.mjs'
+import { familyOf, isSign, italianName, kindById, kindFor, nameTongue, plain } from './kinds.mjs'
 import { eachItsHour } from './each-hour.mjs'
 import { anotherOf, isReplaced, mayBeTakenBack, ruledOff, standing, standsNow } from './taken-back.mjs'
 import { isSought, photoOf, photoSaysIt, placeSays, withPlace } from './photo.mjs'
@@ -48,6 +48,7 @@ import { headless, about, lostOf, mayLack, names, notOn, numbered, onlyOpens, ow
 import { inARow } from './lib/pour.mjs'
 import { notDone, apartSaid, guessedSaid, keptSaid, putRight, replyOf } from './reply.mjs'
 import { LANGS, isBeyond } from './samples.mjs'
+import { isBare } from './bare.mjs'
 import { moreSaid } from '../../exec/page-talk.mjs'
 import { pagesUnsure } from '../../../imports/api/common/design/pages-asked.mjs'
 import { behind } from '../measure.mjs'
@@ -99,7 +100,7 @@ function pageOf(design, kind, lang) {
   if (design.page.asked) return design.page
   // (what is on today hangs by the door on paper; on a screen only when they say so)
   const first = kind.id === 'specials-board' && !/\b(?:digital|screens?|tv|television|monitor|pantalla|tela|ecran|bildschirm)\b/.test(plain(design.words)) ? 'letter' : kind.page
-  const there = design.paper ? design.paper === 'a4' : ['de', 'fr', 'pt'].includes(lang), id = (there && ELSEWHERE[first]) || first, size = SIZES[id]
+  const there = design.paper ? design.paper === 'a4' : ['de', 'fr', 'pt', 'it'].includes(lang), id = (there && ELSEWHERE[first]) || first, size = SIZES[id]
   return size && PAGE[id] ? { ...design.page, width: Math.round(size.width), height: Math.round(size.height), said: PAGE[id] } : design.page
 }
 /**
@@ -130,7 +131,7 @@ export function servedBy(given, { templates = TEMPLATES, least = LEAST, turn = 0
   // (Italian reads as Spanish by its small words: its pages go the way of every language we have no words in, never as a neighbor's)
   const theirs = `${design.words}\n${(design.turns ?? []).join('\n')}`, spoken = langOf(theirs) && spokenTo(theirs)
   // ("Hochzeitseinladung" has no small word to tell by: the name says it, where nothing they wrote is surely English)
-  const lang = spoken === 'en' && ![design.words, ...(design.turns ?? [])].some(englishIn) ? nameTongue(design.words) ?? spoken : spoken
+  const lang = italianName(design.words) && isBare(design, kindFor(design)?.id) ? 'it' : spoken === 'en' && ![design.words, ...(design.turns ?? [])].some(englishIn) ? nameTongue(design.words) ?? spoken : spoken
   if (!lang) return null
   const kind = kindFor(design), held = kind && inUse(kind) && familyOf(kind)
   if (!held) return null
@@ -345,7 +346,7 @@ export async function makeReady(deps, { design: request, config, routes, served,
         const theirs = `${whole.words}\n${(whole.turns ?? []).join('\n')}`, foreign = asksFor(read.lang, theirs) || TWO_LANGUAGES.test(whole.words)
         if (LANGS.includes(read.lang)) lang = read.lang
         abroad = foreign
-        const contextNow = () => ({ design: standsNow(whole), owed: standsNow(design, { agent: true }), foreign, lang: lang === 'en' && !surelyEnglish(theirs) ? 'any' : lang, kind: kind.name, change: Boolean(change) })
+        const contextNow = () => ({ design: standsNow(whole), owed: standsNow(design, { agent: true }), foreign, lang: (lang === 'en' && !surelyEnglish(theirs)) || isBeyond(lang) ? 'any' : lang, kind: kind.name, change: Boolean(change) })
         let ctx = contextNow()
         content = unprinted(read.content)
         // ("it": the words over the facts are in the language of the page, or are not there)

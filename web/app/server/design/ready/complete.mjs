@@ -342,7 +342,7 @@ function feastOf(content, design, kind) {
 /** Under the name of a job that goes on over a page. */
 const GOES_ON = { en: '(continued)', es: '(continuación)', pt: '(continuação)', fr: '(suite)', de: '(Fortsetzung)' }
 const ORDER = ['when', 'where', 'price', 'bring', 'who', 'join', 'ask', 'what']
-const SAVE = { en: 'Save the date', es: 'Reserva la fecha', pt: 'Reserve a data', fr: 'Réservez la date', de: 'Merkt euch den Tag' }
+const SAVE = { en: 'Save the date', es: 'Reserva la fecha', pt: 'Reserve a data', fr: 'Réservez la date', de: 'Merkt euch den Tag', it: 'Segnatevi la data' }
 const SPAN = /^(?:(?:missing|lost|open|on) )?(?:since|ends?|until|till|through|starts?|begins?|starting|from|every|hasta|desde|termina|empieza|cada|até|a partir|jusqu|dès|depuis|bis|ab|seit)\b/i
 const SINCE = { en: 'Missing since', es: 'Desde', pt: 'Desde', fr: 'Depuis', de: 'Vermisst seit' }
 const SEEN = { en: 'Last seen', es: 'Visto por última vez', pt: 'Visto pela última vez', fr: 'Vu pour la dernière fois', de: 'Zuletzt gesehen' }
@@ -358,10 +358,10 @@ const NEWS = {
 }
 const STORY = { en: 'the main story', es: 'la noticia principal', pt: 'a notícia principal', fr: 'l’article principal', de: 'den Hauptartikel' }
 const OTHERS = { en: 'the other stories', es: 'las otras noticias', pt: 'as outras notícias', fr: 'les autres articles', de: 'die anderen Artikel' }
-const WARM = { en: 'Thinking of you today, and wishing you every good thing.', es: 'Hoy pienso en ti y te deseo todo lo bueno.', pt: 'Hoje penso em você e desejo tudo de bom.', fr: 'Je pense à toi aujourd’hui et te souhaite le meilleur.', de: 'Ich denke heute an dich und wünsche dir alles Gute.' }
+const WARM = { en: 'Thinking of you today, and wishing you every good thing.', es: 'Hoy pienso en ti y te deseo todo lo bueno.', pt: 'Hoje penso em você e desejo tudo de bom.', fr: 'Je pense à toi aujourd’hui et te souhaite le meilleur.', de: 'Ich denke heute an dich und wünsche dir alles Gute.', it: 'Oggi ti penso e ti auguro ogni bene.' }
 const GREET = {
-  'birthday-card': { en: 'Happy birthday', es: 'Feliz cumpleaños', pt: 'Feliz aniversário', fr: 'Joyeux anniversaire', de: 'Alles Gute zum Geburtstag' }, 'thank-you-card': { en: 'Thank you', es: 'Gracias', pt: 'Obrigado', fr: 'Merci', de: 'Danke' },
-  'holiday-card': { en: 'Happy holidays', es: 'Felices fiestas', pt: 'Boas festas', fr: 'Joyeuses fêtes', de: 'Frohe Festtage' }, 'greeting-card': { en: 'Thinking of you', es: 'Pienso en ti', pt: 'Pensando em você', fr: 'Je pense à toi', de: 'Ich denk an dich' },
+  'birthday-card': { en: 'Happy birthday', es: 'Feliz cumpleaños', pt: 'Feliz aniversário', fr: 'Joyeux anniversaire', de: 'Alles Gute zum Geburtstag', it: 'Buon compleanno' }, 'thank-you-card': { en: 'Thank you', es: 'Gracias', pt: 'Obrigado', fr: 'Merci', de: 'Danke', it: 'Grazie' },
+  'holiday-card': { en: 'Happy holidays', es: 'Felices fiestas', pt: 'Boas festas', fr: 'Joyeuses fêtes', de: 'Frohe Festtage', it: 'Buone feste' }, 'greeting-card': { en: 'Thinking of you', es: 'Pienso en ti', pt: 'Pensando em você', fr: 'Je pense à toi', de: 'Ich denk an dich', it: 'Ti penso' },
 }
 
 const MONTHS = [['january', 'enero', 'janeiro', 'janvier', 'januar'], ['february', 'febrero', 'fevereiro', 'fevrier', 'februar'], ['march', 'marzo', 'marco', 'mars', 'marz'], ['april', 'abril', 'avril'], ['mayo', 'maio'], ['june', 'junio', 'junho', 'juin', 'juni'], ['july', 'julio', 'julho', 'juillet', 'juli'], ['august', 'agosto', 'aout'], ['september', 'septiembre', 'setembro', 'septembre'], ['october', 'octubre', 'outubro', 'octobre', 'oktober'], ['november', 'noviembre', 'novembro', 'novembre'], ['december', 'diciembre', 'dezembro', 'decembre', 'dezember']]

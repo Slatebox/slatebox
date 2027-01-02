@@ -7,10 +7,10 @@ const title = (text) => text.toLowerCase().replace(/(?<![\p{L}'’])\p{L}/gu, (l
 /** What is written over it where they did not say: from the reason they gave, else the plain one. */
 const OVER = {
   thanks: ['Certificate of Appreciation', 'Certificado de agradecimiento', 'Certificado de agradecimento', 'Certificat de remerciement', 'Dankurkunde'], done: ['Certificate of Completion', 'Certificado de finalización', 'Certificado de conclusão', 'Attestation de réussite', 'Teilnahmezertifikat'],
-  part: ['Certificate of Participation', 'Certificado de participación', 'Certificado de participação', 'Certificat de participation', 'Teilnahmeurkunde'], any: ['Certificate of Achievement', 'Certificado de reconocimiento', 'Certificado de reconhecimento', 'Certificat de mérite', 'Ehrenurkunde'],
+  part: ['Certificate of Participation', 'Certificado de participación', 'Certificado de participação', 'Certificat de participation', 'Teilnahmeurkunde'], any: ['Certificate of Achievement', 'Certificado de reconocimiento', 'Certificado de reconhecimento', 'Certificat de mérite', 'Ehrenurkunde', 'Attestato di merito'],
 }
-const LANGS = ['en', 'es', 'pt', 'fr', 'de'], inLang = (row, lang) => row[Math.max(0, LANGS.indexOf(lang))]
-export const LEAD = { given: ['Presented to', 'Se otorga a', 'Concedido a', 'Décerné à', 'Verliehen an'], thanks: ['With thanks to', 'Con gratitud a', 'Com gratidão a', 'Avec nos remerciements à', 'Mit Dank an'] }
+const LANGS = ['en', 'es', 'pt', 'fr', 'de', 'it'], inLang = (row, lang) => row[Math.max(0, LANGS.indexOf(lang))] ?? row[0]
+export const LEAD = { given: ['Presented to', 'Se otorga a', 'Concedido a', 'Décerné à', 'Verliehen an', 'Conferito a'], thanks: ['With thanks to', 'Con gratitud a', 'Com gratidão a', 'Avec nos remerciements à', 'Mit Dank an'] }
 const THANKS = /\b(?:thank\w*|appreciat\w*|gratitude|years of service|retir\w+|volunteer\w*|agradec\w+|gracias|gratidao|obrigad[oa]|remerci\w*|merci|dank\w*)\b/, DONE = /\b(?:complet\w+|finish\w*|passed|course|training|class in|workshop|hours|curso|capacitacion|formacion|formacao|conclu\w+|terminad\w+|formation|stage|kurs|lehrgang|schulung|bestanden|abgeschlossen)\b/, PART = /\b(?:participat\w+|taking part|took part|particip\w+|teilnahme|teilgenommen)\b/
 /** A heading any certificate may have, whoever writes it: it names nobody and says nothing of them. */
 export const isHeading = (text) => /^(?:certificate|diploma|award) of (?:appreciation|achievement|completion|participation|recognition|attendance|merit|excellence|thanks|training|service)$/i.test(text) || Object.values(OVER).flat().some((one) => plain(one) === plain(text))

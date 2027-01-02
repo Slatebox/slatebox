@@ -130,7 +130,21 @@ function plainlyAsked(text) {
   if (lead) return !JOINS.test(words.slice(lead.length, found.at).replace(SMALL, ''))
   return ONE.test(words.slice(0, found.at)) && NAMES.has(words.slice(found.at, found.end)) && AS_WANTED.test(words.slice(found.end))
 }
-export const plainAsk = (text, options) => (plainlyAsked(text) ? readyAsk(text, options) : null)
+// Italian names of what we have finished pages for. Only these words by themselves are read ("invito a tutti" is a sentence, in Spanish too), and they
+// are on the server alone: the start page has no room for them.
+const ITALIAN = Object.freeze({
+  invito: 'party-invitation', 'invito a una festa': 'party-invitation', 'invito di compleanno': 'birthday-invitation', 'invito di matrimonio': 'wedding-invitation', 'partecipazione di nozze': 'wedding-invitation',
+  volantino: 'event-flyer', locandina: 'poster', manifesto: 'poster', 'biglietto da visita': 'business-card', attestato: 'certificate', certificato: 'certificate',
+  'biglietto di auguri': 'greeting-card', 'biglietto di compleanno': 'birthday-card', 'biglietto di natale': 'holiday-card', 'biglietto di ringraziamento': 'thank-you-card',
+})
+const ITS_ASKING = /^(?:(?:per favore|fammi|facci|crea(?:mi)?|fai|prepara(?:mi)?|disegna(?:mi)?|vorrei|voglio|mi serve|ho bisogno di) )*(?:(?:un|uno|una|il|la|lo) )?| (?:per favore|grazie)$/g
+/** The kind some words name when they are an Italian name of one and nothing more ("fammi una locandina"), or null. "Menù" is Italian by its accent. */
+export function italianName(words) {
+  const said = String(words ?? '').replace(OURS, '').trim().replace(/[.!]+$/, '').toLowerCase().normalize('NFC'), bare = plain(said).replace(/\s+/g, ' ').replace(ITS_ASKING, '').trim()
+  return kindById(Object.hasOwn(ITALIAN, bare) ? ITALIAN[bare] : bare === 'menu' && said.includes('menù') ? 'menu' : null)
+}
+const italianAsk = (text) => { const kind = italianName(text), held = kind && inUse(kind) && familyOf(kind); if (!held) return null; const label = kind.id === 'poster' ? 'poster' : LABEL_OF[held.family]; return { id: label.replace(' ', '-'), label, kindId: kind.id } }
+export const plainAsk = (text, options) => italianAsk(text) ?? (plainlyAsked(text) ? readyAsk(text, options) : null)
 
 // ---- the agent's label, made exact ----------------------------------------------------------------------------------------
 
@@ -179,6 +193,8 @@ function theirName(words) {
 }
 
 export function kindFor(design) {
+  const italian = italianName(design?.words)
+  if (italian && inUse(italian)) return italian
   if (design?.kindId && BY_ID.has(design.kindId)) return kindById(design.kindId)
   const said = plain(`${design?.words ?? ''}\n${design?.known ?? ''}`), label = String(design?.label ?? '').toLowerCase()
   const found = theirName(design?.words)?.id ?? null, read = exact(BY_LABEL[label], said)

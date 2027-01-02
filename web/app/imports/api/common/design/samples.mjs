@@ -119,8 +119,20 @@ const S = {
   you: [['Two or three sentences about you go here: what you do, for how long, and what you are good at. Tell me, and I will set your own words.', 'Aquí van dos o tres frases sobre ti: qué haces, desde cuándo y qué se te da bien. Cuéntame y pongo tus propias palabras.', 'Aqui entram duas ou três frases sobre você: o que faz, há quanto tempo e no que é bom. Conte-me e eu ponho as suas palavras.', 'Ici, deux ou trois phrases sur vous : ce que vous faites, depuis quand, et vos points forts. Dites-le-moi et je pose vos propres mots.', 'Hier stehen zwei oder drei Sätze über dich: was du machst, seit wann und was du gut kannst. Erzähl es mir, und ich setze deine eigenen Worte.'], ['a few words about you', 'unas palabras sobre ti', 'umas palavras sobre você', 'quelques mots sur vous', 'ein paar Worte über dich']],
   host: [null, ['whose page it is', 'de quién es', 'de quem é', 'de qui cela vient', 'von wem es kommt']],
 }
+// What stands in on a page named in Italian and nothing more (server/design/ready/bare.mjs): the parts of those pages, and no others.
+const ITALIAN = {
+  day: ['Giorno e data', 'il giorno'], time: ['Ora di inizio', 'l’ora'], place: ['Nome del luogo', 'il luogo'], when: ['Giorno, data e ora', 'il giorno e l’ora'], issue: ['Mese e anno', 'il mese del numero'],
+  reach: ['La tua via, città e telefono', 'il tuo indirizzo e telefono'], reach2: ['Il tuo sito o la tua email', 'il tuo sito'], event: ['Il nome del tuo evento', 'di cosa si tratta'], news: ['La tua notizia in poche parole', 'di cosa parla'],
+  who: ['Nome', 'il nome'], rsvp: ['Rispondi a: il tuo nome, il tuo telefono', 'come confermare'], item: ['Nome del piatto', 'i piatti'], price: ['Prezzo', 'i prezzi'], cost: ['0.00', 'i prezzi'],
+  from: ['Il tuo nome', 'il tuo nome'], reason: ['Il motivo, in una frase', 'il motivo'], trade: ['Il tuo mestiere', 'il tuo mestiere'], phone: ['Il tuo telefono', 'il tuo telefono'], email: ['La tua email', 'la tua email'],
+}
+const ITALIAN_HOST = { shop: 'Il nome del tuo locale', any: 'Il tuo nome o gruppo' }
 /** A stand-in: { text, sample: true, asks } — asks: what the reply calls it (null when another stand-in beside it says it). */
 export function sample(name, lang, { group = null, asks = undefined } = {}) {
+  if (lang === 'it' && (name === 'host' || ITALIAN[name])) {
+    const [text, says] = ITALIAN[name] ?? [ITALIAN_HOST[group] ?? ITALIAN_HOST.any, (ITALIAN_HOST[group] ?? ITALIAN_HOST.any).replace(/^I/, 'i')]
+    return { text, sample: true, asks: asks !== undefined ? asks : says }
+  }
   const [text, says] = S[name]
   if (name === 'host') { const row = GROUPS.find(([id]) => id === group)?.[2] ?? ANYBODY, own = pick(row, lang); return { text: own, sample: true, asks: (own[0].toLowerCase() + own.slice(1)).replace(/^name (?=eure)/, 'den Namen ').replace(/^dein Name/, 'deinen Namen') } }
   return { text: pick(text, lang), sample: true, asks: asks !== undefined ? asks : says && pick(says, lang) }
@@ -139,7 +151,7 @@ export const EXAMPLES = Object.freeze({
   evening: 'The name of your evening', halves: ['First half', 'Second half'], daylong: 'The name of your day', week: 'The name of your week', parts: ['Morning', 'Afternoon'],
   award: 'Certificate of Achievement', presentation: 'The title of your presentation', topic: 'One line on what it is about',
 })
-const LIST = { en: [' and ', 'more'], es: [' y ', 'más'], pt: [' e ', 'mais'], fr: [' et ', 'de plus'], de: [' und ', 'weitere'] }
+const LIST = { en: [' and ', 'more'], es: [' y ', 'más'], pt: [' e ', 'mais'], fr: [' et ', 'de plus'], de: [' und ', 'weitere'], it: [' e ', 'altri'] }
 /** "the day, the time and your church's name": up to eight, then "and 3 more". */
 export function named(list, lang = 'en', most = 8) {
   const all = [...new Set(list.filter(Boolean))], [and, more] = LIST[lang] ?? LIST.en, first = all.slice(0, all.length === most + 1 ? all.length : most), rest = all.length - first.length
@@ -153,7 +165,7 @@ export function named(list, lang = 'en', most = 8) {
 export const ABOUT = { en: 'Two or three sentences about it go here: who it is for, what happens, and why nobody should miss it. Tell me, and I will write them.', es: 'Aquí van dos o tres frases: para quién es, qué pasa y por qué nadie debería perdérselo. Cuéntame y las escribo.', pt: 'Aqui entram duas ou três frases: para quem é, o que acontece e por que ninguém deve perder. Conte-me e eu escrevo.', fr: 'Ici, deux ou trois phrases : pour qui, ce qui se passe, et pourquoi venir. Dites-le-moi et je les écris.', de: 'Hier stehen zwei oder drei Sätze: für wen es ist, was passiert und warum es sich lohnt. Erzähl es mir, und ich schreibe sie.' }
 const plainly = (text) => String(text ?? '').replace(/\s+/g, ' ').trim().toLowerCase()
 let all = null
-const isSample = (text) => { all ??= new Set([...Object.values(S).flatMap(([texts]) => texts ?? []), ...GROUPS.flatMap(([, , names]) => names), ...ANYBODY, ...Object.values(ABOUT), ...Object.values(EXAMPLES).flat()].map(plainly)); return all.has(plainly(text)) || all.has(plainly(text).replace(/^\[(.+)\]$/, '$1')) }
+const isSample = (text) => { all ??= new Set([...Object.values(S).flatMap(([texts]) => texts ?? []), ...GROUPS.flatMap(([, , names]) => names), ...ANYBODY, ...Object.values(ITALIAN).map(([text]) => text), ...Object.values(ITALIAN_HOST), ...Object.values(ABOUT), ...Object.values(EXAMPLES).flat()].map(plainly)); return all.has(plainly(text)) || all.has(plainly(text).replace(/^\[(.+)\]$/, '$1')) }
 /** The same stand-in in brackets, for what is printed and handed out. */
 export const inBrackets = (one) => ({ ...one, text: `[${one.text}]` })
 /**

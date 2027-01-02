@@ -139,8 +139,8 @@ test('a kind named in German, Spanish, Portuguese, French or Italian is that kin
   const { infographicAsk, makeRequest } = await import('../web/app/imports/api/common/start-goals.mjs')
   const { matchCourseTopic } = await import('../web/app/imports/api/common/chat-intents/course.mjs')
   const sent = (words) => { const read = readMake(words), row = makeOf(read.kinds[0]); return { row: row?.id ?? null, asks: toAsk(row, read)?.question ?? null, goes: makeMessage(row, words) } }
-  // designs (Italian is none of the languages we have stand-ins in, so the agent writes the page: laid out like an English one where only its
-  // name is Italian, drawn freely (null) where more of it is)
+  // designs (an Italian name and nothing more is a page in Italian: design-ready-bare.test.mjs. With more said the agent writes it: laid out like
+  // an English one where only its name is Italian, drawn freely (null) where more of it is)
   for (const [words, id, lang] of [['Einladung zum Geburtstag', 'invitation', 'de'], ['Speisekarte', 'menu', 'de'], ['Visitenkarte', 'business-card', 'de'], ['Urkunde', 'certificate', 'de'], ['Plakat', 'poster', 'de'], ['Flugblatt', 'flyer', 'de'],
     ['invitación de cumpleaños', 'invitation', 'es'], ['menú', 'menu', 'es'], ['tarjeta de visita', 'business-card', 'es'], ['certificado', 'certificate', 'es'], ['folleto', 'flyer', 'es'],
     ['convite de aniversário', 'invitation', 'pt'], ['cardápio', 'menu', 'pt'], ['cartão de visita', 'business-card', 'pt'], ['cartaz da festa', 'poster', 'pt'], ['certificado para minha aluna', 'certificate', 'pt'], ['panfleto para minha padaria', 'flyer', 'pt'],
