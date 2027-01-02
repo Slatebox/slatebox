@@ -573,6 +573,10 @@ test('team security: Business on Cloud, always on for self-host; with business, 
   assert.equal((await service.listUsers('acme', {}, BASE)).status, 200)
   await assert.rejects(service.createUser('acme', userBody(), BASE), refusal(403))
   await assert.rejects(service.patchUser('acme', 'olive', { Operations: [{ op: 'replace', path: 'active', value: false }] }, BASE), refusal(403))
+  // and whose name it keeps (common/name-kept-by.mjs): nobody's while it is off, nor ever that of someone at another address
+  const at = (address) => ({ _id: 'x', orgId: 'acme', emails: [{ address }] })
+  const on = createScimService({ store, now: () => NOW })
+  assert.deepEqual(await Promise.all([service.reaches('acme', at('ann@acme.test')), on.reaches('acme', at('Ann@Acme.test')), on.reaches('acme', at('ann@gmail.com')), on.reaches('gone', at('ann@acme.test')), on.reaches('acme', {})]), [false, true, false, false, false])
 })
 
 // ---- over HTTP --------------------------------------------------------------------------------

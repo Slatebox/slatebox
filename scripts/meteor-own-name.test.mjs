@@ -19,12 +19,18 @@ const person = (over = {}) => db.users.insertOne({ _id: 'ana', isAnonymous: fals
 const profile = async () => (await db.users.findOne({ _id: 'ana' })).profile
 const rename = (more = {}) => call('users.update', 'ana', { userId: 'ana', firstName: ' Anna\nMaria ', lastName: 'W'.repeat(300), ...more })
 
+// a team whose company directory writes: a token, and the domain of its people's addresses verified on its connection
+async function directory(orgId, domain = 'example.test') {
+  await models.ScimTokens.insertAsync({ _id: `tok-${orgId}`, orgId, revokedAt: null })
+  await db.organizations.insertOne({ _id: orgId, name: orgId })
+  await db.ssoConnections.insertOne({ orgId, enabled: true, domains: [{ domain, verifiedAt: 1 }] })
+}
 beforeEach(() => meteor.resetDb())
 
 test("the library's question names someone who has no name, and never writes over one a class list or a directory keeps", async () => {
   const credit = (name) => call('users.setCreditName', 'ana', name)
   const none = { firstName: '', lastName: '' }
-  await models.ScimTokens.insertAsync({ _id: 'tok', orgId: 'team', revokedAt: null })
+  await directory('team')
   for (const kept of [{ createdByRoster: true, classroom: { student: true } }, { orgId: 'team', scim: { orgId: 'team', userName: 'ana' } }]) {
     await db.users.deleteMany({})
     await person(kept)
@@ -39,7 +45,7 @@ test("the library's question names someone who has no name, and never writes ove
   await db.users.updateOne({ _id: 'ana' }, { $set: { orgId: 'other' } })
   assert.deepEqual(await credit('Ana of Other'), { name: 'Ana of Other' })
   await db.users.updateOne({ _id: 'ana' }, { $set: { orgId: 'team', 'profile.firstName': 'Ana', 'profile.lastName': 'L' } })
-  await models.ScimTokens.updateAsync('tok', { $set: { revokedAt: 1 } })
+  await models.ScimTokens.updateAsync('tok-team', { $set: { revokedAt: 1 } })
   assert.deepEqual(await credit('Anna Maria Lima'), { name: 'Anna Maria Lima' }, 'the directory no longer writes: their own again')
   assert.deepEqual(await profile(), { firstName: 'Anna', lastName: 'Maria Lima' })
 })
@@ -77,16 +83,39 @@ test('a name a class list keeps stays, says where it comes from, and the other s
 
 test("a name a company's directory keeps stays for as long as the directory still writes", async () => {
   await person({ orgId: 'team', scim: { orgId: 'team', userName: 'ana' } })
-  await models.ScimTokens.insertAsync({ _id: 'other', orgId: 'elsewhere', revokedAt: null })
-  await models.ScimTokens.insertAsync({ _id: 'tok', orgId: 'team', revokedAt: null })
+  await directory('team')
   assert.equal(await call('users.nameKeptBy', 'ana'), 'company')
   assert.equal(await rename(), KEPT_NAME_WORDS.company)
   assert.equal((await profile()).firstName, 'Ana')
   await db.users.updateOne({ _id: 'ana' }, { $set: { orgId: 'elsewhere' } })
   assert.equal(await call('users.nameKeptBy', 'ana'), null, 'the directory of a team they left reaches them no more')
   await db.users.updateOne({ _id: 'ana' }, { $set: { orgId: 'team' } })
-  await models.ScimTokens.updateAsync('tok', { $set: { revokedAt: 1 } })
+  await models.ScimTokens.updateAsync('tok-team', { $set: { revokedAt: 1 } })
   assert.equal(await call('users.nameKeptBy', 'ana'), null)
   assert.match(await rename(), /successfully/)
   assert.equal((await profile()).firstName, 'Anna Maria')
+})
+
+test('in two teams, either directory keeps the name; one that cannot reach the person keeps nothing', async () => {
+  const kept = () => call('users.nameKeptBy', 'ana')
+  const inTeams = (...teams) => db.users.updateOne({ _id: 'ana' }, { $set: { orgId: teams[0], teams: teams.map((orgId) => ({ orgId })) } })
+  await person({ orgId: 'first', scim: { orgId: 'first', userName: 'ana' } })
+  await directory('first')
+  await directory('second')
+  await inTeams('first', 'second')
+  assert.equal(await kept(), 'company')
+  // the first to write is left: the second still writes the name at each of its updates
+  await inTeams('second')
+  assert.equal(await kept(), 'company')
+  // their address is outside what the team owns: its directory never sees them
+  await db.ssoConnections.updateOne({ orgId: 'second' }, { $set: { 'domains.0.domain': 'elsewhere.test' } })
+  assert.equal(await kept(), null)
+  assert.match(await rename(), /successfully/)
+  await db.ssoConnections.updateOne({ orgId: 'second' }, { $set: { 'domains.0': { domain: 'example.test' } } })
+  assert.equal(await kept(), null, 'a domain nobody verified yet')
+  // and nobody a directory never wrote
+  await db.ssoConnections.updateOne({ orgId: 'second' }, { $set: { 'domains.0.verifiedAt': 1 } })
+  assert.equal(await kept(), 'company')
+  await db.users.updateOne({ _id: 'ana' }, { $unset: { scim: 1 } })
+  assert.equal(await kept(), null)
 })

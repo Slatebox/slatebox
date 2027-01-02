@@ -179,6 +179,12 @@ export function createScimService({ store, gate = () => true, onEvent = () => {}
   }
   const managed = (user, domains) => domains.includes(domainOf(lower(user?.emails?.[0]?.address)))
 
+  /** Whether the team's directory can write this person now, if it has a token: the team may, and their address is one it owns. */
+  async function reaches(orgId, user) {
+    const team = await store.team(orgId)
+    return Boolean(team && gate(team)) && managed(user, await managedDomains(orgId))
+  }
+
   async function visibleUser(orgId, id) {
     const user = typeof id === 'string' && id ? await store.userById(orgId, id) : null
     if (!user || user.isAnonymous || user.orgId !== orgId || user.scimRemovedAt) throw notFound('User')
@@ -517,6 +523,6 @@ export function createScimService({ store, gate = () => true, onEvent = () => {}
   return {
     listUsers, getUser, createUser, putUser, patchUser, deleteUser,
     listGroups, getGroup, createGroup, putGroup, patchGroup, deleteGroup,
-    mapGroup, applyRoles,
+    mapGroup, applyRoles, reaches,
   }
 }

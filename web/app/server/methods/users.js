@@ -61,7 +61,6 @@ import {
   LoginLinks,
   APILinks,
   ProviderKeys,
-  ScimTokens,
   AIChoices,
   SlateSnapshots,
 } from '../../imports/api/common/models'
@@ -269,7 +268,8 @@ method[CONSTANTS.methods.users.identify] = async function identify(opts) {
   return false
 }
 
-const directoryOn = async (orgId) => Boolean(await ScimTokens.findOneAsync({ orgId, revokedAt: null }, { fields: { _id: 1 } }))
+// (loaded when asked, so its place in the server's start-up order stays as it was)
+const directoryReaches = async (...args) => (await import('../scim/meteor')).directoryReaches(...args)
 
 // The name what someone publishes credits ("How should we credit you?", asked as they submit to the
 // library when their account has no name): saved to their profile. A guest has no profile to name.
@@ -283,7 +283,7 @@ method[CONSTANTS.methods.users.setCreditName] = async function setCreditName(tex
   const read = readCreditName(text)
   if (read.problem) throw new Meteor.Error('invalid-name', read.problem)
   const own = shownName(user)
-  if (own && await nameKeptBy(user, directoryOn)) return { name: own }
+  if (own && await nameKeptBy(user, directoryReaches)) return { name: own }
   await Meteor.users.updateAsync({ _id: user._id }, { $set: { 'profile.firstName': read.firstName, 'profile.lastName': read.lastName } })
   return { name: read.name }
 }
@@ -462,7 +462,7 @@ method[CONSTANTS.methods.users.extractUserAndOrgNamesByResetToken] = async (
 
 // Who keeps the caller's name when they do not (common/name-kept-by.mjs): 'school', 'company' or null.
 method[CONSTANTS.methods.users.nameKeptBy] = async function ownNameKeptBy() {
-  return this.userId ? nameKeptBy(await Meteor.users.findOneAsync(this.userId, { fields: KEPT_NAME_FIELDS }), directoryOn) : null
+  return this.userId ? nameKeptBy(await Meteor.users.findOneAsync(this.userId, { fields: KEPT_NAME_FIELDS }), directoryReaches) : null
 }
 
 // A person updates their own names and call settings. A team member with canEditUsers may also
@@ -498,7 +498,7 @@ method[CONSTANTS.methods.users.update] = async function updateUser(opts) {
     return `The user's email is updated - a verification email was sent to ${opts.email}.`
   }
   // a name a class list or a company's directory keeps would be written over: it stays, and the person hears where to change it
-  const kept = self && (opts.firstName != null || opts.lastName != null) ? await nameKeptBy(user, directoryOn) : null
+  const kept = self && (opts.firstName != null || opts.lastName != null) ? await nameKeptBy(user, directoryReaches) : null
   const set = {}
   for (const key of [...(kept ? [] : ['firstName', 'lastName']), 'audioMutedOnStart', 'transcribeOnStart']) {
     if (opts[key] !== undefined && opts[key] !== null) set[`profile.${key}`] = typeof opts[key] === 'string' ? namePart(opts[key]) : opts[key]

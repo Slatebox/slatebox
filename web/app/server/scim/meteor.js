@@ -243,6 +243,10 @@ const onEvent = (entry) => {
 
 export const scimService = createScimService({ store, gate, onEvent })
 
+/** Whether that team's directory still writes this person (common/name-kept-by.mjs): a token that is not revoked, and they are its to write. */
+export const directoryReaches = async (orgId, user) =>
+  Boolean(await ScimTokens.findOneAsync({ orgId, revokedAt: null }, { fields: { _id: 1 } })) && scimService.reaches(orgId, user)
+
 export const scimTokens = createScimTokens({
   store: {
     insert: (doc) => ScimTokens.insertAsync(doc),
