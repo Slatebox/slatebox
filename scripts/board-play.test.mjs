@@ -55,6 +55,13 @@ test('every board of Slatebox\'s own: it plays in the real player, but not one o
 const card = (id, laneId, label) => ({ id, label, laneId })
 const board = (more = {}) => ({ kind: 'component', workshop: { version: 1, title: 'Week 27', lanes: [{ id: 'todo', label: 'To do' }, { id: 'done', label: 'Done' }], cards: [card('c1', 'todo', 'Call the venue'), card('c2', 'done', 'Send the invoice')], behaviour: { version: 1, rev: 0, rules: [] }, ...more } })
 
+test('a new name shows in Play at once, also where the board was played before', async (t) => {
+  const env = await setup(t), item = boards(env).find(({ preview }) => preview.plays)
+  assert.equal((await env.play(null, item.slug)).presentation.name, item.title)
+  env.world.library.items.docs.find(({ _id }) => _id === item._id).title = 'Our own plan'
+  assert.equal((await env.play(null, item.slug)).presentation.name, 'Our own plan')
+})
+
 test('the steps of a board: whole, each lane, whole again', () => {
   const played = boardPlay(board(), 'My week')
   assert.equal(played.viewpoints.length, 4)

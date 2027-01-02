@@ -578,7 +578,7 @@ export function createLibraryCore(deps) {
     const { item, teamMember } = await readableItem(principal, itemId)
     if (item.kind !== 'component') return { presentation: null }
     const version = await visibleVersion(item, false, pinnedOf(item, {}), teamMember)
-    const key = version._id ?? `${item._id}:${version.n}`
+    const key = JSON.stringify([version._id ?? `${item._id}:${version.n}`, item.title])
     if (!boardPlays.has(key)) {
       const made = boardPlay(contentForReader(version.content), item.title)
       if (boardPlays.size >= 40) boardPlays.delete(boardPlays.keys().next().value)
