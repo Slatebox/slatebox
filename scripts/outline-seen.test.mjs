@@ -162,3 +162,25 @@ test('a note on the canvas says what it leads to, and never names one that a boa
   const all = { intro: 'leads to Forty-two (Zebra)', answer: 'leads to Go further (Zebra)' }
   assert.deepEqual(await (await page(t)).evaluate(said), { free: { ...all, answer: 'leads to Go on (Zebra)' }, changed: all, before: {}, waiting: {}, later: {}, one: all, again: {}, lingers: 0, ended: {}, file: false, stopped: {} })
 })
+
+test('what a style wrote out of a hidden note is looked for again only when words, roles or hidden notes change, not when a note moves', async () => {
+  const { hideInFiles, leftOut } = await import('../web/app/imports/ui/common/hiddenNotes.mjs'), { quotingArt } = await import('../web/app/imports/api/common/waiting-notes.mjs')
+  const all = [['q', 'The capital is Paris'], ['n', 'A question'], ['t', 'Paris', 'title'], ['u', 'Rome', 'title']].map(([id, text, styleRole]) => ({ options: { id, text, x: 0, ...(styleRole && { styleRole }) } }))
+  const engine = { nodes: { allNodes: all, one: (id) => all.find((one) => one.options.id === id) } }
+  let asked = 0, waits = ['q']
+  const find = (...given) => { asked += 1; return quotingArt(...given) }
+  hideInFiles(engine, 'main', () => waits, () => find)
+  const out = () => [...leftOut(engine)].sort().join(' ')
+  assert.equal(out(), 'q t')
+  const once = asked
+  all[1].options.x = 400
+  for (let i = 0; i < 5; i += 1) assert.equal(out(), 'q t')
+  assert.equal(asked, once, 'a note moved: nothing is read again')
+  all[2].options.text = 'A city'; assert.equal(out(), 'q')
+  all[3].options.text = 'Paris it is'; assert.equal(out(), 'q u')
+  delete all[3].options.styleRole; assert.equal(out(), 'q')
+  all[3].options.styleRole = 'title'; assert.equal(out(), 'q u')
+  all[1].options.text = 'Is it Paris?'; assert.equal(out(), 'q', 'a note in sight says it')
+  all[1].options.text = 'A question'; waits = ['q', 'n']; assert.equal(out(), 'n q u')
+  waits = []; assert.equal(out(), '')
+})

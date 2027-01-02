@@ -163,9 +163,16 @@ function artByBoard(engine) {
   const hidden = hiddenNotes(engine)
   return said.map(({ notes, find }) => ({ notes, art: artOf(engine, notes, find, hidden) })).filter(({ art }) => art.length)
 }
+const lastArt = new WeakMap() // engine → Map: the notes a board hides → { said, art }
 function artOf(engine, notes, find, hidden) {
-  const own = new Set(notes)
-  return find ? [...find((engine.nodes?.allNodes ?? []).map(({ options }) => ({ options })).filter(({ options }) => own.has(options?.id) || !hidden.has(options?.id)), own)] : []
+  if (!find) return []
+  const own = new Set(notes), all = (engine.nodes?.allNodes ?? []).map(({ options }) => ({ options })).filter(({ options }) => own.has(options?.id) || !hidden.has(options?.id))
+  // Asked at every drawn change, each frame of a drag too: the words are read again only when what quotingArt goes by is another
+  // (waiting-notes.mjs: each note's id, words and role).
+  const kept = lastArt.get(engine) ?? new Map(), key = notes.join('\n'), said = JSON.stringify(all.map(({ options }) => [options?.id, options?.text, options?.styleRole]))
+  lastArt.set(engine, kept)
+  if (kept.get(key)?.said !== said || kept.get(key).find !== find) { if (kept.size > 20) kept.clear(); kept.set(key, { said, find, art: [...find(all, own)] }) }
+  return kept.get(key).art
 }
 /** Everything that stays out of a file, 3D's too: the notes, and what a style wrote out of them. */
 export const leftOut = (slate) => {
