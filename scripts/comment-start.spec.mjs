@@ -123,6 +123,8 @@ for (const [width, size] of [['1440', WIDE], ['390', PHONE]]) for (const way of 
     expect((await bubbles(max)).length, 'nothing on the slate yet').toBe(1)
     await shot(max, `draft-${way}-${width}`)
     await box(max).fill('Right here')
+    const [field, post] = [await box(max).boundingBox(), await go(max).boundingBox()]
+    expect(post.y, 'Go stands under the field').toBeGreaterThanOrEqual(field.y + field.height)
     if (phone) expect((await go(max).boundingBox()).height).toBeGreaterThanOrEqual(44)
     await go(max).dblclick()
     // listed as fast as an answer, not at the list's next look (up to ten seconds)

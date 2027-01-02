@@ -434,3 +434,32 @@ test('a comment being started: refused, its words stay; posted, the drawer goes 
   assert.deepEqual(started, ['b1'])
   assert.equal(document.querySelector('textarea').value, '')
 })
+
+test('the box, Go, the resolve switch and each comment stand on the heading\'s edges, in the drawer\'s 300 px', async () => {
+  world.me = { ...PEOPLE[0], orgId: 'org1' }
+  await draw()
+  // the room kept at each side, from the drawer's edge inward (jsdom reads the styles; it lays nothing out)
+  const side = (el, edge) => {
+    let sum = 0
+    for (let at = el; at && !at.classList.contains('MuiDrawer-paper'); at = at.parentElement) {
+      const css = dom.window.getComputedStyle(at)
+      if (at !== el) sum += parseFloat(css[`padding-${edge}`]) || 0
+      sum += parseFloat(css[`margin-${edge}`]) || 0
+    }
+    return sum
+  }
+  const drawer = document.querySelector('.MuiDrawer-paper')
+  const heading = [...drawer.querySelectorAll('h5')].find((el) => el.textContent === 'Comment')
+  const write = drawer.querySelector('[data-comment-write]')
+  assert.equal(side(heading, 'left'), 24)
+  assert.equal(side(write.firstElementChild, 'left'), side(heading, 'left'), 'the box')
+  assert.equal(side(write.firstElementChild, 'right'), side(heading, 'right'))
+  assert.equal(side(button('Go'), 'right'), side(heading, 'right'), 'Go is not at the drawer\'s edge')
+  assert.equal(side(button('Go'), 'left'), side(heading, 'left'))
+  // the field lies over its box (react-mentions), so the box is as tall as the field: Go comes under it, not on it
+  const tall = (el) => parseFloat(dom.window.getComputedStyle(el).minHeight) || 0
+  assert.equal(tall(write.querySelector('textarea')), 80)
+  assert.ok(tall(write.firstElementChild) >= 80, 'the box holds the whole field')
+  assert.equal(side(drawer.querySelector('hr'), 'left'), side(heading, 'left'), 'each comment\'s line')
+  assert.equal(side(drawer.querySelector('hr'), 'right'), side(heading, 'right'))
+})

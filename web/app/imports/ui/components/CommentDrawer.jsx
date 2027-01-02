@@ -61,7 +61,9 @@ const StyledMentionsInput = styled(MentionsInput)(({ theme }) => ({
   // the drawer's ink: white on its green, dark on its gold (white words there could not be read)
   color: theme.palette.primary.contrastText,
   padding: '5px',
-  margin: '3px',
+  // react-mentions lays the field over this box: as tall as the field at least, so Go stands under it, not on it
+  boxSizing: 'border-box',
+  minHeight: '80px',
   '& textarea': {
     color: theme.palette.primary.contrastText,
     minHeight: '80px',
@@ -284,7 +286,7 @@ export default function CommentDrawer({
       }}
     >
       <StyledContent>
-        <Container component="main" maxWidth="lg">
+        <Container component="main" maxWidth="lg" disableGutters>
           <Grid container alignItems="center" justifyContent="space-between">
             <Grid size={12}>
               <Box m={2}>
@@ -292,7 +294,7 @@ export default function CommentDrawer({
               </Box>
             </Grid>
             {mayWrite && comments.length > 0 ? (
-              <Grid size={12}>
+              <Grid size={12} sx={{ px: 2 }}>
                 <Tooltip
                   title="Mark once resolved"
                   placement="top"
@@ -302,6 +304,7 @@ export default function CommentDrawer({
                     disabled={comments.length === 0}
                     onChange={resolveComments}
                     checked={resolveCommentSwitched}
+                    edge="start"
                   />
                 </Tooltip>
                 <Typography variant="overline" color="secondary">
@@ -309,7 +312,7 @@ export default function CommentDrawer({
                 </Typography>
               </Grid>
             ) : (
-              <div>
+              <Box sx={{ px: 2 }}>
                 {comments.length > 0 && (
                   <>
                     <Grid
@@ -340,10 +343,12 @@ export default function CommentDrawer({
                     </Grid>
                   </>
                 )}
-              </div>
+              </Box>
             )}
             {mayWrite ? (<>
-            <Grid style={{ minHeight: '80px' }} size={10}>
+            <Grid size={12}>
+              {/* the field from the heading's edge to the same edge at the right, Go under it */}
+              <Box data-comment-write="" sx={{ mx: 2, mb: 1, display: 'grid', gap: 1 }}>
               <StyledMentionsInput
                 value={comment}
                 onChange={handleCommentChange}
@@ -357,17 +362,16 @@ export default function CommentDrawer({
                   renderSuggestion={renderUserSuggestion}
                 />
               </StyledMentionsInput>
-            </Grid>
-            <Grid style={{ minHeight: '80px' }} size={2}>
               <Button
                 variant="outlined"
                 color="secondary"
                 disabled={posting}
-                sx={{ minHeight: 44 }}
+                sx={{ justifySelf: 'start', minHeight: 44 }}
                 onClick={async () => sendComment()}
               >
                 Go
               </Button>
+              </Box>
             </Grid>
             </>) : canComment ? (
               <Grid size={12}>
@@ -403,9 +407,10 @@ export default function CommentDrawer({
                   alignItems="flex-start"
                   justifyContent="space-between"
                   key={c._id}
+                  sx={{ px: 2 }}
                 >
                   <Grid size={12}>
-                    <Box p={2}>
+                    <Box py={2}>
                       <Divider />
                     </Box>
                   </Grid>
