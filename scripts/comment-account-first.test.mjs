@@ -157,3 +157,26 @@ test('every Comment button of the canvas goes through it', () => {
     assert.match(ui(file), /if \(shape\.key === 'comment'\) \{[\s\S]{0,120}onComment\??\.?\(\)\n\s*return\n/, file)
   }
 })
+
+test('Add Comment on a computer: its icon is drawn, it asks what the page gave it, and it ends before the zoom pill', async () => {
+  const { default: AddCommentButton, ADD_COMMENT_WIDTH } = await import('../web/app/imports/ui/components/node/AddCommentButton.jsx')
+  const host = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(host)
+  let presses = 0
+  await act(async () => root.render(h(AddCommentButton, { onPress: () => { presses += 1 } })))
+  const button = host.querySelector('button')
+  assert.equal(button.getAttribute('aria-label'), 'Add Comment')
+  assert.ok(button.querySelector('svg path'), 'the icon')
+  assert.match(button.textContent, /^Comment$/)
+  await act(async () => button.click())
+  assert.equal(presses, 1)
+  // the pill stands 76 px from the canvas's right edge (main.css), the button 8 px
+  const css = readFileSync(new URL('../web/app/imports/ui/common/main.css', import.meta.url), 'utf8')
+  const pill = Number(/#slateCanvas \.slatebox-zoom-slider\{left:auto!important;right:(\d+)px!important/.exec(css)[1])
+  assert.ok(8 + ADD_COMMENT_WIDTH + 8 <= pill, 'room between them')
+  assert.ok(ADD_COMMENT_WIDTH >= 44)
+  const dock = readFileSync(new URL('../web/app/imports/ui/components/node/QuickNodeActions.jsx', import.meta.url), 'utf8')
+  assert.match(dock, /if \(commentAccessOnly\) return <AddCommentButton onPress=\{onComment\} \/>/)
+  await act(async () => root.unmount())
+  host.remove()
+})

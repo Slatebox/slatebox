@@ -22,6 +22,7 @@ import Typography from '@mui/material/Typography'
 import defaultShapes from './defaultShapes'
 import addNote, { noteBase } from './addNote'
 import { mayStartComments } from '../../../api/common/comment-bubble.mjs'
+import AddCommentButton from './AddCommentButton'
 import { loadBoardsRows } from '../library/libraryBus'
 import ShapeMaker from '../shapes/ShapeMaker'
 import { lazyInside as lazy } from '../../common/guarded'
@@ -171,7 +172,7 @@ export default function QuickNodeActions({
     setActionMenuPinned(false)
   }
 
-  let customActions = [
+  const customActions = [
     {
       key: 'searchCustom',
       text: 'Custom Shape',
@@ -210,16 +211,6 @@ export default function QuickNodeActions({
     })
   }
 
-  if (commentAccessOnly) {
-    customActions = [
-      {
-        key: 'comment',
-        text: 'Add Comment',
-        type: 'button',
-      },
-    ]
-  }
-
   const actionPaths = chunk(defaultShapes, 10).map((ds, i) => ({
     row: i,
     shapes: ds,
@@ -227,7 +218,7 @@ export default function QuickNodeActions({
   // The open dock is a dark panel in the light and the dark mode alike, so its words and edges take the dark mode's
   // ink (theme tokens). Solid, not see-through: an opacity on the panel dimmed every word in it, and let what is
   // under it show through as ghosts.
-  let actionMenuStyle = actionMenuOpen
+  const actionMenuStyle = actionMenuOpen
     ? {
         backgroundColor: DOCK,
         borderRadius: '18px',
@@ -236,10 +227,6 @@ export default function QuickNodeActions({
         maxWidth: 'calc(100vw - var(--sb-canvas-right, 0px) - 16px)',
       }
     : {}
-
-  if (commentAccessOnly) {
-    actionMenuStyle = { backgroundColor: DOCK, borderRadius: '24px', width: '144px' }
-  }
 
   // A shape picked in the shape maker: a new note in that shape, selected for its text.
   const addCustomShape = (shape) => {
@@ -250,6 +237,8 @@ export default function QuickNodeActions({
     const node = createNode({ key: 'customShape', path: shape.d, ...shape })
     onNodeCreated(node, { key: 'customShape' })
   }
+
+  if (commentAccessOnly) return <AddCommentButton onPress={onComment} />
 
   return (
     <div>
@@ -263,11 +252,7 @@ export default function QuickNodeActions({
       />
       <SpeedDial
         className="sb-add-dock"
-        ariaLabel={
-          commentAccessOnly
-            ? 'Slatebox - comment'
-            : 'Slatebox - quickly add a node'
-        }
+        ariaLabel="Slatebox - quickly add a node"
         sx={(theme) => ({
           position: 'fixed',
           // Kept in the canvas's own corner: clear of the "Ask Slatebox" panel beside it and of
@@ -276,8 +261,7 @@ export default function QuickNodeActions({
           right: `calc(var(--sb-canvas-right, 0px) + ${theme.spacing(1)})`,
           alignItems: 'flex-end',
           '& .MuiSpeedDial-fab': {
-            ...(commentAccessOnly && { display: 'none' }),
-            ...(!commentAccessOnly && actionMenuOpen && {
+            ...(actionMenuOpen && {
               position: 'absolute', right: 0, bottom: 0, zIndex: 2,
               bgcolor: 'transparent', color: dockInk(theme).text.primary,
               '&:hover': { bgcolor: 'rgba(255,255,255,.1)' },
@@ -286,7 +270,7 @@ export default function QuickNodeActions({
           '& .MuiFab-root': { boxShadow: 'none' },
           '& .MuiSpeedDial-actions': {
             flexDirection: 'column', margin: 0, padding: 0,
-            ...(actionMenuOpen && !commentAccessOnly && {
+            ...(actionMenuOpen && {
               width: '100%', maxHeight: 'calc(100dvh - var(--sb-canvas-bottom, 0px) - 24px)',
               overflowY: 'auto', overscrollBehavior: 'contain', borderRadius: 'inherit', scrollPaddingBottom: '60px',
             }),
@@ -301,11 +285,9 @@ export default function QuickNodeActions({
             height: 'auto', paddingTop: '10px', paddingBottom: '12px',
           },
           '& .MuiSpeedDialAction-fab.sb-add-tools': {
-            ...(!commentAccessOnly && {
-              position: 'sticky', bottom: 0, zIndex: 1, marginTop: '10px', transition: 'none', opacity: 1,
-              borderTop: '1px solid rgba(255,255,255,.16)', padding: '4px 56px 4px 6px',
-              backgroundColor: DOCK, '&:hover': { backgroundColor: DOCK },
-            }),
+            position: 'sticky', bottom: 0, zIndex: 1, marginTop: '10px', transition: 'none', opacity: 1,
+            borderTop: '1px solid rgba(255,255,255,.16)', padding: '4px 56px 4px 6px',
+            backgroundColor: DOCK, '&:hover': { backgroundColor: DOCK },
           },
           // Closed, the actions take no room: their rows (the boards row's pictures arrive later) grew the dial upward
           // while nothing showed, a layout shift on every slate an editor opened (canvas lazy panels, 2026-12-15).
@@ -343,30 +325,27 @@ export default function QuickNodeActions({
         icon={<SpeedDialIcon />}
         onClose={handleActionMenuClose}
         onOpen={handleActionMenuOpen}
-        open={commentAccessOnly ? true : actionMenuOpen}
+        open={actionMenuOpen}
         style={actionMenuStyle}
         direction="up"
       >
         {/* The top row: boards and starters from the library (it opens in Ask Slatebox). */}
-        {!commentAccessOnly && (
+        <SpeedDialAction
+          key="boards"
+          tooltipTitle=""
+          icon={<Box sx={{ display: 'contents', color: (theme) => dockInk(theme).text.primary }}><React.Suspense fallback={null}><BoardsDock onDone={handleActionMenuClose} dark /></React.Suspense></Box>}
+          // A group of real buttons, not a button holding buttons: the action's own Fab is drawn as a plain group.
+          slotProps={{ fab: { component: 'div', role: 'group', tabIndex: -1, 'aria-label': 'Boards and starters', className: 'sb-boards-fab', disableRipple: true, disableFocusRipple: true,
+            sx: { backgroundColor: 'transparent', boxShadow: 'none', width: 'auto', borderRadius: 1, cursor: 'default', '&:hover': { backgroundColor: 'transparent' } } } }}
+        />
+        {actionPaths.map((action) => (
           <SpeedDialAction
-            key="boards"
+            key={action.row}
             tooltipTitle=""
-            icon={<Box sx={{ display: 'contents', color: (theme) => dockInk(theme).text.primary }}><React.Suspense fallback={null}><BoardsDock onDone={handleActionMenuClose} dark /></React.Suspense></Box>}
-            // A group of real buttons, not a button holding buttons: the action's own Fab is drawn as a plain group.
-            slotProps={{ fab: { component: 'div', role: 'group', tabIndex: -1, 'aria-label': 'Boards and starters', className: 'sb-boards-fab', disableRipple: true, disableFocusRipple: true,
-              sx: { backgroundColor: 'transparent', boxShadow: 'none', width: 'auto', borderRadius: 1, cursor: 'default', '&:hover': { backgroundColor: 'transparent' } } } }}
+            icon={<ShapeRow shapes={action.shapes} color={baseOpts.backgroundColor} onPick={addNode} />}
+            slotProps={{ fab: { component: 'div', role: 'group', tabIndex: -1, 'aria-label': 'Shapes', disableRipple: true, disableFocusRipple: true } }}
           />
-        )}
-        {!commentAccessOnly &&
-          actionPaths.map((action) => (
-            <SpeedDialAction
-              key={action.row}
-              tooltipTitle=""
-              icon={<ShapeRow shapes={action.shapes} color={baseOpts.backgroundColor} onPick={addNode} />}
-              slotProps={{ fab: { component: 'div', role: 'group', tabIndex: -1, 'aria-label': 'Shapes', disableRipple: true, disableFocusRipple: true } }}
-            />
-          ))}
+        ))}
         <SpeedDialAction
           key="buttons"
           tooltipTitle=""

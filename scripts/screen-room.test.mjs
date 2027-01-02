@@ -168,6 +168,7 @@ const AT_THE_FOOT = {
   'imports/ui/components/CanvasCornerDock.jsx': 'OVER.dock: each card in it',
   'imports/ui/components/huddle/CollaborationHuddle.jsx': 'OVER.call: the call',
   'imports/ui/components/node/QuickNodeActions.jsx': 'OVER.add: the +',
+  'imports/ui/components/node/AddCommentButton.jsx': 'OVER.add: in the place of the +, for who may comment and not edit',
   'imports/ui/components/ArchitectureViewerBar.jsx': 'stands over the corner row (architecture-public.mjs), on slates that are only read',
   // one at a time, over everything, until it is answered (bottom-popups.mjs), or not on a slate that is worked on
   'imports/ui/Main.jsx': 'the cookie notice: the page ends over it',
