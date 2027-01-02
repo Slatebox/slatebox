@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { CARD_WORDS, LEFT_ROWS, PRACTICE_CARD, askedBoard, checkCard, dayClock, endCard, firstOrder, inOrder, missedWords } from '../web/app/imports/api/common/learn/course-cards.mjs'
+import { CARD_WORDS, LEFT_ROWS, PRACTICE_CARD, askedBoard, checkCard, dayClock, endCard, firstOrder, inOrder, missedWords, untilRead } from '../web/app/imports/api/common/learn/course-cards.mjs'
 import { stepsWords } from '../web/app/imports/api/common/learn/course-finish.mjs'
 import { continueEntries } from '../web/app/imports/api/common/learn/course-continue.mjs'
 
@@ -201,4 +201,19 @@ test('the badge is on Profile and in My courses, where the end card says it is',
   assert.match(profile, /<EarnedBadges empty \/>/)
   assert.match(read('ui/components/learn/CourseSlatePlayer.jsx'), /BADGES_PATH = '\/profile\?tab=badges'/)
   assert.match(read('ui/pages/MyCourses.jsx'), /<EarnedBadges \/>/)
+})
+
+test('a later attempt\'s question that cannot be read is asked for again, and the old one never stays without a word', async () => {
+  const waited = [], tries = (answers) => { let n = 0; return Object.assign(async () => answers[Math.min(n++, answers.length - 1)], { count: () => n }) }
+  const pause = async (ms) => { waited.push(ms) }
+  const second = tries([null, { state: 'ready' }])
+  assert.deepEqual([await untilRead(second, { pause }), second.count(), waited], [{ state: 'ready' }, 2, [2000]])
+  const never = tries([null])
+  assert.deepEqual([await untilRead(never, { pause }), never.count()], [null, 4])
+  const left = tries([null])
+  assert.deepEqual([await untilRead(left, { pause, gone: () => left.count() > 0 }), left.count()], [null, 1], 'not for a page that was left')
+  const player = readFileSync(new URL('../web/app/imports/ui/components/learn/CourseSlatePlayer.jsx', import.meta.url), 'utf8')
+  const load = player.slice(player.indexOf('const loadCard = useCallback'), player.indexOf('loadCardRef.current = loadCard'))
+  assert.match(load, /catch \(error\) \{[\s\S]*?setClaimSaid\(\{ say: CARD_WORDS\.oldQuestion \}\)/, 'a board that refuses the new question says so')
+  assert.match(player, /untilRead\(\(\) => loadCard\(checkAt\)[\s\S]{0,200}setClaimSaid\(\{ say: CARD_WORDS\.oldQuestion \}\)/)
 })

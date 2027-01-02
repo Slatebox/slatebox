@@ -78,7 +78,7 @@ import { CheckCard, EndCard, LookAgain } from './CourseCards'
 import CheckBar, { HIDDEN } from './CheckBar'
 import { underStrip } from './learnChromeClear.mjs'
 import { answerLayout, answerStage, fitStations } from '../../../api/common/learn/answer-view.mjs'
-import { CARD_WORDS, PRACTICE_CARD, askedBoard, checkCard, endCard, firstOrder } from '../../../api/common/learn/course-cards.mjs'
+import { CARD_WORDS, PRACTICE_CARD, askedBoard, checkCard, endCard, firstOrder, untilRead } from '../../../api/common/learn/course-cards.mjs'
 import { missingWords, unansweredStop, wayOf } from '../../../api/common/learn/answer-way.mjs'
 import { answerBoards } from './answerBoards.mjs'
 import reportLibraryDemand from '../library/libraryDemand'
@@ -851,6 +851,10 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
     const { text, fontSize, height } = b.slatePrompt ??= { text: note.text, fontSize: note.fontSize, height: note.height }
     return b.asks ? { text: b.asks, fontSize: askedSize(b.asks, { family: note.fontFamily, size: fontSize, weight: note.fontWeight }, note.width, height) } : { text, fontSize }
   }
+  // the check on screen and whether the page was left, for what comes back later
+  const checkAtRef = useRef(checkAt), leftRef = useRef(false)
+  checkAtRef.current = checkAt
+  useEffect(() => { leftRef.current = false; return () => { leftRef.current = true } }, [])
   const loadCard = useCallback(async (pathStepId) => {
     let card, askedSize
     try { [card, { askedSize }] = await Promise.all([learnApi.player.checkCard({ itemId, pathStepId }), COURSE_CHUNKS.layout()]) } catch { return null }
@@ -878,7 +882,11 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
           board?.update(answered || b.model)
           if (axis && b.release) board?.setRelease?.({ truth: b.release.truth })
         }
-      } catch { /* the plain board stays */ }
+      } catch (error) {
+        // the last attempt's board still stands there, and what is put on it would be refused: said, never kept quiet
+        console.warn('A check\'s board could not be brought up to date', error) // eslint-disable-line no-console
+        if (checkAtRef.current === pathStepId && !card.assessment.passed) setClaimSaid({ say: CARD_WORDS.oldQuestion })
+      }
       const prompt = promptOf(b.id), note = b.asks !== asked ? presenter.current?.slate?.nodes?.one?.(prompt) : null
       if (note) {
         const { text, fontSize } = askedWords(b, note.options, askedSize)
@@ -894,7 +902,10 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
   // the card of the check on screen, once an attempt was graded; and, as the course opens, of each check in the middle of
   // a later attempt: its boards may ask other questions than the slate shows
   useEffect(() => {
-    if (mounted && checkAt && view && (view.attempt > 1 || view.passed) && !cardNow) loadCard(checkAt)
+    if (!mounted || !checkAt || !view || !(view.attempt > 1 || view.passed) || cardNow) return
+    // (not read after a few tries: a later attempt's question is not the one on the slate)
+    untilRead(() => loadCard(checkAt), { gone: () => leftRef.current || checkAtRef.current !== checkAt })
+      .then((card) => { if (!card && !view.passed && !leftRef.current && checkAtRef.current === checkAt) setClaimSaid({ say: CARD_WORDS.oldQuestion }) })
   }, [mounted, checkAt, view?.attempt, view?.passed])
   useEffect(() => {
     if (!mounted || recalling) return

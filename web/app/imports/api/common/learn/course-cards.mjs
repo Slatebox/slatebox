@@ -32,6 +32,7 @@ export const CARD_WORDS = Object.freeze({
   close: 'Close for now',
   account: 'Create a free account',
   saved: 'Saved. Go on any time from My courses.',
+  oldQuestion: 'The question for this attempt could not be shown. Check your connection, then open the course again.',
   unsaved: 'This last step is not saved yet. Check your connection, then open the course again.',
   savedGuest: 'Saved in this browser only. Make a free account and it comes with you.',
   kept: 'It is on your profile and in My courses.',
@@ -89,6 +90,17 @@ function leftRow(step, { tour, script, assessments, guest, now }) {
   const tries = waits ? `The next attempt opens ${dayClock(view.retryAt, now)}.` : view?.used && !view.locked ? `${count(whole(view.left), 'attempt')} left.` : ''
   const long = asks ? `${count(asks, 'question')}, ${minutesWords(asks)}` : ''
   return { stepId: step.stepId, kind: 'check', title: step.title, meta: [long, tries].filter(Boolean).join('. '), go: GO.check, waits }
+}
+
+/** `read()` until it gives something, a few times with longer waits between; null when it never did, or nobody is there any more (`gone`). */
+export async function untilRead(read, { waits = [2000, 6000, 15000], gone = () => false, pause = (ms) => new Promise((done) => setTimeout(done, ms)) } = {}) {
+  for (const wait of [0, ...waits]) {
+    if (wait) await pause(wait)
+    if (gone()) return null
+    const got = await read()
+    if (got) return got
+  }
+  return null
 }
 
 /**
