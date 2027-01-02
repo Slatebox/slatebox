@@ -1190,7 +1190,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
     : pending?.waitsFor ? PANE_WORDS.waitsFor(pending.waitsFor)
     : designStep ? designStepWords(designStep)
     : draft ? PANE_WORDS.changing
-    : makingStep || (infographicsHere() && infographicAsk(pending?.sent ?? pending?.message)) ? infographicWaitWords(waited,makingStep)
+    : makingStep || (infographicsHere() && infographicAsk(pending?.sent ?? pending?.message)) ? infographicWaitWords(waited,makingStep,pending?.sent ?? pending?.message)
     : (drawingNow ? drawingWaitWords : reading==='unsure' ? eitherWaitWords : previewWaitWords)(waited))
   const working = Boolean(doing)
   // (its turn waits on while it goes on the slate, after `doing` is over)

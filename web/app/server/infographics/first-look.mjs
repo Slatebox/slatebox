@@ -64,9 +64,12 @@ const MAY_GO = new Set(['note', 'subtitle', 'kicker']), HAS_WORDS = new Set([...
 const SENTENCES = /(?<=[.!?])\s+/u
 
 /** A plan with no sentence about the drawing it was made for ("Read the poster from air to sea"): the page has sections. */
-export function withoutPosterWords(content, topic) {
-  const asked = String(topic ?? '')
-  if (ABOUT_ONE.test(asked.slice(0, 2000))) return content
+export function withoutPosterWords(given, topic) {
+  const asked = String(topic ?? ''), about = ABOUT_ONE.test(asked.slice(0, 2000))
+  // (a line over the title that only names the thing asked for, "ILLUSTRATED POSTER", says nothing of its topic)
+  const { kicker, ...bare } = given, names = asksDrawing(asked) && asksDrawing(kicker) && !asked.toLowerCase().includes(String(kicker).toLowerCase())
+  const content = names && (!about || /(?<!\p{L})il+ustr/iu.test(kicker)) ? bare : given
+  if (about) return content
   // (what the person asked to have there stays, and so does a sentence with a number: it says something of the topic)
   const goes = (sentence) => OF_IT.test(sentence) && !/[\d{]/.test(sentence) && !asked.includes(sentence.replace(/[.!?]+$/, ''))
   const read = (value) => {
@@ -102,3 +105,13 @@ export function posterLast(content) {
   }
   return { ...content, variants: [...clean, poster] }
 }
+
+const AMONG = {
+  en: 'The drawing you asked for is the last of the looks. The clear page comes first.',
+  es: 'El dibujo que pediste es el último de los estilos. Primero va la página clara.',
+  de: 'Die gewünschte Zeichnung ist die letzte der Ansichten. Zuerst kommt die klare Seite.',
+  fr: 'Le dessin demandé est le dernier des styles. La page claire vient en premier.',
+  pt: 'O desenho que você pediu é o último dos estilos. A página clara vem primeiro.',
+}
+/** What somebody who asked for a drawing is told when the page comes before it. */
+export const amongLooks = (lang) => AMONG[String(lang ?? '').slice(0, 2).toLowerCase()] ?? AMONG.en

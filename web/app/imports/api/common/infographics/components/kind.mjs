@@ -1,7 +1,7 @@
 // The shape every section kind shares (owner AppA, A1): measure from layout, write-back from
 // bindings, centering in a taller box. See components/index.mjs for the SectionKind interface.
 import { KIND_DATA_SCHEMAS } from '../schema.mjs'
-import { flagChip, flagSize, flagWordsFor, needsOk } from './parts.mjs'
+import { flagChip, flagSize, flagWordsFor, needsOk, withoutProseFlag } from './parts.mjs'
 
 const factsIn = (value, out = new Set()) => {
   if (Array.isArray(value)) for (const one of value) factsIn(one, out)
@@ -15,7 +15,7 @@ const factsIn = (value, out = new Set()) => {
 function forAll(data, ctx) {
   if (ctx.flagOnce !== true) return null
   const ids = [...factsIn(data)]
-  return ids.length > 1 && ids.every((id) => needsOk(ctx.facts?.get(id))) ? flagWordsFor(ids.length) : null
+  return ids.length > 1 && ids.every((id) => needsOk(ctx.facts?.get(id))) ? flagWordsFor(ctx, ids.length) : null
 }
 
 /** A copy of `data` with the string at `path` (array of keys) set to `text`. */
@@ -81,7 +81,7 @@ export function defineKind(kind, { draw: drawParts, bindings, check = () => [], 
     writeBack(data, part, newText, facts) {
       const binding = bindings(data, facts)[`${part.slot}-${part.index ?? 0}`]
       if (!binding || binding.fact || !binding.path) return null
-      return setPath(data, binding.path, String(newText))
+      return setPath(data, binding.path, withoutProseFlag(newText))
     },
     present,
   })

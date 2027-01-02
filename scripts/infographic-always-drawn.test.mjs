@@ -54,9 +54,11 @@ async function say(at, message, { history = [], revise } = {}) {
   return { ...shown, asked: [...asked] }
 }
 const texts = (shown) => (shown.canvas?.nodes ?? []).map(({ options }) => String(options.text ?? ''))
-const marks = (shown) => texts(shown).filter((text) => /no source yet/i.test(text))
+const MARKS = { en: /no source yet/i, es: /aún sin fuente/i, fr: /pas encore de source/i, de: /noch keine quelle/i, pt: /ainda sem fonte/i }
+const ANY_MARK = new RegExp(Object.values(MARKS).map(({ source }) => source).join('|'), 'i')
+const marks = (shown, lang) => texts(shown).filter((text) => (lang ? MARKS[lang] : ANY_MARK).test(text))
 const slate = () => db.slates.findOne({ _id: 'd1' })
-const marksOnSlate = async () => (await slate()).nodes.filter(({ options }) => /no source yet/i.test(options.text ?? '')).length
+const marksOnSlate = async () => (await slate()).nodes.filter(({ options }) => ANY_MARK.test(options.text ?? '')).length
 const recordOnSlate = async () => (await slate()).options.infographic.provenance.content
 const plansWithBill = async () => (await db.meterHolds.find({}).toArray()).length
 
@@ -81,7 +83,8 @@ for (const [lang, [ask, told]] of Object.entries(ASKS)) test(`global warming (${
   assert.equal(made.reply, undefined)
   assert.match(made.tell, told)
   assert.ok(texts(made).some((text) => text.includes('1.2°C')))
-  assert.ok(marks(made).length >= 1, 'each number wears its mark')
+  assert.ok(marks(made, lang).length >= 1, 'each number wears its mark, in the language of the page')
+  assert.equal(marks(made).length, marks(made, lang).length, 'and in no other')
   assert.deepEqual(made.asked, ['record_facts', 'plan_infographic'], 'the facts once and the plan once')
   assert.ok(made.picker.content.facts.every(({ approved }) => approved !== true), 'nobody said yes yet')
 })

@@ -1,7 +1,7 @@
 // The drawing and its inscriptions share a coordinate space. Text remains
 // searchable, cited and editable, including after a library fork or export.
 import { sanitizeArtwork } from 'slateboxjs/operations'
-import { LAYER, FLAG_WORDS, flagChip, flagSize, luminance, needsOk, saysUnsourced, shapePart, textPart } from './components/parts.mjs'
+import { LAYER, flagChip, flagSize, flagWords, luminance, needsOk, saysUnsourced, shapePart, textPart } from './components/parts.mjs'
 import { labelFacts } from './model.mjs'
 import { lineWidth } from './components/text.mjs'
 
@@ -73,7 +73,8 @@ export function composePlate(plate, sections, base, footer) {
   for (const [index, { x, y }] of (chips ?? []).entries()) drawing.parts.push(...flagChip(small, { index, x, y, sectionFill: bg }))
   // (no room beside them: one line under the drawing says which they are)
   const names = [...new Set(printed.flatMap((label) => label.unsourced))]
-  const said = printed.length && !chips ? { words: `${FLAG_WORDS}: ${names.join(', ')}`, ...flagSize(small, 984, `${FLAG_WORDS}: ${names.join(', ')}`) } : null
+  const says = `${flagWords(base)}: ${names.join(', ')}`
+  const said = printed.length && !chips ? { words: says, ...flagSize(small, 984, says) } : null
   if (said) drawing.parts.push(...flagChip(small, { index: 0, x: 48, y: 1216, sectionFill: bg, maxW: 984, words: said.words }))
   // A secondary layout may drop an entire chart to fit its operation cap.
   // Its facts can still appear in the poster and must keep their sources.

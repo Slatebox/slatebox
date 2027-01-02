@@ -87,7 +87,7 @@ export const factsTool = () => withOwnFacts({ ...FACTS_TOOL, description: prompt
 
 // Asked with a topic and nothing to read, the agent held back every number it knew two times in three ("no source provides it"),
 // and the page had none. The system prompt allows them; here it is said again where it counts.
-export const TOPIC_ONLY = 'They gave no page or document, only these words. When the words name a public topic and do not ask for a page without numbers, record five to nine well-known numbers about it from what you know, each with source none and no quote, and say in its text what it counts and for which year or place: each is printed with a mark that it has no source yet, and the person decides. Never a number about their own team, work or company or about a named product: of those record only what they wrote.'
+export const TOPIC_ONLY = 'They gave no page or document, only these words. When the words name a public topic and do not ask for a page without numbers, record five to nine well-known numbers about it from what you know, each with source none and no quote, and say in its text what it counts and for which year or place: each is printed with a mark that it has no source yet, and the person decides. Write each number as the language they asked in writes it: in Spanish 2250 millones, never 2.25 billion. Never a number about their own team, work or company or about a named product: of those record only what they wrote.'
 
 /**
  * The one request for the fact sheet. sources: [{ id, kind, ref?, title, text }] (sources.mjs); brief: the person's

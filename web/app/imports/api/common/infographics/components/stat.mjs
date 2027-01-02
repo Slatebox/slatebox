@@ -43,7 +43,9 @@ export default defineKind('stat', {
     // One size for every number in the section, so they line up.
     // (on a line of its own a number leaves room for its mark)
     const mark = (item) => (beside && flagged(ctx, item.value) ? flagSize(ctx, cw).w + 12 : 0)
-    const size = Math.min(...items.map((item) => statSize(ctx, displayOf(ctx, item.value) || '0', cw - mark(item), big)))
+    const sized = (room) => Math.min(...items.map((item) => statSize(ctx, displayOf(ctx, item.value) || '0', cw - room(item), big)))
+    // (and its mark stands under it where that is what makes the number small)
+    const stacked = beside && sized(mark) < label.size * 1.5, size = sized(stacked ? () => 0 : mark)
     // the marks of a row stand alike: under their numbers, as soon as one of them has no room beside it
     const low = items.some((item) => flagged(ctx, item.value) && measure(ctx, displayOf(ctx, item.value), { ...big, size }, 4000).width + flagSize(ctx, cw).w + 12 > cw)
     items.forEach((item, i) => {
@@ -66,7 +68,7 @@ export default defineKind('stat', {
       parts.push(value)
       const fact = factOf(ctx, item.value)
       if (approvedUnsourced(fact)) parts.push(...approvedMark(ctx, { index: i, x: x + Math.min(cw - 14, measure(ctx, display, valueStyle, cw + 14).width + 2), y, size, color }))
-      const flag = flagFor(ctx, item.value, value, { x, w: cw, style: valueStyle, under: low && !beside })
+      const flag = flagFor(ctx, item.value, value, { x, w: cw, style: valueStyle, under: stacked || (low && !beside) })
       parts.push(...flag.parts)
       const under = y + value.h - STACK + flag.below
       // its words: under it, or beside it on the number's own line

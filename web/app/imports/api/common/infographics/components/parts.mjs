@@ -256,8 +256,19 @@ export function approvedMark(ctx, { index = 0, x, y, size, color }) {
   return [textPart(ctx, { slot: 'mark', index, role: 'source', text: APPROVED_MARK, style, color, x, y, w: Math.max(12, style.size) })]
 }
 
-/** What the chip says beside a number whose fact has no source and no yes from the person. */
-export const FLAG_WORDS = 'No source yet'
+/**
+ * What the chip says beside a number whose fact has no source and no yes from the person, in the page's language (content.lang):
+ * one: beside it. all: once for n of them. In a sentence it stands in brackets (proseFlag).
+ */
+export const MARK_WORDS = Object.freeze({
+  en: { one: 'No source yet', all: (n) => `No source yet for these ${n} numbers` },
+  es: { one: 'Aún sin fuente', all: (n) => `Aún sin fuente para estos ${n} números` },
+  de: { one: 'Noch keine Quelle', all: (n) => `Noch keine Quelle für diese ${n} Zahlen` },
+  fr: { one: 'Pas encore de source', all: (n) => `Pas encore de source pour ces ${n} chiffres` },
+  pt: { one: 'Ainda sem fonte', all: (n) => `Ainda sem fonte para estes ${n} números` },
+})
+const markWords = (ctx) => MARK_WORDS[String(ctx?.content?.lang ?? '').slice(0, 2).toLowerCase()] ?? MARK_WORDS.en
+export const flagWords = (ctx) => markWords(ctx).one
 /** The space between a number's words and its chip, and above and under a chip that stands on a row of its own. */
 const FLAG_GAP = 8
 const FLAG_RISE = 4
@@ -271,7 +282,7 @@ const FLAG_STYLE = { weight: 700, scale: 0.92 }
 export const flagged = (ctx, ref) => ctx.flags !== false && needsOk(factOf(ctx, ref))
 
 /** The chip's size on this page: one line, or two where maxW holds no more. */
-export function flagSize(ctx, maxW = Infinity, words = FLAG_WORDS) {
+export function flagSize(ctx, maxW = Infinity, words = flagWords(ctx)) {
   const style = typeOf(ctx, 'caption', FLAG_STYLE)
   const line = Math.max(style.size * 1.3, ctx.support?.lineHeight ? style.size * style.lineHeight : 0)
   // (the words have PILL_ROOM of a pill, and the engine keeps 14 of that free beside them: with less they break in two and shrink)
@@ -287,7 +298,7 @@ export function flagSize(ctx, maxW = Infinity, words = FLAG_WORDS) {
  * The chip beside a number whose fact the person has not said yes to. Never hidden: every number carries its source or
  * this chip until the person decides. maxW: the room it has (flagSize).
  */
-export function flagChip(ctx, { index = 0, x, y, sectionFill, maxW = Infinity, words = FLAG_WORDS, slot = 'flag' }) {
+export function flagChip(ctx, { index = 0, x, y, sectionFill, maxW = Infinity, words = flagWords(ctx), slot = 'flag' }) {
   const style = typeOf(ctx, 'caption', FLAG_STYLE)
   const { w, h } = flagSize(ctx, maxW, words)
   return [shapePart({
@@ -320,7 +331,7 @@ export function flagFor(ctx, ref, part, { index = part.index ?? 0, x, w, style, 
 }
 
 /** The chip that speaks for n numbers at once, where the page has no room for one each (compile.mjs flagOnce). */
-export const flagWordsFor = (n) => `${FLAG_WORDS} for these ${n} numbers`
+export const flagWordsFor = (ctx, n) => markWords(ctx).all(n)
 
 /**
  * Whether a sentence prints a number that has no source and no yes: every number of some such fact's display stands in
@@ -341,4 +352,8 @@ export function saysUnsourced(text, facts) {
   })
 }
 /** What such a sentence says of it, in the line itself. */
-export const PROSE_FLAG = '(no source yet)'
+const inBrackets = (words) => `(${words[0].toLowerCase()}${words.slice(1)})`
+export const proseFlag = (ctx) => inBrackets(flagWords(ctx))
+const PROSE_FLAGS = Object.values(MARK_WORDS).map(({ one }) => inBrackets(one))
+/** A sentence as its writer wrote it: without the brackets the page put behind it, in whatever language. */
+export const withoutProseFlag = (text) => PROSE_FLAGS.reduce((left, flag) => left.replaceAll(` ${flag}`, ''), String(text))

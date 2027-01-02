@@ -350,10 +350,20 @@ export function previewWaitWords(ms) {
   return last(waited) ? LONGER : 'Still at it. A big one can take up to three minutes.'
 }
 
-// The steps an infographic goes through, as the server says them (canvasConversation.making).
-const INFOGRAPHIC_STEPS = { read: 'Reading what you gave me…', facts: 'Finding the facts…', plan: 'Planning the page…', draw: 'Drawing it…' }
-/** The same while an infographic is made: the step it is at, when the server says it, and how long one takes (28 to 45 seconds, measured 2027-01-02). */
-export const infographicWaitWords = (ms, step = null) => (last(ms) ? LONGER : `${INFOGRAPHIC_STEPS[step] ?? 'Making your infographic.'} ${(Number(ms) || 0) < PREVIEW_WAIT_STEPS[2] ? 'Usually under a minute.' : 'This one takes a little longer.'}`)
+// The steps an infographic goes through, as the server says them (canvasConversation.making), and how long one takes (19 to 35
+// seconds, measured 2027-01-02), in the language it was asked for in.
+const INFOGRAPHIC_WAIT = {
+  en: { read: 'Reading what you gave me…', facts: 'Finding the facts…', plan: 'Planning the page…', draw: 'Drawing it…', any: 'Making your infographic.', soon: 'Usually under a minute.', more: 'This one takes a little longer.', last: LONGER },
+  es: { read: 'Leo lo que me diste…', facts: 'Busco los datos…', plan: 'Planifico la página…', draw: 'La dibujo…', any: 'Hago tu infografía.', soon: 'Suele tardar menos de un minuto.', more: 'Esta tarda un poco más.', last: 'Tarda más de lo normal y sigo en ello. Pulsa Stop si no quieres esperar.' },
+  de: { read: 'Ich lese, was du mir gegeben hast…', facts: 'Ich suche die Fakten…', plan: 'Ich plane die Seite…', draw: 'Ich zeichne sie…', any: 'Ich mache deine Infografik.', soon: 'Meist dauert es keine Minute.', more: 'Diese dauert etwas länger.', last: 'Das dauert länger als sonst, ich bin noch dran. Drück Stop, wenn du nicht warten willst.' },
+  fr: { read: 'Je lis ce que vous m’avez donné…', facts: 'Je cherche les faits…', plan: 'Je prépare la page…', draw: 'Je la dessine…', any: 'Je fais votre infographie.', soon: 'Moins d’une minute en général.', more: 'Celle-ci prend un peu plus de temps.', last: 'Cela prend plus de temps que d’habitude, et je continue. Appuyez sur Stop si vous ne voulez pas attendre.' },
+  pt: { read: 'Lendo o que você me deu…', facts: 'Procurando os fatos…', plan: 'Planejando a página…', draw: 'Desenhando…', any: 'Fazendo seu infográfico.', soon: 'Costuma levar menos de um minuto.', more: 'Este leva um pouco mais.', last: 'Está demorando mais que o normal, e continuo nele. Aperte Stop se não quiser esperar.' },
+}
+/** The same while an infographic is made: the step it is at, when the server says it, and how long one takes. said: the words it was asked for in. */
+export function infographicWaitWords(ms, step = null, said = '') {
+  const words = INFOGRAPHIC_WAIT[replyLanguage(said)]
+  return last(ms) ? words.last : `${(['read', 'facts', 'plan', 'draw'].includes(step) && words[step]) || words.any} ${(Number(ms) || 0) < PREVIEW_WAIT_STEPS[2] ? words.soon : words.more}`
+}
 
 /** While what was made goes on the slate (busy 'keeping'): the words its turn last waited with, { turn, words }, so they stay until its reply stands. */
 export const landingWaitWords = (last, { turn, busy }) => (busy === 'keeping' && last?.turn === turn ? last.words : null)

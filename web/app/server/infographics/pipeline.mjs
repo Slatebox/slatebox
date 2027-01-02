@@ -30,7 +30,9 @@ import { HERO_WORDS, heroAllowed, heroNotesOn, heroOperations, heroPrompt, heroO
 import { boxOf } from './hero-place.mjs'
 import { fitOperations, leftOutWords, PLAN_OPERATIONS } from './fit.mjs'
 import { PLAN_REFUSALS } from './refusals.mjs'
-import { asksDrawing, posterLast, withoutPosterWords, withScene } from './first-look.mjs'
+import { amongLooks, asksDrawing, posterLast, withoutPosterWords, withScene } from './first-look.mjs'
+import { trueCounts } from './title-count.mjs'
+import { langOf } from '../../imports/api/common/design/lang.mjs'
 import { mendFacts, mendFoot, mendRefs, plainPlan } from './plan-mend.mjs'
 
 /** A refusal the actions turn into an API problem: status, code and a plain sentence. */
@@ -178,7 +180,10 @@ export function settlePlan(args, facts, { topic, checkContent, maxSections, smal
   // every icon word names an icon the page draws (content.mjs withIcons)
   const { content: drawn } = withIcons(dated)
   // a fact that says two things at once is mended, never the plan refused for it (plan-mend.mjs)
-  const content = withScene(withoutPosterWords(mendFoot(mendFacts(drawn), topic), topic), topic)
+  const mended = withScene(withoutPosterWords(mendFoot(mendFacts(drawn), topic), topic), topic)
+  // (the page's language is what its marks are said in)
+  const lang = mended.lang ?? langOf([mended.title, mended.subtitle, mended.keyMessage, ...mended.sections.map(({ heading }) => heading)].filter(Boolean).join(' '))
+  const content = { ...mended, ...(lang && { lang }) }
   if (dropped.length) fixed.push(`left out ${dropped.length} comparison ${dropped.length === 1 ? 'claim' : 'claims'} no source backs (${dropped.slice(0, 4).join('; ')})`)
   if (unsaid.length) fixed.push(`left out ${unsaid.length} ${unsaid.length === 1 ? 'sentence' : 'sentences'} about a product no source backs (${unsaid.slice(0, 4).join('; ')})`)
   if (echoed) fixed.push(`printed ${echoed} comparison ${echoed === 1 ? 'cell' : 'cells'} that only repeated a row or column name as a dash`)
@@ -396,7 +401,7 @@ export async function planInfographic(context, input) {
     sheet = await factSheet(deps, principal, { brief: input.brief, sources, config, budget })
     if (sheet.says) warnings = [...warnings, sheet.says]
     atStep('plan')
-    content = await planContent(deps, principal, { brief: input.brief, facts: sheet.facts, config, budget })
+    content = trueCounts(await planContent(deps, principal, { brief: input.brief, facts: sheet.facts, config, budget }))
   } else {
     const problems = contentProblems(content, { checkContent: deps.checkContent, maxSections: config.maxSections })
     if (problems.length) fail(422, 'invalid_content', 'That content cannot be laid out.', { problems: problems.slice(0, 12) })
@@ -415,6 +420,7 @@ export async function planInfographic(context, input) {
     const fitted = fitOperations(content, deps.compileVariants, base, { checkContent: deps.checkContent, maxSections: config.maxSections, keep: keptCounts(content, input.brief) })
     // (a number that went with a section left out is not on the page: nobody is told of it, or asked about it)
     content = { ...fitted.content, facts: factsOnPage(fitted.content, fitted.content.facts) }
+    if (!input.content) content = trueCounts(content)
     compiled = deps.compileVariants(content, base)
     if (isPoster(content, compiled[0]) && fitted.leftOut.length) {
       leftOut = `The other layouts have less room for ${fitted.leftOut.join(', ')}. Check the illustrated version for details.`
@@ -435,7 +441,9 @@ export async function planInfographic(context, input) {
     })
   }
   // what little money left out is said where fit's own cuts are, so the person hears it in the reply
-  leftOut = [leftOut, ...(budget ? budget.notes() : [])].filter(Boolean).join(' ')
+  // somebody who asked for a drawing and sees a page first is told where it is
+  const drawing = !input.content && asksDrawing(input.brief) && !isPoster(content, compiled[0]) && compiled.some((one) => isPoster(content, one))
+  leftOut = [leftOut, ...(budget ? budget.notes() : []), ...(drawing ? [amongLooks(content.lang)] : [])].filter(Boolean).join(' ')
   const prompts = (input.content ? [] : PLAN_PROMPTS).map((id) => promptRef(id))
   const plan = {
     content, frame, seed, brief: String(input.brief || '').slice(0, 4000),

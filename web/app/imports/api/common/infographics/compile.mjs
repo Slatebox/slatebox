@@ -17,7 +17,7 @@ import { NODE_KEYS, NOTE_ROLES, SLATE_KEYS, validatePlan } from 'slateboxjs/oper
 import { BACKDROP_ROLE, CITE_KEY, CONFIG_DEFAULTS, DEFAULT_FRAME, DEFAULT_VARIANT_THEMES, FRAME_PRESETS, LAYOUTS, SLATE_KEY, VARIANT_COUNT } from './contract.mjs'
 import { KINDS } from './components/index.mjs'
 import { FALLBACK_STYLES } from './components/fallback-styles.mjs'
-import { LAYER, PROSE_FLAG, accentAt, cardPart, contrast, iconBadge, inkOn, mix, needsOk, readable, saysUnsourced, textPart, typeOf, shapePart, pillShape, textStyle } from './components/parts.mjs'
+import { LAYER, accentAt, cardPart, contrast, iconBadge, inkOn, mix, needsOk, proseFlag, readable, saysUnsourced, textPart, typeOf, shapePart, pillShape, textStyle } from './components/parts.mjs'
 import { composePlate, illustratedPlan } from './plate.mjs'
 import { calloutChip, vectorDrawing } from './components/chrome.mjs'
 import { overlaps, MIN_NOTE } from './components/geometry.mjs'
@@ -405,10 +405,10 @@ const OVERFLOW = 'The sections need '
  * section draws wear their chip; the headline's stands under it: chrome.mjs title). A label beside its own number's chip
  * is left alone. Only what is drawn: the content stays as it was written.
  */
-function withProseFlags(sections, facts) {
+function withProseFlags(sections, facts, content) {
   if (![...facts.values()].some(needsOk)) return sections
   const own = (value) => value && typeof value === 'object' && typeof value.fact === 'string' && needsOk(facts.get(value.fact))
-  const marked = (text) => (saysUnsourced(text, facts) ? `${text} ${PROSE_FLAG}` : text)
+  const marked = (text) => (saysUnsourced(text, facts) ? `${text} ${proseFlag({ content })}` : text)
   const read = (value) => {
     if (Array.isArray(value)) return value.map(read)
     if (!value || typeof value !== 'object') return value
@@ -453,7 +453,7 @@ function compileAt(content, options, titleScale) {
     creditLink: /^https?:\/\/\S+$/.test(String(options.creditLink || '')) ? options.creditLink : null,
   }
   base.flagOnce = options.flagOnce === true
-  const sections = withProseFlags(sectionsOf(content, fixes), facts)
+  const sections = withProseFlags(sectionsOf(content, fixes), facts, content)
   const used = []
   for (const sec of [...sections.data, ...sections.callouts]) used.push(...factsOf(sec))
   base.usedFacts = [...new Set(used)]
