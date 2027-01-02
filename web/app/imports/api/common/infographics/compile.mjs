@@ -189,7 +189,7 @@ export const heroDraws = (data, { sceneFor, scenes }) => data?.mode === 'raster'
 
 /** A portrait page's hero band, as a share of the page: as placed, at most after a growHero fix, and the least it gives back to. */
 // annotated: a hero its callouts point into (they need the room for their leaders), as every hero was before.
-export const HERO_SHARE = Object.freeze({ base: 0.2, grown: 0.3, floor: 0.14, annotated: Object.freeze({ base: 0.35, grown: 0.45, floor: 0.3 }) })
+export const HERO_SHARE = Object.freeze({ base: 0.18, grown: 0.3, floor: 0.14, annotated: Object.freeze({ base: 0.35, grown: 0.45, floor: 0.3 }) })
 
 /** The content's sections in placing order, with the title and footer made when content has none (and the hero). */
 export function sectionsOf(content, fixes = [], { hero: allowHero = true } = {}) {
@@ -563,8 +563,8 @@ function compileAt(content, options, titleScale) {
     const inset = Math.round(22 * s)
     const sceneId = sections.hero.data?.mode === 'raster' ? null : sections.hero.data?.sceneId || base.sceneFor(sections.hero.data?.concept)
     const anchors = (sceneId && SCENE_ANCHORS[sceneId]) || []
-    // where the scene's parts are drawn: the scene fills the panel (slice), centered
-    const k = Math.max(heroBox.w / 960, heroBox.h / 480)
+    // where the scene's parts are drawn: the scene is as high as the panel, centered (panorama.mjs, or its sides cropped)
+    const k = heroBox.h / 480
     const at = ([ax, ay]) => ({ x: heroBox.x + (heroBox.w - 960 * k) / 2 + ax * k, y: heroBox.y + (heroBox.h - 480 * k) / 2 + ay * k })
     const probes = chips.map(({ callout, n }, j) => {
       const cctx = sectionContext(base, { section: callout, index: j, cardFill: theme.card.fill })
@@ -670,6 +670,19 @@ function compileAt(content, options, titleScale) {
     ;({ step, rows, total } = taken)
     spread = Boolean(taken.down)
     spreads = roomy = taken !== was
+  }
+  // The numbers are what the page is for: where it still has room they and their words are set as large as it holds.
+  const FILL = [[2.2, 1.7], [2, 1.6], [1.85, 1.5], [1.7, 1.42], [1.55, 1.34], [1.42, 1.27], [1.3, 1.2], [1.2, 1.14], [1.12, 1.08], [1.05, 1.03]]
+  if (!wideFrame && !spreads && options.spread !== false && total <= area.h) {
+    for (const candidate of FILL) {
+      if (candidate[1] <= step[1]) break
+      const m = measureRows(candidate)
+      if (m.total > area.h * 0.98) continue
+      step = candidate
+      rows = m.list
+      total = m.total
+      break
+    }
   }
   // Too tall: the hero gives back first (down to HERO_SHARE.floor of the page), then the numbers shrink
   // again; a layout of one section a row pairs narrow sections only when nothing else fits.

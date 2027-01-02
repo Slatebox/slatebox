@@ -5,6 +5,7 @@ import { EXPLAINERS } from '../kit/explainers.mjs'
 import { MIN_NOTE, outlineFits } from './geometry.mjs'
 import { defineKind } from './kind.mjs'
 import { accentAt, cardPart, displayOf, flagChip, flagged, flagRow, flagSize, saysUnsourced, inkOn, mix, pillShape, roundedShape, shapePart, textPart, textStyle, typeOf, measure, LAYER, STACK } from './parts.mjs'
+import { panorama } from './panorama.mjs'
 import { TEXT_PAD } from './text.mjs'
 import { CREDIT_TEXT } from '../contract.mjs'
 
@@ -38,6 +39,9 @@ export const title = defineKind('title', {
     // The title never wraps a word apart: smaller type until its longest word fits.
     let size = display.size
     while (size > 28 && measure(ctx, data.title, { ...display, size }, tw + 2 * TEXT_PAD).longestWord > tw - 4) size *= 0.95
+    // A long title is set smaller rather than in three or four lines: the page is for its numbers.
+    const least = Math.max(28, size * 0.58)
+    while (size > least && measure(ctx, data.title, { ...display, size }, tw + 2 * TEXT_PAD).lines > 2) size *= 0.96
     const titleStyle = { ...display, size: Math.round(size * 10) / 10 }
     // Balanced lines: a title that wraps is set in a column just wide enough for even lines, so no word sits alone.
     const lines = measure(ctx, data.title, titleStyle, tw + 2 * TEXT_PAD).lines
@@ -189,8 +193,8 @@ export const hero = defineKind('hero', {
     if (scene && ctx.support.artwork && scene.svg) {
       parts.push(shapePart({
         slot: 'art', index: 0, role: 'art', layer: LAYER.art, x: box.x, y: box.y, w: box.w, h, shape: 'rectangle',
-        // centered: a wide panel crops sky and ground alike (no empty strip of ground under the scene)
-        style: { backgroundColor: sky, opacity: 1, artwork: { svg: scene.svg, fit: 'slice', align: 'xMidYMid', tokens: colors } },
+        // whole: a panel wider than the scene shows more of its sky and ground at both sides, nothing is cut in two
+        style: { backgroundColor: sky, opacity: 1, artwork: { svg: panorama(scene.svg, box.w / h), fit: 'slice', align: 'xMidYMid', tokens: colors } },
       }))
       return { parts, height: h }
     }

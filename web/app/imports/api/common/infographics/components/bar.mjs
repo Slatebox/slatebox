@@ -57,7 +57,8 @@ export default defineKind('bar', {
 function horizontal(data, box, ctx) {
   const items = data.items || []
   const label = typeOf(ctx, 'item', { scale: items.length > 6 ? 0.9 : 1 })
-  const value = typeOf(ctx, 'item', { weight: 700, scale: items.length > 6 ? 0.9 : 1 })
+  // the number is what a bar is there for: it is set larger than its label while the page has room
+  const value = typeOf(ctx, 'item', { weight: 800, scale: items.length > 6 ? 0.9 : Math.max(1, Math.min(1.5, 1.2 * (ctx.statScale ?? 1))) })
   const thick = Math.max(MIN_NOTE, Math.round(20 * Math.min(1.3, ctx.scale)))
   const gap = (items.length > 6 ? 10 : 16) * ctx.scale
   const max = barMax(data, ctx)
@@ -70,11 +71,12 @@ function horizontal(data, box, ctx) {
     const chip = flagged(ctx, item.value) ? flagSize(ctx, box.w) : null
     const room = box.w - valueW - 8
     const own = chip && room - chip.w - 8 < Math.min(measure(ctx, item.label, label, 4000).width, room * 0.6) ? chip : null
-    const l = textPart(ctx, { slot: 'label', index: i, role: 'label', text: item.label, style: label, color: ctx.inkMuted, x: box.x, y, w: room - (chip && !own ? chip.w + 8 : 0) })
+    const l = textPart(ctx, { slot: 'label', index: i, role: 'label', text: item.label, style: label, color: ctx.inkMuted, x: box.x, y: y + Math.max(0, Math.round((value.size - label.size) * 1.2)), w: room - (chip && !own ? chip.w + 8 : 0) })
     const v = textPart(ctx, { slot: 'value', index: i, role: 'stat', text: display, style: value, color: ctx.ink, x: box.x + box.w - valueW, y, w: valueW, align: 'right' })
     parts.push(l, v)
     if (chip && !own) parts.push(...flagChip(ctx, { index: i, x: box.x + room - chip.w, y: y + (v.h - chip.h) / 2, sectionFill: ctx.cardFill, maxW: box.w }))
-    y += Math.max(l.h, v.h) - 6
+    // (a mark is as high as it is: the bar begins clear of it, as clear as the words)
+    y = Math.max(l.note.y + l.h, y + v.h, chip && !own ? y + (v.h + chip.h) / 2 + 14 : 0) - 6
     if (own) {
       parts.push(...flagChip(ctx, { index: i, x: box.x + box.w - own.w, y, sectionFill: ctx.cardFill, maxW: box.w }))
       y += flagRow(ctx, box.w)
