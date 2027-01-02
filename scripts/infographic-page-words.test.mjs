@@ -35,6 +35,30 @@ test('a number with no source is marked in the language of its page, and a page 
   assert.ok(words(settled(plan({ lang: 'it' }))).includes(MARK_WORDS.en.one))
 })
 
+const pages = (content) => compileVariants(content, { frame: 'portrait', origin: { x: 0, y: 0 }, seed: 1 }).map(({ operations }) => operations)
+const at = (operations, slot) => operations.filter((op) => op.style?.part?.slot === slot)
+const TITLES = ['Global warming: a hotter planet in a century and a half', 'El planeta se calienta: las cifras que lo muestran', 'Aquecimento global: os números que mostram o planeta esquentando', 'The planet is getting warmer']
+test('a title stands in two lines at most, in each of the looks', () => {
+  for (const title of TITLES) for (const page of pages(settled(plan({ title, subtitle: 'Temperature, carbon dioxide, sea level and sea ice' })))) {
+    const [{ height, style }] = at(page, 'title')
+    assert.ok((height - 14) / style.fontSize < 2.6, `${title}: ${height} high at ${style.fontSize}`)
+  }
+})
+test('a mark stands clear of the bar under it, and of the number beside it', () => {
+  for (const lang of Object.keys(MARK_WORDS)) {
+    const bars = plan({ lang })
+    bars.sections[1] = { id: 's', kind: 'bar', heading: 'Measured', data: { items: facts.slice(0, 2).map(({ id }, i) => ({ value: { fact: id }, label: `Measured ${i}` })) } }
+    for (const page of pages(settled(bars))) {
+      const flags = at(page, 'flag'), tracks = page.filter(({ style }) => ['track', 'bar', 'fill'].includes(style?.part?.slot)), values = at(page, 'value')
+      assert.ok(flags.length && tracks.length && values.length)
+      for (const flag of flags) for (const other of [...tracks, ...values]) {
+        const over = Math.min(flag.y + flag.height, other.y + other.height) - Math.max(flag.y, other.y) > 1 && Math.min(flag.x + flag.width, other.x + other.width) - Math.max(flag.x, other.x) > 1
+        assert.ok(!over, `${lang}: ${flag.text} on ${other.style.part.slot}`)
+      }
+    }
+  }
+})
+
 test('a plan that does not name its language has the one it is written in', () => {
   for (const [lang, title, heading] of [['de', 'Die Erde wird wärmer', 'Was für die Erde zählt und was nicht'], ['es', 'El planeta se calienta', 'Las cifras de la Tierra con el mar'], ['en', 'The planet is warming', 'What is measured in the air']]) {
     const content = settled(plan({ title, heading, keyMessage: title }))

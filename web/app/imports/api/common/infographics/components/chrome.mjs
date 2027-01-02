@@ -34,14 +34,15 @@ export const title = defineKind('title', {
       y += h + 14 * ctx.scale
     }
     const display = typeOf(ctx, 'display', { scale: (ctx.emphasis === 'minor' ? 0.8 : 1) * (ctx.titleScale || 1) })
-    const side = data.subtitle && box.w >= 820 * ctx.scale && !center
+    // (a title too long for two lines beside its subtitle has the whole width, and the subtitle stands under it)
+    const side = data.subtitle && box.w >= 820 * ctx.scale && !center && measure(ctx, data.title, { ...display, size: display.size * 0.8 }, box.w * 0.58).lines <= 2
     let tw = side ? box.w * 0.62 : box.w
     // The title never wraps a word apart: smaller type until its longest word fits.
     let size = display.size
     while (size > 28 && measure(ctx, data.title, { ...display, size }, tw + 2 * TEXT_PAD).longestWord > tw - 4) size *= 0.95
     // A long title is set smaller rather than in three or four lines: the page is for its numbers.
     const least = Math.max(28, size * 0.58)
-    while (size > least && measure(ctx, data.title, { ...display, size }, tw + 2 * TEXT_PAD).lines > 2) size *= 0.96
+    while (size > least && measure(ctx, data.title, { ...display, size }, tw * 0.95 + 2 * TEXT_PAD).lines > 2) size *= 0.96
     const titleStyle = { ...display, size: Math.round(size * 10) / 10 }
     // Balanced lines: a title that wraps is set in a column just wide enough for even lines, so no word sits alone.
     const lines = measure(ctx, data.title, titleStyle, tw + 2 * TEXT_PAD).lines
@@ -49,7 +50,7 @@ export const title = defineKind('title', {
       const one = measure(ctx, data.title, titleStyle, 100000).width
       for (let k = 0; k < 40; k += 1) {
         const narrower = Math.max(one / lines + 24, tw * 0.97)
-        if (narrower >= tw || measure(ctx, data.title, titleStyle, narrower + 2 * TEXT_PAD).lines > lines) break
+        if (narrower >= tw || measure(ctx, data.title, titleStyle, narrower * 0.95 + 2 * TEXT_PAD).lines > lines) break
         tw = narrower
       }
     }
