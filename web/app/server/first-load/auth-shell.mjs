@@ -84,8 +84,10 @@ const STYLE = '<style>'
   + `${P} .or{display:flex;align-items:center;color:var(--soft);font-size:14px;line-height:1.5;white-space:nowrap}${P} .or::before,${P} .or::after{content:"";flex:1;border-top:1px solid var(--edge)}${P} .or span{padding:0 9.6px}`
   // what became of a page that does not come: a strip along the bottom of the screen, in sight whatever ways to sign in there
   // are above it. It is the page's last part, so nothing moves when it comes and nothing is under it at the page's end.
+  // On a window taller than the page it stands at the foot too, not under the form.
   // The foot of the screen is its alone: this page lies over the app, whose cookie notice is seen once this page has gone.
-  + `${P} .strip{position:sticky;bottom:0;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 12px;padding:10px 16px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--edge);background:var(--paper);text-align:center}`
+  + `${P}:not([hidden]){display:flex;flex-direction:column}${P}>*{flex:none}${P} main{width:100%}`
+  + `${P} .strip{position:sticky;bottom:0;margin-top:auto;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 12px;padding:10px 16px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--edge);background:var(--paper);text-align:center}`
   + `${P} .strip:not(.on){height:0;padding:0;border:0;overflow:hidden}${P} .late{font-size:14px;line-height:21px;color:var(--ink)}${P} .b.again{padding:3px 14px;border-color:var(--main-half);color:var(--main)}`
   + `${P} .heard{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}`
   + `@media (prefers-reduced-motion:reduce){${P} .b[aria-busy]::after{animation:none}}`
