@@ -37,6 +37,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - One number that could not be matched to its source, or one written with a decimal comma, no longer costs the whole infographic.
 - A bar is as long as its number says, however the number is written (1.200.000, 37,4 Milliarden, $1.2 trillion). Where that is not sure,
   the page shows the number without a bar.
+- A ring is as full as its percentage says, whatever total is named beside it.
 - The foot of a page never says that its numbers have a source when they have none.
 
 ## [2.105.1] - 2027-01-02

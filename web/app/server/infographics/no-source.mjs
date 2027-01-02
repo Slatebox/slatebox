@@ -11,6 +11,13 @@ import { needsApproval } from './facts.mjs'
 
 /** The ids of the numbers on a page that wait for a source, or for the person's yes. */
 export const unsourcedIds = (content) => needsApproval(content?.facts ?? [])
+/** Whether a fact stands on the page: a section draws it, or the title says it. */
+const onPage = (content, sections = content?.sections ?? []) => {
+  const used = new Set(factRefs(sections).map(({ fact }) => fact)), titles = [content?.title, ...sections.filter(({ kind }) => kind === 'title').map(({ data }) => data?.title)]
+  return (fact) => used.has(fact.id) || (needsOk(fact) && titles.some((text) => saysUnsourced(text, new Map([[fact.id, fact]]))))
+}
+/** How many of them a person can see: the agent may hold one more that nothing on the page shows. */
+export const unsourcedShown = (content) => needsApproval((content?.facts ?? []).filter(onPage(content))).length
 
 // ---------- what an answer to it means ----------
 
@@ -269,7 +276,6 @@ export function withoutUnsourced(content) {
   })
   const { subtitle, kicker, ...page } = content
   const next = { ...page, ...(subtitle !== undefined && !says(subtitle) && { subtitle }), ...(kicker !== undefined && !says(kicker) && { kicker }), sections, ...(says(content.keyMessage) && { keyMessage: content.title }) }
-  const used = new Set(factRefs(sections).map(({ fact }) => fact))
-  next.facts = (content?.facts ?? []).filter((fact) => used.has(fact.id) || (needsOk(fact) && [content.title, ...sections.filter(({ kind }) => kind === 'title').map(({ data }) => data?.title)].some((text) => saysUnsourced(text, new Map([[fact.id, fact]])))))
+  next.facts = (content?.facts ?? []).filter(onPage(content, sections))
   return { content: next, left: unsourcedIds(next).length, empty: !sections.some(({ kind }) => DRAWN.has(kind)) }
 }

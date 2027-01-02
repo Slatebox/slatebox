@@ -1,5 +1,6 @@
 // Infographic section kinds (A1): exact geometry (bar lengths, ring sweeps, segment widths, funnel
 // widths, even timeline spacing), every outline one the engine takes, and parts inside their box.
+import { ringShare } from '../web/app/imports/api/common/infographics/components/ring.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { prepareShape } from 'slateboxjs/shapes'
@@ -50,6 +51,21 @@ test('bar: each bar is exactly as long as its value is of the axis maximum', () 
   near(vbars[0].geom.length / vbars[0].geom.track, 11.2 / 16, 1e-9)
   near(vbars[0].note.height, vbars[0].geom.length)
   near(vbars[0].note.y + vbars[0].note.height, vbars[1].note.y + vbars[1].note.height)
+})
+
+test('ring: a percentage is its own share, whatever total is named beside it', () => {
+  const facts = (...list) => ({ facts: new Map(list.map((fact) => [fact.id, fact])) })
+  const a = { id: 'a', value: 75, unit: '%', display: '75%' }, ref = { fact: 'a' }
+  assert.equal(ringShare({ value: ref }, facts(a)), 0.75)
+  assert.equal(ringShare({ value: ref, of: ref }, facts(a)), 0.75, '75% of itself is no full ring')
+  assert.equal(ringShare({ value: ref, of: { fact: 'b' } }, facts(a, { id: 'b', value: 100, unit: '%', display: '100%' })), 0.75)
+  assert.equal(ringShare({ value: ref, of: { fact: 'b' } }, facts(a, { id: 'b', value: 75, unit: 'Gt', display: '75 Gt' })), 0.75)
+  assert.equal(ringShare({ value: ref }, facts({ ...a, value: 0.75, unit: '' })), 0.75, 'kept as 0.75')
+  assert.equal(ringShare({ value: ref }, facts({ ...a, value: 0.5, display: '0.5%' })), 0.005, 'half a percent')
+  assert.equal(ringShare({ value: ref }, facts({ ...a, value: 1, display: '1%' })), 0.01)
+  const apples = { id: 'a', value: 30, unit: '', display: '30' }
+  assert.equal(ringShare({ value: ref, of: { fact: 'b' } }, facts(apples, { id: 'b', value: 120, unit: '', display: '120' })), 0.25)
+  assert.equal(ringShare({ value: ref, of: ref }, facts(apples)), null, '30 of itself is no share: the check says so')
 })
 
 test('ring: the arc sweeps exactly share x 360 degrees from twelve o\'clock, inside the ring', () => {

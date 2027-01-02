@@ -10,7 +10,7 @@
 //            for are shown as warnings in the preview instead.
 // The principal is the person's session acting as an agent of their own account, with read
 // and write but never sharing; it is rate-limited through the account's window.
-import { noSourceSaid, unsourcedIds } from '../infographics/no-source.mjs'
+import { noSourceSaid, unsourcedShown } from '../infographics/no-source.mjs'
 import { createHash } from 'node:crypto'
 import { nativeCanvasDraft } from '../../imports/api/common/native-canvas-conversation.mjs'
 import { draftToPlan } from '../../imports/api/common/canvas-draft-plan.mjs'
@@ -847,7 +847,7 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
       ownSay = writes.find(({ method, body }) => method === 'infographics.create' && typeof body?.says === 'string')?.body.says ?? own?.say ?? null
       // (numbers with no source are drawn with their marks: how many, and what can be said of them)
       const page = writes.findLast(({ method }) => method === 'infographics.create' || method === 'infographics.update')
-      const marked = (page?.body?.operations ?? []).find((op) => op?.kind === 'update_slate' && op.changes?.infographic)?.changes.infographic.provenance?.content, open = unsourcedIds(marked).length
+      const marked = (page?.body?.operations ?? []).find((op) => op?.kind === 'update_slate' && op.changes?.infographic)?.changes.infographic.provenance?.content, open = unsourcedShown(marked)
       if (open) tell = [tell, noSourceSaid('drawn', { said: typed ?? message, page: marked.lang }, open)].filter(Boolean).join(' ')
       execId = outcome.result.execId
       readRank = outcome.result.context?.minReadRank ?? null

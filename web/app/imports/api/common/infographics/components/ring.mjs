@@ -5,16 +5,23 @@ import { TEXT_PAD } from './text.mjs'
 import { accentAt, approvedMark, approvedUnsourced, displayOf, factOf, flagFor, iconBadge, measure, shapePart, textPart, typeOf, valueOf, LAYER, STACK } from './parts.mjs'
 import { statSize } from './stat.mjs'
 
-/** The share (0..1) a ring item shows: a % fact out of 100, else value out of `of`. null if none. */
+/**
+ * The share (0..1) a ring item shows, or null. A percentage is its own share, whatever total is named beside it (an
+ * agent names the number itself as its total: 75% of 75% is no full ring); any other value is out of `of`.
+ */
 export function ringShare(item, ctx) {
   const fact = factOf(ctx, item.value)
   const v = valueOf(ctx, item.value)
   if (v == null) return null
-  if (item.of) {
+  if (fact?.unit === '%' || /%\s*$/.test(fact?.display || '')) {
+    // (75% may be kept as 0.75: model.mjs takes both)
+    const shown = Number.parseFloat(String(fact?.display ?? '').replace(',', '.'))
+    return v > 0 && v < 1 && Math.abs(shown / 100 - v) < 0.006 ? v : v / 100
+  }
+  if (item.of && item.of.fact !== item.value.fact) {
     const of = valueOf(ctx, item.of)
     return of > 0 ? v / of : null
   }
-  if (fact?.unit === '%' || /%\s*$/.test(fact?.display || '')) return v / 100
   return v >= 0 && v <= 1 ? v : null
 }
 

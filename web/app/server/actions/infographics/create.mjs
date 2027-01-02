@@ -12,7 +12,7 @@ import { DEFAULT_FRAME, RECORD_MAX_CHARS } from '../../../imports/api/common/inf
 import { withOwnGhosts } from '../../agents/suggestions.mjs'
 import { contentProblems } from '../../infographics/content.mjs'
 import { agentFacts, speaksForPerson, withApprovals, withoutApprovals } from '../../infographics/facts.mjs'
-import { noSourceSaid, unsourcedIds } from '../../infographics/no-source.mjs'
+import { noSourceSaid, unsourcedShown } from '../../infographics/no-source.mjs'
 import { landOnNewSlate, landOnSlate, notesIn } from '../../infographics/land.mjs'
 import { hasSources, planFor } from './plan.mjs'
 import { TOOLSET, approveInput, configOf, contentInput, costOutput, frameInput, landing, layoutInput, run, sayingUncharged, serviceOf, shownWords, sourcesInput, themeInput } from './shared.mjs'
@@ -185,7 +185,7 @@ export default defineAction({
       ? `Suggested "${content.title}" on the slate (${notes} notes) for people to keep or discard.`
       : landed.body.outcome === 'preview' ? `"${content.title}" would place ${notes} notes.` : `Made "${content.title}" (${notes} notes).`
     // (a page that holds what is made up, or lacks what only they know, says so itself: says)
-    const unsourced = unsourcedIds(content).length
+    const unsourced = unsourcedShown(content)
     const told = [said, unsourced ? noSourceSaid('drawn', { said: input.brief ?? input.text ?? content.title, page: content.lang }, unsourced) : '', leftOut, says, ...hidden.map((words) => `${words}, so this was made without ${/^1 note /.test(words) ? 'it' : 'them'}.`)].filter(Boolean).join(' ')
     const charged = ctx.mode === 'preview' ? await shownWords(service, planId) : ''
     return {

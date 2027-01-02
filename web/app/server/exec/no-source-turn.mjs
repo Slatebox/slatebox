@@ -3,7 +3,7 @@
 // nothing is charged. Only an infographic that was never drawn is made now, from the words that asked for it, as any other is.
 // No Meteor here: the conversation's preview, the kept plans and the board are given.
 import { recordOf } from '../actions/infographics/shared.mjs'
-import { answerToNoSource, infographicBefore, noSourceSaid, toldOfNoSource, unsourcedIds, withoutUnsourced } from '../infographics/no-source.mjs'
+import { answerToNoSource, infographicBefore, noSourceSaid, toldOfNoSource, unsourcedIds, unsourcedShown, withoutUnsourced } from '../infographics/no-source.mjs'
 
 // The page a preview would put on the slate: what it was made with, its record and its plan.
 function pageOf(preview) {
@@ -19,12 +19,12 @@ function pageOf(preview) {
  * plans: infographics/meteor.js plans (get, putLike).
  */
 export function createNoSourceTurn({ previewCall, plans }) {
-  const reply = (content, message, kind = 'drawn') => ({ reply: noSourceSaid(kind, { said: message, page: content.lang }, unsourcedIds(content).length) })
+  const reply = (content, message, kind = 'drawn') => ({ reply: noSourceSaid(kind, { said: message, page: content.lang }, unsourcedShown(content)) })
 
   /** A page that waits for Keep, answered about (answer: 'use' | 'out' | 'go'). → a preview that takes its place, { reply }, or null */
   async function ofPreview({ answer, preview, message, ...at }) {
     const page = pageOf(preview), ids = unsourcedIds(page?.content)
-    if (!ids.length) return null
+    if (!ids.length || !unsourcedShown(page.content)) return null
     const { content, look, planIds, planId } = page
     if (answer === 'go') return reply(content, message)
     const userId = at.principal.userId, kept = planId ? await plans().get(userId, planId) : null
@@ -43,7 +43,7 @@ export function createNoSourceTurn({ previewCall, plans }) {
   /** The infographic on the slate, answered about. → a preview of it laid out again, { reply }, or null */
   async function ofSlate({ answer, message, ...at }) {
     const content = recordOf(at.board)?.content, ids = unsourcedIds(content)
-    if (!ids.length) return null
+    if (!ids.length || !unsourcedShown(content)) return null
     if (answer === 'go') return reply(content, message)
     const out = answer === 'out' ? withoutUnsourced(content) : null
     if (out?.empty) return reply(content, message, 'little')

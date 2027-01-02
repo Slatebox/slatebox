@@ -2,7 +2,7 @@
 // it, in every kind of section, every look and every frame, in the lines of a poster and in the headline. A chip is easy
 // to read and covers nothing. Once the person says yes, the chips are gone.
 import { keptReply, ON_THE_SLATE } from '../web/app/imports/api/common/chat-words.mjs'
-import { asksInfographic, namesInfographic, saysTopic, withoutTopic, answerToNoSource, noSourceSaid, withoutUnsourced } from '../web/app/server/infographics/no-source.mjs'
+import { asksInfographic, namesInfographic, saysTopic, withoutTopic, answerToNoSource, noSourceSaid, unsourcedIds, unsourcedShown, withoutUnsourced } from '../web/app/server/infographics/no-source.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { compile } from '../web/app/imports/api/common/infographics/compile.mjs'
@@ -220,6 +220,15 @@ test('no source yet: on a time line across the page such a year stands clear of 
     for (const op of whens) assert.ok(op.y + op.height <= top + 1, `${n} events, ${frame}, ${layout}, ${styleId}: "${op.text}" ends at ${op.y + op.height}, its dot begins at ${top}`)
   }
   assert.ok(across > 20, `only ${across} pages with a line across`)
+})
+
+test('no source yet: only numbers that stand on the page are counted for the person, a yes is for all of them', () => {
+  const fact = (id, display) => ({ id, display, value: Number.parseFloat(display), unit: '', text: id, status: 'unsourced', source: { kind: 'none' } })
+  const page = { title: 'Warming', keyMessage: 'Net zero by 2050', facts: [fact('a', '1.2'), fact('b', '2050'), fact('c', '82%')], sections: [{ id: 't', kind: 'title', data: { title: 'Warming' } }, { id: 's', kind: 'stat', data: { items: [{ label: 'x', value: { fact: 'a' } }] } }, { id: 'r', kind: 'ring', data: { items: [{ label: 'y', value: { fact: 'c' }, of: { fact: 'c' } }] } }] }
+  assert.equal(unsourcedShown(page), 2)
+  assert.deepEqual(unsourcedIds(page), ['a', 'b', 'c'])
+  assert.equal(unsourcedShown({ ...page, facts: page.facts.map((one) => ({ ...one, approved: true })) }), 0)
+  assert.equal(unsourcedShown(undefined), 0)
 })
 
 test('no source yet: taken out, such a number is gone from every line of the page, and the rest stays', () => {

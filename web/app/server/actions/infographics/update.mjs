@@ -11,7 +11,7 @@ import { refuseOwnDrawing, unpausedSlate } from '../slate-import-core.mjs'
 import { contentProblems } from '../../infographics/content.mjs'
 import { applyPatch, PATCH_PROPERTIES } from '../../infographics/edit.mjs'
 import { agentFacts, speaksForPerson, withApprovals } from '../../infographics/facts.mjs'
-import { noSourceSaid, unsourcedIds } from '../../infographics/no-source.mjs'
+import { noSourceSaid, unsourcedIds, unsourcedShown } from '../../infographics/no-source.mjs'
 import { patchFromWords } from '../../infographics/pipeline.mjs'
 import { notesIn, suggestOnSlate } from '../../infographics/land.mjs'
 import { notCharged } from '../../infographics/budget.mjs'
@@ -172,8 +172,8 @@ async function reLayOut(principal, input, ctx, { service, slate, record, asked, 
   // a yes changes the page: the marks of those numbers come off, and its foot says who approved them
   const open = unsourcedIds(next).length
   next = change.approved(next)
-  const unsourced = unsourcedIds(next).length
-  if (unsourced < open) all = true
+  if (unsourcedIds(next).length < open) all = true
+  const unsourced = unsourcedShown(next)
   if (problems.length) throw problem(422, 'invalid_content', `That change cannot be laid out.${asked ? ' Say it another way, or ask for a smaller change.' : ''}`, { details: { problems: problems.slice(0, 12) } })
   if (!all && !changed.size) {
     if (asked?.planId) await service.plans.drop(asked.planId)
