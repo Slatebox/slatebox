@@ -33,8 +33,12 @@ async function slateFilter(opts) {
         // opts.adminExclusion: what a team admin's right leaves out (server/roster/staff-reach.mjs teamListExclusion); the
         // slates shared with them by name show all the same
         const named = { 'options.isPrivate': true, _id: { $in: grants.map(grant => grant.slateId) } }
+        // and those of them whose link is on too, as far as the server says this person opens them now
+        // (server/sharing/named-on-links.mjs, handed in as opts.namedOnLinks)
+        const linked = opts.namedOnLinks ? await opts.namedOnLinks(grants.map(grant => grant.slateId)) : []
         const visibility = [
           { 'options.isPublic': true },
+          ...(linked.length ? [{ 'options.isUnlisted': true, _id: { $in: linked } }] : []),
           isAdmin ? { 'options.isPrivate': true, ...(opts.adminExclusion || {}) } : named,
           ...(isAdmin && opts.adminExclusion ? [named] : []),
         ]

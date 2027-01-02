@@ -59,6 +59,7 @@ import { slateSort, slatesByOwnerName } from '../projects/core.mjs'
 import { looksAfter } from '../slate-versions/looks-after.mjs'
 import { withAuthorNames } from '../common/slate-authors.mjs'
 import { whoOpens } from '../sharing/who-opens-meteor'
+import { createNamedOnLinks } from '../sharing/named-on-links.mjs'
 import { isLinkUnlocked } from '../link-protection/meteor'
 import { apart, apartFrom as blockedFrom } from '../blocks/meteor'
 import { GRANT_FIELDS } from '../sharing/named-access.mjs'
@@ -111,6 +112,8 @@ export const slateOpenStores = {
   // someone kept apart from its owner (server/blocks) opens none of their slates
   apart,
 }
+/** The slates shared with a person by name whose link is on, that they can open now: for their Team slates. */
+export const namedOnLinks = createNamedOnLinks({ slates: Slates.rawCollection(), stores: slateOpenStores })
 
 const text = (value) => (typeof value === 'string' && value.length > 0 && value.length <= 128 ? value : null)
 
@@ -300,7 +303,8 @@ const findSlates = (parts, projection) => Slates.rawCollection().find({ $and: pa
 // The query of a list of slates (My slates, Team slates, a project's), held to what this person may see: its parts, for
 // { $and }, or null when there is nothing to list. Every answer about a list starts here: its slates, how many there are,
 // its tags and the slates of a tag, so none of them tells of a slate the list would not show.
-async function listQuery(opts, user) {
+// onLinked: told which of them are there because their link is on and this person is named (id -> what they may do).
+async function listQuery(opts, user, { inPage = false, onLinked = null } = {}) {
   // A project's slates (its page): the project, or with nested its folders too, for anyone with a
   // role in it, a drive link's holder included: the project page sends the link's key as linkKey
   // (DisplaySlates, as projects.get takes it), a canvas address as projectKey (?p=<key>). No role:
@@ -319,6 +323,11 @@ async function listQuery(opts, user) {
   const sFilter = await slateFilter({
     type: opts.type,
     orgId: user?.orgId ?? null,
+    namedOnLinks: async (ids) => {
+      const linked = await namedOnLinks(user, ids, { inPage })
+      onLinked?.(linked)
+      return [...linked.keys()]
+    },
     // a school student's slates show to a team admin only while they are present staff on that student's roster
     adminExclusion: opts.type === 'team' && user?.orgId ? await staffReach.teamListExclusion(user._id, user.orgId) : null,
     projectIds,
@@ -413,9 +422,10 @@ export async function getSlatesForUser(opts, user, { inPage = false } = {}) {
       return null
     }
   } else if (user?._id) {
+    let linked = new Map()
     // Tags chosen (slate-kinds.mjs)? Then course slates are told by their tag, not kept out by the query.
     const choice = cleanChoice(opts)
-    const queryable = await listQuery(hasChoice(choice) ? { ...opts, courseSlates: null } : opts, user)
+    const queryable = await listQuery(hasChoice(choice) ? { ...opts, courseSlates: null } : opts, user, { inPage, onLinked: (found) => { linked = found } })
     if (!queryable) return { slates: [], counts: { total: 0 } }
     // A project page sorts as its person chose (projects.view.set): updated, name, created or owner.
     const order = opts.type === 'project' ? slateSort(opts.sort, opts.dir) : null
@@ -456,6 +466,8 @@ export async function getSlatesForUser(opts, user, { inPage = false } = {}) {
       const only = await alsoByName({ query: await slateFilter({ type: 'mine', filterString: opts.filterString, private: opts.private, useFullText: true, courseSlates: 'only' }), asked: opts.filterString, find: findSlates })
       courseSlates = only.length ? await rawMongoSearch(Slates, { $and: only }, 'count') : 0
     }
+    // as the slate opens for them: what it was before its first style is for those who may edit it
+    for (const slate of named) if (linked.has(slate._id) && linked.get(slate._id) !== 'EDIT' && slate.options) delete slate.options.styleOriginal
     // read raw above: the server's own fields come off before the list goes to the browser
     // Each private card says whether anyone besides its owner opens it (ui/common/slateVisibility.mjs)
     const openTo = await whoOpens(slates, user._id)
@@ -473,7 +485,7 @@ method[CONSTANTS.methods.slates.kinds] = async function slatesKinds(asked) {
   const none = { tags: [], total: 0, left: 0 }
   if (!user) return none
   // (the whole list, course slates among them: their tag says how many there are)
-  const query = await listQuery({ ...asked, courseSlates: null }, user)
+  const query = await listQuery({ ...asked, courseSlates: null }, user, { inPage: true })
   if (!query) return none
   return slateKinds.tags({ query: { $and: query }, userId: user._id, apart: asked.type === 'mine' ? ['course'] : [] })
 }

@@ -84,7 +84,7 @@ test('slates.get reads the key the project page sends (linkKey), and a canvas ad
   assert.match(slates, /if \(!queryable\) return \{ slates: \[\], counts: \{ total: 0 \} \}/)
   assert.match(slates, /const none = \{ tags: \[\], total: 0, left: 0 \}[\s\S]{0,300}if \(!query\) return none/)
   // the tags are counted over the list this key opens, and no other
-  assert.match(slates, /async function slatesKinds\(asked\)[\s\S]{0,900}await listQuery\(\{ \.\.\.asked, courseSlates: null \}, user\)[\s\S]{0,120}slateKinds\.tags\(\{ query: \{ \$and: query \}/)
+  assert.match(slates, /async function slatesKinds\(asked\)[\s\S]{0,900}await listQuery\(\{ \.\.\.asked, courseSlates: null \}, user, \{ inPage: true \}\)[\s\S]{0,120}slateKinds\.tags\(\{ query: \{ \$and: query \}/)
   // what the page sends (restated, project folders: the person's sort and subfolders ride along)
   assert.match(source('imports/ui/components/DisplaySlates.jsx'), /\.\.\.\(type === 'project' && \{\s*projectId,\s*\.\.\.\(linkKey && \{ linkKey \}\),/)
 })

@@ -33,7 +33,7 @@ import { oembed } from '../oembed/meteor'
 import { createPrivateSlateOperation } from '../create-slate-api.mjs'
 import { createSlateInviteOperation } from '../slate-invite-api.mjs'
 import { PERSON_FIELDS } from '../sharing/named-access.mjs'
-import { deleteOwnedSlate, embedViewerOrigin, generateSlateShareId, slateOpenStores } from '../methods/slates'
+import { deleteOwnedSlate, embedViewerOrigin, generateSlateShareId, namedOnLinks, slateOpenStores } from '../methods/slates'
 import { canCommentSlate, canReadComments, deckAuthorMayKeep } from '../common/slate-access'
 import { mayRemoveOthersComments } from '../common/comment-removal'
 import { resolvePresentationSlate } from '../methods/creative-slates'
@@ -417,6 +417,7 @@ export const deps = {
       let isAdmin = false
       let adminExclusion = null
       let grantedIds = []
+      let linkedIds = []
       let projectIds = null
       let shut = []
       if (scope === 'project') {
@@ -430,15 +431,16 @@ export const deps = {
         isAdmin = await AuthManager.userHasClaim(userId, [CONSTANTS.claims.admin._id], undefined, { inTeam: orgId })
         // a school student's slates only for present staff on their roster (roster/staff-reach.mjs)
         adminExclusion = isAdmin ? await staffReach.teamListExclusion(userId, orgId) : null
-        if (!isAdmin || adminExclusion) {
-          const grants = await SlateAccess.find({
-            userId, type: 'private', orgId, endedAt: null,
-            slateAccessPermissionId: { $ne: CONSTANTS.slateAccessPermissions.none.id },
-          }, { fields: { slateId: 1 } }).fetchAsync()
-          grantedIds = grants.map((grant) => grant.slateId)
-        }
+        const grants = await SlateAccess.find({
+          userId, type: 'private', orgId, endedAt: null,
+          slateAccessPermissionId: { $ne: CONSTANTS.slateAccessPermissions.none.id },
+        }, { fields: { slateId: 1 } }).fetchAsync()
+        grantedIds = grants.map((grant) => grant.slateId)
+        // those whose link is on too, that this person can open
+        const person = grantedIds.length ? await Meteor.users.findOneAsync(userId, { fields: { ...PERSON_FIELDS, isMasterUser: 1, isAnonymous: 1 } }) : null
+        linkedIds = person?.orgId === orgId ? [...(await namedOnLinks(person, grantedIds)).keys()] : []
       }
-      const selector = slateListSelector({ userId, orgId, scope, isAdmin, adminExclusion, grantedIds, projectIds, apartFrom: scope === 'project' ? await apartFrom(userId) : null, q })
+      const selector = slateListSelector({ userId, orgId, scope, isAdmin, adminExclusion, grantedIds, linkedIds, projectIds, apartFrom: scope === 'project' ? await apartFrom(userId) : null, q })
       if (!selector) return []
       // the same slates as My slates (server/slates-opened): none left out unless a new-slate page just opened it
       const own = scope === 'project' || scope === 'team' ? [] : withoutHidden(await hiddenIds(userId))

@@ -12,12 +12,13 @@ import { TAGS_MOST, isTag } from '../../imports/api/common/slate-kinds.mjs'
  * The Mongo selector for a list, the one slateFilter builds for the Slates page:
  *   mine  the caller's own slates
  *   team  the team's other slates the caller may see: public ones, and private ones (all of
- *         them for a team admin, otherwise those shared with the caller)
+ *         them for a team admin, otherwise those shared with the caller); linkedIds: those shared
+ *         with the caller whose link is on, that they can open now (sharing/named-on-links.mjs)
  *   project  the slates in projectIds (a project and its folders; the caller's role in it is
  *         checked before, by the store)
  */
 // adminExclusion: what a team admin's right leaves out of the team's private slates (roster/staff-reach.mjs teamListExclusion)
-export function slateListSelector({ userId, scope = 'mine', orgId = null, isAdmin = false, adminExclusion = null, grantedIds = [], projectIds = null, apartFrom = null, q }) {
+export function slateListSelector({ userId, scope = 'mine', orgId = null, isAdmin = false, adminExclusion = null, grantedIds = [], linkedIds = [], projectIds = null, apartFrom = null, q }) {
   const parts = []
   if (scope === 'project') {
     if (!Array.isArray(projectIds) || !projectIds.length) return null
@@ -33,6 +34,7 @@ export function slateListSelector({ userId, scope = 'mine', orgId = null, isAdmi
         isAdmin ? { 'options.isPrivate': true, ...(adminExclusion || {}) } : { 'options.isPrivate': true, _id: { $in: grantedIds } },
         // what is shared with them by name, also where their admin's right does not reach
         ...(isAdmin && adminExclusion && grantedIds.length ? [{ 'options.isPrivate': true, _id: { $in: grantedIds } }] : []),
+        ...(linkedIds.length ? [{ 'options.isUnlisted': true, _id: { $in: linkedIds } }] : []),
       ],
     })
   } else parts.push({ userId })
