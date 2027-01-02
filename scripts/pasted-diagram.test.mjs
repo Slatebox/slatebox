@@ -324,6 +324,20 @@ test('long text is read at once, however it is made', () => {
   }
 })
 
+test('long text is read at once with each name a diagram begins with', () => {
+  const names = ['graph', 'graph TD', 'flowchart', 'flowchart LR', 'flowchart-elk TB', 'sequenceDiagram', 'classDiagram', 'classDiagram-v2', 'stateDiagram', 'stateDiagram-v2', 'erDiagram', 'quadrantChart', 'gitGraph', 'C4Context', 'C4Container',
+    'C4Component', 'C4Dynamic', 'C4Deployment', 'requirementDiagram', 'architecture-beta', 'sankey-beta', 'xychart-beta', 'xychart-beta horizontal', 'block-beta', 'packet-beta', 'radar-beta', 'treemap-beta', 'mindmap', 'kanban', 'gantt', 'journey', 'timeline',
+    'pie', 'pie showData', 'pie title', 'title', '---', '```', '```mermaid', '~~~', 'Draw it:', 'Draw this as a diagram']
+  for (const name of names) for (const unit of [' ', '\u00a0', '\t ', '\n', ' \n', ';', ': ', '-', 'a', '`']) {
+    const run = unit.repeat(MESSAGE_MAX).slice(0, MESSAGE_MAX - name.length - 20)
+    for (const text of [`${run}${name}x`, `${name}${run}x`, `${name}\nA${run}B`, `${name}\nA --> B${run}x`, `Hello\n${name}${run};x`]) {
+      const once = () => { const from = performance.now(); pastedDiagram(text); return performance.now() - from }, first = once()
+      // (held up once by another program it is asked again, and the first that is slow ends the test)
+      if (first > 30 && (first > 1000 || Math.min(once(), once()) > 30)) return assert.fail(`${JSON.stringify(text.slice(0, 30))}: ${first.toFixed(0)} ms`)
+    }
+  }
+})
+
 test('what follows a name decides, wherever it stands below it', () => {
   const far = '\nplain words'.repeat(40)
   assert.equal(pastedDiagram(`graph${far}\nA --> B`)?.source, `graph${far}\nA --> B`)

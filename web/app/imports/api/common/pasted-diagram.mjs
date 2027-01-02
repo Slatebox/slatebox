@@ -6,7 +6,7 @@
 const DIRECTED = /^\s*(?:flowchart(?:-elk)?|graph)\s+(?:TB|TD|BT|RL|LR)\s*(?:;.*)?$/
 // (a drawing's name alone on a line may be anybody's word: only with what follows it is it Mermaid's)
 const BARE = /^\s*(?:flowchart|graph)\s*;?$/
-const EXACT = /^\s*(?:sequenceDiagram|classDiagram(?:-v2)?|stateDiagram(?:-v2)?|erDiagram|quadrantChart|gitGraph|C4(?:Context|Container|Component|Dynamic|Deployment)|requirementDiagram|(?:architecture|sankey|xychart|block|packet|radar|treemap)-beta)(?:\s+(?:TB|TD|BT|RL|LR|horizontal))?\s*:?\s*;?\s*$/
+const EXACT = /^\s*(?:sequenceDiagram|classDiagram(?:-v2)?|stateDiagram(?:-v2)?|erDiagram|quadrantChart|gitGraph|C4(?:Context|Container|Component|Dynamic|Deployment)|requirementDiagram|(?:architecture|sankey|xychart|block|packet|radar|treemap)-beta)(?:\s+(?:TB|TD|BT|RL|LR|horizontal))?\s*(?::\s*;?|;)?$/
 const INDENTED = /^(\s*)(?:mindmap|kanban)\s*$/
 const TITLED = /^\s*(?:gantt|journey|timeline)\s*$/
 const PIE = /^\s*pie(?:\s+showData)?(?:\s+title\s.*)?\s*$/
