@@ -6,6 +6,7 @@ import Typography from '@mui/material/Typography'
 import { prefetchLibrary } from './library/libraryBus'
 import { stripPicks } from './library/picks'
 import { agentInk } from '../../api/common/agent-colors.mjs'
+import { plainColor } from '../../api/common/svg-values.mjs'
 
 // What stands in the tray under Ask Slatebox's message box (Tools): groups of things to pick, each with its name over it.
 // Loaded the first time the tray is open.
@@ -22,7 +23,7 @@ const chips = { display: 'flex', flexWrap: 'wrap', gap: .75 }
 /** One thing to pick. rest: its own marks for tests and links. */
 function Pick({ label, onClick, color, disabled = false, ...rest }) {
   return <Button size="small" variant="outlined" disabled={disabled} onClick={onClick} {...rest}
-    sx={{ borderRadius: 5, px: 1.5, py: .25, minHeight: 32, fontWeight: 500, textAlign: 'left', textTransform: 'none', color: color ? theme => agentInk(color, theme.palette.mode === 'dark') ?? color : 'text.primary', borderColor: 'divider', '&:hover': { borderColor: 'primary.main' }, '@media (max-width:999.98px)': { minHeight: 44 } }}>{label}</Button>
+    sx={{ borderRadius: 5, px: 1.5, py: .25, minHeight: 32, fontWeight: 500, textAlign: 'left', textTransform: 'none', color: color ? theme => agentInk(color, theme.palette.mode === 'dark') ?? plainColor(color, 'text.primary') : 'text.primary', borderColor: 'divider', '&:hover': { borderColor: 'primary.main' }, '@media (max-width:999.98px)': { minHeight: 44 } }}>{label}</Button>
 }
 
 /**
