@@ -10,17 +10,24 @@ import { fileURLToPath } from 'node:url'
 import test, { suite } from 'node:test'
 import { replicaSetUnavailable } from './mongo-replset.mjs'
 
+// A refused call ends on a whole step of 150 ms (server/actions/same-time.mjs; named-things.test.mjs holds that, at its true
+// length). A test that asks hundreds of refused calls waits a minute and a half of it, 49 times over here: these files run
+// with a step of 1 ms, and each is shown to be green with that alone.
+const SHORT_STEP = { file: 'server/actions/same-time.mjs', find: 'export const SAME_ANSWER_MS = 150', replace: 'export const SAME_ANSWER_MS = 1' }
+const MANY_REFUSALS = ['project-link-same-as-slate']
+const withShortStep = (testFile, changes) => (MANY_REFUSALS.includes(testFile) && !changes.some(({ file }) => file === SHORT_STEP.file) ? [...changes, SHORT_STEP] : changes)
+
 const root = fileURLToPath(new URL('..', import.meta.url))
 const app = join(root, 'web/app')
 
 // run each test file as a plain script (it exits non-zero when a test fails)
-function runMutated(testFile, mutation) {
+function runMutated(testFile, changes) {
   return new Promise((resolve) => {
     // (a test file without the Meteor stand-ins gets them for the file they load changed)
     const stubs = /meteor-stubs\.mjs/.test(readFileSync(join(root, `scripts/${testFile}.test.mjs`), 'utf8')) ? [] : ['--import', './scripts/enterprise-resolve.mjs', '--import', './scripts/meteor-stubs.mjs']
     const child = spawn(process.execPath, ['--import', './scripts/one-engine.mjs', ...stubs, `scripts/${testFile}.test.mjs`], {
       cwd: root,
-      env: { ...process.env, SLATEBOX_METEOR_MUTATION: JSON.stringify(mutation), NODE_TEST_CONTEXT: '' },
+      env: { ...process.env, SLATEBOX_METEOR_MUTATION: JSON.stringify(changes), NODE_TEST_CONTEXT: '' },
       stdio: ['ignore', 'pipe', 'pipe'],
     })
     let out = ''
@@ -36,8 +43,8 @@ const goesRed = ([testFile, file, find, replace]) => {
   test(`${testFile} goes red without: ${file} ${label(find)}`, { skip: testFile.endsWith('-mongo') && replicaSetUnavailable('ATTESTATIONS_MONGO_PORT') }, async () => {
     const source = readFileSync(join(app, file), 'utf8')
     assert.equal(source.split(find).length - 1, 1, `the guard should occur once in ${file}`)
-    const { code, out } = await runMutated(testFile, { file, find, replace })
-    assert.match(out, /meteor-stubs: mutated/, 'the mutated file was not loaded')
+    const { code, out } = await runMutated(testFile, withShortStep(testFile, [{ file, find, replace }]))
+    assert.ok(out.includes(`meteor-stubs: mutated ${file}`), `${file}, with the guard taken out, was not loaded`)
     assert.notEqual(code, 0, `scripts/${testFile}.test.mjs passed with the guard taken out:\n${out.slice(-1500)}`)
     // the child's own report says some test failed (not a load error)
     assert.match(out, /(# fail|ℹ fail) [1-9]/, out.slice(-1500))
@@ -60,6 +67,13 @@ const MINE = Math.max(1, Math.round(AT_ONCE / PARTS))
 
 /** The tests of one part: each guard taken out, its test file must go red. */
 export function mutationSuites(mutations) {
+  for (const testFile of MANY_REFUSALS.filter((one) => mutations.some(([each]) => each === one))) {
+    test(`${testFile} is green with the short step alone`, async () => {
+      const { code, out } = await runMutated(testFile, [SHORT_STEP])
+      assert.ok(out.includes(`meteor-stubs: mutated ${SHORT_STEP.file}`), out.slice(-1500))
+      assert.equal(code, 0, out.slice(-1500))
+    })
+  }
   suite('without its guard, several at a time', { concurrency: MINE }, () => {
     mutations.filter((entry) => !onDatabase(entry)).sort((a, b) => turn(a) - turn(b)).forEach(goesRed)
   })
