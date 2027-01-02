@@ -34,6 +34,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
   Go through it with the arrow keys; Enter shows the note on the slate. It is in the slate menu, under Import and export, and the
   first stop of the Tab key on a slate.
 - Each note on the slate carries what it leads to as its description (`aria-description`). Exported files are as before.
+- **Say where a number is from, and it has its source.** When an infographic has numbers without a source, write "the numbers are from the
+  EPA", or give an address: the mark goes, and the source stands at the foot of the page. A year alone is no source, and you are asked for one.
 
 ### Changed
 
@@ -124,6 +126,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
   the dialog names what is left out.
 - Somebody with no agent who asks for an infographic or a presentation on an empty slate ("global warming infographic") is told how to get
   the agent, with the words kept for it. They got a note of those words, and read that it was drawn.
+- An infographic no longer prints a word like "placeholder" under a number, and a long number stands clear of its mark.
 
 ## [2.106.0] - 2027-01-02
 
