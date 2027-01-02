@@ -903,7 +903,7 @@ for (const [where, View, given] of panels) {
     await stop()
     assert.match(words(), /already on its way/)
     assert.doesNotMatch(words(), /Nothing was added/)
-    assert.equal(button('Try again'), undefined, 'not twice while the first may still land')
+    none(button('Try again'), 'not twice while the first may still land')
     await importer.answer()
     await settle(() => /on the slate before you stopped/.test(words()))
     assert.equal(named('canvasConversation.preview').length, 0, 'the words wait')
