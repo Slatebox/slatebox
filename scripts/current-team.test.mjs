@@ -273,6 +273,7 @@ const PLACES = [
   {
     why: 'The team comes from the directory, the class list or the import that asks, never from where the person is; their place in it is what is read.',
     at: {
+      'common/name-kept-by.mjs': 'nameKeptBy',
       'roster/service.mjs': 'ownTeam teacherTeam firstOfTheirs joinTeam teamsAreFull leaveTeam missingOwners mayHaveMore classesOfWork copyForward bringBack',
       'scim/meteor.js': 'enableMembership disableMembership recipients',
       'scim/routes.mjs': 'handle',

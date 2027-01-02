@@ -61,6 +61,7 @@ import {
   LoginLinks,
   APILinks,
   ProviderKeys,
+  ScimTokens,
   AIChoices,
   SlateSnapshots,
 } from '../../imports/api/common/models'
@@ -97,6 +98,7 @@ import { rosters } from '../roster/meteor'
 import { namePart, shownName, shownProfile } from '../../imports/api/common/person-name.mjs'
 import { nameInMail } from '../email/name-in-mail.mjs'
 import { requireNamedTeam } from '../teams/named-team-meteor'
+import { KEPT_NAME_FIELDS, nameKeptBy } from '../common/name-kept-by.mjs'
 
 
 async function sendVerification(userId) {
@@ -266,15 +268,21 @@ method[CONSTANTS.methods.users.identify] = async function identify(opts) {
   return false
 }
 
+const directoryOn = async (orgId) => Boolean(await ScimTokens.findOneAsync({ orgId, revokedAt: null }, { fields: { _id: 1 } }))
+
 // The name what someone publishes credits ("How should we credit you?", asked as they submit to the
 // library when their account has no name): saved to their profile. A guest has no profile to name.
+// The library asks this of someone with no name. A name a class list or a company's directory keeps is never written
+// over: it is the one the item credits.
 method[CONSTANTS.methods.users.setCreditName] = async function setCreditName(text) {
   check(text, String)
-  const user = this.userId && await Meteor.users.findOneAsync(this.userId, { fields: { isAnonymous: 1 } })
+  const user = this.userId && await Meteor.users.findOneAsync(this.userId, { fields: { isAnonymous: 1, 'profile.firstName': 1, 'profile.lastName': 1, ...KEPT_NAME_FIELDS } })
   if (!user) throw new Meteor.Error('sign-in', 'Sign in first.')
   if (user.isAnonymous) throw new Meteor.Error('sign_in_to_publish', 'Sign up to publish to the library. Your slates come with you.')
   const read = readCreditName(text)
   if (read.problem) throw new Meteor.Error('invalid-name', read.problem)
+  const own = shownName(user)
+  if (own && await nameKeptBy(user, directoryOn)) return { name: own }
   await Meteor.users.updateAsync({ _id: user._id }, { $set: { 'profile.firstName': read.firstName, 'profile.lastName': read.lastName } })
   return { name: read.name }
 }
