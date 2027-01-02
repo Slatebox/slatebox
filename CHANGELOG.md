@@ -20,7 +20,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-### Changed
+## [2.106.0] - 2027-01-02
+
+### Highlights
+
+#### Changed
 
 - **An infographic is always drawn.** When you ask for one on a topic and give no sources, you get the page right away instead of a
   question. Each number without a source wears a small "No source yet" mark, and the reply says how many there are. Say "use them as they
@@ -31,7 +35,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **Ask Slatebox waits with Slatebox's own mark** instead of three dots, and says what it is doing and about how long it takes. An
   infographic tells its step while it is drawn.
 
-### Fixed
+#### Fixed
 
 - A topic and the word are enough: "global warming infographic" on an empty slate is drawn, where it could end in "I found nothing to change".
 - One number that could not be matched to its source, or one written with a decimal comma, no longer costs the whole infographic.
@@ -39,6 +43,36 @@ shipped early. The next release is 2.0.0, which is above both lines.
   the page shows the number without a bar.
 - A ring is as full as its percentage says, whatever total is named beside it.
 - The foot of a page never says that its numbers have a source when they have none.
+
+### Added
+
+- **chat:** Ask Slatebox waits with Slatebox's own mark, and says honestly how long it takes ([a318c61e](https://github.com/Slatebox/slatebox/commit/a318c61e1793425d9b5a396ff752d5e92c4f4370))
+- **infographics:** an infographic is always drawn, with a mark at each number that has no source yet ([de39a29a](https://github.com/Slatebox/slatebox/commit/de39a29ac12edc2f2fa023b60d0a90f5b0ef21de))
+- **infographics:** a page about a topic is planned without a drawing, so it comes sooner; a poster or a drawing is made where somebody asks for one ([1cb986eb](https://github.com/Slatebox/slatebox/commit/1cb986eb0956d0bad788d62297625083847d5d2b))
+
+### Fixed
+
+- **slatebox:** install the signed 2.105.1 image ([7f976955](https://github.com/Slatebox/slatebox/commit/7f97695505fd8129331083f6897b6430b34bd462))
+- **infographics:** only what is plainly a yes counts as one; anything else leaves the marks and says how they come off ([760421dc](https://github.com/Slatebox/slatebox/commit/760421dc1843004f8521447d4c4f234e328e8409))
+- **design:** find an address in long text faster ([70b476f7](https://github.com/Slatebox/slatebox/commit/70b476f72540b5d8c41ce62c1b9046dffd12eb96))
+- **chat:** an agent's color is checked where it is written, not only by who hands it over ([a89b629f](https://github.com/Slatebox/slatebox/commit/a89b629f910fd7d2f5648d7614dab1191879eadc))
+- **infographics:** every number without a source says so, and its mark fits its words ([5b660ba4](https://github.com/Slatebox/slatebox/commit/5b660ba4cdcb04a36dad22e2d7a1a5568e1c0921))
+- **infographics:** on a full page a year with its words stands clear of its dot ([3afb2fef](https://github.com/Slatebox/slatebox/commit/3afb2fef040321c439715d6bce2983690bb380b9))
+- **chat:** an infographic asked for on an empty slate is made by the server, and is never answered with nothing to change ([36843290](https://github.com/Slatebox/slatebox/commit/36843290ab10499434024f6744824e65a504f973))
+- **infographics:** one wrong fact id or a plan that stops early no longer costs the page ([a0de7590](https://github.com/Slatebox/slatebox/commit/a0de7590c4fff4176d3f14f5c525974f8011c31f))
+- **infographics:** a number with a decimal comma, or one whose value says something else, no longer costs the page ([35e1fae4](https://github.com/Slatebox/slatebox/commit/35e1fae4dfd07958210f6ed0e79b719899e3d7b9))
+- **infographics:** "remove the infographic" goes to the agent in every language it can be said in ([7a54c6e4](https://github.com/Slatebox/slatebox/commit/7a54c6e447eb99e984b312426488b01121a51be5))
+- **infographics:** made only where one is asked for, and a number that could be two facts is left out ([2a4348ec](https://github.com/Slatebox/slatebox/commit/2a4348ecc5acbed96afbc2408bac33360fa90687))
+- **infographics:** "periodic table infographic" is asked for, "undo" is no topic, and an "ok no" is answered in the page's language ([d21e5e9d](https://github.com/Slatebox/slatebox/commit/d21e5e9de6e362365b57b838d60cf5c811c447ef))
+- **infographics:** the foot of a page never says that numbers without a source have one ([891b04fb](https://github.com/Slatebox/slatebox/commit/891b04fb0514dc81fe8bde7a4f58a57323ead3fc))
+- **infographics:** the wait says how long one really takes, a Spanish reply ends in Spanish, and a mark stands clear of the words under it ([106cf2fa](https://github.com/Slatebox/slatebox/commit/106cf2fa927edd9ed6018514e810c46e9a17394f))
+- **infographics:** the log names the ids that were no facts, and no page says them ([8f01e955](https://github.com/Slatebox/slatebox/commit/8f01e95500c895128a5d46a9ada6ed53cb74ea77))
+- **infographics:** a bar is as long as its number says, however the number is written, and is left out where that is not sure ([ff2d848a](https://github.com/Slatebox/slatebox/commit/ff2d848afcbefa2d40253b2b6ce56a4407b282f4))
+- **infographics:** the page of clear sections comes first, with a picture of its topic or none ([28da21f8](https://github.com/Slatebox/slatebox/commit/28da21f89588becdd640f17c67787970b8bb91de))
+- **infographics:** a page about a topic with nothing to read shows the numbers the agent knows, each marked as having no source yet ([9add6fd6](https://github.com/Slatebox/slatebox/commit/9add6fd654d8b71a557bb2fd146bcc5d39f91495))
+- **infographics:** a full plan is not refused for the picture at its head, and words a person asked for stay ([e3c5a30d](https://github.com/Slatebox/slatebox/commit/e3c5a30d0529e3e732498b1cd1024024c1957bc3))
+- **infographics:** a ring is as full as its percentage, and only numbers on the page are counted ([3eba1807](https://github.com/Slatebox/slatebox/commit/3eba1807154e8255aee80f21bb63c038d3c25be8))
+- **infographics:** a percentage in words and a number in the page's words are read too ([66fde005](https://github.com/Slatebox/slatebox/commit/66fde00520b88c13d48339cc43e4fa0861e079b2))
 
 ## [2.105.1] - 2027-01-02
 
@@ -10002,7 +10036,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.105.1...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.106.0...HEAD
+[2.106.0]: https://github.com/Slatebox/slatebox/compare/v2.105.1...v2.106.0
 [2.105.1]: https://github.com/Slatebox/slatebox/compare/v2.105.0...v2.105.1
 [2.105.0]: https://github.com/Slatebox/slatebox/compare/v2.104.0...v2.105.0
 [2.104.0]: https://github.com/Slatebox/slatebox/compare/v2.103.0...v2.104.0
