@@ -119,6 +119,26 @@ test('with the cookie notice up on a 568 by 320 phone, "See the whole slate" wai
   } finally { await browser.close() }
 })
 
+// More of a line on a phone: the zoom column lay over its right edge (half of "Keep mine" in the Security panel), and the card about two
+// people over its middle, each until it was closed (walked 2027-01-02).
+test('an open popover of the bar on a phone has the zoom bar and the growth card wait; a call stays in sight, and so does all of it on a computer', { skip: browserSkip(!chromium && 'playwright is not installed') }, async () => {
+  const browser = await chromium.launch()
+  try {
+    const seen = async (width, open) => {
+      const page = await browser.newPage({ viewport: { width, height: 844 } })
+      const at = (what, z) => `style="position:fixed;${what};z-index:${z}"`
+      await page.setContent(`<!doctype html><style>${css}</style><div id="slateCanvas"><div class="sb-style-layer">${open ? '<div class="sb-pop" style="left:76px;top:388px;width:280px;height:300px">More</div>' : ''}</div><div class="slatebox-zoom-slider" ${at('right:12px;top:574px;width:42px;height:202px', 1000)}>+</div></div>
+        <div data-corner-dock-item data-growth-card="together" ${at('left:12px;top:504px;width:312px;height:170px', 1200)}>2 people</div><div data-corner-dock-item data-call ${at('left:12px;top:690px;width:60px;height:40px', 1200)}>Call</div>`)
+      const got = await page.evaluate(() => ['.slatebox-zoom-slider', '[data-growth-card]', '[data-call]'].map((one) => getComputedStyle(document.querySelector(one)).visibility))
+      await page.close()
+      return got
+    }
+    assert.deepEqual(await seen(390, true), ['hidden', 'hidden', 'visible'])
+    assert.deepEqual(await seen(390, false), ['visible', 'visible', 'visible'], 'closed, they are back')
+    assert.deepEqual(await seen(1440, true), ['visible', 'visible', 'visible'])
+  } finally { await browser.close() }
+})
+
 // The zoom bar lay over the right end of a note's tools, where Delete is (12 px from the canvas's right and foot, 42 wide, 202 high).
 const box = (left, top, width, height) => ({ left, top, right: left + width, bottom: top + height, width, height })
 const zoomAt = (canvas) => box(canvas.right - 54, canvas.bottom - 214, 42, 202)

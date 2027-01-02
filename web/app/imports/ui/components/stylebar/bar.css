@@ -12,6 +12,8 @@
 .sb-style-layer > * { pointer-events: auto; }
 /* An open popover lies over the small map in the corner (z-index 100), never under it. */
 .sb-style-layer:has(.sb-pop) { z-index: 101; }
+/* On a phone it has the zoom column's place and the growth card's: both wait until it closes. */
+@media (max-width: 599.95px) { body:has(.sb-style-layer .sb-pop) :is(.slatebox-zoom-slider, [data-growth-card]) { visibility: hidden; } }
 
 /* Inside a group (an infographic's section, a grouped diagram): a chip at the top of the canvas names the note being
    edited and steps back out. 44px tall so a finger finds Exit. */
