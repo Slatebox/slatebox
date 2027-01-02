@@ -326,10 +326,10 @@ export const drawnToScale = (slate) => Number(slate?.options?.space3d?.mmPerUnit
 
 export const holds = (outer, inner) => inner !== outer && inner.x >= outer.x - 1 && inner.y >= outer.y - 1 && inner.x + inner.width <= outer.x + outer.width + 1 && inner.y + inner.height <= outer.y + outer.height + 1
   && outer.width * outer.height > inner.width * inner.height
-/** The layers of a drawing, the notes that hold two others or more: → (id) → the layer it is or lies on, or undefined. */
+/** The layers of a drawing, the notes that hold two others or more: → (id) → the layer it is or lies on, or undefined, as for a line's loose end, which is no note. */
 export function layersOf(ids, boxes) {
   const frames = ids.filter((id) => ids.filter((other) => holds(boxes.get(id), boxes.get(other))).length >= 2)
-  return (id) => (frames.includes(id) ? id : frames.find((frame) => holds(boxes.get(frame), boxes.get(id))))
+  return (id) => (frames.includes(id) ? id : boxes.has(id) ? frames.find((frame) => holds(boxes.get(frame), boxes.get(id))) : undefined)
 }
 /** Whether a step's layers can be pulled apart: it shows two or more of them, and its heights are not numbers (exactHeights). */
 export function pullsApart(slate, steps, index) {

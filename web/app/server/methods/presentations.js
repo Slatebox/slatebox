@@ -84,7 +84,7 @@ import { draftedNotes, notesCarried, notesForSteps, notesMoved, stepKey, without
 import { BEFORE_STYLE, GONE_STEPS, HELD_WORDS, ORIGINAL_NAMES, PUBLISHED_AS, REWRITTEN, SAVE_MARK } from '../../imports/api/common/presentation-private.mjs'
 import { shownVisibility } from '../../imports/api/common/shared-link.mjs'
 import { shownName } from '../../imports/api/common/person-name.mjs'
-import { asKept, cleanLift, decided, heldDeck, heldDirection, heldLook, heldPlaces, heldSteps, keptInPlan, liftField, liftedStep, oneTalk, saidStepByStep, sentPlaces, stepGivenOut, stepWritten, turnLifts, withLifts, withNamesOf, wroteOnGone, movedUnsaid } from '../../imports/api/common/presentation-lift.mjs'
+import { asKept, cleanLift, decided, heldDeck, heldDirection, heldLook, heldPlaces, heldSteps, keptInPlan, liftField, liftedStep, oneTalk, saidStepByStep, sentPlaces, stepGivenOut, stepWritten, withLifts, withNamesOf, wroteOnGone, movedUnsaid } from '../../imports/api/common/presentation-lift.mjs'
 import { named as isNamed, stepId } from '../../imports/api/common/step-ids.mjs'
 import { namesForOriginal, originalNamed } from '../../imports/api/common/original-names.mjs'
 import { withoutMadeUp } from '../../imports/api/common/lines-before.mjs'
@@ -1344,6 +1344,12 @@ async function settlePictures({ pictures, searches, saved }) {
   return (await Promise.all(searches.splice(0).map(giveBackSearches))).every(Boolean)
 }
 
+const STAYS_FLAT = '3D could not be worked out for this slate, so its steps play in 2D.'
+/** What work() makes of a presentation's 3D, or null where it fails: its steps play flat, and the presentation is there all the same. */
+const liftsOrFlat = (slateId, work) => {
+  try { return work() } catch (error) { console.error(`[presentations] the 3D of a presentation of slate ${slateId ?? '(a draft)'} could not be worked out, so it plays flat`, error); return null }
+}
+
 async function planAndKeep(args, user, stored, layout, counted, { brief = '', topic = '', persist = true, keyed = true, inApp = false } = {}, costs) {
   const started = Date.now()
   const {
@@ -1481,8 +1487,12 @@ async function planAndKeep(args, user, stored, layout, counted, { brief = '', to
     else if (solidsHere() && record.viewpoints.some(liftedStep)) {
       // (where somebody said step by step what is in 3D, other words for the talk raise no more of them, unless those are about 3D)
       const asIs = saidStepByStep(stepsBefore) && !saysHow(refining ? typedWords(refinementMessage) : asked)
-      const deckPlayed = !asIs && slateDoc?.nodes && playableDeck({ deck: null, viewpoints: record.viewpoints, slateJSON: { options: slateDoc.options || {}, nodes: slateDoc.nodes } })
-      const lifts = asIs ? record.viewpoints.map((_step, step) => ({ step, lift: null })) : deckPlayed?.steps ? plannedLifts({ deck: deckPlayed, slate: slateDoc, boards: boardAreas(slateDoc) }) : turnLifts(record.viewpoints, false)
+      const planned = () => {
+        const deck = slateDoc?.nodes && playableDeck({ deck: null, viewpoints: record.viewpoints, slateJSON: { options: slateDoc.options || {}, nodes: slateDoc.nodes } })
+        return deck?.steps ? plannedLifts({ deck, slate: slateDoc, boards: boardAreas(slateDoc) }) : null
+      }
+      // (what could not be checked is taken away, not only turned off: a request for 3D further on would turn it on again as it is)
+      const lifts = (!asIs && liftsOrFlat(stored._id, planned)) || record.viewpoints.map((_step, step) => ({ step, lift: null }))
       record = { ...record, ...withLifts({ viewpoints: record.viewpoints, direction: record.direction }, lifts) }
     }
     return record
@@ -1881,17 +1891,21 @@ export async function createPresentationFor({ userId, shareId, brief = '', style
     }
   }
   // "Present it in 3D" in the brief (docs/3d.md): the steps are chosen by the same rule as the 3D button's, no agent asked
+  let flatHint = ''
   const said = solidsHere() ? liftAsk(brief) : null, ask = said && placed(said, -1)
   if (ask && ask.want !== 'off' && row.viewpoints?.length) {
-    const deck = playableDeck({ deck: row.deck ?? null, viewpoints: row.viewpoints, slateJSON: { options: slate.options || {}, nodes: slate.nodes || [] } })
-    const { lifts } = deck?.steps ? applyLift({ ask, deck, slate, boards: boardAreas(slate) }) : { lifts: [] }
+    const done = liftsOrFlat(slate._id, () => {
+      const deck = playableDeck({ deck: row.deck ?? null, viewpoints: row.viewpoints, slateJSON: { options: slate.options || {}, nodes: slate.nodes || [] } })
+      return deck?.steps ? applyLift({ ask, deck, slate, boards: boardAreas(slate) }) : { lifts: [] }
+    }), lifts = done?.lifts ?? []
+    if ((!done || done.refused) && !row.viewpoints.some(liftedStep)) flatHint = done?.say ?? STAYS_FLAT
     if (lifts.length) {
       const change = withLifts(row, lifts)
       if (!preview) await saveDeck(row._id, change)
       row = { ...row, ...change }
     }
   }
-  return { row, automatic: made.automatic, trivial: Boolean(made.trivial), reason: made.reason || '', wears: slate.options?.style?.id ?? null, ...(made.picturesHint && { picturesHint: made.picturesHint }) }
+  return { row, automatic: made.automatic, trivial: Boolean(made.trivial), reason: made.reason || '', wears: slate.options?.style?.id ?? null, ...(made.picturesHint && { picturesHint: made.picturesHint }), ...(flatHint && { flatHint }) }
 }
 
 /**

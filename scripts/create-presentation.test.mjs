@@ -182,6 +182,8 @@ test('the answer says when the chosen style does not show yet, and only then', a
   // a deck may be of the newest kind and still wear nothing
   assert.match((await answer({ row: { ...neon, deck: { version: 5, style: null, steps: [{ nodeIds: ['a'], own: [], hide: [] }] } }, wears: null })).reason, /does not show yet/)
   assert.equal((await answer({ row: neon, wears: 'neon' })).reason, '')
+  // (and that 3D somebody asked for could not be worked out: presentation-lift-net.test.mjs)
+  assert.equal((await answer({ row: neon, wears: 'neon', flatHint: 'It plays in 2D.' })).reason, 'It plays in 2D.')
   assert.equal((await answer({ row: { ...row, style: null } })).reason, '')
   // a board's deck names a style and has no direction: the player dresses the board in it, and there is nothing to wear
   assert.equal((await answer({ row: { ...neon, direction: null }, wears: null })).reason, '')

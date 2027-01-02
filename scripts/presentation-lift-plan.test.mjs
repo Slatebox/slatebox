@@ -315,3 +315,16 @@ test('on a slate drawn to scale nothing is held up or taken apart unasked', () =
   const kept = movesAt('part', metres)
   assert.ok(kept.length > 0 && !kept.some((move) => ['hold', 'layers', 'stand'].includes(move)), String(kept))
 })
+
+test('a line that ends loose, not on a note, beside a frame with notes in it: 3D is planned all the same, as without that line', () => {
+  const note = (id, xPos, yPos, width, height, text, associations = []) => ({ options: { id, xPos, yPos, width, height, text, backgroundColor: '#fde68a', foregroundColor: '#111111', opacity: 1 }, relationships: { associations } })
+  const line = (id, childId) => ({ id, parentId: 'api', childId })
+  const slate = (...loose) => ({ options: { name: 'Payments' }, nodes: [note('frame', 0, 0, 1000, 400, ''), note('api', 60, 100, 240, 120, 'API', [line('l1', 'db'), ...loose]), note('db', 600, 100, 240, 120, 'Database'),
+    note('mail', 1200, 100, 240, 120, 'Mail'), note('queue', 1200, 300, 240, 120, 'Queue')] })
+  const plain = slate(), deck = cameraDeck(plain, localPlan(storedSlateLayout(plain), 'Payments')), lifts = (of) => [...liftPlan({ deck, slate: of, boards: [] }).lifts]
+  assert.ok(lifts(plain).length, 'without the loose line it rises')
+  assert.deepEqual(lifts(slate(line('l2', '__free_l2'))), lifts(plain))
+  // what an agent planned in 3D is held to the same rules, on the server
+  const asked = { ...deck, steps: deck.steps.map((step, k) => (k === 1 ? { ...step, lift: { move: 'rise' } } : step)) }
+  assert.deepEqual(plannedLifts({ deck: asked, slate: slate(line('l2', '__free_l2')) }), plannedLifts({ deck: asked, slate: plain }))
+})
