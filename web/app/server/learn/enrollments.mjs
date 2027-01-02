@@ -362,8 +362,9 @@ export function createEnrollments({
     const within = passedWithinRules(tried, assessmentPolicy(course, pathStep)), withAgents = passedWithinRules(tried, assessmentPolicy(course, pathStep), { agents: true })
     const mineAll = tried.filter((a) => a.state === 'submitted' && (percentOf(a.score, a.max) < passMarkOf(course, pathStep) || withAgents(a)))
     const best = (list) => list.reduce((top, a) => (!top || percentOf(a.score, a.max) > percentOf(top.score, top.max) ? a : top), null)
-    const any = best(mineAll)
     const own = best(mineAll.filter((a) => a.via === 'app'))
+    // (once they passed it themselves, their own is the one to show: an agent's may have more points)
+    const any = own && percentOf(own.score, own.max) >= passMarkOf(course, pathStep) ? own : best(mineAll)
     const kept = await progress.update(courseKey(item._id), learner, (mine) => ({
       steps: { ...mine.steps, [pathStepId]: { ...(mine.steps[pathStepId] || {}), seenAt: mine.steps[pathStepId]?.seenAt || new Date(at), attempts: tried.filter((a) => a.state === 'submitted').length, best: any ? { score: any.score, max: any.max, via: any.via } : null, bestApp: own ? { score: own.score, max: own.max } : null } },
       courseVersion: doc.version,
@@ -371,7 +372,7 @@ export function createEnrollments({
     const out = await stampAndAward(item, course, learner, kept, via)
     const after = await windowFor(item, course, learner, pathStepId)
     return {
-      record: { answer: null, correct: percent >= passMarkOf(course, pathStep) && within(graded), score: graded.score, max: graded.max, percent, perQuestion: graded.perQuestion || [], attemptId: graded._id },
+      record: { answer: null, correct: percent >= passMarkOf(course, pathStep) && within(graded), score: graded.score, max: graded.max, percent, perQuestion: graded.perQuestion || [], attemptId: graded._id, via: graded.via },
       credential: out.credential, progress: { ...progressView(course, out.doc), ...(out.held && { certificateHeld: out.held }) },
       assessment: { pathStepId, ...assessmentView(after) },
     }
@@ -485,7 +486,7 @@ export function createEnrollments({
     // a badge check is passed by an attempt its learner answered whole: one answer of an agent makes it the agent's,
     // whoever gave the last one
     const byAgent = Boolean(pathStep) && !passedBefore && rows.some((r) => r.via === 'agent')
-    const group = byAgent ? { ...marked, passed: false, byAgent: true } : marked
+    let group = byAgent ? { ...marked, passed: false, byAgent: true } : marked
     if (!group.complete) return { group }
     if (passedBefore) {
       // practice after a pass: the group's recorded grade, the gate and the certificate stay as they were
@@ -500,8 +501,13 @@ export function createEnrollments({
       credential = out.credential
       progressOut = out.progress
       assessment = out.assessment
+      // (as it was kept: a person and their agent who answer in the same moment share one attempt, and it says whose it became)
+      const theirs = out.record.via === 'agent'
+      group = { ...marked, passed: marked.passed && !theirs && out.record.correct, ...(theirs && { byAgent: true }) }
     }
-    await responses.updateMany({ _id: { $in: rows.map((r) => r._id) } }, { $set: { correct: group.passed, group: { checkStepId: group.checkStepId, score: group.score, max: group.max, percent: group.percent, passed: group.passed } } })
+    // (never a grade that did not pass over one that did, of a check passed in the same moment)
+    const passed = group.passed || Boolean(assessment?.passed)
+    await responses.updateMany({ _id: { $in: rows.map((r) => r._id) }, ...(!group.passed && { 'group.passed': { $ne: true } }) }, { $set: { correct: passed, group: { checkStepId: group.checkStepId, score: group.score, max: group.max, percent: group.percent, passed } } })
     // (a pass the badge-check rules do not count, graded during a cool-off, releases nothing: assessment.mjs)
     if (group.passed && (!assessment || assessment.passed)) {
       // passed: each board's held truth joins what was released to this learner (their own rows only)
@@ -1354,8 +1360,14 @@ export function createEnrollments({
       const rows = [...latest.values()]
       const facts = await progress.everyone(courseKey(item._id))
       const factsOf = new Map(facts.map((doc) => [doc.learner, doc]))
-      // (a badge check an agent passed, as kept until 2.106, is not passed: assessment.mjs)
-      const rightOf = (r) => (r.group && r.via === 'agent' && r.correct ? false : r.correct ?? null)
+      // (a badge check an agent passed, as kept until 2.106, is not passed: assessment.mjs. Once its learner passed it, what an agent answers there is practice)
+      const learnerOfRow = new Map(all.map((enrollment) => [enrollment._id, enrollment.learner]))
+      const passedItself = (r) => {
+        const step = course.path.find((p) => p.stepId === script.steps.find((s) => s.id === r.group.checkStepId)?.pathStepId)
+        const best = step && factsOf.get(learnerOfRow.get(r.enrollmentId))?.steps?.[step.stepId]?.bestApp
+        return Boolean(best) && percentOf(best.score, best.max) >= passMarkOf(course, step)
+      }
+      const rightOf = (r) => (r.group && r.via === 'agent' && r.correct && !passedItself(r) ? false : r.correct ?? null)
       const people = all.map((enrollment, i) => {
         const derived = deriveProgress(course, factsOf.get(enrollment.learner)?.steps || {})
         const theirs = rows.filter((r) => r.enrollmentId === enrollment._id)

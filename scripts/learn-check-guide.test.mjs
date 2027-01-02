@@ -437,6 +437,43 @@ test('one answer of an agent makes the attempt the agent\'s, whoever gave the la
   assert.deepEqual([out.group.passed, (await attemptsOf(w)).at(-1)], [true, [3, 'app', true]])
 })
 
+test('once its learner passed it, an agent\'s practice leaves the owner\'s results, and the score shown is their own', async () => {
+  const entry = structuredClone(RW)
+  entry.steps.find((s) => s.stepId === CHECK).passMark = 30
+  const w = await world({ entry }), hal = person('hal'), bot = agent('hal'), boards = w.group()
+  await start(w, hal)
+  await attempt(w, bot, true)
+  await attempt(w, hal, boards.map((c, i) => i > 0))
+  const { best, done } = await stepOf(w, hal)
+  assert.deepEqual([(await card(w, hal)).state, done, best.via, best.score < best.max], ['passed', true, 'app', true], 'theirs, though the agent had more points')
+  const results = async () => { const { steps, people } = await w.svc.results(person('owner'), { itemId: ITEM }); return { steps, people } }
+  const before = await results()
+  assert.ok(before.steps.find((step) => step.stepId === 'c-' + CHECK).passed > 0)
+  for (const right of [true, false]) {
+    await attempt(w, bot, right)
+    const after = await results(), marks = ({ steps, people }) => JSON.stringify([steps.map(({ stepId, passed }) => [stepId, passed]), people.map(({ answers, percent }) => [percent, Object.entries(answers).map(([id, { correct }]) => [id, correct])])])
+    assert.equal(marks(after), marks(before))
+  }
+})
+
+test('a person and their agent who answer in the same moment: everybody hears what was kept', async () => {
+  const kept = new Set()
+  for (let wait = 0; wait <= 48; wait += 2) {
+    const w = await world(), hal = person('hal'), bot = agent('hal'), boards = w.group()
+    await start(w, hal)
+    for (const c of boards.slice(0, -1)) await respond(w, hal, c, answerFor(c))
+    const late = async () => { for (let i = 0; i < wait; i += 1) await null; return respond(w, bot, boards[0], answerFor(boards[0])) }
+    const [mine] = await Promise.allSettled([respond(w, hal, boards.at(-1), answerFor(boards.at(-1))), late()])
+    const now = await card(w, hal), state = await w.svc.state(hal, { itemId: ITEM }), passed = now.state === 'passed'
+    kept.add((await attemptsOf(w))[0]?.[1])
+    if (mine.value?.group.complete) assert.equal(mine.value.group.passed, passed, `told, ${wait}`)
+    // (an answer of the agent that came just after the pass is one not graded, never one that did not pass)
+    if (passed) assert.ok(boards.every((c) => state.components[c.id] && state.components[c.id].correct !== false && state.components[c.id].group?.passed !== false), `their rows, ${wait}`)
+    else assert.ok(boards.every((c) => state.components[c.id]?.group?.passed !== true), `their rows, ${wait}`)
+  }
+  assert.deepEqual([...kept].filter(Boolean).sort(), ['agent', 'app'], 'both orders were played')
+})
+
 test('the limits stay: an agent\'s attempts use the person\'s up, and one that reached the pass mark leaves them their own', async () => {
   const w = await world(), hal = person('hal'), bot = agent('hal')
   await start(w, hal)
