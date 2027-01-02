@@ -25,7 +25,7 @@ const ARTICLE = "(?:an?|the|some|two|three|several|un|una|unos|unas|el|la|los|la
 const NOT_THERE = '(?:flyer|poster|sign|card|page|front|top|bottom|side|corner|middle|cover|invitation|menu|banner|background|monday|tuesday|wednesday|thursday|friday|saturday|sunday)'
 const WHERE = `(?:\\s+(?:in|on|with|under|wearing|holding|riding|eating|playing|reading)\\s+(?:an?|its|the)\\s+(?!${NOT_THERE}(?!\\p{L}))[\\p{L}-]+)?`
 const LONG = `(?:${ARTICLE}\\s*)?[\\p{L}'’-]+(?:\\s+(?!${ARTICLE}(?!\\p{L}))[\\p{L}'’-]+){0,3}?${WHERE}`
-const FIRST = new RegExp(`(?<=(?<!\\p{L})${ON_IT}\\s+(?:(?:on|in|us|me|it)\\s+)?|(?:^|[.,;:!?\\n])\\s*|(?<!\\p{L})(?:and|y|e|et|und)\\s+)((?:${A}\\s+)?${LIKE}{0,2}?${NOUN}\\s+${OF}\\s*(?<![\\p{L}])(${LONG}))${STOP}`, 'giu')
+const FIRST = new RegExp(`(?!\\s)(?<=(?<!\\p{L})${ON_IT}\\s+(?:(?:on|in|us|me|it)\\s+)?|(?:^|[.,;:!?\\n])\\s*|(?<!\\p{L})(?:and|y|e|et|und)\\s+)((?:${A}\\s+)?${LIKE}{0,2}?${NOUN}\\s+${OF}\\s*(?<![\\p{L}])(${LONG}))${STOP}`, 'giu')
 // "a lighthouse picture on it", "mit einem Leuchtturm-Bild"
 const SECOND = new RegExp(`(?<=(?<!\\p{L})${ON_IT}\\s+)(${A}\\s+((?:[\\p{L}-]+\\s+){1,3}?)(?:picture|image|drawing|illustration|photo))${STOP}`, 'giu')
 const JOINED = new RegExp(`(?<=(?<!\\p{L})mit\\s+)(eine[mnr]?\\s+(\\p{L}{4,}?)s?-?(?:bild|foto|zeichnung))${STOP}`, 'giu')

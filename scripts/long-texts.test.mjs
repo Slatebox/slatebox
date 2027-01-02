@@ -124,6 +124,8 @@ test('what somebody types and the files they bring are read at once, whatever th
     ['a likely homepage', SERVER + 'common/site-guess.mjs', (m, text) => { m.nameCandidates(text); m.nameLabel(text); m.occasion(text); m.techWords(text) }, ['', 'hi ', 'we are ', 'my company is '], MESSAGE],
     ['a board by its lanes', SHARED + 'native-lane-brief.mjs', (m, text) => m.workshopFromLaneBrief(text), ['Make a workshop with Ideas', 'Build a lane workshop using lanes: To do', 'Create a workshop with Ideas and Pilot'], MESSAGE],
     ['how to reach somebody', SHARED + 'design/facts.mjs', (m, text) => { m.isSite(text); m.sameKind(text, 'ana@example.org'); m.CONTACT.test(text) }, ['', 'Write to ', 'mailto:', 'ana@', 'Call 555 0142', 'https://example.org'], MESSAGE],
+    ['a picture asked for', SERVER + 'design/picture-of.mjs', (m, text) => m.picturesIn(text), ['Make a flyer, Saturday 9 am'], 20_000],
+    ['a page by its rules', SERVER + 'design/ready/complete.mjs', (m, text) => m.byRule({ words: text }, { id: 'event-flyer' }, 'event'), ['Make a flyer, Saturday 9 am'], 12_000],
     ['a graphviz file, or not', SERVER + 'diagram-import/readers/dot.mjs', (m, text) => m.sniffDot(text), ['graph', 'digraph', 'strict graph', 'strict digraph', 'graph a', 'digraph "a"'], 64 * 1024],
   ]
   const slow = []

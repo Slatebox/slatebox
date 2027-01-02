@@ -44,9 +44,9 @@ const IN_IS = /\bin (?:the )?(\p{Lu}[\p{L}'’]*(?: (?:\p{Lu}[\p{L}'’]*|\d+[A-
 // ("in the school gym": a room is one by its last word, and nothing else in small letters is read as a place)
 const ROOM_IS = /\b(?:at|in|on) ((?:the|our) (?:\p{Ll}+ ){0,3}(?:hall|gym|gymnasium|library|cafeteria|park|church|school|chapel|theater|theatre|auditorium|playground|garden|basement|courtyard|parking lot|community center|town square|beach|barn|clubhouse))(?!\p{L}| \p{Ll}*(?:er|ers|ing)\b)/u
 // ("our fair, Saturday May 9, Town Hall, 5 pm": a place by its own name, between two marks. A Hall, a Park and a House are names of people too)
-const VENUE = /[,;\n]\s*(?:the )?((?:(?:Town|City|Village|Parish|Church|School|Music|Concert|Community|Memorial) Hall)|(?:\p{Lu}[\p{L}'’.]*\s+){1,4}(?:Center|School|Library|Gym|Theat(?:er|re)|Museum|Plaza|Hotel|Arena|Stadium|Auditorium|Cafeteria|Pavilion))(?=\s*(?:[,;.\n]|$))/u
+const VENUE = /[,;\n](?:(?<!\n)\s*|[^\S\n]*)(?:the )?((?:(?:Town|City|Village|Parish|Church|School|Music|Concert|Community|Memorial) Hall)|(?:\p{Lu}[\p{L}'’.]*\s+){1,4}(?:Center|School|Library|Gym|Theat(?:er|re)|Museum|Plaza|Hotel|Arena|Stadium|Auditorium|Cafeteria|Pavilion))(?=\s*(?:[,;.\n]|$))/u
 // ("Where: Lincoln School")
-const PLACE_SAID = /(?:^|\n)\s*(?:where|place|location|venue|d[oó]nde|lugar|onde|local|où|lieu|wo|ort)\s*:\s*([^\s,;][^\n,;]{1,59}?|[^\S\n][^\s,;])(?=\s*(?:[,;\n]|\.\s*$|$))/iu
+const PLACE_SAID = /(?:^\s*|\n[^\S\n]*)(?:where|place|location|venue|d[oó]nde|lugar|onde|local|où|lieu|wo|ort)\s*:\s*([^\s,;][^\n,;]{1,59}?|[^\S\n][^\s,;])(?=\s*(?:[,;\n]|\.\s*$|$))/iu
 // ("$2 each", "$20 an hour", "5 € per person": what it is for belongs to it)
 const PRICE = new RegExp(`(?:(?:[$€£]|R\\$|CHF) ?${AMOUNT}|(?<![\\d.,'’]|\\d[ \\u00a0\\u202f])${SPACED} ?(?:€|CHF|dollars|euros?))(?: (?:each|apiece|a head)(?!\\p{L})| per \\p{L}+| ?/ ?\\p{L}+| an? \\p{Ll}+(?=\\s*(?:[,;.]|$)))?`, 'iu')
 
@@ -78,7 +78,7 @@ const SMALL = new Set(('please pls hi hello hey can could would will i im need w
 // (the dash of a list is no part of what stands behind it)
 const ASKS = new Set('make create design draw write build need want like haz hazme crea necesito quiero faca crie preciso quero fais cree besoin veux mach erstelle brauche mochte'.split(' '))
 const linesOf = (words) => String(words ?? '').split(/\n+/).flatMap((line) => sentencesOf(line.trim().replace(/^[-–—•*]\s+/, ''))).filter((one) => /[\p{L}\d]/u.test(one))
-const PIECES = /\s*[,;:](?=\s|$)\s*|\s*[()]\s*|\s+[–—-]\s+|[.!?…]+(?=\s|$)|\s+(?=(?:and|but|then|y|pero|e|mas|et|mais|und|aber) (?:the|our|my|we|i|you|they|there|el|la|nuestr\p{L}*|o|a|noss\p{L}*|le|notre|nos|der|die|das|unser\p{L}*) )/iu
+const PIECES = /(?:(?<!\s)\s+)?[,;:](?=\s|$)\s*|(?:(?<!\s)\s+)?[()]\s*|(?<!\s)\s+[–—-]\s+|[.!?…]+(?=\s|$)|(?<!\s)\s+(?=(?:and|but|then|y|pero|e|mas|et|mais|und|aber) (?:the|our|my|we|i|you|they|there|el|la|nuestr\p{L}*|o|a|noss\p{L}*|le|notre|nos|der|die|das|unser\p{L}*) )/iu
 const MARK = '\u0001'
 /** A sentence with the facts of the page taken out, piece by piece. */
 const piecesOf = (sentence, facts) => { let text = sentence; for (const fact of [...facts].sort((a, b) => b.length - a.length)) text = text.split(fact).join(` ${MARK} `); return text.replace(/(?<!\p{L})(?:at|a las|as|um) \d{1,2}(?::\d\d)?(?=\s*(?:[,;.]|$))/giu, ` ${MARK} `).split(PIECES).filter((piece) => piece?.trim()) }
