@@ -371,6 +371,31 @@ test('sound never makes a press later: the camera sets out as soon with it as wi
   await tab.context().close()
 })
 
+test('on the way down the slate is laid out in a frame of its own, before the one its move and its sound begin in', { skip, timeout: 60000 }, async (t) => {
+  const tab = await open()
+  const down = await tab.evaluate(async () => {
+    const { room } = window, out = []
+    await room.open(['ours'])
+    await window.start('system')
+    const real = room.player.onMove
+    let frames = null
+    room.player.onMove = (...how) => { if (how[0].kind === 'settle') out.push({ frames, after: performance.now() - window.pressed }); return real(...how) }
+    for (const which of ['on', 'off', 'on', 'off']) {
+      room.player.use(which === 'on' ? room.ready.ours : { music: null, effects: null }); if (which === 'on') room.player.begin()
+      await room.presenter.goTo(1); await window.rest(600)
+      let on = true
+      const each = () => { frames += 1; if (on) requestAnimationFrame(each) }
+      frames = 0; requestAnimationFrame(each); window.pressed = performance.now()
+      await room.presenter.goTo(3); on = false; await window.rest(600)
+    }
+    return out
+  })
+  t.diagnostic(JSON.stringify(down))
+  assert.equal(down.length, 4)
+  for (const { frames, after } of down) assert.ok(frames >= 1 && after < 100, JSON.stringify(down))
+  await tab.context().close()
+})
+
 /**
  * The work of the page's main thread in each frame of a move, in ms of its own time on a processor: what other programs on the
  * machine take meanwhile is no part of it. `sound`: how much of it the sound's own calls are. A frame begins with the task that

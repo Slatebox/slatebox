@@ -438,6 +438,12 @@ export function mountLift(stage) {
   const behindOf = (index) => { const { space, ground } = planOf(index); return hands && space ? { space } : { ground } }
   let spoken = null // { index, layer, at: the words and where they are, key: that and how they are drawn }
   const fade = (el, to, ms, delay = 0) => { el.style.transition = ms > 0 ? `opacity ${ms}ms linear ${delay}ms` : 'none'; if (ms > 0) void el.offsetWidth; el.style.opacity = String(to) }
+  /** What just changed on the slate, laid out now; done with the next frame drawn (a page out of sight draws none: then a moment later). */
+  const laidOut = () => new Promise((done) => {
+    void wrap.offsetWidth
+    const late = setTimeout(done, 60)
+    doc.defaultView.requestAnimationFrame(() => { clearTimeout(late); done() })
+  })
   const veil = (ids, on) => ids.forEach((id) => { const el = stage.nodeEl(id); if (!el) return; el.style.visibility = on ? 'hidden' : ''; if (on) veiled.add(id); else veiled.delete(id) })
   const atOf = (index) => { const { words, rest } = planOf(index); return JSON.stringify([words, rest.wide, rest.roll]) }
   const keyOf = (index) => { const { space = null, ground = null } = behindOf(index); return atOf(index) + JSON.stringify([space, ground, planOf(index).busy === true]) }
@@ -656,7 +662,8 @@ export function mountLift(stage) {
       }
       cover()
       // on the way down the flat canvas goes to its place first, out of sight, while nothing moves; on the way up, once there
-      if (!lift) { await null; await cut(); if (!mine_()) return false } // (once the caller has taken its new step)
+      // (once the caller has taken its new step; then laid out in a frame of its own, so that the move and its sound begin in a light one)
+      if (!lift) { await null; await cut(); if (!mine_()) return false; await laidOut(); if (!mine_()) return false }
       // the music may bend it a little, to land on its beat; never a way whose length or feel somebody chose
       const chosen = Boolean(lift?.glide), feel = lift ? glide.feel : undefined, usual = lift ? glide.ms : times.settle
       const ms = sound?.timeFor?.(kind, usual, { alone, chosen, feel, from: before, to: shot }) ?? usual
