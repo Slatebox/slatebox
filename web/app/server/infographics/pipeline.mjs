@@ -181,8 +181,8 @@ export function settlePlan(args, facts, { topic, checkContent, maxSections, smal
   const { content: drawn } = withIcons(dated)
   // a fact that says two things at once is mended, never the plan refused for it (plan-mend.mjs)
   const mended = withScene(withoutPosterWords(mendFoot(mendFacts(drawn), topic), topic), topic)
-  // (the page's language is what its marks are said in)
-  const lang = mended.lang ?? langOf([mended.title, mended.subtitle, mended.keyMessage, ...mended.sections.map(({ heading }) => heading)].filter(Boolean).join(' '))
+  // (the page's language is what its marks are said in; a title alone may be a name: "Los Angeles traffic", "Le café en chiffres")
+  const lang = mended.lang ?? langOf([String(topic ?? '').slice(0, 400), mended.title, mended.subtitle, mended.keyMessage, ...mended.sections.map(({ heading }) => heading), ...facts.map(({ text }) => text)].filter(Boolean).join(' '))
   const content = { ...mended, ...(lang && { lang }) }
   if (dropped.length) fixed.push(`left out ${dropped.length} comparison ${dropped.length === 1 ? 'claim' : 'claims'} no source backs (${dropped.slice(0, 4).join('; ')})`)
   if (unsaid.length) fixed.push(`left out ${unsaid.length} ${unsaid.length === 1 ? 'sentence' : 'sentences'} about a product no source backs (${unsaid.slice(0, 4).join('; ')})`)

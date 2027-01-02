@@ -11,7 +11,10 @@ const ONES = Object.entries({
 }).flatMap(([, words]) => words.split(' ').map((word, i) => [word, i + 1]))
 const COUNT = new Map([...ONES, ['duas', 2]])
 const THINGS = 'numbers|facts|figures|stats|statistics|measures|measurements|indicators|números|cifras|datos|hechos|medidas|indicadores|zahlen|fakten|daten|kennzahlen|chiffres|faits|données|indicateurs|dados|fatos'
-const CLAIM = new RegExp(`(?<![\\p{L}\\d.,-])(\\d{1,2}|${[...COUNT.keys()].join('|')})(\\s+(?:\\p{L}+\\s+)?(?:${THINGS}))(?!\\p{L})`, 'giu')
+// Only where it surely counts: at the beginning, or behind a word a count stands behind. "Route 66 in numbers", "World War 2 facts" and "The Big Five in
+// numbers" are names, and a count left standing harms less than a name cut short.
+const LEADS = 'in|these|those|the|top|key|our|en|estos|estas|los|las|diese|die|ces|les|em|estes|os|as'
+const CLAIM = new RegExp(`(?<=^\\s*|[:–—,.]\\s+|\\(|(?<!\\p{L})(?:${LEADS})\\s)(\\d{1,2}|${[...COUNT.keys()].join('|')})(\\s+(?:(?!(?:in|en|em|by)\\s)\\p{L}+\\s+)?(?:${THINGS}))(?!\\p{L})`, 'giu')
 
 export function trueCounts(content) {
   const body = content.sections.filter(({ kind }) => !['title', 'hero', 'footer'].includes(kind))

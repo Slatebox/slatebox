@@ -10,6 +10,8 @@ export function panorama(svg, ratio) {
   return svg
     .replace(`viewBox="0 0 ${W} ${H}"`, `viewBox="${left} 0 ${W + 2 * side} ${H}"`)
     .replace(/(<rect x=")0(" y="[\d.]+" width=")960"/g, `$1${left}$2${W + 2 * side}"`)
+    // a wall across the whole scene (team-meeting) goes on to both sides, with its window where it was
+    .replace(/M0 0H960V480H0Z/g, `M${left} 0H${right}V480H${left}Z`)
     // what reaches the left edge begins further out, and what reaches the right one ends there
     .replace(/M0 ([\d.]+)C/g, (_, y) => `M${left} ${y}C${-far} ${y - 26} ${-near} ${y - 30} 0 ${y}C`)
     .replace(/ 960 ([\d.]+)V480/g, (_, y) => ` 960 ${y}C${W + near} ${y - 20} ${W + far} ${+y + 14} ${right} ${y}V480`)

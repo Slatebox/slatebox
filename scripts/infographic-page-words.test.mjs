@@ -118,3 +118,25 @@ test('asked for a poster: the clear page comes first, and one sentence says wher
   assert.ok((await asked('ein Plakat über die Erderwärmung', plan({ lang: 'de', hero: {} }))).said.includes(amongLooks('de')))
   for (const [brief, page] of [['a poster about global warming', plan()], ['global warming infographic', plan({ hero: {} })]]) assert.ok(!(await asked(brief, page)).said.includes(amongLooks('en')), 'nobody is told of a drawing that is not there, or that they did not ask for')
 })
+
+test('a number that is part of a name stays in the headline, and only a count is mended', async () => {
+  const { trueCounts } = await import('../web/app/server/infographics/title-count.mjs')
+  const read = (title) => trueCounts({ title, sections: [] }).title
+  for (const title of ['Route 66 in numbers', 'Apollo 11 facts', 'World War 2 facts', 'World War Two in numbers', 'The Big Five in numbers', 'SDG 13 in numbers', '24/7 facts', 'In 1.5 numbers', 'Euro 24 in Zahlen', 'One of five facts']) assert.equal(read(title), title)
+  for (const [title, left] of [['A warmer planet, in seven numbers', 'A warmer planet, in numbers'], ['7 facts about bees', 'Facts about bees'], ['The seven numbers of Route 66', 'The numbers of Route 66'], ['Um café em cinco números', 'Um café em números']]) assert.equal(read(title), left)
+})
+
+test('the marks are in the language of the page where its title is a name or has hardly a word of it', async () => {
+  const { settlePlan } = await import('../web/app/server/infographics/pipeline.mjs'), { plainPlan } = await import('../web/app/server/infographics/plan-mend.mjs'), { checkContent } = await import('../web/app/imports/api/common/infographics/model.mjs')
+  for (const [lang, title, texts] of [['en', 'Los Angeles traffic', ['Of people drive to work every day', 'Of the streets are full at five']], ['fr', 'Le café en chiffres', ['Des gens en boivent chaque jour', 'Le reste n’en prend pas']], ['de', 'Warum es wärmer wird', ['Der Menschen trinken ihn jeden Tag', 'Der Rest trinkt keinen']]]) {
+    const facts = texts.map((text, i) => ({ id: `f${i + 1}`, text, display: `${i + 31}%`, value: i + 31, source: { kind: 'none' }, status: 'unsourced' }))
+    assert.equal(settlePlan(plainPlan({ title }, facts), facts, { topic: { en: 'infographic about Los Angeles traffic', fr: 'infographie sur le café', de: 'Infografik über die Erderwärmung' }[lang], checkContent, maxSections: 6 }).content.lang, lang, title)
+  }
+})
+
+test('a wall across a whole scene is as wide as the band: the room of a team meeting has no slanted end', async () => {
+  const { SCENES } = await import('../web/app/imports/api/common/infographics/kit/index.mjs'), { panorama } = await import('../web/app/imports/api/common/infographics/components/panorama.mjs')
+  const wide = panorama(SCENES['team-meeting'].svg, 5)
+  assert.match(wide, /d="M-720 0H1680V480H-720Z M60 40H900V300H60Z"/)
+  for (const { svg } of Object.values(SCENES)) assert.doesNotMatch(panorama(svg, 5), /M0 [\d.]+[^"]*H-720Z/, 'nothing begins at the old edge and ends at the new one')
+})
