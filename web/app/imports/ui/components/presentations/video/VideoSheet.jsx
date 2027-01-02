@@ -42,16 +42,19 @@ const SAYS = [['panel top', 'On a panel, at the top'], ['panel foot', 'On a pane
 const ENDS = [['', 'On the last step', ''], ['again', 'Where it begins', 'So that it can play round and round.']]
 /** (a film that is longer than its steps ask for says why) */
 const whyLong = (asked, film) => (asked > 0 && film > asked * 1.1 + 0.5 ? `Your steps add up to ${clock(asked)}. The words need longer to be read.` : '')
-const noRoom = (count, shape) => `${count === 1 ? 'This step has' : `These ${count} steps have`} notes that don’t fit into a ${shape} picture. To move the scene, open Angle & light and choose ${SHAPES[shape].name} over the picture.`
+const noRoom = (count, shape) => `${count === 1 ? 'This step has' : `These ${count} steps have`} something that doesn’t fit into a ${shape} picture. To move the scene, open Angle & light and choose ${SHAPES[shape].name} over the picture.`
 const tooSmall = (count) => `${count === 1 ? 'This step has' : `These ${count} steps have`} words too small for a phone. They read better when a step shows less, or its words are larger.`
 
-/** Something to know about some steps, with those steps to press: the preview goes there. */
-function About({ steps, say, onLook, ...rest }) {
+/** Something to know about some steps, with those steps to press: the preview goes there. names: { step: what it is about there } */
+function About({ steps, say, onLook, names = null, ...rest }) {
   return (
     <Alert severity="info" {...rest}>
       {say}
       <Box role="group" aria-label="See these steps" sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, mt: 0.75, ml: -1 }}>
-        {steps.map((k) => <Button key={k} size="small" color="inherit" onClick={() => onLook(k)} data-video-look={k} sx={{ px: 1, minWidth: 0, minHeight: { xs: 40, sm: 30 }, textDecoration: 'underline', textUnderlineOffset: 3 }}>{stepName(k)}</Button>)}
+        {steps.map((k) => {
+          const step = <Button key={k} size="small" color="inherit" onClick={() => onLook(k)} data-video-look={k} sx={{ px: 1, minWidth: 0, minHeight: { xs: 40, sm: 30 }, textDecoration: 'underline', textUnderlineOffset: 3 }}>{stepName(k)}</Button>
+          return names?.[k] ? <Box key={k} sx={{ flexBasis: '100%', display: 'flex', alignItems: 'baseline', gap: 0.5 }}><Box sx={{ flexShrink: 0 }}>{step}</Box><Box component="span" data-video-missing={k} sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>{names[k].join(', ')}</Box></Box> : step
+        })}
       </Box>
     </Alert>
   )
@@ -158,7 +161,7 @@ export default function VideoSheet({ source, shape: asked = 'wide', nameFor = ()
         mine.canvas.setAttribute('role', 'img'); mine.canvas.setAttribute('aria-label', 'Preview of the video')
         Object.assign(mine.canvas.style, { display: 'block', maxWidth: '100%', maxHeight: 'inherit', borderRadius: '6px' })
         stage.current?.replaceChildren(mine.canvas)
-        setReady({ rate, can: { ...can, even: rate !== null }, seconds: mine.seconds, flat: mine.flat, steps, small: mine.small, out: mine.out, from: mine.from, why: whyLong(mine.plan.asked, mine.plan.closes), credits: mine.credits })
+        setReady({ rate, can: { ...can, even: rate !== null }, seconds: mine.seconds, flat: mine.flat, steps, small: mine.small, out: mine.out, missing: mine.missing, from: mine.from, why: whyLong(mine.plan.asked, mine.plan.closes), credits: mine.credits })
         setSpeaks(mine.speaks)
       } catch (error) { if (!(error instanceof Stopped) && !gone.signal.aborted) { console.error(error); setProblem(error.said ?? COULD_NOT); setFits(Boolean(error.fits)) } }
     })()
@@ -289,7 +292,7 @@ export default function VideoSheet({ source, shape: asked = 'wide', nameFor = ()
             {ready?.credits && <Credits text={ready.credits} />}
             {ready?.flat && <Alert severity="info">{FLAT}</Alert>}
             {ready?.small.length > 0 && shape !== 'wide' && <About steps={ready.small} say={tooSmall(ready.small.length)} onLook={lookAt} data-video-small="" />}
-            {ready?.out.length > 0 && <About steps={ready.out} say={noRoom(ready.out.length, shape)} onLook={lookAt} data-video-out="" />}
+            {ready?.out.length > 0 && <About steps={ready.out} say={noRoom(ready.out.length, shape)} onLook={lookAt} names={ready.missing} data-video-out="" />}
           </>
         )}
       </DialogContent>

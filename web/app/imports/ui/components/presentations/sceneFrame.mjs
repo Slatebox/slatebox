@@ -91,16 +91,19 @@ export function missedAt(r, { w, h }, type, gone = false) {
 /**
  * The things a step is about: its notes, without those that stand on another of them and are small beside it. Parts laid on one another,
  * each about as large as the next, are a tower: all of them, for each stands at its own height. None where one is nearly all of it, carries
- * others and none is as large: that is a floor or a plate, and a picture may end inside it. boxes: [{ x, y, width, height }]
+ * others and none is as large: that is a floor or a plate, and a picture may end inside it. floors: that one too, for a scene somebody set
+ * with all of it in view: a card with its words, a board with what is on it. boxes: [{ x, y, width, height }]
  */
-export function thingsOf(boxes) {
+export function thingsOf(boxes, floors = false) {
   const on = (a, b) => a.x >= b.x - 1 && a.y >= b.y - 1 && a.x + a.width <= b.x + b.width + 1 && a.y + a.height <= b.y + b.height + 1, area = (b) => b.width * b.height
   const out = boxes.filter((a) => !boxes.some((b) => b !== a && on(a, b) && area(a) < FLOOR * area(b)))
-  if (boxes.length < 2) return out
+  if (floors || boxes.length < 2) return out
   const x = Math.min(...out.map((b) => b.x)), y = Math.min(...out.map((b) => b.y)), all = (Math.max(...out.map((b) => b.x + b.width)) - x) * (Math.max(...out.map((b) => b.y + b.height)) - y)
   return out.some((b) => area(b) > FLOOR * all && boxes.some((a) => a !== b && on(a, b)) && !out.some((a) => a !== b && (on(a, b) || on(b, a)))) ? [] : out
 }
 const FLOOR = 0.7
+/** Whether a floor is a room, not a card, a board or a plate: a wall stands on it, thin, along most of a side, and higher than a quarter of its longer side. floor, bodies: { box, high } */
+export const isPlace = ({ box: b }, bodies) => bodies.some(({ box: a, high }) => a !== b && a.x >= b.x - 1 && a.y >= b.y - 1 && a.x + a.width <= b.x + b.width + 1 && a.y + a.height <= b.y + b.height + 1 && high > 0.25 * Math.max(b.width, b.height) && ((a.width > 0.6 * b.width && a.height < 0.1 * b.height) || (a.height > 0.6 * b.height && a.width < 0.1 * b.width)))
 /** A video's camera goes on round a step while that stands, in degrees as far as this at the most in a tall or a square one (video/plan.mjs): what is held is held all that way. */
 export const SWINGS = Object.freeze([0, -6, 6])
 /** Whether all of a rectangle is in the picture. */
@@ -190,6 +193,8 @@ const ON_WORDS = 20
 const BACK = [0.92, 0.84, 0.76, 0.68, 0.6, 0.52], LENS_MOST = 4
 const area = (r) => Math.max(0, r.right - r.left) * Math.max(0, r.bottom - r.top)
 const shared = (a, b) => ({ left: Math.max(a.left, b.left), top: Math.max(a.top, b.top), right: Math.min(a.right, b.right), bottom: Math.min(a.bottom, b.bottom) })
+/** How much of a rectangle is in another one, 0 to 1. */
+export const shareIn = (r, of) => area(shared(r, of)) / Math.max(1, area(r))
 const meet = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top
 /**
  * Where what a step is about stands in a tall or a square picture of a scene set by hand: whole, or, where it is larger
@@ -226,11 +231,11 @@ export function seatOf({ screen, about: bodyAt, each = null, wide: first, words 
     return { x: (at.x - (from.left + from.right) / 2) / w, y: (at.y - (from.top + from.bottom) / 2) / h, price }
   }
   // (as long as the step stands: all of it where that goes into the picture, else as much of it as the wide one shows)
-  const share = (r, of) => area(shared(r, of)) / Math.max(1, area(r)), inWide = each ? share(each(first)[0], wide) : 0
+  const inWide = each ? shareIn(each(first)[0], wide) : 0
   const short = (shot) => {
     if (!each) return 0
     const all = each(shot), [now] = all, goes = now.right - now.left <= GOES * w && now.bottom - now.top <= GOES * h
-    const asked = SHOWN * (goes ? 1 : inWide), least = Math.min(...all.map((r) => share(r, { left: 0, top: 0, right: w, bottom: h })))
+    const asked = SHOWN * (goes ? 1 : inWide), least = Math.min(...all.map((r) => shareIn(r, { left: 0, top: 0, right: w, bottom: h })))
     return least < asked ? HELD * (1 - least / asked) : 0
   }
   const far = ({ x, y }) => Math.abs(x) + Math.abs(y)
@@ -254,7 +259,8 @@ export function seatOf({ screen, about: bodyAt, each = null, wide: first, words 
 /** So far from its place, in shares of the picture, it still counts as there. */
 const SETTLED = 0.01, LOOKS = 24
 /** What goes into a picture, in shares of it, and how much of what is to be seen has to be there all the time. */
-const GOES = 0.95, SHOWN = 0.92
+const GOES = 0.95
+export const SHOWN = 0.92
 /**
  * The same place, for what stands so near to the eye that it moves more than twice as far as the picture does: each correction by what is
  * missing goes further past it than the last. So it is measured how far it goes, across and up and down, and moved by that; the best place on

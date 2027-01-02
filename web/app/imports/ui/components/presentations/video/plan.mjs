@@ -136,7 +136,8 @@ export function planOf({ steps, said = [], looks = [], score = 'first-light', pi
 export const LATE = 1.25, IN_SIGHT = 1.15
 /** All of what these say a step is about, as one rectangle, and how much of that is in the picture. notes: film.stands' or steadied's, with the picture's size. */
 export function inPicture(notes, { w, h }) {
-  const things = new Set(thingsOf(notes.map(({ id, box }) => ({ id, ...box }))).map(({ id }) => id)), all = notes.filter(({ id }) => things.has(id))
+  // (a card with its words, or a board with what is on it: that card, that board)
+  const boxes = notes.map(({ id, box }) => ({ id, ...box })), own = thingsOf(boxes), things = new Set((own.length ? own : thingsOf(boxes, true)).map(({ id }) => id)), all = notes.filter(({ id }) => things.has(id))
   if (!all.length) return 0
   const left = Math.min(...all.map((r) => r.left)), top = Math.min(...all.map((r) => r.top)), right = Math.max(...all.map((r) => r.right)), bottom = Math.max(...all.map((r) => r.bottom))
   return (Math.max(0, Math.min(right, w) - Math.max(left, 0)) * Math.max(0, Math.min(bottom, h) - Math.max(top, 0))) / Math.max(1e-6, (right - left) * (bottom - top))
@@ -159,6 +160,23 @@ export function shorten({ timetable, hits, moves }, move, { from, to, long }) {
   Object.assign(timetable.steps[move.step], { from, to }); Object.assign(move, { from, to, long })
 }
 
+/**
+ * What somebody would call these notes: by their own words, else by the words that fill them, else by the name of their drawing, else by
+ * what is on them. Each once.
+ * notes: the slate's; ids → [words]
+ */
+export function calledBy(notes, ids) {
+  const all = notes.map(({ options }) => options).filter(Boolean), by = new Map(all.map((one) => [String(one.id), one]))
+  const wordsOf = ({ text }) => (/[\p{L}\p{N}]/u.test(text || '') ? String(text).replace(/\s+/g, ' ').trim() : ''), size = ({ width, height }) => width * height
+  const short = (text) => (text.length > 40 ? `${text.slice(0, 38).trimEnd()}…` : text)
+  const on = (a, b) => a !== b && a.xPos >= b.xPos - 1 && a.yPos >= b.yPos - 1 && a.xPos + a.width <= b.xPos + b.width + 1 && a.yPos + a.height <= b.yPos + b.height + 1
+  const called = (one) => {
+    const said = all.filter((other) => wordsOf(other) && on(other, one)).sort((a, b) => b.fontSize - a.fontSize || size(b) - size(a))[0], words = said ? short(wordsOf(said)) : ''
+    return wordsOf(one) || (words && size(said) > size(one) / 4 ? words : '') || one.shapeRef?.name || (words ? `what is under “${words}”` : 'a drawing')
+  }
+  return [...new Set(ids.map((id) => by.get(String(id))).filter(Boolean).map(called).map((text) => (text.startsWith('what is under “') ? text : short(text))))]
+}
+
 /** Other ways to go on, tried one after the other: round as planned, the other way, half as far, or not at all; and nearer, or back. */
 const GOES = [[1, 1], [-1, 1], [1, -1], [-1, -1], [0.5, -1], [-0.5, -1], [0, 1], [0, -1]]
 /**
@@ -166,7 +184,7 @@ const GOES = [[1, 1], [-1, 1], [1, -1], [-1, -1], [0.5, -1], [-0.5, -1], [0, 1],
  * stands(sway): what it is about, the camera gone on so far: [{ id, box, left, top, right, bottom }]; page: { w, h }
  */
 export function steadied(drift, seconds, stands, page) {
-  const first = stands([0, 0, 0]), things = new Set(thingsOf(first.map(({ id, box }) => ({ id, ...box }))).map(({ id }) => id))
+  const first = stands([0, 0, 0]), things = new Set(thingsOf(first.map(({ id, box }) => ({ id, ...box })), true).map(({ id }) => id))
   const held = first.filter((one) => things.has(one.id) && wholeAt(one, page)).map(({ id }) => id)
   const holds = (to) => [0.5, 1].every((share) => { const at = new Map(stands(to.map((rate) => rate * seconds * share)).map((one) => [one.id, one])); return held.every((id) => wholeAt(at.get(id), page)) })
   return GOES.map(([round, near]) => [drift[0] * round, drift[1], drift[2] * near]).find(holds) ?? [0, 0, 0]

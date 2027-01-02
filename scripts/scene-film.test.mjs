@@ -54,6 +54,8 @@ window.compare = async (a, b) => {
   const plain = ground ? flat.filter((one) => one && one.every((v, c) => Math.abs(v - ground[c]) < 16)).length / flat.length : 0
   return { across: best.dx / W, down: best.dy / H, off: best.off, plain }
 }
+/** What a video of it says is cut: { missing, out }. */
+window.cutIn = async (row, shape) => { const one = await openFilm({ deck: row.deck, slateJSON: row.slateJSON, name: 't', told: row.viewpoints.map(({ narrative }) => narrative) }, shape, { closing: false }), { missing, out } = one; one.close(); return { missing, out } }
 window.isReady = true
 `
 /** A small room whose scenes somebody set: between the tables, over it, at the counter, on the circle. */
@@ -99,6 +101,11 @@ const same = ({ name, shape, step, across, down, off }) => assert.ok(Math.abs(ac
 
 for (const shape of ['tall', 'square', 'wide']) test(`a room set by hand: the editor and the film show the same picture, ${shape}${shape === 'wide' ? '' : ', and little of it is plain ground'}`, { skip, timeout: 180000 }, async () => {
   for (const one of await compared('room', room(), shape, (step) => shape !== 'wide' || step.lift)) { same(one); if (one.scene && shape !== 'wide') assert.ok(one.plain <= 0.4, `step ${one.step} is ${Math.round(100 * one.plain)} % plain ground`) }
+})
+test('a room that a tall picture ends inside of is named to whoever makes the video', { skip, timeout: 120000 }, async () => {
+  const { missing, out } = await tab.evaluate((row) => window.cutIn(row, 'tall'), room())
+  assert.ok(missing[2]?.includes('what is under “Room to turn”'), JSON.stringify(missing))
+  assert.deepEqual(out, Object.keys(missing).map(Number))
 })
 // (wide: what somebody set. A camera Slatebox chose has the whole of a video, where the editor's Wide is the presentation as it is shown, with its bar.)
 const decks = ALL ? [...LIBRARY_TALKS, ...CATALOG_DECKS] : LIBRARY_TALKS.slice(0, 3)

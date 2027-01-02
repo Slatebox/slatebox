@@ -4,7 +4,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-const { BY_HAND, bareIn, bodyIn, busyBehind, clearOfWords, closerFrame, costOf, cutAt, fitted, isRound, marginsIn, missedAt, placeOf, seatOf, setEdge, setFrame, setOn, stageIn, standsIn, takenIn, thingsOf, topIn } = await import('../web/app/imports/ui/components/presentations/sceneFrame.mjs')
+const { BY_HAND, bareIn, bodyIn, busyBehind, clearOfWords, closerFrame, costOf, cutAt, fitted, isPlace, isRound, marginsIn, missedAt, placeOf, seatOf, setEdge, setFrame, setOn, stageIn, standsIn, takenIn, thingsOf, topIn } = await import('../web/app/imports/ui/components/presentations/sceneFrame.mjs')
+const { calledBy } = await import('../web/app/imports/ui/components/presentations/video/plan.mjs')
 const { pointsIn } = await import('../web/app/imports/ui/components/presentations/liftMoves.mjs')
 
 const WIDE = { w: 960, h: 540 }, TALL = { w: 432, h: 768 }, SQUARE = { w: 540, h: 540 }, SHAPES = { WIDE, TALL, SQUARE }
@@ -281,4 +282,32 @@ test('where no place is good, the best one that was looked at is taken, from fur
   assert.equal(at((s) => (s < 0.7 ? 0 : 50)), 0.68, 'the first good one')
   assert.equal(at((s) => 50 + 100 * Math.abs(s - 0.76)), 0.76, 'the least bad one')
   assert.equal(at(() => 50), 1, 'none is better: where it was')
+})
+
+test('a card with words on it, or a board with its cells: ground, unless somebody asks for what carries the rest too', () => {
+  const at = (id, x, y, width, height) => ({ id, x, y, width, height }), ids = (...all) => thingsOf(...all).map(({ id }) => id)
+  const card = [at('card', 0, 0, 1040, 620), at('words', 50, 70, 940, 480), at('pin', 480, -44, 88, 88)]
+  assert.deepEqual(ids(card), [])
+  assert.deepEqual(ids(card, true), ['card', 'pin'])
+  const board = [at('board', 0, 0, 1400, 960), ...Array.from({ length: 24 }, (_, k) => at(`cell-${k}`, 60 + (k % 6) * 220, 60 + Math.floor(k / 6) * 220, 150, 150))]
+  assert.deepEqual(ids(board), [])
+  assert.deepEqual(ids(board, true), ['board'])
+  // (two that stand beside one another are things either way)
+  assert.deepEqual(ids([at('a', 0, 0, 100, 100), at('b', 200, 0, 100, 100)]), ids([at('a', 0, 0, 100, 100), at('b', 200, 0, 100, 100)], true))
+})
+
+test('a note that is cut is called by its own words, by the words on it, or by the name of its drawing, and each once', () => {
+  const note = (id, xPos, yPos, width, height, more) => ({ options: { id, xPos, yPos, width, height, text: '', fontSize: 20, ...more } })
+  const notes = [note('card', 0, 0, 400, 300, { shapeRef: { name: 'a note' } }), note('words', 20, 20, 360, 200, { text: 'Is Arabic\nreally drawn?', fontSize: 60 }), note('pin', 500, 0, 40, 40, { shapeRef: { name: 'pin' } }), note('bare', 700, 0, 40, 40), note('long', 800, 0, 40, 40, { text: 'A sentence that is far too long to be the name of anything at all' }), note('dots', 900, 0, 40, 40, { text: '…', shapeRef: { name: 'a row of dots' } }), note('floor', 0, 1000, 1200, 800), note('circle', 400, 1400, 290, 290, { text: 'Room to turn' })]
+  assert.deepEqual(calledBy(notes, ['card', 'words', 'pin', 'bare', 'nobody']), ['Is Arabic really drawn?', 'pin', 'a drawing'])
+  assert.deepEqual(calledBy(notes, ['floor']), ['what is under “Room to turn”'])
+  assert.deepEqual(calledBy(notes, ['long', 'dots']), ['A sentence that is far too long to be…', 'a row of dots'])
+})
+
+test('a floor with high walls is a room, and a board with blocks on it is none', () => {
+  const body = (x, y, width, height, high) => ({ box: { x, y, width, height }, high }), floor = body(0, 0, 1200, 800, 4)
+  assert.ok(isPlace(floor, [floor, body(0, 0, 1200, 20, 420)]))
+  assert.ok(!isPlace(floor, [floor, body(100, 100, 200, 200, 200)]))
+  assert.ok(!isPlace(floor, [floor, body(400, 200, 400, 400, 900)]), 'a tower on its plate')
+  assert.ok(!isPlace(floor, [floor, body(1300, 0, 20, 800, 420)]), 'what stands beside it is not on it')
 })

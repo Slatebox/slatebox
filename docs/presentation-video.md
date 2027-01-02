@@ -55,8 +55,9 @@ lays out itself end above it. A flat step with a tall layout of its own (`phone.
   If laying the steps out together ever fails, each is laid out by itself (`plain`), and the browser's console says why.
 - **Ends.** On the last step, with the closing picture (2 seconds) or without it. Or **where it begins**: the first step comes once
   more, and the film ends as the camera gets there, so that it can play round and round. The mark is then small, in a corner.
-- In a tall or a square video the dialog says how many steps have words too small to read on a phone, and names the steps in 3D where
-  words of a note are outside the picture (`missedAt` in `sceneFrame.mjs`: gone, or more than a quarter of them).
+- In a tall or a square video the dialog says how many steps have words too small to read on a phone. It names the steps in 3D where
+  something is cut, and every such thing by its words (`missing` of a film, `calledBy` in `plan.mjs`): words of a note outside the
+  picture (`missedAt` in `sceneFrame.mjs`: gone, or more than a quarter of them), and things the step is about that are not whole.
 
 ## How large a file is
 
@@ -94,9 +95,14 @@ Nobody else does it, so the two show the same.
   comes closer, up to 2.2 times. The drawing then grows downward, never up under the words over it, and no label of the step is cut.
 - **What a step names stays whole**, from the moment the camera lands until it leaves, in both kinds: that comes before a full
   picture. Where the camera, going round a step, would lose something at an edge, it goes round the other way, less far, or only back
-  (`steadied` in `plan.mjs`). A floor or a plate that carries the rest may run off the picture (`thingsOf`). `scripts/film-whole.test.mjs`
+  (`steadied` in `plan.mjs`). A card with its words, or a board with what is on it, is such a thing in a scene somebody set with all of
+  it in view, and so is a floor in a scene of Slatebox's own when it is all the step names.
+  A room somebody set is not (`isPlace`: a high wall stands along a side of its floor): a tall picture ends
+  inside it and is fuller for it, and the dialog names it. Any other floor or plate under what the step names is
+  whole only where what stands on it keeps 85 % of its size for it (`FLOOR_BACK` in `liftStage.mjs`), and else it runs off the picture (`thingsOf`). `scripts/film-whole.test.mjs`
   goes through every presentation Slatebox has, in all three shapes, a quarter of a second at a time: what is whole in the wide one as
   it lands is whole all the while in every shape.
+- **On a phone, full screen**, a video is framed as Present frames it on a phone, and not by this: there more may run off the sides.
 - Words at the foot of a square picture that would stand on something move the picture up, where there is room over it.
 
 **In the scene editor**, Wide, Tall and Square stand over the stage. Wide is the presentation as it is shown. Tall and Square are the

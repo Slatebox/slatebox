@@ -14,7 +14,7 @@ import { closeOver, facesReady, markOver, saidOn, writeSaid } from './closing.mj
 import { creditsToPost, writeCredit } from './credit.mjs'
 import { mp4Of } from './mp4.mjs'
 import { createPainter } from './paint.mjs'
-import { CLOSING, FPS, inPicture, layoutOf, planOf, planOwn, shorten, sizeOf, sooner, steadied } from './plan.mjs'
+import { CLOSING, FPS, calledBy, inPicture, layoutOf, planOf, planOwn, shorten, sizeOf, sooner, steadied } from './plan.mjs'
 import { laidFor } from './room.mjs'
 import { soundOf, soundTrack, turn } from './sound.mjs'
 import { pictureAs, videoAs, whatItMakes } from './support.mjs'
@@ -39,7 +39,7 @@ const onScreen = (signal) => (document.hidden && !signal?.aborted ? new Promise(
  *   layout: what it was asked for; shape: 'tall' for 'phone' too
  *   from: which of the presentation's steps each of the film's is of
  *   flat: true where the presentation has steps in 3D and this browser shows them flat; small, out: the presentation's steps whose words are too
- *   small to read there, and those in 3D with notes whose words don't fit into the picture
+ *   small to read there, and those in 3D with something that doesn't fit into the picture; missing: what that is, by its step: { step: [names] }
  */
 export async function openFilm({ deck: written, slateJSON, name = '', told: spoken = null, timetable = null, score = 'first-light', say = {}, shorter = false, loop = false }, shape, { closing: ends = true, signal = null } = {}) {
   const [piece] = await Promise.all([loadScore(score), facesReady()]) // (the faces are measured first)
@@ -114,15 +114,17 @@ export async function openFilm({ deck: written, slateJSON, name = '', told: spok
       if (closing) { if (plan.again) markOver(ink, { page, scale: by, top: layoutOf(shape).clear.top }); else closeOver(ink, second - plan.closes, { width, height }) }
       return painter.canvas
     }
+    const missing = {}
+    if (up && narrow) for (const k of lifted) { const names = calledBy(notes, mounted.timed.out(k)); if (names.length) missing[lay.from[k]] = [...new Set([...(missing[lay.from[k]] ?? []), ...names])] }
     return {
-      canvas: painter.canvas, plan, shape: shape === 'phone' ? 'tall' : shape, layout: shape, flat: lifted.length > 0 && !up, small: lay.small, from: lay.from, credits: creditsToPost(written.steps), out: up && narrow ? [...new Set(lifted.filter((k) => mounted.timed.out(k).length).map((k) => lay.from[k]))] : [], speaks: steps.some((_, k) => lines[k].written) || Boolean(timetable?.captions?.length),
+      canvas: painter.canvas, plan, shape: shape === 'phone' ? 'tall' : shape, layout: shape, flat: lifted.length > 0 && !up, small: lay.small, from: lay.from, credits: creditsToPost(written.steps), out: Object.keys(missing).map(Number), missing, speaks: steps.some((_, k) => lines[k].written) || Boolean(timetable?.captions?.length),
       /** Where each step stands still enough to be looked at, in seconds. */
       stops: film.steps.map(({ to }, k) => Math.max(k ? to : 0, Math.min(to + 0.5, (film.steps[k + 1]?.from ?? plan.closes) - 0.05) * Math.sign(k))),
       /** (one with a timetable of its own ends with it; any other lets the last chord ring, over the closing picture or the last step) */
       get seconds() { return timetable && !closing ? Math.ceil(plan.closes * FPS - 1e-6) / FPS : plan.seconds },
       setClosing(on) { closing = on },
       /** What the step of that second is about, and where it stands on the picture, in shares of it (without painting it): [{ id, box, left, top, right, bottom }]. to: a step in 3D the camera is on its way to, instead. */
-      stands(second, to = null) { put(second); return (to === null ? mounted.timed.stands() : mounted.timed.stands(to, null)).map((one) => ({ ...one, left: one.left / page.w, right: one.right / page.w, top: one.top / page.h, bottom: one.bottom / page.h })) },
+      stands(second, to = null, of = undefined) { put(second); return (to === null ? mounted.timed.stands(undefined, undefined, of) : mounted.timed.stands(to, null)).map((one) => ({ ...one, left: one.left / page.w, right: one.right / page.w, top: one.top / page.h, bottom: one.bottom / page.h })) },
       show(second) { put(second); return draw(second) },
       async ready(second) { put(second); await painter.ready(); return draw(second) },
       close,

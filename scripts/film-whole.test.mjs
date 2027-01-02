@@ -6,7 +6,7 @@
 //   FILM_WHOLE_OUT=dir: the last picture of every step there, and where everything stood.
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { SHAPES, drawn, openStands, setByHand, skip } from './lib/film-stands.mjs'
 import { LIBRARY_TALKS } from '../web/app/imports/api/common/library-talks/index.mjs'
 import { CATALOG_DECKS } from '../web/app/imports/api/common/library-decks/index.mjs'
@@ -58,7 +58,7 @@ async function cut(name, row) {
     const { steps, flat } = await tab.evaluate(([row, shape]) => window.stands(row, shape), [row, shape])
     assert.equal(flat, false, `${name}, ${shape}: this browser shows its 3D`)
     for (const [k, { step, end, at }] of steps.entries()) {
-      const set = Boolean(row.deck.steps[step].lift?.set), things = new Set(thingsOf(at[0].notes.map(({ id, box }) => ({ id, ...box }))).map((one) => one.id))
+      const set = Boolean(row.deck.steps[step].lift?.set), things = new Set(thingsOf(at[0].notes.map(({ id, box }) => ({ id, ...box })), set).map((one) => one.id))
       if (shape === 'wide') inWide.set(step, new Set(at[0].notes.filter(isIn).map(({ id }) => id)))
       for (const { second, notes } of at) {
         const lost = notes.filter((one) => things.has(one.id) && !isIn(one) && inWide.get(step).has(one.id) && (shape !== 'tall' || !TALL[name]?.[step] || TALL[name][step].test(one.id)))
@@ -81,6 +81,31 @@ test('a tower of parts whose scenes were set by hand is whole in every shape for
 })
 for (const entry of [...LIBRARY_TALKS, ...CATALOG_DECKS]) test(`${entry.slug}: what each step names stands whole in the video, wide, tall and square`, { skip, timeout: 240000 }, async () => {
   assert.deepEqual(await cut(entry.slug, drawn(entry)), [])
+})
+
+// (the floor is not the point: for a whole one the camera went so far back that these were half to four fifths as large)
+const LARGE = { 'eight-blocks-by-the-water': { 3: 0.155 }, 'murmur-one': { 6: 0.283 }, 'zero-trust-explained': { 1: 0.131, 2: 0.121 } }
+test('the camera does not go far back to keep a floor whole: what stands on it is as large as without', { skip, timeout: 200000 }, async (t) => {
+  for (const [name, steps] of Object.entries(LARGE)) {
+    const seen = (await tab.evaluate(([row, shape]) => window.stands(row, shape), [drawn([...LIBRARY_TALKS, ...CATALOG_DECKS].find(({ slug }) => slug === name)), 'tall'])).steps
+    for (const [step, least] of Object.entries(steps)) {
+      const { notes } = seen.find((one) => one.step === Number(step)).at[0], things = thingsOf(notes.map(({ id, box }) => ({ id, ...box }))).map(({ id }) => notes.find((one) => one.id === id)), high = Math.max(...things.map((r) => r.bottom - r.top))
+      t.diagnostic(`${name}, step ${step}: ${high.toFixed(3)} of ${things.length}`)
+      assert.ok(high >= least, `${name}, step ${step}: the largest thing is ${high.toFixed(3)} of the picture's height, and was ${least}`)
+    }
+  }
+})
+
+const firstLight = JSON.parse(readFileSync(new URL('../docs/examples/first-light/first-light.json', import.meta.url), 'utf8'))
+for (const shape of ['wide', 'tall', 'phone', 'square']) test(`no edge cuts the words a step has of its own, ${shape}: every presentation, and First light with its timetable`, { skip, timeout: 400000 }, async (t) => {
+  const over = []
+  let looked = 0
+  for (const [name, row] of [['first-light', firstLight], ...[...LIBRARY_TALKS, ...CATALOG_DECKS].map((entry) => [entry.slug, drawn(entry)])]) {
+    const seen = await tab.evaluate(([row, shape]) => window.words(row, shape), [row, shape])
+    looked += seen.looked; over.push(...seen.over.map((one) => `${name}, ${one}`))
+  }
+  t.diagnostic(`${looked} looked at`)
+  assert.deepEqual(over, []); assert.ok(looked > 200, `${looked}`)
 })
 
 test('what somebody had in view in a scene set by hand is in view in every shape: the speaker', { skip, timeout: 120000 }, async () => {
