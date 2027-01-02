@@ -568,6 +568,8 @@ export default function NoteBar({
     </>
   )
   const saveText = (words) => send([{ type: 'onNodeTextChanged', data: { text: words } }])
+  // (a note somebody took away while its sheet was open takes no words)
+  const keepText = (words) => { if (!engine?.getNode || engine.getNode(nodes[0].id)) saveText(words) }
 
   if (mode === 'phone') {
     return (
@@ -620,7 +622,7 @@ export default function NoteBar({
           )}
         </div>
         {phoneSheet === 'text' && canText && (
-          <PhoneTextSheet text={options[0]?.text ?? ''} onSave={saveText} onClose={() => setPhoneSheet(null)} />
+          <PhoneTextSheet text={options[0]?.text ?? ''} noteId={nodes[0].id} onSave={keepText} onClose={() => setPhoneSheet(null)} />
         )}
         {phoneSheet === 'colour' && (
           <Sheet title="Color" onClose={() => setPhoneSheet(null)}>

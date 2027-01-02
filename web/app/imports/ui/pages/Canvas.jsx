@@ -29,6 +29,7 @@ import addMediaNote from '../../api/client/addMediaNote'
 import { nameSlate } from '../../api/client/nameSlate.mjs'
 import saveSlateLite, { DRAWING_LEFT, WORDS_APART, drewChange, followSlate, leaveKeyOf, leaveSaveOf, rememberSaveBase } from '../../api/client/saveSlateLite'
 import { followNotes, hearing } from '../../api/common/came-back.mjs'
+import { closeTextBox } from '../../api/common/leave-save.mjs'
 import { flushLeave, watchLeave } from '../../api/client/leaveSave'
 import { SLATE_CLOSED, takenDown } from '../../api/common/slate-closed.mjs'
 import solidWanted from '../common/solidWanted.mjs'
@@ -1146,6 +1147,8 @@ export default function Canvas() {
         // A save the server refuses (a teammate kept a drawing meanwhile, so this page is behind and says
         // "A teammate updated this slate") is not a page error: the page's own notice takes it from there.
         else saveTimeout = setTimeout(() => save().catch(error => console.warn('This slate was not saved.', error?.error ?? error)), 500)
+        // (the page closed while its save was on the way: there is no slate here any more)
+        if (!slate.current) return
         // prior to getting here, the collab invoke function is called for the local slate in the onUpdateNode function here (in Canvas), and then...
         // saveSlate writes to Collaboration, and CollaborationUsers observes that and invokes the slate collab function for other slates
         if (pkg.type !== 'onMouseMoved') {
@@ -2026,6 +2029,9 @@ export default function Canvas() {
     setOnCanvas(true)
     return () => setOnCanvas(false)
   }, [])
+  // The canvas closes (Back): a note's or a card's box open for writing on it closes first, as on a click beside it, while it is still
+  // on the page. Its words are then in what is sent before the slate is taken down (flushLeave); a phone's Edit text sheet does it itself.
+  React.useLayoutEffect(() => () => closeTextBox(document), [])
 
   // While the server cannot be reached, what this page holds is kept on this device (offlineCanvas.js).
   useEffect(() => (asEmbed ? undefined : keepWhileOffline(id, () => (checkCopy.current ? null : slate.current))), [id])

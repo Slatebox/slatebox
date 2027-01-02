@@ -36,6 +36,7 @@ import { savesWaiting } from './connectionWatch'
 import { deviceSlates, deviceUserId, forgetOwnName, getOpenPage, hasIndexedDB, setLeavingAsks, setOpenPage, signingOut } from './offlineDevice'
 import { picturesGone } from './picturesGone.mjs'
 import { inTurn, putMineBack, replaceInOwnStep, restoredNotice } from './replaceSlate.mjs'
+import { takePhoneText } from './phone-text.mjs'
 import { readUpTo, roomTimeOf, roomWriting, drawnOn, drewRestored, drewSaves, exportForSave, gaveWords, lastWords, nameSave, overtakenDone, overtakenOn, ownOn, savedJson, sayOffered, sayUnder, unansweredFor, undoLeft, undoStays, whenLeftOut } from './saveSlateLite'
 import { dialogOpen } from '../common/dialog-open.mjs'
 import { namesOf } from '../common/heard-changes.mjs'
@@ -775,16 +776,18 @@ export function watchRoom(key, slate, ask, reopen) {
 }
 
 /**
- * Closes a note open for writing. Its words are put on the note on this page only: not in the room, nor in a save.
+ * Closes a note open for writing (on the canvas, or in a phone's Edit text sheet). Its words are put on the note on this page only: not in the room, nor in a save.
  * A note whose words belong to a board keeps them in `extra`, as notes of their own, each time under a new id.
  */
 function closeNote(slate) {
   const extra = []
   const engine = slate?.v2 ?? slate
+  const sheet = takePhoneText()
   for (const node of engine?.nodes?.allNodes ?? []) {
-    if (!node?.editor?.isInlineEditing?.()) continue
-    const text = node.editor.draft?.()?.text ?? null
-    node.editor.cancelInline()
+    const inline = node?.editor?.isInlineEditing?.()
+    if (!inline && (!sheet || node?.options?.id !== sheet.id)) continue
+    const text = inline ? node.editor.draft?.()?.text ?? null : sheet.text
+    if (inline) node.editor.cancelInline()
     if (text === null || text === (node.options.text || '')) continue
     if (engine.governanceOf?.(node)) extra.push({ options: { id: `${node.options.id}-words-${Math.random().toString(36).slice(2, 10)}`, text, xPos: node.options.xPos, yPos: node.options.yPos, width: node.options.width, height: node.options.height } })
     else {

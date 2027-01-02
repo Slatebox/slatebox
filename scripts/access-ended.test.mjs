@@ -92,6 +92,27 @@ test('made view only and given back while the server does not answer: editing co
   assert.deepEqual(seen.told.at(-1), ['back', null])
 })
 
+test('made view only with a phone\'s Edit text sheet open: the words typed there are kept with the note, and not put in the room', async (t) => {
+  clock(t)
+  const { holdPhoneText } = await import('../web/app/imports/api/client/phone-text.mjs')
+  const { key, seen, stop, slate } = page(never)
+  t.after(stop)
+  const nodes = [{ options: note('a', 'A').options }, { options: note('b', 'B').options }]
+  const invoked = []
+  slate.nodes = { allNodes: nodes }
+  slate.collab = { invoke: (pkgs) => { invoked.push(...pkgs); nodes[0].options.text = pkgs[0].data.text }, send: () => assert.fail('sent to the room') }
+  slate.exportJSON = () => JSON.stringify({ options: { id: 's' }, nodes: [note('a', nodes[0].options.text)] })
+  let words = { id: 'a', text: 'typed on a phone' }
+  t.after(holdPhoneText(() => { const now = words; words = null; return now }))
+  kept.length = 0
+  seatSays(key, 'read')
+  assert.deepEqual(invoked, [{ type: 'onNodeTextChanged', data: { id: 'a', text: 'typed on a phone' } }])
+  assert.equal(editsOf(key).state.own.size ?? Object.keys(editsOf(key).state.own).length, 1, 'their own words')
+  await pass(60000)
+  assert.deepEqual(seen.told, [['ended', 'read']])
+  assert.match(JSON.stringify(kept), /typed on a phone/)
+})
+
 test('words kept while others wrote too: what is kept says whose they are', async (t) => {
   clock(t)
   const { keepWhileOffline } = await import('../web/app/imports/api/client/offlineCanvas.js')
