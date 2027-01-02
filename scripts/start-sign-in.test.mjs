@@ -9,7 +9,7 @@ import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
 import { newShellHtml } from '../web/app/server/first-load/new-shell.mjs'
 import { MARK, SIGN_IN_WORDS, START_TOP, forgetSignInWords, keepSignInWords, signInHref, signInWords } from '../web/app/imports/api/common/start-top.mjs'
-import { loginDestination } from '../web/app/imports/api/common/login-return.mjs'
+import { loginDestination, recalledLoginReturn, rememberLoginReturn, signupPath, withTypedWords } from '../web/app/imports/api/common/login-return.mjs'
 import { readShell, samePlace, shellBox } from '../web/app/imports/ui/pages/shellHandover.mjs'
 
 const appRequire = createRequire(new URL('../web/app/package.json', import.meta.url))
@@ -42,7 +42,7 @@ test('the arrival tags go along, and nothing else of the address', () => {
   assert.equal(href({ ref: 'slatebox.com', utm_source: 'x y', make: 'flyer', say: 'hello' }), '/login?ref=slatebox.com&utm_source=x+y')
   assert.equal(href({ ref: '"><script>' }), '/login?ref=%22%3E%3Cscript%3E')
   assert.equal(signInHref('?ref=a&utm_medium=b&x=1'), '/login?ref=a&utm_medium=b')
-  // and with them a person who signs in comes to their own slates
+  // and with them a person who signs in, and had typed nothing, comes to their own slates
   for (const search of ['', 'ref=a&utm_medium=b']) assert.equal(loginDestination(new URLSearchParams(search)), '/')
 })
 
@@ -60,6 +60,21 @@ test('the press on the served page goes to the sign-in page, and what was writte
   const empty = open()
   empty.press('[data-new-top=sign-in]')
   assert.equal(empty.win.localStorage.getItem(SIGN_IN_WORDS), null)
+})
+
+test('signing in leads back to the start page when words wait there, and only from the plain sign-in page', () => {
+  const to = (search, words) => loginDestination(withTypedWords(new URLSearchParams(search), words))
+  assert.deepEqual([to('', 'A menu'), to('ref=a&utm_medium=b', 'A menu'), to('', ''), to('ref=a', '')], ['/new', '/new', '/', '/'])
+  // somebody sent here for something else goes on to that
+  for (const search of ['slate=abc', 'to=profile', 'oauth=' + 'a'.repeat(32), 'pay=business']) assert.equal(to(search, 'A menu'), to(search, ''), search)
+  // a new account goes there too, and a sign-in link, which opens a tab of its own
+  assert.equal(signupPath(withTypedWords(new URLSearchParams('ref=a'), 'A menu')), '/signup?ref=a&to=start')
+  const held = new Map(), storage = { getItem: (k) => held.get(k) ?? null, setItem: (k, v) => held.set(k, v), removeItem: (k) => held.delete(k) }
+  rememberLoginReturn(storage, '/new', 1000)
+  assert.equal(recalledLoginReturn(storage, 2000, {}), '/new')
+  const login = read('imports/ui/pages/Login.jsx')
+  assert.match(login, /const \[waiting\] = React\.useState\(\(\) => signInWords\(globalThis\.localStorage\)\)/)
+  assert.match(login, /const query = React\.useMemo\(\(\) => withTypedWords\(search, waiting\), \[search, waiting\]\)/)
 })
 
 test('kept for half an hour, on this device, once', () => {

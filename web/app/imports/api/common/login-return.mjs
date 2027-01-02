@@ -12,6 +12,7 @@
 // link opens in a new tab, so the place is also remembered (thirty minutes, read once). Only
 // these shapes of address are ever returned; anything else goes home.
 import { INSTALL_KEY, recipeInstallPath } from './recipe-install-path.mjs'
+import { ARRIVAL_TAGS } from './sign-out.mjs'
 import { INVITATIONS_PATH, invitationAsked, isInvitationPath } from './invitation-link.mjs'
 
 export { recipeInstallPath }
@@ -79,7 +80,7 @@ export function updateAccessLoginPath(query) {
 const allowed = (path) =>
   (typeof path === 'string' && (UPDATE_ACCESS.test(path) || /^\/workshops\?room=[a-f0-9]{10}$/.test(path) || /^\/oauth\/consent\?request=[0-9a-f]{32}$/.test(path) ||
     /^\/device(\?code=[BCDFGHJKLMNPQRSTVWXZ]{4}-[BCDFGHJKLMNPQRSTVWXZ]{4})?$/.test(path) ||
-    /^\/team-move\/join\?token=[A-Za-z0-9_-]{43}$/.test(path) || path === '/zoom/panel' ||
+    /^\/team-move\/join\?token=[A-Za-z0-9_-]{43}$/.test(path) || path === '/zoom/panel' || path === '/new' ||
     /^\/integrations\/(slack|zoom)\/installed\?flow=f[A-Za-z0-9_-]{20,64}$/.test(path) ||
     /^\/profile\?tab=credits&pay=(pro|topup|card|manage)$/.test(path) || path === '/profile' || path === '/profile?tab=sign-in' || RECIPE_INSTALL.test(path) ||
     /^\/tips\/[a-f0-9]{48}$/.test(path) || ARCH_JOIN.test(path) || SLATE_PAGE.test(path) || PHONE_PAGE.test(path) || COURSE_PLAY.test(path) || /^\/education\/verify(\?token=[A-Za-z0-9_-]{43})?$/.test(path) || path === '/teach' || path === '/lti/rejoin' || path === INVITATIONS_PATH || isInvitationPath(path) || PROJECT_PAGE.test(path)))
@@ -97,6 +98,17 @@ export function loginQueryFor(path) {
   if (typeof path !== 'string' || !RECIPE_INSTALL.test(path)) return ''
   const [where, query = ''] = path.split('?')
   return `install=${where.slice('/recipes/install/'.length)}${query ? `&${query}` : ''}`
+}
+
+/**
+ * The plain sign-in page's query, for somebody whose words wait on the start page (words: start-top.mjs signInWords): back to
+ * them. Any other query as it is: it says itself what they came for.
+ */
+export function withTypedWords(query, words) {
+  if (!words || [...query.keys()].some((key) => !ARRIVAL_TAGS.test(key))) return query
+  const back = new URLSearchParams(query)
+  back.set('to', 'start')
+  return back
 }
 
 export function loginDestination(query) {
