@@ -92,14 +92,24 @@ function leftRow(step, { tour, script, assessments, guest, now }) {
   return { stepId: step.stepId, kind: 'check', title: step.title, meta: [long, tries].filter(Boolean).join('. '), go: GO.check, waits }
 }
 
-/** `read()` until it gives something, a few times with longer waits between; null when it never did, or nobody is there any more (`gone`). */
-export async function untilRead(read, { waits = [2000, 6000, 15000], gone = () => false, pause = (ms) => new Promise((done) => setTimeout(done, ms)) } = {}) {
+/**
+ * `read()` until it gives something, a few times with longer waits between. → what it gave, or null when it never did or
+ * nobody is there any more (`gone`). `late()` is told once: nothing came within `limit`, or every try failed. A read still
+ * on its way then is not asked a second time: a call made while the page is offline neither fails nor answers, it is kept
+ * and sent when the line is back, and its answer is taken then.
+ */
+export async function untilRead(read, { late = () => {}, limit = 8000, waits = [2000, 6000, 15000], gone = () => false, pause = (ms) => new Promise((done) => setTimeout(done, ms)) } = {}) {
+  let open = true
+  const end = (got) => { open = false; return got }
+  const tell = () => { if (open && !gone()) { open = false; late() } }
+  pause(limit).then(tell)
   for (const wait of [0, ...waits]) {
     if (wait) await pause(wait)
-    if (gone()) return null
+    if (gone()) return end(null)
     const got = await read()
-    if (got) return got
+    if (got) return end(got)
   }
+  tell()
   return null
 }
 

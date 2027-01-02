@@ -196,6 +196,8 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
   // the badge checks' cards (learn.checkCard), by path step, as the server last said them; what each attempt asks other
   // than the slate does, by component; the attempt started here, by path step; the checks put off for later
   const [cards, setCards] = useState({})
+  // the checks whose boards still show an earlier attempt's question, by path step: the attempt it was not brought up for
+  const [oldAt, setOldAt] = useState({})
   const loadCardRef = useRef(null)
   const askedNow = useRef(new Map())
   const [began, setBegan] = useState({})
@@ -222,7 +224,7 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
   // the layout's note ids (course-layout.mjs noteId), loaded with the engine: the finale's card is filled for the learner
   const noteIdOf = useRef(null)
   const celebrated = useRef(false)
-  const [claimSaid, setClaimSaid] = useState(null)
+  const [justSaid, setClaimSaid] = useState(null)
   // the quick run's share: '' until pressed, then 'shared' (the system sheet) or 'copied' (the link)
   const [shareSaid, setShareSaid] = useState('')
   // a group exercise stop: copying the course into a project of the learner's own, where the team runs it
@@ -856,7 +858,7 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
   checkAtRef.current = checkAt
   useEffect(() => { leftRef.current = false; return () => { leftRef.current = true } }, [])
   const loadCard = useCallback(async (pathStepId) => {
-    let card, askedSize
+    let card, askedSize, refused = false
     try { [card, { askedSize }] = await Promise.all([learnApi.player.checkCard({ itemId, pathStepId }), COURSE_CHUNKS.layout()]) } catch { return null }
     for (const b of specs.current.values()) if (b.pathStepId === pathStepId && isAssessment(b)) askedNow.current.delete(b.id)
     for (const one of card.boards || []) askedNow.current.set(one.componentId, one)
@@ -885,7 +887,7 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
       } catch (error) {
         // the last attempt's board still stands there, and what is put on it would be refused: said, never kept quiet
         console.warn('A check\'s board could not be brought up to date', error) // eslint-disable-line no-console
-        if (checkAtRef.current === pathStepId && !card.assessment.passed) setClaimSaid({ say: CARD_WORDS.oldQuestion })
+        refused = true
       }
       const prompt = promptOf(b.id), note = b.asks !== asked ? presenter.current?.slate?.nodes?.one?.(prompt) : null
       if (note) {
@@ -895,6 +897,7 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
       }
     }
     setCards((had) => ({ ...had, [pathStepId]: card }))
+    setOldAt((had) => ({ ...had, [pathStepId]: refused ? card.assessment.attempt : null }))
     setSpecsRead((n) => n + 1)
     return card
   }, [itemId])
@@ -903,9 +906,11 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
   // a later attempt: its boards may ask other questions than the slate shows
   useEffect(() => {
     if (!mounted || !checkAt || !view || !(view.attempt > 1 || view.passed) || cardNow) return
-    // (not read after a few tries: a later attempt's question is not the one on the slate)
-    untilRead(() => loadCard(checkAt), { gone: () => leftRef.current || checkAtRef.current !== checkAt })
-      .then((card) => { if (!card && !view.passed && !leftRef.current && checkAtRef.current === checkAt) setClaimSaid({ say: CARD_WORDS.oldQuestion }) })
+    // (not here in time: a later attempt's question is not the one on the slate. Said until it comes)
+    untilRead(() => loadCard(checkAt), {
+      late: () => setOldAt((had) => ({ ...had, [checkAt]: view.attempt })),
+      gone: () => leftRef.current || checkAtRef.current !== checkAt,
+    })
   }, [mounted, checkAt, view?.attempt, view?.passed])
   useEffect(() => {
     if (!mounted || recalling) return
@@ -1124,6 +1129,8 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
   cardSays.current = atEnd
   // a card stands over the stage: what is under it can't be reached until it is gone
   const covered = Boolean(ending || checkShown || practicing)
+  // said at the top: what was just done, else that this check's question is not the one this attempt asks
+  const claimSaid = justSaid || (checkAt && !recalling && !view?.passed && view?.attempt && oldAt[checkAt] === view.attempt ? { say: CARD_WORDS.oldQuestion } : null)
   useEffect(() => { if (hostRef.current) hostRef.current.inert = covered }, [covered])
   // one button over the slate: a passed check's answers, or back to the end card
   const pill = covered || looking || recalling || !mounted ? null

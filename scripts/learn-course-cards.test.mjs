@@ -203,17 +203,54 @@ test('the badge is on Profile and in My courses, where the end card says it is',
   assert.match(read('ui/pages/MyCourses.jsx'), /<EarnedBadges \/>/)
 })
 
-test('a later attempt\'s question that cannot be read is asked for again, and the old one never stays without a word', async () => {
-  const waited = [], tries = (answers) => { let n = 0; return Object.assign(async () => answers[Math.min(n++, answers.length - 1)], { count: () => n }) }
-  const pause = async (ms) => { waited.push(ms) }
-  const second = tries([null, { state: 'ready' }])
-  assert.deepEqual([await untilRead(second, { pause }), second.count(), waited], [{ state: 'ready' }, 2, [2000]])
-  const never = tries([null])
-  assert.deepEqual([await untilRead(never, { pause }), never.count()], [null, 4])
-  const left = tries([null])
-  assert.deepEqual([await untilRead(left, { pause, gone: () => left.count() > 0 }), left.count()], [null, 1], 'not for a page that was left')
-  const player = readFileSync(new URL('../web/app/imports/ui/components/learn/CourseSlatePlayer.jsx', import.meta.url), 'utf8')
+test('a later attempt\'s question that does not come is asked for again, and the old one never stays without a word', async () => {
+  // time by hand: each wait is over when the test says so
+  const world = (answers) => {
+    const waits = [], told = []
+    let n = 0
+    const pause = (ms) => new Promise((done) => waits.push({ ms, done }))
+    const read = async () => answers[Math.min(n++, answers.length - 1)]
+    const over = async (ms) => { const at = waits.findIndex((w) => w.ms === ms); assert.ok(at >= 0, `waits ${ms}`); waits.splice(at, 1)[0].done(); await new Promise(setImmediate) }
+    return { read, over, told, count: () => n, set: { pause, late: () => told.push('late') } }
+  }
+  const second = world([null, { state: 'ready' }])
+  const got = untilRead(second.read, second.set)
+  await new Promise(setImmediate)
+  await second.over(2000)
+  assert.deepEqual([await got, second.count()], [{ state: 'ready' }, 2])
+  await second.over(8000)
+  assert.deepEqual(second.told, [], 'it came in time: nothing is said')
+
+  const never = world([null])
+  const none = untilRead(never.read, never.set)
+  await new Promise(setImmediate)
+  for (const ms of [2000, 6000, 8000, 15000]) await never.over(ms)
+  assert.deepEqual([await none, never.count(), never.told], [null, 4, ['late']], 'said once')
+
+  // the page is offline: the call neither fails nor answers, and is sent when the line is back
+  let answer
+  const offline = world([new Promise((done) => { answer = done })])
+  const kept = untilRead(offline.read, offline.set)
+  await new Promise(setImmediate)
+  assert.deepEqual(offline.told, [])
+  await offline.over(8000)
+  assert.deepEqual([offline.told, offline.count()], [['late'], 1], 'said, and not asked a second time')
+  answer({ state: 'ready' })
+  assert.deepEqual([await kept, offline.told], [{ state: 'ready' }, ['late']], 'a late answer is taken')
+
+  let there = true
+  const left = world([null])
+  const gone = untilRead(left.read, { ...left.set, gone: () => !there })
+  await new Promise(setImmediate)
+  there = false
+  for (const ms of [2000, 8000]) await left.over(ms)
+  assert.deepEqual([await gone, left.count(), left.told], [null, 1, []], 'not for a page that was left')
+
+  // what the player does with it: one note for each check, taken away by the card that comes
+  const player = read('ui/components/learn/CourseSlatePlayer.jsx')
   const load = player.slice(player.indexOf('const loadCard = useCallback'), player.indexOf('loadCardRef.current = loadCard'))
-  assert.match(load, /catch \(error\) \{[\s\S]*?setClaimSaid\(\{ say: CARD_WORDS\.oldQuestion \}\)/, 'a board that refuses the new question says so')
-  assert.match(player, /untilRead\(\(\) => loadCard\(checkAt\)[\s\S]{0,200}setClaimSaid\(\{ say: CARD_WORDS\.oldQuestion \}\)/)
+  assert.match(load, /catch \(error\) \{[\s\S]*?refused = true/, 'a board that refuses the new question')
+  assert.match(load, /setOldAt\(\(had\) => \(\{ \.\.\.had, \[pathStepId\]: refused \? card\.assessment\.attempt : null \}\)\)/)
+  assert.match(player, /late: \(\) => setOldAt\(\(had\) => \(\{ \.\.\.had, \[checkAt\]: view\.attempt \}\)\)/)
+  assert.match(player, /oldAt\[checkAt\] === view\.attempt \? \{ say: CARD_WORDS\.oldQuestion \}/)
 })
