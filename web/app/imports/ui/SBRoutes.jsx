@@ -235,10 +235,15 @@ function SlateCreateRoute() {
   return <CSSUnicorn />
 }
 
-// /profile. The old site link (/profile?tab=credits, ?buy=pro-monthly|pro-yearly) goes to /pro for
-// anyone who is not a member yet, so nobody meets a sign-up wall before paying (pay-url.mjs oldProLink).
+// /profile. Credits is a member's: anyone else who opens a link to it goes on to what the link is for, Get Pro, a balance,
+// or signing in first for Your Pro (pay-url.mjs oldProLink).
 function ProfileRoute() {
   const [params] = useSearchParams()
+  // A guest's link that opens the pay sheet: the sheet reads it and takes it out of the address (PaySheetHost.jsx), and the
+  // page goes on to their slates after that, never at the same time: one of the two would undo the other.
+  const sheet = opensForVisitors(params)
+  const sheetHere = React.useRef(false)
+  if (sheet) sheetHere.current = true
   const credits = ['credits', 'free'].includes(params.get('tab'))
   const account = useTracker(() => {
     if (!credits) return 'skip'
@@ -252,6 +257,8 @@ function ProfileRoute() {
   if (account === 'loading') return null
   // /profile?tab=integrations: the Integrations page, where enterprise code runs (Profile otherwise).
   if (params.get('tab') === 'integrations' && enterpriseState(Meteor.settings).unlocked) return <Navigate to="/integrations" replace />
+  if (account === 'guest' && sheet) return <RouteLoading />
+  if (account === 'guest' && sheetHere.current) return <Navigate to="/" replace />
   const to = account === 'skip' ? null : oldProLink(params, account)
   if (to) return <Navigate to={to} replace />
   return <PrivateRoute><Profile /></PrivateRoute>

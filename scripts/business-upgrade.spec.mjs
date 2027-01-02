@@ -229,7 +229,7 @@ test('C: a declined card leaves Pro and the team as they were; a visitor\'s link
     // (a visitor has no guest account until they do something, so there may be nobody signed in at all)
     await guest.goto(`${ORIGIN}/team?pay=business`)
     await expect(guest.locator('.pay-sheet')).toContainText(/\$[\d.]+ .*per member/i, { timeout: 60000 })
-    await expect(guest.locator('.pay-sheet')).toContainText('First, sign in')
+    await expect(guest.locator('.pay-sheet')).toContainText('First, your account')
     await expect(payButton(guest)).toHaveCount(0)
     expect(new URL(guest.url()).pathname).toBe('/team')
     const refused = await call(guest, 'business.checkout', { interval: 'month', ui: 'elements', endPro: true, teamId: null })

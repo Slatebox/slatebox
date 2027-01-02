@@ -136,7 +136,7 @@ for (const viewport of SIZES) {
       const seesPrice = async (page, name) => {
         await page.goto(`${ORIGIN}/team?pay=business&plan=yearly`)
         await expect(sheet(page)).toContainText(/\$[\d.]+ .*per member/i, { timeout: 60000 })
-        await expect(sheet(page)).toContainText('First, sign in')
+        await expect(sheet(page)).toContainText('First, your account')
         await expect(payButton(page)).toHaveCount(0)
         expect(await noSideways(page)).toBe(true)
         await page.waitForTimeout(1000)

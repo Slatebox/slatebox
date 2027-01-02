@@ -126,6 +126,10 @@ test('the words: plain, US spelling, "agent" never "AI", and say nothing is char
   }
   assert.match(ACCOUNT_WORDS.lead('pro'), /^Slatebox Pro goes on your Slatebox account\. .* the plan you picked/)
   assert.match(ACCOUNT_WORDS.lead('topup'), /the amount you picked/)
+  // what is asked before the payment is said before it: an account, which may be a new one, and a confirmed email where
+  // the server asks for one (a balance, a team's Business; Pro is sold without)
+  for (const action of ['pro', 'business', 'topup']) assert.match(ACCOUNT_WORDS.lead(action), /Sign in or create (one for free|a free account)/, action)
+  assert.deepEqual(['pro', 'business', 'topup'].map(action => /confirm your email/.test(ACCOUNT_WORDS.lead(action))), [false, true, true])
   assert.match(ACCOUNT_WORDS.fine, /Nothing is charged/)
 })
 
@@ -153,4 +157,42 @@ test('a page back from the back-forward cache with its person still a guest gave
   assert.equal(abandonedSignIn({}), false)
   assert.equal(abandonedSignIn({ persisted: 'yes', guest: true }), false)
   assert.equal(abandonedSignIn({ persisted: true, guest: true, formOpen: true }), false, 'the account form still open: a sign-in under way')
+})
+
+test('there already: the place itself, or what the sheet leaves of a pay link; nowhere else', async () => {
+  const { arrivedAt } = await import('../web/app/imports/ui/components/billing/pay/pay-url.mjs')
+  for (const [place, here, expected] of [
+    ['/', '/', true], ['/', '/login', false], ['/canvas/a', '/canvas/b', false],
+    ['/profile?tab=credits&pay=pro&plan=yearly', '/profile?tab=credits&pay=pro&plan=yearly', true],
+    ['/profile?tab=credits&pay=pro&plan=yearly', '/profile?tab=credits', true],
+    ['/team?pay=business&plan=yearly', '/team', true],
+    ['/profile?tab=credits&pay=pro', '/profile', false],
+    ['/team?pay=business', '/login/a@b.co?pay=business', false],
+    ['/pricing?plan=yearly', '/pricing', false],
+  ]) assert.equal(arrivedAt(place, here), expected, `${place} from ${here}`)
+})
+
+test('what is kept, as the sign-in page\'s query: the action, the plan, the team\'s balance, and nothing else', async () => {
+  const { pendingPayQuery } = await import('../web/app/imports/ui/components/billing/pay/account-first.mjs')
+  const { loginReturn } = await import('../web/app/imports/ui/components/billing/pay/pay-url.mjs')
+  const held = new Map()
+  const s = { getItem: k => held.get(k) ?? null, setItem: (k, v) => held.set(k, v), removeItem: k => held.delete(k) }
+  const cases = [
+    [{ request: { action: 'pro', reason: 'https://evil.example', from: 'profile' }, choice: { interval: 'year' } }, 'pay=pro&plan=yearly', '/profile?tab=credits&pay=pro&plan=yearly'],
+    [{ request: { action: 'pro' }, choice: { interval: '&next=//evil.example' } }, 'pay=pro&plan=monthly', '/profile?tab=credits&pay=pro&plan=monthly'],
+    [{ request: { action: 'business' }, choice: { interval: 'month' } }, 'pay=business&plan=monthly', '/team?pay=business&plan=monthly'],
+    [{ request: { action: 'topup', wallet: 'team' }, choice: { amountCents: 2500 } }, 'pay=topup&wallet=team', '/profile?tab=credits&pay=topup&wallet=team'],
+    [{ request: { action: 'topup', wallet: '//evil.example' } }, 'pay=topup', '/profile?tab=credits&pay=topup'],
+  ]
+  for (const [picked, query, place] of cases) {
+    rememberPendingPay(s, picked, 0)
+    assert.equal(pendingPayQuery(s, 1), query)
+    assert.equal(pendingPayQuery(s, 1), query, 'left where it is')
+    assert.equal(loginReturn(new URLSearchParams(query)), place)
+  }
+  assert.equal(pendingPayQuery(s, PENDING_PAY_TTL_MS + 1), '', 'too old')
+  dropPendingPay(s)
+  assert.equal(pendingPayQuery(s, 1), '')
+  assert.equal(pendingPayQuery(null), '')
+  assert.equal(pendingPayQuery({ getItem() { throw new Error('denied') } }), '')
 })

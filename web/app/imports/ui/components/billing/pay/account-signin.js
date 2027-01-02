@@ -14,7 +14,8 @@ import { browserErrorText } from '../../../passkeys/passkey-copy.mjs'
 import { isGesture } from '../../../passkeys/passkey-request.mjs'
 import { rememberSignedIn } from '../../../common/accountCopy.mjs'
 import { globalMessage, registrationDetails } from '../../../jotai/atoms'
-import { PAY_PARAMS } from './pay-url.mjs'
+import { pendingPayQuery } from './account-first.mjs'
+import { PAY_PARAMS, loginReturn } from './pay-url.mjs'
 
 /** The providers to offer (reactive), Google first; none under single sign-on only. */
 export const useSignInProviders = () => useSocialProviders()
@@ -29,6 +30,8 @@ export function usePasskeysHere() {
   }, [])
   return here
 }
+
+const tabStorage = () => { try { return window.sessionStorage } catch { return null } }
 
 // back to this same page (a phone's redirect), without any ?pay= link: the sheet reopens from what was kept
 const herePath = () => {
@@ -63,9 +66,13 @@ export function useAccountActions() {
       return true
     },
     // The account form (email with a password or a new passkey), over the page; the sheet reopens once it is saved.
+    // An email that has an account already signs in on the sign-in page and comes back to the sheet from there
+    // (Register.jsx handleExistingUser), with what they were buying in that page's query.
     async email(message) {
       if (!Meteor.userId()) await createAnonymousUser().catch(() => null)
-      setRegistration({ type: 'registration', registrationOpen: true, returnAfterSave: true, registrationMessage: message })
+      const query = pendingPayQuery(tabStorage())
+      setRegistration({ type: 'registration', registrationOpen: true, returnAfterSave: true, registrationMessage: message,
+        ...(query && { signInReturn: loginReturn(new URLSearchParams(query)), loginQuery: query }) })
     },
   }
 }

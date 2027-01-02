@@ -78,12 +78,15 @@ export function updateAccessLoginPath(query) {
   return back ? `/login?${back.slice('/profile?tab=developer&'.length)}` : null
 }
 
+// the pay sheet, as pay-url.mjs loginReturn writes it: the pane, and the plan or the team's balance it was opened for
+const PAY_SHEET = /^(\/profile\?tab=credits&pay=(pro(&plan=(monthly|yearly))?|topup(&wallet=team)?|card|manage)|\/team\?pay=business(&plan=(monthly|yearly))?)$/
+
 const allowed = (path) =>
   (typeof path === 'string' && (UPDATE_ACCESS.test(path) || /^\/workshops\?room=[a-f0-9]{10}$/.test(path) || /^\/oauth\/consent\?request=[0-9a-f]{32}$/.test(path) ||
     /^\/device(\?code=[BCDFGHJKLMNPQRSTVWXZ]{4}-[BCDFGHJKLMNPQRSTVWXZ]{4})?$/.test(path) ||
     /^\/team-move\/join\?token=[A-Za-z0-9_-]{43}$/.test(path) || path === '/zoom/panel' || path === '/new' || path === START_PAGE ||
     /^\/integrations\/(slack|zoom)\/installed\?flow=f[A-Za-z0-9_-]{20,64}$/.test(path) ||
-    /^\/profile\?tab=credits&pay=(pro|topup|card|manage)$/.test(path) || path === '/profile' || path === '/profile?tab=sign-in' || RECIPE_INSTALL.test(path) ||
+    PAY_SHEET.test(path) || path === '/profile' || path === '/profile?tab=sign-in' || RECIPE_INSTALL.test(path) ||
     /^\/tips\/[a-f0-9]{48}$/.test(path) || ARCH_JOIN.test(path) || SLATE_PAGE.test(path) || PHONE_PAGE.test(path) || COURSE_PLAY.test(path) || /^\/education\/verify(\?token=[A-Za-z0-9_-]{43})?$/.test(path) || path === '/teach' || path === '/lti/rejoin' || path === INVITATIONS_PATH || isInvitationPath(path) || PROJECT_PAGE.test(path)))
 
 /**

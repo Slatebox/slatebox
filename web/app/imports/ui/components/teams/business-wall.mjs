@@ -20,9 +20,9 @@ export const BUSINESS_WALL_COPY = Object.freeze({
   picked: Object.freeze({ month: 'You picked Slatebox Business, paid monthly.', year: 'You picked Slatebox Business, paid yearly.' }),
   noPrice: Object.freeze({ text: 'See what Slatebox Business costs on the pricing page.', label: 'See pricing', href: PRICING_URL }),
   next: Object.freeze({
-    guest: 'Business is bought for a team. Create a free account and make your team, and the payment opens right here with the plan you picked.',
+    guest: 'Business is bought for a team. Create a free account, make your team and confirm your email, and the payment opens right here with the plan you picked.',
     unverified: 'Business is bought for a team. Make your team below now, confirm your email, and the payment opens right here with the plan you picked.',
-    'signed-out': 'Business is bought for a team. Sign in or create a free account and make your team, and the payment opens with the plan you picked.',
+    'signed-out': "Business is bought for a team. Sign in or create a free account, make your team and confirm your email if you haven't yet, and the payment opens with the plan you picked.",
     member: 'Business is bought for a team. Make your team below, and the payment opens right after with the plan you picked.',
   }),
   // an account whose email is not confirmed yet makes its team at once; the page's VerifyEmailPanel is its way on

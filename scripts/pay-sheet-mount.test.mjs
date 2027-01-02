@@ -837,7 +837,7 @@ test('a visitor who opens /team?pay=business sees the price, then the sign-in, a
   const app = await mountApp({ path: '/team?pay=business&plan=yearly', chat: () => h(function Private() { useLocation(); return world.nobody ? h(GetPro, { to: '/team?pay=business&plan=yearly' }) : null }) })
   await until(() => stage() === 'account' && /per member/.test(document.querySelector('.pay-sheet')?.textContent || ''), 'the price and the sign-in')
   const text = document.querySelector('.pay-sheet').textContent
-  assert.ok(text.indexOf('$') > -1 && text.indexOf('$') < text.indexOf('First, sign in'), `the price before the sign-in: ${text}`)
+  assert.ok(text.indexOf('$') > -1 && text.indexOf('$') < text.indexOf('First, your account'), `the price before the sign-in: ${text}`)
   assert.equal(world.guestsMade, 1)
   assert.equal(world.counts.checkoutCalls.length, 0)
   // signed in: on to the payment with the plan the link named (a person with no team names it there: the team step)

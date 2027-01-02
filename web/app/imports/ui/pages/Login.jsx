@@ -24,7 +24,7 @@ import AuthTakeOver from '../common/AuthTakeOver'
 import { providersKnown } from '../../api/client/social-signin'
 import { useSso } from '../sso/sso'
 import { SsoForAddress, SsoSignIn } from '../sso/sso-sign-in'
-import { loginReturn } from '../components/billing/pay/pay-url.mjs'
+import { arrivedAt, loginReturn } from '../components/billing/pay/pay-url.mjs'
 import { invitationAsked } from '../../api/common/invitation-link.mjs'
 import { INVITED_WELCOME, loginWelcome, rememberSignedIn, signedInBefore } from '../common/accountCopy.mjs'
 import { connectLoginWelcome } from '../../api/common/oauth-connect-copy.mjs'
@@ -60,7 +60,8 @@ function useConnectingApp(requestId) {
 export default function Login() {
   const navigate = useNavigate()
   // Join by phone's page (/j/<CODE>) is not the app's: signedIn loads it in full once a guest is handed over.
-  const history = (to) => (outsideApp(to) ? undefined : navigate(to))
+  // (nor twice: a member is sent on below, and the pay sheet may have opened there already)
+  const history = (to) => (outsideApp(to) || arrivedAt(to, `${window.location.pathname}${window.location.search}`) ? undefined : navigate(to))
 
   const [search] = useSearchParams()
   // What they had typed on the start page before they pressed Sign in there, in this tab: read once, it is gone from there on.

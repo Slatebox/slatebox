@@ -11,8 +11,8 @@ import AppPage from '../common/AppPage'
 import { warmPayments } from '../components/billing/pay/PaySheetHost'
 
 // /pro?plan=monthly|yearly: the site's "Get Slatebox Pro". Anyone lands in the pay sheet at once,
-// with the plan they picked: a member as they are, a new visitor as a guest made here (no sign-up
-// first; the email is asked in the sheet and names the account after the payment, server/pro-claim.mjs).
+// with the plan they picked: a member as they are, a new visitor as a guest made here, who sees what Pro costs and brings
+// first and then signs in or makes an account, in the sheet, before paying (account-first.mjs).
 // `to`: the same for a pay link into the app that a visitor opened (SBRoutes.jsx PrivateRoute, /team?pay=business):
 // back to that address as a guest, where the sheet shows the price first, then asks them to sign in.
 let making = null

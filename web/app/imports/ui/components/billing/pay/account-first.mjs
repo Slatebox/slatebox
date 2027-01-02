@@ -40,11 +40,7 @@ export function rememberPendingPay(storage, { request, choice } = {}, now = Date
   return true
 }
 
-/** What a guest was buying when they went to sign in, once (it is removed), or null when none or too old. */
-export function takePendingPay(storage, now = Date.now()) {
-  if (!storage) return null
-  let raw = null
-  try { raw = storage.getItem(PENDING_PAY_KEY); storage.removeItem(PENDING_PAY_KEY) } catch { return null }
+function read(raw, now) {
   if (!raw) return null
   try {
     const kept = JSON.parse(raw)
@@ -53,6 +49,28 @@ export function takePendingPay(storage, now = Date.now()) {
   } catch {
     return null
   }
+}
+
+/** What a guest was buying when they went to sign in, once (it is removed), or null when none or too old. */
+export function takePendingPay(storage, now = Date.now()) {
+  if (!storage) return null
+  let raw = null
+  try { raw = storage.getItem(PENDING_PAY_KEY); storage.removeItem(PENDING_PAY_KEY) } catch { return null }
+  return read(raw, now)
+}
+
+/**
+ * The same as the sign-in page's query (pay=pro&plan=yearly), left where it is; '' when nothing is kept. For the account
+ * form: an email that has an account already goes on to that page, which brings its person back to the sheet (pay-url.mjs
+ * loginReturn). Only the actions, plans and wallets above are ever in it. An amount is picked again in the sheet.
+ */
+export function pendingPayQuery(storage, now = Date.now()) {
+  let kept = null
+  try { kept = read(storage?.getItem(PENDING_PAY_KEY), now) } catch { return '' }
+  if (!kept) return ''
+  const { request: { action, wallet }, choice } = kept
+  const plan = choice?.interval ? `&plan=${choice.interval === 'year' ? 'yearly' : 'monthly'}` : ''
+  return `pay=${action}${plan}${wallet === 'team' ? '&wallet=team' : ''}`
 }
 
 /** Whether a pending payment is kept (without taking it). */
@@ -75,11 +93,16 @@ export function dropPendingPay(storage) {
   try { storage?.removeItem(PENDING_PAY_KEY) } catch { /* nothing kept */ }
 }
 
-// The words (plain, US spelling, "agent" never "AI"). The pay button's place says what happens next.
-const WHAT = { pro: 'Slatebox Pro', business: 'Slatebox Business', topup: 'Your balance' }
+// The words (plain, US spelling, "agent" never "AI"). The pay button's place says what happens next, and what is asked
+// before the payment: an account for all three, a confirmed email for a balance and for a team's Business (server/methods).
+const LEAD = {
+  pro: 'Slatebox Pro goes on your Slatebox account. Sign in or create one for free, then pay right here with the plan you picked. Your slates come with you.',
+  business: "Slatebox Business is for a team. Sign in or create a free account, name your team and confirm your email if you haven't yet, then pay right here with the plan you picked.",
+  topup: "Your balance goes on your Slatebox account. Sign in or create one for free and confirm your email if you haven't yet, then pay right here with the amount you picked. Your slates come with you.",
+}
 export const ACCOUNT_WORDS = Object.freeze({
-  heading: 'First, sign in',
-  lead: action => `${WHAT[action] || 'This'} goes on your Slatebox account. Sign in with one tap, then pay right here with the ${action === 'topup' ? 'amount' : 'plan'} you picked. Your slates come with you.`,
+  heading: 'First, your account',
+  lead: action => LEAD[action] || LEAD.pro,
   passkey: 'Sign in with a passkey',
   passkeyWaiting: 'Waiting for your passkey…',
   email: 'Use email instead',
