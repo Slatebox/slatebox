@@ -89,6 +89,14 @@ test('a change declined stays declined at the next runs, in whatever order its f
   await t.w.store.cards.updateOne({ _id: card._id }, { $set: { 'body.files': [...body.files].reverse() } })
   await again()
   assert.deepEqual(await waiting(t), [])
+  // the same files to another branch is another change: it asks
+  const held = await t.w.store.cards.findOne({ _id: card._id })
+  await t.w.store.cards.updateOne({ _id: card._id }, { $set: { target: { ...held.target, branch: 'refs/heads/slatebox/elsewhere' } } })
+  await again()
+  assert.deepEqual((await waiting(t)).map((c) => c.target.branch), [held.target.branch])
+  await t.w.service.decideWrite(t.ana, card._id, 'decline')
+  await again()
+  assert.deepEqual(await waiting(t), [])
   // what the slate shows is another: it asks
   const [shareId] = (await firstLines()).map((line) => line.match(/slatebox:(\S+)/)[1])
   const slate = [...t.w.projects.slates.values()].find((s) => s.shareId === shareId)
