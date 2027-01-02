@@ -200,7 +200,8 @@ test('the card is the owner\'s: a member on someone else\'s slate sees nothing; 
   assert.deepEqual(await h.service.dismiss(as('own1'), 'share1'), { dismissed: true })
   assert.deepEqual(await h.service.card(as('own1'), 'share1'), { view: 'none', reason: 'done' })
   assert.equal(h.funnel.length, 0, 'dismissed before it showed: not counted as shown')
-  await assert.rejects(h.service.card(as('own1'), 'nope'), (e) => e.status === 404)
+  // (a slate that is not there: no card, as on any slate that has none for them; the canvas has nothing to say about it)
+  assert.deepEqual(await h.service.card(as('own1'), 'nope'), { view: 'none' })
 })
 
 test('staff and probes: a staff owner never gets the card, and staff or probes on the slate are never people to add', async () => {

@@ -20,11 +20,11 @@ export const ANSWERS_KEPT_MS = 7 * 24 * 60 * 60 * 1000
 export const WAITS_PREFIX = 'slatebox:waits:'
 // Words with no person in their name, which go at every Sign out (forgetWordsHere): this browser's own.
 export const DEVICE_WORDS = Object.freeze([
-  name('slatebox:class-account', 'local'), name('slatebox-agent-sign-in', 'local'), name('slatebox:ask-draft', 'local'), name(WAITS_PREFIX, 'session'), name('slatebox.startTalk.', 'local'),
-  name('slatebox.keptAnswers', 'session'), name('slatebox:offered', 'session'), name('slatebox.deletingTeam', 'session'), name('sb-slate-trail', 'session'), name('sb-slate-trail-links', 'session'),
+  name('slatebox:class-account', 'local'), name('slatebox-agent-sign-in', 'local'), name('slatebox:ask-draft', 'local'), name('sb.signInWords', 'local'), name(WAITS_PREFIX, 'session'), name('slatebox.startTalk.', 'local'),
+  name('sb.startWords', 'session'), name('slatebox.keptAnswers', 'session'), name('slatebox:offered', 'session'), name('slatebox.deletingTeam', 'session'), name('sb-slate-trail', 'session'), name('sb-slate-trail-links', 'session'),
 ])
 // What goes at any end of a session, the server's too, and no function of its own clears.
-export const SESSION_END = Object.freeze([name('slatebox:class-account', 'local'), name('slatebox-agent-sign-in', 'local'), name('slatebox:last-view', 'local')])
+export const SESSION_END = Object.freeze([name('slatebox:class-account', 'local'), name('slatebox-agent-sign-in', 'local'), name('sb.signInWords', 'local'), name('slatebox:last-view', 'local')])
 
 const keysOf = (storage) => {
   const keys = []

@@ -32,6 +32,7 @@ import RouteLoading from '../imports/ui/components/RouteLoading'
 import { useTracker } from 'meteor/react-meteor-data'
 import { creationRoute } from '../imports/api/common/first-slate-route.mjs'
 import { arrival, savingFromStart, storedStart, wideScreen } from '../imports/api/client/start-arrival.mjs'
+import { signInWords } from '../imports/api/common/start-top.mjs'
 import { rememberProjectForNew } from '../imports/api/client/pendingProject.mjs'
 import CONSTANTS from '../imports/api/common/constants'
 import GuestStartGate from '../imports/ui/components/GuestStartGate'
@@ -147,7 +148,7 @@ function CreationEntry({ alias = false }) {
   const stalled = useStartWait(Boolean(account.loading) && !alias && !decided.current, 'account')
   if (alias) return <Navigate replace to={'/new' + search + hash} />
   if (decided.current?.at !== search + hash) decided.current = null
-  const route = decided.current?.route ?? creationRoute({ ...arrival(), door: Meteor.settings.public?.design?.on === true, hash, search, profileStart: account.profileStart, member: account.member, startSave: savingFromStart(), stored: storedStart(), tiles: account.tiles, wide: wideScreen() })
+  const route = decided.current?.route ?? creationRoute({ ...arrival(), door: Meteor.settings.public?.design?.on === true, hash, search, profileStart: account.profileStart, member: account.member, startSave: savingFromStart(), typed: signInWords(window.localStorage, window.sessionStorage) !== '', stored: storedStart(), tiles: account.tiles, wide: wideScreen() })
   if (!account.loading && (route === 'first' || route === 'blank' || route === 'saved')) decided.current ??= { at: search + hash, route }
   // another page than the start page: the canvas needn't wait for that one (first-load.mjs startLine)
   if (!account.loading && route !== 'first') startPage.stands()

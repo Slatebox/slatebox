@@ -9,6 +9,7 @@ import { bringOwed, owedTokens } from './guest-handover'
 import { forgetGuestsHere } from '../common/guest-owed.mjs'
 import { forgetPlace } from '../common/signin-place.mjs'
 import { forgetHeard } from '../common/heard-marks.mjs'
+import { forgetForAnother } from '../common/start-top.mjs'
 import { CONVERSATIONS_GO, forgetAtSessionEnd, forgetNobodysWords, forgetWhoLeft, forgetWordsHere, hasAnswers, hasConversations, noteGuest, wordsBack } from '../common/clear-browser-storage.mjs'
 import { forgetDrafts } from '../../ui/components/comment-drafts.mjs'
 import {
@@ -203,7 +204,7 @@ Meteor.startup(() => {
     const user = Meteor.user({ fields: { isAnonymous: 1, 'classroom.joining': 1 } })
     if (user) together = Boolean(user.classroom?.joining)
     if (!user || typeof user.isAnonymous !== 'boolean') return
-    if (user.isAnonymous) { memberId = null; noteGuest(user._id); forgetMember(storage()) } else { memberId = user._id; rememberMember(storage(), user._id) }
+    if (user.isAnonymous) { memberId = null; noteGuest(user._id); forgetMember(storage()) } else { forgetForAnother(storage(), tabStorage(), memberId || storedMember(storage()), user._id); memberId = user._id; rememberMember(storage(), user._id) }
   })
   Accounts.onLogin(() => clearSignedOut(storage()))
   // (a session taken up again is no sign that they are back: the sign-out in another tab may not be through)

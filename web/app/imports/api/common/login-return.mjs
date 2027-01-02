@@ -13,6 +13,7 @@
 // these shapes of address are ever returned; anything else goes home.
 import { INSTALL_KEY, recipeInstallPath } from './recipe-install-path.mjs'
 import { ARRIVAL_TAGS } from './sign-out.mjs'
+import { START_PAGE } from './start-top.mjs'
 import { INVITATIONS_PATH, invitationAsked, isInvitationPath } from './invitation-link.mjs'
 
 export { recipeInstallPath }
@@ -80,7 +81,7 @@ export function updateAccessLoginPath(query) {
 const allowed = (path) =>
   (typeof path === 'string' && (UPDATE_ACCESS.test(path) || /^\/workshops\?room=[a-f0-9]{10}$/.test(path) || /^\/oauth\/consent\?request=[0-9a-f]{32}$/.test(path) ||
     /^\/device(\?code=[BCDFGHJKLMNPQRSTVWXZ]{4}-[BCDFGHJKLMNPQRSTVWXZ]{4})?$/.test(path) ||
-    /^\/team-move\/join\?token=[A-Za-z0-9_-]{43}$/.test(path) || path === '/zoom/panel' || path === '/new' ||
+    /^\/team-move\/join\?token=[A-Za-z0-9_-]{43}$/.test(path) || path === '/zoom/panel' || path === '/new' || path === START_PAGE ||
     /^\/integrations\/(slack|zoom)\/installed\?flow=f[A-Za-z0-9_-]{20,64}$/.test(path) ||
     /^\/profile\?tab=credits&pay=(pro|topup|card|manage)$/.test(path) || path === '/profile' || path === '/profile?tab=sign-in' || RECIPE_INSTALL.test(path) ||
     /^\/tips\/[a-f0-9]{48}$/.test(path) || ARCH_JOIN.test(path) || SLATE_PAGE.test(path) || PHONE_PAGE.test(path) || COURSE_PLAY.test(path) || /^\/education\/verify(\?token=[A-Za-z0-9_-]{43})?$/.test(path) || path === '/teach' || path === '/lti/rejoin' || path === INVITATIONS_PATH || isInvitationPath(path) || PROJECT_PAGE.test(path)))
@@ -234,6 +235,11 @@ export async function untilPlaceCanBeChecked(storage, account, { limit = 5000, e
   if (!owner) return
   // eslint-disable-next-line no-await-in-loop
   for (let waited = 0; waited < limit && !addressesKnown(account()); waited += every) await pause(every)
+}
+
+/** When the place kept here was remembered; NaN: none is. */
+export function rememberedAt(storage) {
+  try { return Number(/\|(\d+)$/.exec(storage.getItem(KEY) || '')?.[1] ?? NaN) } catch { return NaN }
 }
 
 /**

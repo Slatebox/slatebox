@@ -56,7 +56,8 @@ const MUTATIONS = [
   ['project-link-same-as-slate', 'server/actions/slate-security.mjs', '{ inPage: inPage === true }', '{}'],
   ['project-link-same-as-slate', 'server/actions/slate-import-core.mjs', '{ inPage: inPage === true }', '{ inPage: true }'],
   ['project-link-same-as-slate', 'server/actions/attestations.mjs', 'deps.resolveSlateForUser(shareId, principal.userId, { inPage: inPage === true })', 'deps.resolveSlateForUser(shareId, principal.userId)'],
-  ['project-link-same-as-slate', 'server/attestations/core.mjs', '  async function readable(principal, shareId, { inPage = false } = {}) {', '  async function readable(principal, shareId, { inPage = true } = {}) {\n    inPage = true'],
+  // (readable() takes the words of its refusal from its caller, so that they fit what was asked for)
+  ['project-link-same-as-slate', 'server/attestations/core.mjs', '  async function readable(principal, shareId, { inPage = false, words = WORDS.noAccess } = {}) {', '  async function readable(principal, shareId, { inPage = true, words = WORDS.noAccess } = {}) {\n    inPage = true'],
   ['project-link-same-as-slate', 'server/attestations/core.mjs', 'page: Boolean(by) && inPage === true', 'page: Boolean(by)'],
   ['project-link-same-as-slate', 'server/actions/audit.mjs', ', { inPage: inPage === true }', ''],
   ['project-link-same-as-slate', 'server/actions/rooms.mjs', 'principal.userId, { inPage: ctx.inPage === true })', 'principal.userId)'],
@@ -134,7 +135,8 @@ const MUTATIONS = [
   ['meteor-social-signin', 'server/social-signin/connect.js', 'findOneAndUpdate({ _id: id, usedAt: { $exists: false } }', 'findOneAndUpdate({ _id: id }'],
   ['meteor-social-signin', 'server/social-signin/meteor.js', '    keepIdentityOnly(credential.serviceName, credential.serviceData)\n', '\n'],
   // openai.js
-  ['meteor-openai', 'server/methods/openai.js', "if (!canEdit) throw new Meteor.Error('not-authorized')", ''],
+  // (one line for a slate that is not there and one they may not change: both get the same answer; the break lets the second through)
+  ['meteor-openai', 'server/methods/openai.js', 'if (!slate || !(await canUserEditSlate(user, slate))) throw', 'if (!slate) throw'],
   ['meteor-openai', 'server/methods/openai.js', 'if (!await mayGoOnWith(user, opts.aid)) throw', 'if (false) throw'],
   ['meteor-openai', 'server/methods/openai.js', 'if (!slate || !await canEditSlate(user._id, slate)) return false', 'if (slate && !await canEditSlate(user._id, slate)) return false'],
   ['meteor-openai', 'server/methods/openai.js', 'if (!slate || !await canEditSlate(user._id, slate)) return false', 'if (!slate) return false'],

@@ -17,6 +17,6 @@ export function StartMark() {
 
 /** words(): what stands in the box as it is pressed. search: this page's address. */
 export function StartSignIn({ search, words }) {
-  return <Button component={RouterLink} to={signInHref(search)} data-start-top="sign-in" onClick={() => keepSignInWords(globalThis.localStorage, words())}
+  return <Button component={RouterLink} to={signInHref(search)} data-start-top="sign-in" onClick={() => keepSignInWords(globalThis.localStorage, globalThis.sessionStorage, words())}
     sx={{ minHeight: 44, minWidth: 0, px: 1.5, mr: -1.5, borderRadius: 6, fontSize: 15, fontWeight: 600, lineHeight: 1.5, letterSpacing: 0, color: 'text.secondary', '&:focus-visible': ring }}>{START_TOP.signIn}</Button>
 }

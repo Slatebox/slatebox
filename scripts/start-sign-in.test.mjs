@@ -8,8 +8,11 @@ import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
 import { newShellHtml } from '../web/app/server/first-load/new-shell.mjs'
-import { MARK, SIGN_IN_WORDS, START_TOP, forgetSignInWords, keepSignInWords, signInHref, signInWords } from '../web/app/imports/api/common/start-top.mjs'
-import { loginDestination, recalledLoginReturn, rememberLoginReturn, signupPath, withTypedWords } from '../web/app/imports/api/common/login-return.mjs'
+import { MARK, asStartPage, SIGN_IN_WORDS, START_TOP, forgetForAnother, forgetSignInWords, keepSignInWords, signInHref, signInWords, signInWordsHere, theirToo } from '../web/app/imports/api/common/start-top.mjs'
+import { loginDestination, recalledLoginReturn, rememberLoginReturn, rememberedAt, signupPath, withTypedWords } from '../web/app/imports/api/common/login-return.mjs'
+import { NEW_ACCOUNT_PLACE, signupReturn } from '../web/app/imports/ui/pages/signup-return.mjs'
+import { creationRoute } from '../web/app/imports/api/common/first-slate-route.mjs'
+import { forgetAtSessionEnd, forgetWordsHere } from '../web/app/imports/api/common/clear-browser-storage.mjs'
 import { readShell, samePlace, shellBox } from '../web/app/imports/ui/pages/shellHandover.mjs'
 
 const appRequire = createRequire(new URL('../web/app/package.json', import.meta.url))
@@ -51,12 +54,12 @@ test('the press on the served page goes to the sign-in page, and what was writte
   page.q('input').value = 'A flyer for the open day'
   page.press('[data-new-top=sign-in]')
   assert.deepEqual(page.gone, ['/login'], 'a link like any other')
-  assert.equal(signInWords(page.win.localStorage), 'A flyer for the open day')
+  assert.equal(signInWords(page.win.localStorage, page.win.sessionStorage), 'A flyer for the open day')
   const sent = open()
   sent.enter('A flyer for the open day')
   sent.q('input').value = 'and a poster'
   sent.press('[data-new-top=sign-in]')
-  assert.equal(signInWords(sent.win.localStorage), 'A flyer for the open day and a poster')
+  assert.equal(signInWords(sent.win.localStorage, sent.win.sessionStorage), 'A flyer for the open day and a poster')
   const empty = open()
   empty.press('[data-new-top=sign-in]')
   assert.equal(empty.win.localStorage.getItem(SIGN_IN_WORDS), null)
@@ -70,29 +73,83 @@ test('signing in leads back to the start page when words wait there, and only fr
   // a new account goes there too, and a sign-in link, which opens a tab of its own
   assert.equal(signupPath(withTypedWords(new URLSearchParams('ref=a'), 'A menu')), '/signup?ref=a&to=start')
   const held = new Map(), storage = { getItem: (k) => held.get(k) ?? null, setItem: (k, v) => held.set(k, v), removeItem: (k) => held.delete(k) }
-  rememberLoginReturn(storage, '/new', 1000)
-  assert.equal(recalledLoginReturn(storage, 2000, {}), '/new')
+  // always the start page, never an empty slate, whatever became of the words by then; what it remembers for a mail is that too
+  assert.deepEqual(['/new', '/', '/profile'].map(asStartPage), ['/new?again=1', '/', '/profile'])
+  assert.equal(creationRoute({ member: true, profileStart: { job: 'ship', v: 1 }, search: '?again=1' }), 'first')
+  for (const place of ['/new', '/new?again=1']) { rememberLoginReturn(storage, place, 1000); assert.deepEqual([rememberedAt(storage), recalledLoginReturn(storage, 2000, {})], [1000, place]) }
+  rememberLoginReturn(storage, '/new?again=1&x=1', 1000)
+  assert.deepEqual([recalledLoginReturn(storage, 2000, {}), Number.isNaN(rememberedAt(storage))], ['/', true])
   const login = read('imports/ui/pages/Login.jsx')
-  assert.match(login, /const \[waiting\] = React\.useState\(\(\) => signInWords\(globalThis\.localStorage\)\)/)
+  assert.match(login, /const \[waiting\] = React\.useState\(\(\) => signInWordsHere\(globalThis\.localStorage, globalThis\.sessionStorage\)\)/)
+  assert.match(login, /const asked = asStartPage\(loginDestination\(query\)\)/)
   assert.match(login, /const query = React\.useMemo\(\(\) => withTypedWords\(search, waiting\), \[search, waiting\]\)/)
 })
 
+const place = () => { const held = new Map(); return { held, getItem: (k) => held.get(k) ?? null, setItem: (k, v) => held.set(k, v), removeItem: (k) => held.delete(k) } }
 test('kept for half an hour, on this device, once', () => {
-  const held = new Map(), storage = { getItem: (k) => held.get(k) ?? null, setItem: (k, v) => held.set(k, v), removeItem: (k) => held.delete(k) }
-  keepSignInWords(storage, 'A menu', 1000)
-  assert.deepEqual([signInWords(storage, 1000 + 29 * 60000), signInWords(storage, 1000 + 31 * 60000)], ['A menu', ''])
-  forgetSignInWords(storage)
-  assert.equal(signInWords(storage, 1000), '')
-  keepSignInWords(storage, '  ')
-  assert.equal(held.size, 0)
-  for (const bad of ['{', 'null', '{"text":5,"at":1}']) { held.set(SIGN_IN_WORDS, bad); assert.equal(signInWords(storage), '', bad) }
+  const storage = place(), tab = place()
+  keepSignInWords(storage, tab, 'A menu', 1000)
+  assert.deepEqual([signInWords(storage, tab, 1000 + 29 * 60000), signInWords(storage, tab, 1000 + 31 * 60000)], ['A menu', ''])
+  forgetSignInWords(storage, tab)
+  assert.equal(signInWords(storage, tab, 1000), '')
+  assert.equal(storage.held.size + tab.held.size, 0)
+  keepSignInWords(storage, tab, '  ')
+  assert.equal(storage.held.size, 0)
+  for (const bad of ['{', 'null', '{"text":5,"at":1}', '{"text":"A menu"}', '{"text":"A menu","at":1}']) { storage.held.set(SIGN_IN_WORDS, bad); assert.equal(signInWords(storage, tab, 2), '', bad) }
   const none = { getItem() { throw new Error('no') }, setItem() { throw new Error('no') }, removeItem() { throw new Error('no') } }
-  keepSignInWords(none, 'x'); forgetSignInWords(none)
-  assert.equal(signInWords(none), '')
+  keepSignInWords(none, none, 'x'); forgetSignInWords(none, none)
+  assert.deepEqual([signInWords(none, none), signInWordsHere(none, none), theirToo(none, none, 1, '/new')], ['', '', '/new?again=1'])
   // the start page reads them where it reads the words of a page that started over, and forgets them with those
   const wait = read('imports/api/client/startWait.js')
-  assert.match(wait, /keptShellWords = .*signInWords\(window\.localStorage\)/)
-  assert.match(wait, /forgetShellWords = .*forgetSignInWords\(window\.localStorage\)/)
+  assert.match(wait, /keptShellWords = .*signInWords\(window\.localStorage, window\.sessionStorage\)/)
+  assert.match(wait, /forgetShellWords = .*forgetSignInWords\(window\.localStorage, window\.sessionStorage\)/)
+})
+
+test('typed words come back once, in the tab of their sign-in or from its mail', () => {
+  const storage = place(), tab = place(), other = place(), now = Date.now()
+  keepSignInWords(storage, tab, 'A menu', now)
+  // another tab: an empty box, and its sign-in page clears them
+  assert.equal(signInWords(storage, other, now), '')
+  assert.equal(signInWordsHere(storage, other, now), '')
+  assert.deepEqual([storage.held.size, signInWords(storage, tab, now)], [0, ''])
+  // the tab of the sign-in: kept through its page
+  keepSignInWords(storage, tab, 'A menu', now)
+  assert.equal(signInWordsHere(storage, tab, now), 'A menu')
+  // its mail opens a new tab: with them where it leads to the start page
+  assert.deepEqual([theirToo(storage, other, now + 1, '/'), signInWords(storage, other, now)], ['/', ''])
+  // (words younger than the mail are of a later sign-in)
+  for (const at of [now - 1, NaN]) assert.deepEqual([theirToo(storage, other, at, '/new'), signInWords(storage, other, now)], ['/new?again=1', ''])
+  assert.deepEqual([theirToo(storage, other, now + 1, '/new'), signInWords(storage, other, now)], ['/new?again=1', 'A menu'])
+  // cleared at Sign out, at the end of a session and with a change of account; not as a guest or a visitor gets theirs
+  const local = { ...storage, get length() { return storage.held.size }, key: (i) => [...storage.held.keys()][i] }
+  for (const clear of [() => forgetWordsHere({ local, userId: 'a', everyone: true }), () => forgetAtSessionEnd({ local }), () => forgetForAnother(storage, tab, 'a', 'b')]) {
+    keepSignInWords(storage, tab, 'A menu', now)
+    for (const before of [null, 'b']) { forgetForAnother(storage, tab, before, 'b'); assert.equal(signInWords(storage, tab, now), 'A menu') }
+    clear()
+    assert.deepEqual([tab, other].map((one) => signInWords(storage, one, now)), ['', ''])
+  }
+  assert.match(read('imports/api/client/signOut.js'), /forgetForAnother\(storage\(\), tabStorage\(\), memberId \|\| storedMember\(storage\(\)\), user\._id\); memberId = user\._id/)
+  // the served page marks its own tab, and the pages of a sign-in look there
+  const page = open(), next = open()
+  page.q('input').value = 'A menu'; page.press('[data-new-top=sign-in]')
+  assert.equal(String(JSON.parse(page.win.localStorage.getItem(SIGN_IN_WORDS)).at), page.win.sessionStorage.getItem(SIGN_IN_WORDS))
+  assert.equal(signInWords(page.win.localStorage, next.win.sessionStorage), '')
+  for (const file of ['ConfirmAddress', 'ResetPassword']) assert.match(read(`imports/ui/pages/${file}.jsx`), /theirToo\(\w+\.localStorage, \w+\.sessionStorage, rememberedAt\(\w+\.localStorage\), recalledLoginReturn\(/, file)
+  assert.match(read('imports/ui/pages/SignUp.jsx'), /signInWordsHere\(window\.localStorage, window\.sessionStorage\)/)
+})
+
+test('signed in with words waiting: the start page opens, also where designs are off and for somebody with slates', () => {
+  const to = (more) => creationRoute({ member: true, profileStart: { job: 'ship', v: 1 }, ...more })
+  assert.deepEqual([to({}), to({ typed: true }), to({ typed: true, search: '?projectId=p1' }), to({ typed: true, search: '?empty=1' })], ['blank', 'first', 'blank', 'blank'])
+  assert.equal(creationRoute({ member: false, stored: '{"job":"ship"}', typed: true }), 'first')
+  // a new account too, where a guest already has a slate: what they typed is first, and the mark of the save goes with it; without words, their slate as ever
+  assert.deepEqual([to({ startSave: true }), to({ startSave: true, typed: true })], ['saved', 'first'])
+  const signUp = read('imports/ui/pages/SignUp.jsx')
+  assert.match(signUp, /if \(!back\) \{ try \{ markStartSave/)
+  assert.match(read('imports/api/client/startWait.js'), /forgetShellWords = [^\n]*if \(signInWords\(window\.localStorage, window\.sessionStorage\)\) forgetStartSave\(window\.sessionStorage\); forgetSignInWords/)
+  // and from the served sign-in page, whose Create an account is a plain link in this tab
+  assert.equal(signupReturn(new URLSearchParams()) ?? NEW_ACCOUNT_PLACE, '/new')
+  assert.match(read('client/main.jsx'), /typed: signInWords\(window\.localStorage, window\.sessionStorage\) !== ''/)
 })
 
 test('the keyboard stays on the link it was on when the app takes over', () => {
@@ -116,7 +173,7 @@ test('the app draws the same two, and keeps the words as it is pressed', async (
   assert.deepEqual([...host.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href')]), [['Slatebox', 'https://slatebox.com/'], ['Sign in', '/login?ref=hn']])
   assert.equal(host.querySelector('path').getAttribute('d'), MARK.path)
   await React.act(async () => { host.querySelector('[data-start-top="sign-in"]').click() })
-  assert.equal(signInWords(localStorage), 'A menu')
+  assert.equal(signInWords(localStorage, sessionStorage), 'A menu')
   await React.act(async () => root.unmount())
 })
 

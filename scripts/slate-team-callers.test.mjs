@@ -33,7 +33,9 @@ const HOW = {
   [`${E}meteor.js`]: { asks: 3, here: 1 },
   [`${E}recipes/meteor.js`]: { asks: 3, here: 1, by: [REGISTRY, `${E}recipes/metering.mjs`] },
   [`${E}recipes/metering.mjs`]: { asks: 1, here: 1 },
-  [REGISTRY]: { asks: 1, here: 4 },
+  // the action itself (run), the action on the ids its caller meant (ownThings), three that ask whether it may change what it
+  // found (a slate, a place, several), and whether a slate opens for somebody (opens)
+  [REGISTRY]: { asks: 1, here: 6 },
   [`${W}agent-policy/images.mjs`]: { asks: 1, by: [`${W}methods/stabilityai.js`, REGISTRY] },
   [`${W}agents/meteor.js`]: { asks: 2, here: 1 },
   [`${W}ai-control/index.mjs`]: { asks: 2, none: 'an administrator tries a model' },

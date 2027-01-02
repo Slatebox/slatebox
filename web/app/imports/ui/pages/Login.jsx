@@ -16,7 +16,7 @@ import CONSTANTS from '../../api/common/constants'
 import { globalMessage } from '../jotai/atoms'
 import { signInRefusedWords } from '../common/sign-in-refused.mjs'
 import { loginDestination, outsideApp, rememberLoginReturn, signupPath, withRememberedLink, withTypedWords } from '../../api/common/login-return.mjs'
-import { signInWords } from '../../api/common/start-top.mjs'
+import { asStartPage, signInWordsHere } from '../../api/common/start-top.mjs'
 import { accountKind } from '../../api/common/account-kind.mjs'
 import { handOverGuest, sessionToHandOver } from '../../api/client/guest-handover'
 import BrandBar from '../common/BrandBar'
@@ -63,12 +63,12 @@ export default function Login() {
   const history = (to) => (outsideApp(to) ? undefined : navigate(to))
 
   const [search] = useSearchParams()
-  // What they had typed on the start page before they pressed Sign in there: read once, it is gone from there on.
-  const [waiting] = React.useState(() => signInWords(globalThis.localStorage))
+  // What they had typed on the start page before they pressed Sign in there, in this tab: read once, it is gone from there on.
+  const [waiting] = React.useState(() => signInWordsHere(globalThis.localStorage, globalThis.sessionStorage))
   const query = React.useMemo(() => withTypedWords(search, waiting), [search, waiting])
   // A workshop room being joined, an app's consent page (?oauth=), or the pay sheet a &pay= link
   // asked for (billing/pay/pay-url.mjs), else home.
-  const asked = loginDestination(query)
+  const asked = asStartPage(loginDestination(query))
   // read once: a reset or a sign-in link may take the remembered place while this page is open
   const [linked] = React.useState(() => ({ asked, place: withRememberedLink(asked, globalThis.localStorage, Date.now()) }))
   const signedInPlace = linked.asked === asked ? linked.place : asked

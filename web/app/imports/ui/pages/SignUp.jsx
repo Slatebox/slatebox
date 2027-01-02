@@ -19,6 +19,7 @@ import GuestStartGate from '../components/GuestStartGate'
 import { registrationDetails } from '../jotai/atoms'
 import { NEW_ACCOUNT_PLACE, signupNote, signupReturn } from './signup-return.mjs'
 import { markStartSave } from '../../api/common/first-slate-route.mjs'
+import { signInWordsHere } from '../../api/common/start-top.mjs'
 import { setAsideAuthShell } from '../../api/common/auth-hand-off.mjs'
 import { socialStartPending } from '../../api/common/social-signin-page.mjs'
 
@@ -38,6 +39,8 @@ function StartSignUp() {
   const navigate = useNavigate()
   const [query] = useSearchParams()
   const [back] = useState(() => signupReturn(query))
+  // (what was typed on the start page before this, in this tab, stays for /new, which opens with it; typed elsewhere, it goes)
+  useState(() => signInWordsHere(window.localStorage, window.sessionStorage))
   // Save your work from the start page (?to=start): /new then takes them back to their tiles, their last slate or the
   // start page, never a new blank slate (first-slate-route.mjs markStartSave, creationRoute 'saved')
   useEffect(() => { if (query.get('to') === 'start') { try { markStartSave(window.sessionStorage) } catch { /* storage blocked */ } } }, [])

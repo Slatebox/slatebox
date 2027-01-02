@@ -13,17 +13,38 @@ export function signInHref(search = '') {
   return '/login' + (tags ? '?' + tags : '')
 }
 
-// What stood in the box when they went to sign in: in the box again on the next New slate, in another tab too (a sign-in link opens
-// one). On this device only, for half an hour, once.
+// What stood in the box when they went to sign in: in the box again once they have, for half an hour and once. Only in the tab the
+// press was in (it holds the moment of it, under the same name), or where their own sign-in mail opens (theirToo); gone at Sign out (clear-browser-storage.mjs).
 export const SIGN_IN_WORDS = 'sb.signInWords'
 const LIFETIME_MS = 30 * 60 * 1000
-export function keepSignInWords(storage, words, now = Date.now()) {
-  try { if (String(words ?? '').trim()) storage.setItem(SIGN_IN_WORDS, JSON.stringify({ text: String(words), at: now })) } catch { /* no storage */ }
+const kept = (storage) => { const one = JSON.parse(storage.getItem(SIGN_IN_WORDS)) ?? {}; return typeof one.text === 'string' && Number.isFinite(one.at) ? one : null }
+/** storage: localStorage, tab: sessionStorage, here and below. */
+export function keepSignInWords(storage, tab, words, now = Date.now()) {
+  if (!String(words ?? '').trim()) return
+  try { tab.setItem(SIGN_IN_WORDS, String(now)); storage.setItem(SIGN_IN_WORDS, JSON.stringify({ text: String(words), at: now })) } catch { /* no storage */ }
 }
-export function signInWords(storage, now = Date.now()) {
+export function signInWords(storage, tab, now = Date.now()) {
   try {
-    const { text, at } = JSON.parse(storage.getItem(SIGN_IN_WORDS)) ?? {}
-    return typeof text === 'string' && now - at < LIFETIME_MS ? text : ''
+    const one = kept(storage)
+    return one && String(one.at) === tab.getItem(SIGN_IN_WORDS) && now - one.at < LIFETIME_MS ? one.text : ''
   } catch { return '' }
 }
-export const forgetSignInWords = (storage) => { try { storage.removeItem(SIGN_IN_WORDS) } catch { /* no storage */ } }
+export const forgetSignInWords = (storage, tab) => { for (const where of [storage, tab]) try { where.removeItem(SIGN_IN_WORDS) } catch { /* no storage */ } }
+/** For a page that signs somebody in or makes an account: the words typed in this tab, or '' and nothing is kept. */
+export function signInWordsHere(storage, tab, now = Date.now()) {
+  const words = signInWords(storage, tab, now)
+  if (!words) forgetSignInWords(storage, tab)
+  return words
+}
+/** Members: before, who was signed in here, and here, who is now. With a change of account they are cleared. */
+export const forgetForAnother = (storage, tab, before, here) => { if (before && before !== here) forgetSignInWords(storage, tab) }
+/** The start page, never an empty slate (first-slate-route.mjs creationRoute). */
+export const START_PAGE = '/new?again=1'
+/** place, as somebody is led there after signing in. */
+export const asStartPage = (place) => (place === '/new' ? START_PAGE : place)
+/** place: where a sign-in mail leads (login-return.mjs recalledLoginReturn), remembered at `at`. → where to go, and the words typed before that with it where it is the start page. */
+export function theirToo(storage, tab, at, place) {
+  const to = asStartPage(place)
+  try { const one = to === START_PAGE ? kept(storage) : null; if (one && one.at <= at) tab.setItem(SIGN_IN_WORDS, String(one.at)) } catch { /* no storage */ }
+  return to
+}

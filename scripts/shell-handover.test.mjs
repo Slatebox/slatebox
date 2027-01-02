@@ -25,7 +25,8 @@ function servedPage() {
   const input = element({ value: '', placeholder: '', focus() {} })
   const form = element({ querySelector: (sel) => (sel === 'input' ? input : null), submitted: 0 })
   form.submit = () => { form.submitted += 1 }
-  const el = element({ querySelector: (sel) => (sel === 'form[data-new-say]' ? form : null) })
+  const signIn = element()
+  const el = element({ querySelector: (sel) => ({ 'form[data-new-say]': form, '[data-new-top=sign-in]': signIn })[sel] ?? null })
   const timers = [], kept = {}, heard = {}
   const ids = { 'sb-new': el }
   const context = {

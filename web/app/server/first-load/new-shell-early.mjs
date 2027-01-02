@@ -167,7 +167,7 @@ export function newShellEarlyScript(data = null, own = null) {
     + 'try{var o=new URLSearchParams(location.search);o["delete"]("say");o["delete"]("q");o=o.toString();history.replaceState(history.state,"",location.pathname+(o?"?"+o:""))}catch(x){}}')
     // to sign in: what was sent and written here is in the box on the next New slate (start-top.mjs)
     + 'function all(){return (sent||"")+(sent&&n.value?" ":"")+n.value}'
-    + `var I=q("[data-new-top=sign-in]");if(I)I.addEventListener("click",function(){if(all())try{localStorage.setItem("${SIGN_IN_WORDS}",JSON.stringify({text:all(),at:+new Date()}))}catch(x){}});`
+    + `q("[data-new-top=sign-in]").addEventListener("click",function(){if(all())try{localStorage.setItem("${SIGN_IN_WORDS}",JSON.stringify({text:all(),at:sessionStorage["${SIGN_IN_WORDS}"]=+new Date()}))}catch(x){}});`
     // left or reloaded before the app had it: the words are in the box when they come back, and wait there
     + 'addEventListener("pagehide",function(){if(el.hidden||taken()||sent===null||left)return;try{sessionStorage.setItem("sb.startWords",all())}catch(x){}});'
     + 'addEventListener("pageshow",function(e){if(e.persisted)try{sessionStorage.removeItem("sb.startWords")}catch(x){}});'

@@ -91,7 +91,7 @@ export function launchWelcome({ search = '', referrer = '', member = false, welc
   return { key, name }
 }
 
-export function creationRoute({ hash = '', search = '', profileStart = null, member = false, stored = null, tiles = 0, referrer = '', welcomed = false, wide = false, startSave = false, door = false }) {
+export function creationRoute({ hash = '', search = '', profileStart = null, member = false, stored = null, tiles = 0, referrer = '', welcomed = false, wide = false, startSave = false, door = false, typed = false }) {
   if (hash && hash !== '#') {
     const source = new URLSearchParams(hash.replace(/^#/, '')).get('source')
     return source !== null && !knownSources.has(source) ? 'retired' : 'brief'
@@ -103,6 +103,8 @@ export function creationRoute({ hash = '', search = '', profileStart = null, mem
   if (params.get('again') === '1' || params.has('job') || params.get('talk') === '1' || linkedWords(search)) return 'first'
   if (launchWelcome({ search, referrer, member, welcomed })) return 'first'
   if (Number.isInteger(tiles) && tiles > 0) return 'first'
+  // (typed: what they wrote on the start page before they signed in waits for its box, start-top.mjs)
+  if (typed === true && !params.has('projectId')) return 'first'
   // (member or not yet: the account's save can reach /new before the page hears the guest is a member)
   if (startSave === true) return 'saved'
   // "What should we make?" (designs on) opens for everyone, every time; a slate for a project is still made at once

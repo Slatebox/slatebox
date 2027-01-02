@@ -54,6 +54,9 @@ export const BROWSER_STORAGE = Object.freeze([
   e('slatebox-agent-sign-in', 'local', 'person', true, ['sign-out', 'session-end']),
   // what somebody typed in Ask Slatebox before going to sign in, back in the box once (api/client/ask-draft.mjs): half an hour
   e('slatebox:ask-draft', 'local', 'device', true, ['sign-out', 'expiry', 'taken']),
+  // what somebody typed on the start page before going to sign in, back in the box once, in the tab of the press: that one
+  // holds the moment of it under the same name in sessionStorage, no words (start-top.mjs)
+  e('sb.signInWords', 'local', 'device', true, ['sign-out', 'session-end', 'expiry', 'taken']),
   // the fingerprint of the notes copied last at this browser (components/clipboard): it says a paste is this browser's own copy, no words
   e('slatebox:copied-notes', 'local', 'device', false, ['sign-out']),
   // where the canvas looked at a kept preview, for the reload a Keep makes (api/client/kept-view.mjs): a box, no words
@@ -101,7 +104,7 @@ export const BROWSER_STORAGE = Object.freeze([
   e('slatebox.startTalk.', 'local', 'device', true, ['sign-out']),
   e('slatebox:comment-draft:', 'session', 'person', true, ['sign-out', 'tab'], { by: 'forgetDrafts' }),
   e('slatebox.ownBrief', 'session', 'device', true, ['taken']),
-  e('sb.startWords', 'session', 'device', true, ['taken']),
+  e('sb.startWords', 'session', 'device', true, ['sign-out', 'taken']),
   e('slatebox.keptAnswers', 'session', 'person', true, ['sign-out', 'expiry', 'tab']),
   // words a notice on the canvas offers and nothing else holds, until they are answered (api/client/offered-here.mjs)
   e('slatebox:offered', 'session', 'person', true, ['sign-out', 'taken', 'tab']),
