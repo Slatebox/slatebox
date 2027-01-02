@@ -317,6 +317,8 @@ test('where a browser can, every picture is as good as the next and a still one 
   assert.deepEqual(pictureAs(steady, true), { keyFrame: true })
   const { keyFrame, avc } = pictureAs(even, false)
   assert.equal(keyFrame, false); assert.ok(avc.quantizer >= 20 && avc.quantizer <= 28)
+  // (the still ones are taken from a key picture: one as poor as the rest leaves patches of green and pink on a light ground)
+  assert.ok(pictureAs(even, true).avc.quantizer <= 18)
 })
 test('the dialog says about how large the file gets where it was weighed, and the most it can be where not', () => {
   assert.equal(sizeWords(60, { rate: 200e3, sound: false }), 'about 12 MB')

@@ -61,15 +61,19 @@ lays out itself end above it. A flat step with a tall layout of its own (`phone.
 ## How large a file is
 
 Where the browser lets a page say how good each picture is, every picture is as good as the next (`QUALITY` in `support.mjs`, H.264's
-quantizer 26). A picture that stands still takes next to nothing, and a flight takes what it needs. 77 seconds are about 20 MB. At the
+quantizer 26). A picture that stands still takes next to nothing, and a flight takes what it needs. 77 seconds are about 23 MB. At the
 steady 10 million bits a second used before, they were 85 MB. Where a browser does not, it is 4 million bits a second.
+
+A picture that stands by itself comes every two seconds and as the camera lands. It is made better than the rest (quantizer 16), for
+what stands still after it is taken from it: with 26 a light ground had patches of green and pink that no average shows. Look at a
+light ground with its contrast raised before you change these numbers.
 
 Measured in Chrome on a Mac (VMAF against the same film at 60 million bits a second, 100 is the same):
 
 | First light, 77 s, wide | Size | On average | The worst 1 % |
 | --- | --- | --- | --- |
 | 10 million bits a second | 83 MB | 98.3 | 95.7 |
-| Quantizer 26 | 20 MB | 97.2 | 94.5 |
+| Quantizer 26, and 16 for what stands by itself | 23 MB | 97.4 | 94.4 |
 | 4 million bits a second | 36 MB | 97.3 | 89.8 |
 | 2 million bits a second | 19 MB | 95.3 | 79.6 |
 

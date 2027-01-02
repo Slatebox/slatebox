@@ -20,7 +20,7 @@ import { soundOf, soundTrack, turn } from './sound.mjs'
 import { pictureAs, videoAs, whatItMakes } from './support.mjs'
 
 export class Stopped extends Error { constructor() { super('stopped'); this.name = 'Stopped' } }
-/** A picture that stands by itself, for a player that jumps: one in so many. */
+/** A picture that stands by itself, for a player that jumps: one in so many, and one as the camera lands, for the ground to be clean from there on. */
 const KEYS = 2 * FPS
 /** How many pictures wait for the encoder at the most: each is 8 MB. */
 const WAITING = 4
@@ -137,7 +137,8 @@ export async function openFilm({ deck: written, slateJSON, name = '', told: spok
  */
 export async function makeFilm(open, { sound = null, can, tell = () => {}, signal = null }) {
   const size = { width: open.canvas.width, height: open.canvas.height }, frames = Math.round(open.seconds * FPS), clock = FPS * 1000, samples = []
-  let config = null, failed = null, wake = null
+  const lands = new Set((open.plan?.timetable.steps ?? []).map(({ to }) => Math.ceil(to * FPS - 1e-6)))
+  let config = null, failed = null, wake = null, last = -KEYS
   const encoder = new window.VideoEncoder({
     output: (chunk, meta) => { if (meta?.decoderConfig?.description) config = bytesOf(meta.decoderConfig.description); const data = new Uint8Array(chunk.byteLength); chunk.copyTo(data); samples.push({ data, pts: Math.round((chunk.timestamp * FPS) / 1e6) * 1000, long: 1000, key: chunk.type === 'key' }) },
     error: (error) => { failed = error; wake?.() },
@@ -152,7 +153,9 @@ export async function makeFilm(open, { sound = null, can, tell = () => {}, signa
     for (let n = 0; n < frames; n += 1) {
       live()
       const canvas = await open.ready(n / FPS), picture = new window.VideoFrame(canvas, { timestamp: Math.round((n * 1e6) / FPS), duration: Math.round(1e6 / FPS) })
-      encoder.encode(picture, pictureAs(can, n % KEYS === 0)); picture.close()
+      const key = n - last >= KEYS || lands.has(n)
+      if (key) last = n
+      encoder.encode(picture, pictureAs(can, key)); picture.close()
       while (encoder.encodeQueueSize > WAITING && !failed && !signal?.aborted) await new Promise((done) => { wake = done })
       wake = null
       if (performance.now() - since > SLICE) { tell(n / frames); await turn(); since = performance.now() }
@@ -182,7 +185,7 @@ export async function weighed(open, can, { signal = null } = {}) {
   if (!can.even) return null
   const size = { width: open.canvas.width, height: open.canvas.height }, { steps } = open.plan.timetable, out = [], runs = []
   const all = steps.map(({ from, to }, k) => ({ from, to, until: steps[k + 1]?.from ?? open.plan.closes })).filter(({ from, until }) => until > from + 0.2), every = Math.max(1, all.length / WEIGHED)
-  for (let n = 0; n < all.length; n += every) { const { from, to, until } = all[Math.floor(n)]; if (to > from) runs.push({ at: from + (to - from) * 0.35, long: to - from }); if (until > to) runs.push({ at: (to + until) / 2, long: until - to }) }
+  for (let n = 0; n < all.length; n += every) { const { from, to, until } = all[Math.floor(n)]; if (to > from) runs.push({ at: from + (to - from) * 0.35, long: to - from }); if (until > to) runs.push({ at: (to + until) / 2, long: until - to, lands: true }) }
   let failed = null
   const encoder = new window.VideoEncoder({ output: (chunk) => out.push(chunk.byteLength), error: (error) => { failed = error } })
   try {
@@ -197,7 +200,7 @@ export async function weighed(open, can, { signal = null } = {}) {
   } catch (error) { failed ??= error } finally { if (encoder.state !== 'closed') encoder.close() }
   if (failed || out.length !== runs.length * RUN || !runs.length) return null
   const long = runs.reduce((sum, run) => sum + run.long, 0)
-  return runs.reduce((sum, run, n) => { const [key, ...rest] = out.slice(n * RUN, (n + 1) * RUN); return sum + run.long * ((key * FPS) / KEYS + (rest.reduce((a, b) => a + b, 0) / rest.length) * (FPS - FPS / KEYS)) }, 0) / long
+  return runs.reduce((sum, run, n) => { const [key, ...rest] = out.slice(n * RUN, (n + 1) * RUN); return sum + key * (run.lands ? Math.ceil((run.long * FPS) / KEYS) : (run.long * FPS) / KEYS) + run.long * ((rest.reduce((a, b) => a + b, 0) / rest.length) * (FPS - FPS / KEYS)) }, 0) / long
 }
 const bytesOf = (from) => (ArrayBuffer.isView(from) ? new Uint8Array(from.buffer, from.byteOffset, from.byteLength).slice() : new Uint8Array(from).slice())
 export { CLOSING, soundOf, whatItMakes }
