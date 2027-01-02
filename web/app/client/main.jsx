@@ -68,6 +68,8 @@ import '../imports/api/client/socketFallback'
 // Sign out, and a session ending while a page is open, lead to the sign-in page.
 import '../imports/api/client/signOut'
 import { useMayStartGuest } from '../imports/api/client/signOut'
+// The account of the person signed in, its team with it, for as long as the page is open.
+import '../imports/api/client/accountFeed'
 // Loads the enterprise/ browser chunk after start where the server says it runs (Cloud, and every
 // self-hosted install whose build carries it); elsewhere nothing loads.
 import './enterprise'
