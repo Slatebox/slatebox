@@ -176,11 +176,15 @@ export const securitySet = defineAction({
     const labelPlan = (current, next) => {
       if (!input.labelLines) return null
       const { lines } = slateParts(current)
+      const before = readSecurity(current)
       const ops = []
       for (const id of Object.keys(patch.lines)) {
         if (!lines.has(id)) continue
         const label = lineSummary(next.lines[id] || {})
-        if (label !== (lines.get(id).label || '')) ops.push({ kind: 'update_connections', connectionIds: [id], changes: { label } })
+        const said = lines.get(id).label || ''
+        // (ports, what it moves and notes alone make no label: words on the line stay, unless they are the label its properties made)
+        if (!label && said !== lineSummary(before.lines[id] || {})) continue
+        if (label !== said) ops.push({ kind: 'update_connections', connectionIds: [id], changes: { label } })
       }
       return ops.length ? ops : null
     }

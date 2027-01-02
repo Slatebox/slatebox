@@ -27,7 +27,7 @@ A **trust boundary** is a note typed Trust boundary, usually a frame drawn aroun
 ## In the canvas
 
 - Select one note, open **More › Security**, and pick what it is and what it holds.
-- Select a line, open **More**, then **Security: data, encryption, sign-in**. **Show on the line** writes the properties as the line's label, for example `HTTPS · OAuth token · Personal data`.
+- Select a line, open **More**, then **Security: data, encryption, sign-in**. **Show on the line** writes the properties as the line's label, for example `HTTPS · OAuth token · Personal data`. Ports, what the line moves and notes alone make no label: the button is not there, and words already on the line stay.
 - The panel shows the checks about the selected item, those about the whole slate (no trust boundary yet) and its STRIDE questions. **Copy tables** copies every part and connection as Markdown tables, ready for technical documentation.
 
 Signed-in people who can edit the slate see the Security panel. Guests do not.

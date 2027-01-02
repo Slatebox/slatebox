@@ -304,3 +304,15 @@ test('no trust boundary yet: a person reads it on any part or line, in the words
   assert.equal(words(), undefined)
   assert.equal(shown(), '')
 })
+
+// ─── The label ─────────────────────────────────────────────────────────
+
+test('Show on the line is offered only when there is something to show', async () => {
+  const offered = () => [...host.querySelectorAll('button')].some((b) => b.textContent === 'Show on the line')
+  server.change({ lines: { [LINE]: { ports: '443', carries: ['data'], notes: 'Nightly' } } })
+  await show('line', LINE)
+  assert.equal(offered(), false)
+  await choose('Protocol', 'http')
+  await wait(5)
+  assert.equal(offered(), true)
+})

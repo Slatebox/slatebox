@@ -145,7 +145,7 @@ export default function SecurityPanel({ slate, kind, id }) {
       )}
       <div className="sb-actions" style={{ justifyContent: 'space-between' }}>
         <button type="button" className="sb-quiet" onClick={copyTables}>Copy tables</button>
-        {kind === 'line' && Object.keys(panel.props).length > 0 && (
+        {panel.label && (
           <button type="button" className="sb-primary"
             onClick={() => desk.label(id)}>Show on the line</button>
         )}

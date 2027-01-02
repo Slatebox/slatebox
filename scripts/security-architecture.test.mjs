@@ -463,6 +463,20 @@ test('labelLines writes each changed line\'s properties as its label, saved and 
   assert.equal(world.byShareId('demo').security.notes?.db, undefined)
 })
 
+test('labelLines never empties a label somebody wrote: properties that make no label leave it, and only a label made from them goes with them', async () => {
+  const registry = world.build()
+  const label = () => world.byShareId('demo').nodes.find((n) => n.options.id === 'api').relationships.associations.find((a) => a.id === 'api->db').label ?? ''
+  const set = (lines) => registry.run(person('owner'), 'security.set', { shareId: 'demo', lines: { 'api->db': lines }, labelLines: true })
+  world.byShareId('demo').nodes.find((n) => n.options.id === 'api').relationships.associations.find((a) => a.id === 'api->db').label = 'Nightly export'
+  const out = await set({ ports: '5432', carries: ['data'], notes: 'Runs at 2' })
+  assert.equal(out.body.labeled, 0)
+  assert.equal(label(), 'Nightly export')
+  await set({ protocol: 'sql' })
+  assert.equal(label(), 'SQL')
+  await set({ protocol: null })
+  assert.equal(label(), '', 'the label it made itself says SQL no longer')
+})
+
 test('a caller naming the revision it read is refused when the properties changed since', async () => {
   const registry = world.build()
   await registry.run(person('owner'), 'security.set', { shareId: 'demo', notes: { api: { element: 'process' } } })

@@ -1,7 +1,7 @@
 // What the Security panel shows for one note or line (ui/components/stylebar/SecurityPanel.jsx):
 // its fields with their choices and values, the checks about it and about the slate as a whole, and its STRIDE questions. Pure,
 // so it is tested without a browser.
-import { AT_REST, AUTH, CARRIES, DATA_CLASSES, ELEMENTS, IN_TRANSIT, PROTOCOLS, SECURITY_LIMITS } from './model.mjs'
+import { AT_REST, AUTH, CARRIES, DATA_CLASSES, ELEMENTS, IN_TRANSIT, PROTOCOLS, SECURITY_LIMITS, lineSummary } from './model.mjs'
 
 const NOTE_FORM = [
   { field: 'element', label: 'What it is', type: 'choice', options: ELEMENTS },
@@ -25,7 +25,8 @@ const LINE_FORM = [
 ]
 
 /**
- * The panel for one item. report: what security.get answers. → { fields, findings, slateFindings, stride, zone }.
+ * The panel for one item. report: what security.get answers. → { fields, label, findings, slateFindings, stride, zone }.
+ * label: what Show on the line writes, '' when the properties make none (ports and notes alone do not).
  * slateFindings are about no one item (no trust boundary yet), so every item's panel has them.
  * A note typed as a trust boundary shows only what a boundary takes.
  */
@@ -37,7 +38,7 @@ export function panelFor(report, kind, id) {
   const slateFindings = (report?.findings || []).filter((x) => x.target?.type === 'slate')
   const stride = (report?.stride || []).find((x) => x.target?.type === kind && x.target.id === id)?.prompts ?? []
   const zone = kind === 'note' ? report?.zones?.[id] ?? null : null
-  return { props, fields, findings, slateFindings, stride, zone, zoneName: zone ? report?.boundaries?.[zone] ?? 'a trust boundary' : null }
+  return { props, fields, label: kind === 'line' ? lineSummary(props) : '', findings, slateFindings, stride, zone, zoneName: zone ? report?.boundaries?.[zone] ?? 'a trust boundary' : null }
 }
 
 /** The change one control makes: { notes|lines: { id: { field: value | null } } }. */
