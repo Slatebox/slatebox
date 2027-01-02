@@ -30,6 +30,7 @@ import { cleanCourse } from '../../imports/api/common/learn/course-model.mjs'
 import { compileCourse } from '../../imports/api/common/learn/course-compile.mjs'
 import { GROUP_TYPES, scriptFromCourse, splitScript, validateScript } from '../../imports/api/common/learn/course-script.mjs'
 import { groupMembers } from '../../imports/api/common/learn/course-stations.mjs'
+import { poolProblems } from './check-guide.mjs'
 import { DRAFT_NOTE, DRILL_NOTE_STYLE, drillNoteText } from '../../imports/api/common/learn/course-build.mjs'
 import { checkSize, contentHash } from '../library/snapshot.mjs'
 import { previewOf } from '../library/core.mjs'
@@ -199,6 +200,8 @@ export function coursePackContent(entry) {
       // a check's classic questions make its board and its keys, as always; a round 2 question (a timeline, an estimate,
       // a ranking, a tree, a pipeline: course-script.mjs GROUP_TYPES) is answered on a board of its own on the course
       // slate (a check group), and its keys are kept here by its place in the check: secrets.groups[stepId]
+      const pool = step.questions.flatMap((q, i) => poolProblems(q, `${step.title}, question ${i + 1}`))
+      if (pool.length) throw fail(500, 'invalid_course_script', `The ${entry.slug} course has problems: ${pool.join(' ')}`, { problems: pool.map((message) => ({ message })) })
       const classic = step.questions.filter((q) => !Object.hasOwn(GROUP_TYPES, String(q?.type)))
       if (classic.length) {
         const { workshop, keys } = buildQuizBoard({ title: step.title, mode: 'graded', questions: classic.map(({ factId: _f, ...question }) => question) })
@@ -232,6 +235,10 @@ export function coursePackContent(entry) {
   // what the guided course player plays (course-script.mjs): the entry's own script, else one made from the course;
   // its predict and check answers sit with the quiz keys, never in the version
   const played = entry.script ? scriptWithDeck(entry.script, chapterAt || {}) : scriptFromCourse(entry)
+  for (const step of played.steps || []) if (step.kind === 'eraCheck' && Array.isArray(step.questions)) {
+    const pool = step.questions.flatMap((q, n) => poolProblems(q, `${step.title}, question ${n + 1}`))
+    if (pool.length) throw fail(500, 'invalid_course_script', `The ${entry.slug} course script has problems: ${pool.join(' ')}`, { problems: pool.map((message) => ({ message })) })
+  }
   const checked = validateScript(played, record)
   if (!checked.ok) throw fail(500, 'invalid_course_script', `The ${entry.slug} course script has problems: ${checked.problems.map((p) => p.message).join(' ')}`, { problems: checked.problems })
   const split = splitScript(played)

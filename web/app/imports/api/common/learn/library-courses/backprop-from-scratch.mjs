@@ -17,6 +17,8 @@
 import { estimateQuestion, slotQuestion, treeQuestion } from './interactions.mjs'
 import { backpropScript } from './backprop-from-scratch.script.mjs'
 import { MICROGRAD_COPYRIGHT, MICROGRAD_DEMO, MICROGRAD_ENGINE, MICROGRAD_NN, MICROGRAD_REPO, MIT_LICENSE_URL, NOT_ENDORSED, ZERO_TO_HERO_REPO } from './ai-code.mjs'
+import { OTHER_QUESTIONS } from './backprop-from-scratch.questions.mjs'
+import { withOtherQuestions } from './other-questions.mjs'
 
 const lesson = (stepId, title, notes, facts) => ({ stepId, kind: 'read', title, notes, facts })
 const check = (stepId, title, questions) => ({ stepId, kind: 'check', title, passMark: 80, questions })
@@ -203,6 +205,6 @@ export const BACKPROP_FROM_SCRATCH = Object.freeze({
     badge: { name: 'Backprop from scratch', color: '#7c3aed', criteria: 'Worked through every lesson and code card and passed each knowledge check at 80%.' },
     recertMonths: 0,
   },
-  steps,
+  steps: withOtherQuestions(steps, OTHER_QUESTIONS),
   script: backpropScript(steps),
 })

@@ -645,9 +645,11 @@ test('the Continue entries: unfinished courses with a place, newest first, label
   assert.deepEqual(out.map((e) => e.itemId), ['d', 'a'], 'finished and never-opened courses are not offered; newest first')
   assert.equal(out[1].to, '/library/a/play')
   assert.equal(out[1].line, 'Deep learning takes off · AlexNet')
-  assert.equal(continueLabel(out[1]), 'Continue where you left off in A: Deep learning takes off · AlexNet, step 10 of 70, 40% done')
-  assert.equal(out[1].step, 'Step 10 of 70')
+  assert.equal(continueLabel(out[1]), 'Continue where you left off in A: Deep learning takes off · AlexNet, stop 10 of 70, 40% done')
+  assert.equal(out[1].step, 'Stop 10 of 70')
   assert.equal(out[1].along, 14)
+  // the card's track counts what the badge counts, where the server says it
+  assert.equal(continueEntries([{ ...courses[0], done: 2, required: 5 }])[0].along, 40)
   assert.deepEqual(continueEntries(courses, { itemId: 'a' }).map((e) => e.itemId), ['a'], 'the course page: only its own')
   assert.deepEqual(continueEntries(courses, { limit: 1 }).map((e) => e.itemId), ['d'])
   // the menu's count reads the same rule: in flight = what Continue would offer, with no cap

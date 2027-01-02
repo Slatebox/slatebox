@@ -159,6 +159,36 @@ test('every board on the slate is drawn answering but view-only; only the curren
   assert.ok([...s.boards.values()].every((b) => b.destroyed), 'boards are taken off when the presenter closes')
 })
 
+test('the very end: Next is Done there and closes the course, by a press only; never a button that does nothing', async () => {
+  let closed = 0
+  const s = await stage({ learn: { isMet: () => true, onEnd: () => { closed += 1 } } })
+  const last = TOUR.steps.length - 1
+  const next = s.q('[data-learn-next]')
+  await s.player.goTo(last - 1, { instant: true })
+  assert.equal(next.textContent, 'Next')
+  next.click()
+  await wait(5)
+  await s.player.goTo(last, { instant: true })
+  assert.equal(closed, 0)
+  assert.equal(next.textContent, 'Done')
+  assert.equal(next.getAttribute('aria-label'), 'Done: close the course')
+  assert.equal(next.getAttribute('aria-disabled'), 'false')
+  // an arrow key, or the second click of the double click that came here, closes nothing
+  s.key('ArrowRight')
+  next.dispatchEvent(new s.win.MouseEvent('click', { bubbles: true, cancelable: true, detail: 2 }))
+  await wait()
+  assert.equal(closed, 0)
+  assert.equal(s.player.index(), last)
+  next.click()
+  assert.equal(closed, 1)
+  // back from the end it is Next again
+  await s.player.goTo(last - 1, { instant: true })
+  assert.equal(next.textContent, 'Next')
+  assert.equal(next.hasAttribute('data-learn-end'), false)
+  s.player.destroy()
+  assert.match(readFileSync(new URL('../web/app/imports/ui/components/learn/CourseSlatePlayer.jsx', import.meta.url), 'utf8'), /onEnd: \(\) => courseRef\.current\.close\(\),/)
+})
+
 // ---- Gates ----------------------------------------------------------------------------------------------------------
 
 test('a gate blocks Next and says why; answering opens it; Back is never gated', async () => {

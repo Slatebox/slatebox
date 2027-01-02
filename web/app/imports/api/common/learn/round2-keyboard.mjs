@@ -288,6 +288,7 @@ export const ROUND2_KEY_WORDS = Object.freeze({
   placedTree: (label, target) => (target.tray ? `${label} taken back: not placed.` : `${label} placed under ${target.label}.`),
   taken: (label) => `${label} taken off the line: not placed.`,
   cancelled: (label) => `${label} put down where it was.`,
-  submitted: 'You answered this one. Choose Try again to answer again.',
+  submitted: (again) => `You answered this one. Choose ${again} to answer again.`,
+  busy: 'Your answer is being checked. Press Enter again in a moment.',
   once: 'Answered: here’s the truth. An estimate is answered once.',
 })

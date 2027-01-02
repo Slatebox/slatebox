@@ -21,6 +21,8 @@
 // quotations keep their own spelling.
 import { estimateQuestion, placeQuestion, treeQuestion, ym } from './interactions.mjs'
 import { personalDataScript, GDPR, ICO } from './personal-data-at-work.script.mjs'
+import { OTHER_QUESTIONS } from './personal-data-at-work.questions.mjs'
+import { withOtherQuestions } from './other-questions.mjs'
 
 const art = (n) => `${GDPR}#art_${n}`
 
@@ -182,7 +184,7 @@ export const PERSONAL_DATA_AT_WORK = Object.freeze({
     badge: { name: 'Handling personal data at work', color: '#0f766e', criteria: 'Finished every lesson and passed each knowledge check at 80%. Taken again every 12 months.' },
     recertMonths: 12,
   },
-  steps,
+  steps: withOtherQuestions(steps, OTHER_QUESTIONS),
   // the guided player plays this (course v2, camera 2): each lesson's exhibit, the learner's answers, and its check
   script: personalDataScript(steps),
 })

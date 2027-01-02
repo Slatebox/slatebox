@@ -72,7 +72,7 @@ export const OTHERS = Object.freeze([
       evidence: 'request send', google: 'attachFiles exportDoc exportEditableSlides exportSlides saveToDrive', ideas: 'add clear cluster reveal start',
       infographics: 'export facts.update hero relayout sendToCanva update', integrations: 'applyRules invite setSlateSetting',
       invites: 'approveEmail declineEmail email protect',
-      learn: 'answer build.apply build.draftStep build.revise build.slates build.undo courseStep enroll evidence.exercise evidence.send exercise.close exercise.idea exercise.join exercise.next exercise.reveal exercise.start exercise.vote markSeen publishCourse respond revokeCertificate setCourse setKey startAttempt submit unassign updatePath',
+      learn: 'answer build.apply build.draftStep build.revise build.slates build.undo checkPractice courseStep enroll evidence.exercise evidence.send exercise.close exercise.idea exercise.join exercise.next exercise.reveal exercise.start exercise.vote markSeen publishCourse respond revokeCertificate setCourse setKey startAttempt submit unassign updatePath',
       library: 'branch comment discard withdraw', live: 'actions.push actions.update catchUp instruct transcript.delete undo undoAll zoom.stop',
       ltiClasses: 'sync', ltiPicker: 'respond', ltiPlatforms: 'setPerson', messages: 'recreateMessagesForComment', nativeCanvas: 'keep land preview recipe takeBack unrevise',
       openai: 'chat deleteAIContent operationCompleted routeSlateMessage welcome', pendingCards: 'resolve', photoLinks: 'place remove start stop',

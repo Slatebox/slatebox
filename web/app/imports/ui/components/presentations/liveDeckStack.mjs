@@ -84,6 +84,8 @@ export async function mountLiveDeckStack({ host, Slatebox, slateJSON = null, dec
 
   // Learn mode: every slate's own Next and Back move the stack; what the host told the learner is kept for later slates.
   const learning = presenterOptions.mode === 'learn'
+  // the button at the lower right (livePresenter api.setWay), kept for slates mounted later
+  let way = null
   const layerOptions = learning ? { ...presenterOptions, learn: { ...(presenterOptions.learn || {}), go: (i, o) => goTo(i, o) } } : presenterOptions
   const gates = new Map()
   let barTop = 0
@@ -130,6 +132,7 @@ export async function mountLiveDeckStack({ host, Slatebox, slateJSON = null, dec
     if (learning) {
       layer.ctl.setTop?.(barTop)
       for (const [id, known] of gates) layer.ctl.setGate?.(id, known)
+      layer.ctl.setWay?.(way)
     }
     if (dead) { drop(layer); throw Object.assign(new Error('The presentation was closed.'), { name: 'AbortError' }) }
     return layer
@@ -361,6 +364,12 @@ export async function mountLiveDeckStack({ host, Slatebox, slateJSON = null, dec
         gates.set(String(id), { ...(gates.get(String(id)) || {}), ...known })
         layers.forEach((l) => l.ctl?.setGate?.(id, known))
       },
+      setWay(next) {
+        way = next
+        layers.forEach((l) => l.ctl?.setWay?.(next))
+      },
+      takes: (id) => Boolean(top()?.ctl.takes?.(id)),
+      fit: (id, less) => layers.some((l) => l.ctl?.fit?.(id, less)),
       setTop(px) {
         barTop = Math.max(0, Math.round(Number(px) || 0))
         layers.forEach((l) => l.ctl?.setTop?.(barTop))

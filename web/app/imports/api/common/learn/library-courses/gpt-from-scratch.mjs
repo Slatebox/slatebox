@@ -21,6 +21,8 @@ import { MIT_LICENSE_URL, NANOGPT_COPYRIGHT, NANOGPT_MODEL, NANOGPT_PREPARE, NAN
 // the loss line is cited from makemore (the same author's code computes it the same way; model.py's line is not in the
 // page words the source checker reads)
 import { MAKEMORE_PY } from './lm-code.mjs'
+import { OTHER_QUESTIONS } from './gpt-from-scratch.questions.mjs'
+import { withOtherQuestions } from './other-questions.mjs'
 
 const lesson = (stepId, title, notes, facts) => ({ stepId, kind: 'read', title, notes, facts })
 const check = (stepId, title, questions) => ({ stepId, kind: 'check', title, passMark: 80, questions })
@@ -220,6 +222,6 @@ export const GPT_FROM_SCRATCH = Object.freeze({
     badge: { name: 'Build a GPT from scratch', color: '#0e7490', criteria: 'Worked through every lesson and code card and passed each knowledge check at 80%.' },
     recertMonths: 0,
   },
-  steps,
+  steps: withOtherQuestions(steps, OTHER_QUESTIONS),
   script: gptScript(steps),
 })

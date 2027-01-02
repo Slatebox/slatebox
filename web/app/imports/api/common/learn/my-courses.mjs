@@ -53,6 +53,8 @@ export function continueSection(enrollments = []) {
     .sort((a, b) => time(b.updatedAt) - time(a.updatedAt))
     .map((c) => ({
       itemId: c.itemId, slug: slugOf(c), title: c.title || 'Course', percent: Math.max(0, Math.min(100, Math.round(Number(c.percent) || 0))),
+      // "5 of 7 steps done. Next: Check: after" on its card
+      ...(Number(c.required) > 0 && { done: Math.max(0, Math.round(Number(c.done) || 0)), required: Math.round(Number(c.required)) }), ...(c.next && { next: String(c.next) }),
       at: c.at ?? null, place: c.place || null, startedAt: iso(c.startedAt), updatedAt: iso(c.updatedAt),
       resume: playPath(slugOf(c)), url: coursePath(slugOf(c)),
     }))

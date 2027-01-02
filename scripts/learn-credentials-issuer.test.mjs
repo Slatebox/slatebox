@@ -12,6 +12,7 @@ import { pdfWords } from './certificate-pdf-read.mjs'
 import { certificatePdf, certificateSvg } from '../web/app/server/learn/certificate-render.mjs'
 import { verifiedByOf } from '../web/app/server/learn/certificate-look.mjs'
 import { CERTIFICATE_POLICY, ISSUED_ON, credentialInput, heldOf, issuedOnNote, platformIssuerName, policyHeldMessage, registeredLabel, verifiedOrgName } from '../web/app/server/learn/certificates.mjs'
+import { endCard } from '../web/app/imports/api/common/learn/course-cards.mjs'
 import { claimAction } from '../web/app/imports/api/common/learn/course-play.mjs'
 import { shareLinks } from '../web/app/server/attestations/verify-page.mjs'
 
@@ -79,11 +80,10 @@ test('the learner is told why no certificate came: progress.certificateHeld on l
   assert.equal(shown.progress.credential, null)
   assert.equal(shown.progress.certificateHeld.code, CERTIFICATE_POLICY)
   assert.match(shown.progress.certificateHeld.message, /^This course's certificate can't be issued until its author changes it: /)
-  // the course slate's finale: Claim your badge says the server's reason, not "opens here once it is issued"
-  const said = claimAction({ progress: shown.progress })
-  assert.equal(said.say, shown.progress.certificateHeld.message)
-  assert.equal(said.held, CERTIFICATE_POLICY)
-  assert.equal(said.open, undefined)
+  // the end card says the server's reason, never that the badge is earned
+  const card = endCard({ progress: shown.progress })
+  assert.deepEqual([card.state, card.earned, card.line], ['waiting', false, shown.progress.certificateHeld.message])
+  assert.equal(claimAction({ progress: shown.progress }), null)
   // a course the rules accept carries no held reason
   const fine = await finish(personal)
   const ok = await fine.t.run(fine.t.person('hal'), 'learn.progress', { projectId: fine.t.projectId })

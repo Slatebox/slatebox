@@ -16,7 +16,7 @@ import { compiledCourse } from '../web/app/server/learn/course-pack.mjs'
 import { forClient, STATION_FILL } from '../web/app/imports/api/common/learn/course-compile.mjs'
 import { boardFootprint } from '../web/app/imports/api/common/learn/course-layout.mjs'
 import { PHONE, PHONE_CHROME, FLOW_ACROSS, axisLessonSize, calloutWidth, withStations } from '../web/app/imports/api/common/learn/course-phone.mjs'
-import { PHONE_MAX_WIDTH, phoneSlate, phoneTour, playsPhone } from '../web/app/imports/api/common/learn/course-phone-play.mjs'
+import { PHONE_MAX_WIDTH, phoneSlate, phoneTour, playsPhone, restation } from '../web/app/imports/api/common/learn/course-phone-play.mjs'
 import { courseSlateDoc, courseSlatePlan } from '../web/app/server/learn/course-publish.mjs'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { validateWorkshop } from 'slateboxjs/workshops/model'
@@ -175,6 +175,10 @@ test('the player applies it: the same notes moved and resized, each board drawn 
   // a flow drawn three across on a phone: its lanes restationed, its cards and grading the same
   const flow = out.specs.find((b) => b.model.lanes?.some((l) => l.station))
   assert.ok(flow.model.lanes.every((l) => l.station.column < FLOW_ACROSS))
+  // another question on the same board, its slots named by itself: the same places, in order
+  const other = { ...flow.model, lanes: specs.find((b) => b.id === flow.id).model.lanes.map((l) => ({ ...l, id: l.id === flow.model.quiz.tray ? l.id : l.id + '-other' })) }
+  assert.deepEqual(restation(other, flow.stations).lanes.map((l) => l.station), flow.model.lanes.map((l) => l.station))
+  assert.equal(restation(other, undefined), other, 'a wide screen keeps the flow as it is')
   // the tour: a copy with the phone boxes, the course's own untouched
   const tour = phoneTour(c.tour, out.stops)
   assert.notEqual(tour, c.tour)

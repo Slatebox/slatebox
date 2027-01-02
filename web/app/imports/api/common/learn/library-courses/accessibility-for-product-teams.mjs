@@ -18,6 +18,8 @@
 // "W3C", "WCAG" and "WAI" stay out of the title and the badge name; no W3C or WAI logo. Plain words, US spelling.
 import { estimateQuestion, placeQuestion, slotQuestion, treeQuestion, ym } from './interactions.mjs'
 import { accessibilityScript, WCAG, WAI_CURRICULA, EAA } from './accessibility-for-product-teams.script.mjs'
+import { OTHER_QUESTIONS } from './accessibility-for-product-teams.questions.mjs'
+import { withOtherQuestions } from './other-questions.mjs'
 
 const sc = (anchor) => `${WCAG}#${anchor}`
 const eaa = (n) => `${EAA}#art_${n}`
@@ -251,7 +253,7 @@ export const ACCESSIBILITY_FOR_PRODUCT_TEAMS = Object.freeze({
     badge: { name: 'Accessibility for product teams', color: '#1d4ed8', criteria: 'Finished every lesson and passed each knowledge check at 80%.' },
     recertMonths: 0,
   },
-  steps,
+  steps: withOtherQuestions(steps, OTHER_QUESTIONS),
   // the guided player plays this (course v2, camera 2): each lesson's exhibit, the learner's answers, and its check
   script: accessibilityScript(steps),
 })

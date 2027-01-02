@@ -280,3 +280,42 @@ test('the frame the shell reserves for its bar is never below what a full course
   // track 8, two place rows 36, guest line 18, padding 32, gaps 24 = 162) stays under that cap
   assert.ok(COURSE_FRAME.bar + 48 >= 162 + 6, `cap ${COURSE_FRAME.bar + 48}`)
 })
+
+test('in Chromium, at 320, 390 and 1440, both bars keep their ground behind every line: light art behind them never shows as a strip', async () => {
+  const browser = await chromium.launch()
+  try {
+    for (const [kind, search] of RUNS) {
+      const player = await renderBar(COURSES[0], kind === 'quick')
+      const bars = { player: `<style>${player.styles}</style>${player.body}`, shell: courseShellHtml(shellView(COURSES[0], search)) }
+      for (const [who, html] of Object.entries(bars)) {
+        for (const width of [320, 390, 1440]) {
+          const page = await browser.newPage({ viewport: { width, height: 800 } })
+          await page.setContent(`<!doctype html><html><head><style>html,body{margin:0;background:#fff}</style></head><body>${html}</body></html>`)
+          // the bar alone, over white: the lightest a slate can be under it
+          const bar = await page.evaluate(() => {
+            const el = document.querySelector('[data-course-bar], .sb-cbar')
+            document.body.append(el)
+            el.style.position = 'fixed'
+            // (the shell's rules are written under its own id)
+            if (el.matches('.sb-cbar')) { const box = Object.assign(document.createElement('div'), { id: 'sb-course' }); box.style.cssText = 'position:static;background:none'; document.querySelector('#sb-course').remove(); document.body.append(box); box.append(el) }
+            return { height: el.getBoundingClientRect().height, words: Math.max(...[...el.querySelectorAll('p')].map((p) => p.getBoundingClientRect().bottom)) }
+          })
+          const png = (await page.screenshot({ clip: { x: 0, y: 0, width: 4, height: Math.ceil(bar.height) + 40 } })).toString('base64')
+          const levels = await page.evaluate(async (data) => {
+            const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob())
+            const draw = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height }).getContext('2d')
+            draw.drawImage(image, 0, 0)
+            return Array.from({ length: image.height }, (_, y) => Math.max(...draw.getImageData(1, y, 1, 1).data.slice(0, 3)))
+          }, png)
+          await page.close()
+          const at = `${who} ${kind} ${width}`
+          assert.equal(levels.at(-1), 255, `${at}: white under the bar`)
+          const light = levels.slice(0, Math.floor(bar.words) - 1).findIndex((level) => level > levels[2] + 16)
+          assert.equal(light, -1, `${at}: the ground lets light through from ${light}px, and the words end at ${Math.round(bar.words)}px of ${Math.round(bar.height)}px`)
+        }
+      }
+    }
+  } finally {
+    await browser.close()
+  }
+})

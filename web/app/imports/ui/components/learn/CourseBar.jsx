@@ -1,7 +1,7 @@
 // The course bar: the top line over a course slate (a course IS a slate, played by the presenter in learn mode). App
 // chrome fixed over the canvas, never a canvas note, drawn as the old player drew its top: the mono-caps breadcrumb
 // (the course, then the era and the stop in the era's accent), one segment per stop colored by its era (done, to do, current,
-// upcoming), "N% of the badge" and Close. A segment the learner has reached moves the presentation there; the rest
+// upcoming), "5 of 7 steps" and Close. A segment the learner has reached moves the presentation there; the rest
 // are not buttons (nothing on the bar looks clickable and does nothing). The picture comes from course-bar.mjs; the
 // moves and saving from useCourseBar. A guest's bar carries one small line under the segments (`guest`: course-start.mjs
 // GUEST_BAR_WORDS): their progress is saved in this browser only, with Create account back to the same stop.
@@ -14,6 +14,9 @@ import IconButton from '@mui/material/IconButton'
 import CloseIcon from '@mui/icons-material/Close'
 import { barArrow, barFaces, trackLabel } from '../../../api/common/learn/course-bar.mjs'
 import { paletteVars } from '../../../api/common/learn/course-script.mjs'
+
+// The bar's ground: solid down to its bottom padding (`fade`, the bar's own pb), then out.
+const barGround = (fade) => `linear-gradient(180deg, color-mix(in srgb, var(--sb-bg) 97%, transparent) 0%, color-mix(in srgb, var(--sb-bg) 95%, transparent) calc(100% - ${fade}), transparent 100%)`
 
 const reducedMotion = () => typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
 
@@ -55,10 +58,9 @@ export default function CourseBar({ bar, type, onGo, onClose, onHeight = null, c
         ...vars, position: 'fixed', top: 0, left: 0, right: 0, zIndex: 'appBar', ...(contained && { position: 'absolute', zIndex: 4 }), color: 'var(--sb-ink)',
         px: { xs: 2, md: 4 }, pt: { xs: 1.5, md: 2 }, pb: { xs: 2.5, md: 3.5 }, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 1,
         // zIndex appBar: over the canvas, under dialogs and menus (sign-in, share), which must cover the bar
-        // the era's ground behind the words and the segments, fading into the canvas only below them: the line reads over
-        // any art, and a stop framed under the bar (a graded stop under its strip) never shows its neighbor's words
-        // through the segments
-        background: 'linear-gradient(180deg, color-mix(in srgb, var(--sb-bg) 97%, transparent) 0%, color-mix(in srgb, var(--sb-bg) 95%, transparent) 76%, transparent 100%)',
+        // the era's ground behind every line of the bar, fading into the canvas only in the padding below the last one
+        // (barGround): the words read over any art, however many lines there are, and no light note shows as a strip behind them
+        background: { xs: barGround('20px'), md: barGround('28px') },
         transition: reduced ? 'none' : 'background 600ms ease',
         pointerEvents: 'none', '& > *': { pointerEvents: 'auto' },
       }}>
@@ -68,9 +70,9 @@ export default function CourseBar({ bar, type, onGo, onClose, onHeight = null, c
           {crumb.era && <Box component="span" data-bar-era="" sx={{ color: 'var(--sb-accent)' }}>{` · ${crumb.era}`}</Box>}
           {crumb.stop && <Box component="span" data-bar-stop="" sx={{ color: 'var(--sb-accent)' }}>{` · ${crumb.stop}`}</Box>}
         </Typography>
-        {bar.percent !== null && (
+        {bar.steps && (
           <Typography component="p" data-bar-progress="" sx={{ m: 0, display: { xs: 'none', sm: 'block' }, fontFamily: f.mono, fontSize: 12, color: 'var(--sb-muted)', whiteSpace: 'nowrap' }}>
-            {`${bar.percent}% of the badge`}
+            {bar.steps}
           </Typography>
         )}
         <IconButton onClick={onClose} aria-label={closeLabel} data-bar-close=""

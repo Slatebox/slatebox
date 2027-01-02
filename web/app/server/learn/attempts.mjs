@@ -106,7 +106,8 @@ export function createLearnAttempts({ collection, now = () => Date.now(), rate =
     },
 
     /**
-     * Close an attempt with its grade: `grade(attempt)` → { score, max, perQuestion, keyRev }. Submitting a submitted
+     * Close an attempt with its grade: `grade(attempt)` → { score, max, perQuestion, keyRev, kept? }, all in one write
+     * (kept: a badge check's rules, form and review, enrollments.mjs recordCheckAttempt). Submitting a submitted
      * attempt again answers with its result (a retry of the same request), and grades nothing.
      */
     async submit(slate, learner, { attemptId, boardId, via = 'app' }, grade) {
@@ -116,12 +117,19 @@ export function createLearnAttempts({ collection, now = () => Date.now(), rate =
         if (doc.state === 'submitted') return { doc, again: true }
         const result = await grade(doc)
         const saved = await write(doc, {
-          state: 'submitted', score: result.score, max: result.max, perQuestion: result.perQuestion, keyRev: result.keyRev,
+          state: 'submitted', score: result.score, max: result.max, perQuestion: result.perQuestion, keyRev: result.keyRev, ...(result.kept || {}),
           submittedAt: new Date(now()), ...(via === 'agent' && { via: 'agent' }),
         })
         if (saved) return { doc: saved, again: false }
       }
       throw new LearnError(409, 'busy', 'Your attempt changed while it was submitted. Try again.')
+    },
+
+    /** A stop of a failed attempt's review was looked at (check-guide.mjs): the first time stands. Their own attempt only. */
+    async reviewed(attemptId, learner, stopId) {
+      if (!/^[A-Za-z0-9_~-]{1,96}$/.test(String(stopId))) return
+      const field = `review.done.${stopId}`
+      await collection.updateOne({ _id: attemptId, learner: learner.key, [field]: { $exists: false } }, { $set: { [field]: new Date(now()) } })
     },
 
     /**

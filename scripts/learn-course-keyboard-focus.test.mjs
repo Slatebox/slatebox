@@ -21,7 +21,9 @@ import { mountLiveDeck } from '../web/app/imports/ui/components/presentations/li
 import { compileCourse, forClient } from '../web/app/imports/api/common/learn/course-compile.mjs'
 import { LIBRARY_COURSES } from '../web/app/imports/api/common/learn/library-courses/index.mjs'
 import { ERA_PALETTES, contrastRatio } from '../web/app/imports/api/common/learn/course-script.mjs'
-import { FOCUS_CONTRAST, FOCUS_RING_VAR, focusRingColor, keyAnswerable, keysOnScreen, sliderName } from '../web/app/imports/api/common/learn/key-focus.mjs'
+import { FOCUS_CONTRAST, FOCUS_RING_VAR, WORDS_CONTRAST, focusRingColor, keyAnswerable, keyRowVars, keysOnScreen, sliderName } from '../web/app/imports/api/common/learn/key-focus.mjs'
+import { round2KeyMode } from '../web/app/imports/api/common/learn/round2-keyboard.mjs'
+import { keyHint, keyItem } from '../web/app/imports/ui/components/learn/keyRow.mjs'
 import { afterSavePlace } from '../web/app/imports/ui/common/guestRegistration.mjs'
 
 const appRequire = createRequire(new URL('../web/app/package.json', import.meta.url))
@@ -63,30 +65,33 @@ test('K2: the focus ring stands out 3:1 against every era panel of every library
   assert.ok(contrastRatio(THEME_RING, '#ffffff') >= FOCUS_CONTRAST)
 })
 
-test('K2: the keyboard rows draw a 3px ring in the panel\'s ring color, and the panels set it', () => {
-  // the two keyboard rows: the column row and the line or tree row
-  const rows = ['Check', 'Round2'].map((name) => `${name}Keys.jsx`)
-  for (const file of rows) {
-    const src = read(`imports/ui/components/learn/${file}`)
-    assert.match(src, /'&:focus-visible': \{ outline: '3px solid', outlineColor: \(theme\) => `var\(--sb-focus-ring, \$\{theme\.palette\.primary\.main\}\)`, outlineOffset: 2 \}/, file)
-    assert.doesNotMatch(src, /outline: '2px solid', outlineColor: 'primary\.main'/, `${file}: the old 1.3:1 ring is gone`)
-  }
-  assert.equal(FOCUS_RING_VAR, '--sb-focus-ring')
-  assert.match(read('imports/ui/components/learn/BoardKeys.jsx'), /const ring = focusRingColor\(palette\)[\s\S]*\[FOCUS_RING_VAR\]: ring/)
-  assert.match(read('imports/ui/components/learn/CheckBar.jsx'), /const worn = \(p\) => \(\{\n  \[FOCUS_RING_VAR\]: focusRingColor\(p\) \|\| undefined,/)
-})
-
-test('K2: the ring resolves through MUI to the panel variable, the theme ring as its fallback', async () => {
+test('K2: the keyboard rows take every color from the panel: words 4.5:1, edges and the ring 3:1, in every era of every course', () => {
   const { unstable_styleFunctionSx: styleSx } = appRequire('@mui/system')
   const { createTheme } = appRequire('@mui/material/styles')
   const theme = createTheme({ palette: { primary: { main: THEME_RING } } })
-  const css = styleSx({ theme, sx: { '&:focus-visible': { outline: '3px solid', outlineColor: (t) => `var(--sb-focus-ring, ${t.palette.primary.main})`, outlineOffset: 2 } } })
-  assert.deepEqual(css['&:focus-visible'], { outline: '3px solid', outlineColor: `var(--sb-focus-ring, ${THEME_RING})`, outlineOffset: 2 })
-  const dom = new JSDOM('<!doctype html><div id="panel"><button id="chip">AlexNet</button></div>')
-  const panel = dom.window.document.getElementById('panel')
-  panel.style.setProperty('--sb-focus-ring', focusRingColor(ERA_PALETTES.opening))
-  assert.equal(dom.window.getComputedStyle(panel).getPropertyValue('--sb-focus-ring').trim(), ERA_PALETTES.opening.accent)
+  // a style as the page works it out: the panel's own properties, else what the row falls back to
+  const worn = (value, vars) => { const [, name, own] = /^var\((--[\w-]+), (.+)\)$/.exec(value) ?? []; return name ? vars[name] ?? own : value }
+  const palettes = [...Object.values(ERA_PALETTES), ...LIBRARY_COURSES.flatMap((entry) => (entry.script?.eras || []).map((era) => era.palette).filter(Boolean))]
+  for (const p of [...palettes, null]) {
+    const vars = { ...keyRowVars(p), ...(p && { [FOCUS_RING_VAR]: focusRingColor(p) }) }, ground = p?.bg2 ?? '#ffffff'
+    const least = (color, on, ratio, what) => assert.ok(contrastRatio(solid(color, ground), solid(on, ground)) >= ratio, `${what}: ${color} on ${on}, ${ground}`)
+    least(worn(styleSx({ theme, sx: keyHint }).color, vars), ground, WORDS_CONTRAST, 'the keys\' line')
+    for (const on of [true, false]) {
+      const css = styleSx({ theme, sx: keyItem(on) }), fill = worn(css.backgroundColor, vars), ring = css['&:focus-visible']
+      least(worn(css.color, vars), fill, WORDS_CONTRAST, `a chip's words, ${on ? 'placed' : 'waiting'}`)
+      least(worn(css.borderColor, vars), ground, FOCUS_CONTRAST, 'a chip\'s edge')
+      least(worn(ring.outlineColor, vars), ground, FOCUS_CONTRAST, 'the ring')
+      assert.deepEqual([ring.outline, ring.outlineOffset], ['3px solid', 2])
+    }
+  }
 })
+/** A color as it looks on `ground` when it lets some of it through (rgba), as #rrggbb. */
+function solid(color, ground) {
+  if (/^#[0-9a-f]{3}$/i.test(color)) return '#' + [...color.slice(1)].map((c) => c + c).join('')
+  const [r, g, b, a = 1] = (/^rgba?\((.+)\)$/.exec(color)?.[1] ?? '').split(',').map(Number)
+  if (!Number.isFinite(b)) return color
+  return '#' + [r, g, b].map((n, i) => Math.round(n * a + parseInt(ground.slice(1 + i * 2, 3 + i * 2), 16) * (1 - a)).toString(16).padStart(2, '0')).join('')
+}
 
 // ---- K1: the strip's buttons ---------------------------------------------------------------------------------------
 
@@ -117,20 +122,50 @@ test('K4: a held marker\'s slider names it once; a range\'s parts name the part'
   assert.match(src, /aria-label=\{`Move \$\{chip\.label\} along the line/)
 })
 
-test('K5: the keyboard row waits for the stop\'s rest beat', () => {
+test('K5: the keyboard row waits for the stop\'s rest beat', async () => {
   assert.equal(keysOnScreen({ beat: 0, beats: 3, rest: 1 }), false, 'the approach beat: still on the chapter card')
   assert.equal(keysOnScreen({ beat: 1, beats: 3, rest: 1 }), true, 'the rest: the board on screen')
   assert.equal(keysOnScreen({ beat: 2, beats: 3, rest: 1 }), true, 'the follow-through')
   assert.equal(keysOnScreen({ beat: 0, beats: 1 }), true, 'a stop of one beat')
   assert.equal(keysOnScreen(null), true)
+  // the real strip and the real panel, rendered: a row to reach with keys, none without (jsx-render.mjs)
+  const { React, renderToStaticMarkup } = await import('./jsx-render.mjs')
+  const { default: CheckBar } = await import('../web/app/imports/ui/components/learn/CheckBar.jsx')
+  const { default: BoardKeys } = await import('../web/app/imports/ui/components/learn/BoardKeys.jsx')
+  const ROW = /data-(check|round2)-keys=/
+  // one of the course's own boards of each row: columns, a line
+  const models = COURSE.slates.flatMap((slate) => slate.boards || []).map(({ model }) => model).filter(keyAnswerable)
+  const boards = [null, 'axis'].map((mode) => models.find((model) => round2KeyMode(model) === mode))
+  assert.ok(boards.every(Boolean), 'the course has a board of columns and one of a line')
+  for (const board of boards) {
+    const check = { taking: true, board, attempt: { state: 'open', placements: [] }, index: 0, count: 1, qid: board.quiz?.questions?.[0]?.id ?? null, answered: 0, busy: false, check: { onMove: async () => true } }
+    for (const [name, Part] of [['strip', CheckBar], ['panel', BoardKeys]]) {
+      const html = (keys) => renderToStaticMarkup(React.createElement(Part, { check, keys }))
+      assert.match(html(true), ROW, `${name}: the board on screen, its row can be reached`)
+      assert.doesNotMatch(html(false), ROW, `${name}: an approach beat, no row yet`)
+    }
+  }
+  // the player draws a real slate through a real camera and cannot be mounted here: that it hands both the beat's answer
+  // is read from its code
   const player = read('imports/ui/components/learn/CourseSlatePlayer.jsx')
   assert.match(player, /const keysShown = keysOnScreen\(course\.beat\)/)
-  assert.match(player, /<CheckBar [^>]*keys=\{keysShown\} \/>/)
-  assert.match(player, /<BoardKeys [^>]*keys=\{keysShown\} \/>/)
+  for (const part of ['CheckBar', 'BoardKeys']) assert.match(player, new RegExp(`<${part} [^>]*\\bkeys=\\{keysShown\\}`))
   assert.match(read('imports/ui/components/learn/CheckBar.jsx'), /\{keys && !visitor && \(round2KeyMode\(check\.board\) \? <Round2Keys check=\{check\} \/> : <CheckKeys check=\{check\} \/>\)\}/)
   assert.match(read('imports/ui/components/learn/BoardKeys.jsx'), /if \(!keys \|\| !check\?\.taking/)
   const bar = read('imports/ui/components/learn/useCourseBar.jsx')
   assert.match(bar, /const on = \{ beat, beats, id: beatId, rest \}/)
+})
+
+test('the strip asks its question once, whichever way it is handed in: whole over its buttons, or over the open row', async () => {
+  const { React, renderToStaticMarkup } = await import('./jsx-render.mjs')
+  const { default: CheckBar } = await import('../web/app/imports/ui/components/learn/CheckBar.jsx')
+  const board = COURSE.slates.flatMap((slate) => slate.boards || []).map(({ model }) => model).find((model) => keyAnswerable(model) && round2KeyMode(model) === null)
+  const ASKED = 'Which of these came first?'
+  const times = (whole, row) => {
+    const check = { taking: true, board, attempt: { state: 'open', placements: [] }, index: 0, count: 1, qid: board.quiz?.questions?.[0]?.id ?? null, answered: 0, busy: false, question: whole, check: { onMove: async () => true } }
+    return renderToStaticMarkup(React.createElement(CheckBar, { check, question: row })).split(ASKED).length - 1
+  }
+  assert.deepEqual([times(null, ''), times(ASKED, ''), times(null, ASKED), times(ASKED, ASKED)], [0, 1, 1, 1])
 })
 
 // ---- K3, K5, K6 in the presenter (jsdom, the real Camera) --------------------------------------------------------------
@@ -298,8 +333,9 @@ test('K6: the course page reads top to bottom: bar, strip and keyboard row, then
   const at = (needle) => { const i = src.indexOf(needle); assert.ok(i >= 0, needle); return i }
   const stageAt = at('<div ref={hostRef} data-course-stage=""')
   assert.ok(at('<CourseBar bar={course.bar}') < stageAt, 'the course bar (Close, the steps) before the stage')
-  assert.ok(at('{strip && <CheckBar') < stageAt, 'the check strip before the stage')
+  assert.ok(at('{strip && !covered && <CheckBar') < stageAt, 'the check strip before the stage')
   assert.ok(at('<BoardKeys check={taking}') < stageAt, 'the keyboard row before the stage')
+  assert.ok(at('<CheckCard') < stageAt && at('<EndCard') < stageAt, 'a card over the stage before what it covers')
   assert.match(src.slice(stageAt), /^<div ref=\{hostRef\} data-course-stage="" style=\{\{ position: 'absolute', inset: 0, overflow: 'clip', zIndex: 0 \}\} \/>\n    <\/Box>\n  \)\n\}/)
   assert.match(src, /keyAnswered: \(board\) => keyAnswerable\(board\?\.model\)/)
 })

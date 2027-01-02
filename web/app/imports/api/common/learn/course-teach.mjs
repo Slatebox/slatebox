@@ -58,6 +58,9 @@ export function factIdsOf(item) {
   return [item?.factId, ...list(item?.factIds), ...list(item?.chips).map((c) => c?.factId), ...list(item?.pieces).map((p) => p?.factId), ...list(item?.cards).map((c) => c?.factId), ...list(item?.pairs).map((p) => p?.factId)].filter(Boolean)
 }
 
+/** A check's questions with the other questions a later attempt may ask in their place (alternates, optional). */
+const withOthers = (questions) => list(questions).flatMap((q) => [q, ...list(q?.alternates)])
+
 /** Every fact of the course's lessons by id: { fact, lessonId }. */
 export function lessonFacts(path = []) {
   const out = new Map()
@@ -73,10 +76,10 @@ const oneQuestionOf = (step, checks) => step?.question || checks.get(step?.quest
 /** The fact ids a graded question rests on: every check's questions (the path's and the script's) and one-question checks. */
 export function testedFactIds(script, path = []) {
   const ids = new Set()
-  for (const step of list(path)) if (step?.kind === 'check') for (const q of list(step.questions)) factIdsOf(q).forEach((id) => ids.add(id))
+  for (const step of list(path)) if (step?.kind === 'check') for (const q of withOthers(step.questions)) factIdsOf(q).forEach((id) => ids.add(id))
   for (const step of list(script?.steps)) {
     if (step?.kind === 'check' && plain(step.question)) [...factIdsOf(step.question), ...factIdsOf(step)].forEach((id) => ids.add(id))
-    if (step?.kind === 'eraCheck') for (const q of list(step.questions)) factIdsOf(q).forEach((id) => ids.add(id))
+    if (step?.kind === 'eraCheck') for (const q of withOthers(step.questions)) factIdsOf(q).forEach((id) => ids.add(id))
   }
   return ids
 }
@@ -457,7 +460,8 @@ function gradedStops(compiled, { script, path }) {
     const grouped = ids.has(`${b}~q2`)
     const at = qn ? Number(qn.slice(1)) - 1 : 0
     const picked = grouped || questions.length <= 1 ? [{ q: questions[at], index: at }] : questions.map((q, index) => ({ q, index }))
-    out.push({ i, stop, step, questions: picked.filter((p) => plain(p.q)) })
+    // the other questions of a place are held to the gate as the first one is: a later attempt asks them
+    out.push({ i, stop, step, questions: picked.filter((p) => plain(p.q)).flatMap((p) => withOthers([p.q]).map((q) => ({ ...p, q }))) })
   })
   return out
 }

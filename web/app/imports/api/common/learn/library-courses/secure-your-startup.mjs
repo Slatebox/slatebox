@@ -18,6 +18,8 @@
 // Every fact names the page it comes from and `check`, a phrase copied from that page. Plain words, US spelling.
 import { estimateQuestion, slotQuestion, treeQuestion } from './interactions.mjs'
 import { startupScript, FTC_PAGE, CSF_PAPER } from './secure-your-startup.script.mjs'
+import { OTHER_QUESTIONS } from './secure-your-startup.questions.mjs'
+import { withOtherQuestions } from './other-questions.mjs'
 
 const FTC = FTC_PAGE
 const CSWP = CSF_PAPER
@@ -249,7 +251,7 @@ export const SECURE_YOUR_STARTUP = Object.freeze({
     badge: { name: 'Startup security decisions', color: '#2b59c3', criteria: 'Finished every lesson and passed each knowledge check at 80%. Taken again every 12 months.' },
     recertMonths: 12,
   },
-  steps,
+  steps: withOtherQuestions(steps, OTHER_QUESTIONS),
   // the guided player plays this (course v2, camera 2): each lesson's exhibit, the learner's answers, and its check
   script: startupScript(steps),
 })

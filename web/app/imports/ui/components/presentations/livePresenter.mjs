@@ -247,16 +247,22 @@ const CSS = `
 .sbp-timed .sbp-canvas g[data-node-id],.sbp-timed .sbp-canvas [data-source-node-id]{transition:none}
 .sbp-learn{touch-action:none}
 .sbp-learn .sbp-canvas svg{pointer-events:auto}
-.sbp-learn-controls{position:absolute;right:clamp(12px,2vw,28px);bottom:clamp(12px,2.4vh,24px);z-index:4;display:flex;align-items:center;gap:10px;font:600 15px/1 system-ui,sans-serif}
+.sbp-learn-controls{position:absolute;right:clamp(12px,2vw,28px);bottom:clamp(12px,2.4vh,24px);z-index:4;display:flex;align-items:center;justify-content:flex-end;max-width:calc(100% - 24px);gap:10px;font:600 15px/1.1 system-ui,sans-serif}
 .sbp-learn-controls button,.sbp-learn-resume{appearance:none;border:0;border-radius:999px;min-height:44px;min-width:44px;padding:0 20px;font:inherit;cursor:pointer;color:var(--sbp-learn-ink,#fff);background:var(--sbp-learn-chip,rgba(0,0,0,.55));box-shadow:0 1px 2px rgba(0,0,0,.25);transition:background .2s,opacity .2s}
+.sbp-learn-controls button{white-space:nowrap;flex-shrink:0}
+.sbp-learn-controls[data-tight] button{white-space:normal;flex-shrink:1}
 .sbp-learn-controls button:hover{background:var(--sbp-learn-chip-hover,rgba(0,0,0,.72))}
 .sbp-learn-controls button[data-learn-next]{color:var(--sbp-learn-on-accent,#10231c);background:var(--sbp-learn-accent,#f2c14e)}
-.sbp-learn-controls button[aria-disabled="true"]{color:var(--sbp-learn-ink,#fff);background:var(--sbp-learn-chip,rgba(0,0,0,.55));box-shadow:inset 0 0 0 2px var(--sbp-learn-accent,#f2c14e);cursor:not-allowed}
+.sbp-learn-controls button[data-learn-end]{color:var(--sbp-learn-ink,#fff);background:var(--sbp-learn-chip,rgba(0,0,0,.55))}
+.sbp-learn-controls button[aria-disabled="true"]{color:var(--sbp-learn-ink,#fff);background:var(--sbp-learn-chip,rgba(0,0,0,.55));cursor:not-allowed}
 .sbp-learn-controls button[data-learn-back][aria-disabled="true"]{box-shadow:none;opacity:.6}
-.sbp-learn-controls button[hidden]{display:none}
+.sbp-learn-controls button[data-learn-way="held"]{background:none;box-shadow:none;font-weight:500;padding:0 8px;cursor:default}
+.sbp-learn-controls button[data-learn-way="held"]::before{content:"";display:inline-block;width:7px;height:7px;margin-right:9px;border-radius:50%;vertical-align:.08em;background:var(--sbp-learn-accent,#f2c14e)}
+.sbp-learn-controls button[data-learn-way="busy"]{color:var(--sbp-learn-on-accent,#10231c);background:var(--sbp-learn-accent,#f2c14e);cursor:progress}
+.sbp-learn-controls button[hidden],.sbp-learn-where[hidden]{display:none}
 .sbp-learn-controls button[data-learn-skip]{font-weight:500;font-size:14px;padding:0 16px}
 .sbp-learn-controls button:focus-visible,.sbp-learn-resume:focus-visible{outline:3px solid var(--sbp-learn-accent,#f2c14e);outline-offset:3px}
-.sbp-learn-where{font:500 12px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.12em;color:var(--sbp-learn-ink,#fff);background:var(--sbp-learn-chip,rgba(0,0,0,.55));border-radius:999px;padding:9px 12px}
+.sbp-learn-where{font:500 12px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.12em;color:var(--sbp-learn-ink,#fff);background:var(--sbp-learn-chip,rgba(0,0,0,.55));border-radius:999px;padding:9px 12px;white-space:nowrap;flex-shrink:0}
 .sbp-learn-gate{position:absolute;right:clamp(12px,2vw,28px);bottom:calc(clamp(12px,2.4vh,24px) + 58px);z-index:4;max-width:min(360px,80vw);padding:10px 14px;border-radius:12px;font:500 14px/1.35 system-ui,sans-serif;color:var(--sbp-learn-ink,#fff);background:var(--sbp-learn-chip,rgba(0,0,0,.62))}
 .sbp-learn-gate[hidden],.sbp-learn-resume[hidden],.sbp-learn-matte[hidden]{display:none}
 .sbp-learn-matte{position:absolute;z-index:2;pointer-events:none;border-radius:18px;box-shadow:0 0 0 200vmax var(--sbp-learn-matte,#10231c)}
@@ -317,6 +323,9 @@ const unfailing = (sound) => sound && {
  *   paletteOf(step)                      the stop's era palette ({ bg, bg2, ink, accent }): the controls wear it
  *   topFor(step)                         more room the host's chrome takes over the canvas at this stop (px, under the
  *                                        course bar: a knowledge check's strip), so the stop is framed below it
+ *   onEnd()                              what the way on does at the very end (the last stop's last view): Next becomes
+ *                                        Done there and calls it, so it is never a button that does nothing. Without it
+ *                                        Next stays, marked aria-disabled
  *   place(index)                         where stop `index` is as the host's course bar counts it ({ index, count, part,
  *                                        parts }, course-bar.mjs stopPlace): the counter, the spoken place and the pill
  *                                        say the bar's count (the quick run counts a badge check as one stop); default:
@@ -710,7 +719,11 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
   // Learn mode's camera journeys: the beat of the current stop the camera is on (or flying to), and each stop's beats
   // as this screen plays them (a phone plays its rests and push-ins). Present mode has one implicit beat per step.
   let beatAt = 0
-  const beatsAt = (index) => (learning ? playedBeats(deck.steps[index], { phone: size().w < 600 }) : [{ id: 'rest', rest: true }])
+  // Whether this screen is a phone is decided once, as the notes are laid out (the course player says which layout it
+  // took: deck.phone), never by the width now: beatAt is a place in this list, and a phone turned sideways would find its
+  // question's place taken by an approach that frames the wide layout.
+  const phoneBeats = learning && (deck.phone ?? size().w < 600)
+  const beatsAt = (index) => (learning ? playedBeats(deck.steps[index], { phone: phoneBeats }) : [{ id: 'rest', rest: true }])
   /** time: the ms this step has until the next one comes by itself (played by hand: none). */
   async function goTo(index, { instant = false, beat = 'rest', time: has = 0 } = {}) {
     if (!deck.steps[index]) return
@@ -1353,12 +1366,14 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
   const steps = deck.steps
   const count = steps.length
   const win = doc.defaultView || null
-  const { boards: specs = [], attach = null, kitFor = null, onAnswer = null, isMet = null, onExplore = null, paletteOf = null, go = null, topFor = null, keyAnswered = null, place = null } = options
+  const { boards: specs = [], attach = null, kitFor = null, onAnswer = null, isMet = null, onExplore = null, paletteOf = null, go = null, topFor = null, keyAnswered = null, place = null, heldFor = null } = options
   // Where Next, Back and the pill move: this presenter, or the host's own move (a stack of slates, liveDeckStack.mjs,
   // moves between slates, so a Next at a door drills into the next slate)
   const move = typeof go === 'function' ? go : goTo
   // What the presenter knows of each component: answered, passed, tries (the host's setGate and the learner's moves).
   const state = new Map()
+  // Each station's sizes from before (api.fit)
+  const laidOut = new Map()
   let paused = false
   let flying = false
   let gesture = null
@@ -1391,6 +1406,14 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
   // What the learner hears: the stop as it settles, and why Next is held (said again on each press).
   const said = make('div', { class: 'sbp-sr', 'aria-live': 'polite', 'aria-atomic': 'true', 'data-learn-spoken': '' })
   root.append(matte, controls, gateNote, pill, said)
+  // What the controls take of a phone's foot, as drawn (larger text makes them taller): a stop is framed above them.
+  let foot = 0
+  const footWatch = typeof win?.ResizeObserver === 'function' ? new win.ResizeObserver(() => {
+    const was = foot
+    foot = Math.max(0, root.clientHeight - controls.offsetTop + 4)
+    if (foot > 70 && foot !== was && size().w < 600) settle()
+  }) : null
+  footWatch?.observe(controls)
   // The controls wear the stop's era (paletteOf(step): { bg, bg2, ink, accent }): Next and the pill in its accent with
   // the era's ground for their words, Back and the gate's words on its second ground, so they read on any era's slate.
   let worn = ''
@@ -1456,7 +1479,7 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
   // was drawn there and then: a returning learner's saved answers drew every board they had answered in the player's
   // first task.
   const heldCalls = new Map()
-  const HELD_CALLS = Object.freeze(['update', 'setRelease', 'setEarlier'])
+  const HELD_CALLS = Object.freeze(['update', 'setLayout', 'setRelease', 'setEarlier'])
   function heldBoard(id) {
     const handle = { id, pending: true }
     for (const method of HELD_CALLS) {
@@ -1782,6 +1805,30 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
     tabOrder()
   }
 
+  // the very end, where Next is Done (onEnd). Only a press on the button closes, never an arrow key or a swipe, nor the
+  // second click of a double click that Next brought here
+  const onEnd = typeof options.onEnd === 'function' ? options.onEnd : null
+  let ends = false
+  // What the button is at a question whose answer the host knows (api.setWay, answer-way.mjs): quiet words while the
+  // answer is not whole, then Submit, then Next, all in the one spot. Only a press on the button submits, never an arrow
+  // key, a swipe or a tap at the side; and a second press right after one does nothing, so it never skips the result.
+  let way = null
+  let pressedAt = -Infinity
+  const wayAt = (index, b = beat()) => (way && b >= restOf(index) && stopBoards(steps[index]).includes(way.id) ? way : null)
+  const onward = (event) => {
+    const at = wayAt(current())
+    if (at) {
+      const now = Date.now()
+      if (event.detail > 1 || now - pressedAt < 400 || at.state === 'busy') return
+      if (!flying && at.press) { pressedAt = now; at.press(); return }
+      if (!flying && at.state === 'held') { blocked(current()); return }
+    }
+    if (!ends) { next(); return }
+    if (!flying && !(event.detail > 1)) onEnd()
+  }
+  // a key held down on it is one press
+  nextButton.addEventListener('keydown', (event) => { if (event.repeat && (event.key === 'Enter' || event.key === ' ')) event.preventDefault() })
+
   // Next as stop `index` has it: held (Answer to continue) until its gate is met, from the moment the move to it
   // starts, so it never shows open while the camera flies to a stop whose answer is not graded yet.
   function nextFor(index, b = beat()) {
@@ -1792,9 +1839,24 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
     // held at the rest of an unmet gate (and at its follow-through), never on the approach to it
     const held = Boolean(step?.gate) && nextHeld({ beat: b, rest, open: met })
     const last = index >= count - 1 && b >= list.length - 1
-    nextButton.setAttribute('aria-disabled', String(held || last))
-    nextButton.textContent = held ? 'Answer to continue' : LEARN_WORDS.next
-    nextButton.setAttribute('aria-label', held ? `${LEARN_WORDS.next}: ${gateWords(step, state)}` : LEARN_WORDS.next)
+    ends = last && !held && Boolean(onEnd)
+    const onwardWord = ends ? LEARN_WORDS.done : LEARN_WORDS.next
+    const at = wayAt(index, b)
+    // (a stop only flown to yet: what it will ask, in the host's words)
+    const asked = held && !at && typeof heldFor === 'function' ? heldFor(step) : null
+    // nothing to say of it here: the presenter's own words
+    const own = at && at.state !== 'next' ? at : asked
+    if (own) ends = false
+    nextButton.toggleAttribute('data-learn-end', ends)
+    nextButton.setAttribute('aria-disabled', String(own ? own.state === 'held' || own.state === 'busy' : held || (last && !ends)))
+    nextButton.toggleAttribute('aria-busy', false)
+    if (own?.state === 'busy') nextButton.setAttribute('aria-busy', 'true')
+    nextButton.setAttribute('data-learn-way', own ? own.state : held ? 'held' : 'next')
+    const words = own ? own.words : held ? 'Answer to continue' : onwardWord
+    if (nextButton.textContent !== words) nextButton.textContent = words
+    if (own) nextButton.setAttribute('aria-label', own.name)
+    else if (held) nextButton.setAttribute('aria-label', `${LEARN_WORDS.next}: ${gateWords(step, state)}`)
+    else nextButton.setAttribute('aria-label', ends ? LEARN_WORDS.close : LEARN_WORDS.next)
     const chip = skipChip(step, { beat: b, rest })
     skipButton.hidden = chip.hidden
     skipButton.textContent = chip.words
@@ -1811,6 +1873,12 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
     if (first) backButton.setAttribute('tabindex', '-1')
     else backButton.removeAttribute('tabindex')
     where.textContent = whereText(index)
+    // no room for the row: the counter goes first (the bar above says it too), never the button's words
+    where.hidden = false
+    controls.removeAttribute('data-tight')
+    const over = () => [...controls.children].reduce((sum, el) => sum + (el.hidden ? 0 : el.offsetWidth + 10), -10) > controls.clientWidth + 1
+    if (over()) where.hidden = true
+    if (over()) controls.setAttribute('data-tight', '')
     if (met || !gateNote.dataset.shown) gateNote.hidden = true
     pill.hidden = !paused
     pill.textContent = LEARN_WORDS.resume(placeOf(index).index + 1)
@@ -1821,7 +1889,7 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
   // nothing moves under reduced motion).
   function blocked(index) {
     const step = steps[index]
-    const words = gateWords(step, state)
+    const words = wayAt(index)?.why || gateWords(step, state)
     gateNote.textContent = words
     gateNote.dataset.shown = '1'
     gateNote.hidden = false
@@ -1995,9 +2063,9 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
     else if (action === 'skipBack') skipBack()
     else if (action === 'resume') resume()
   }
-  const press = (fn) => (event) => { event.preventDefault?.(); fn() }
+  const press = (fn) => (event) => { event.preventDefault?.(); fn(event) }
   backButton.addEventListener('click', press(back))
-  nextButton.addEventListener('click', press(next))
+  nextButton.addEventListener('click', press(onward))
   skipButton.addEventListener('click', press(skip))
   pill.addEventListener('click', press(resume))
   root.addEventListener('wheel', onWheel, { passive: true, capture: true })
@@ -2022,6 +2090,64 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
     // a follow-through beat keeps clear of the stop's check strip, as its rest does
     if (B && !B.rest && B.box) return boxTarget(B.box, B.move, B.fill, B.after ? steps[index] : null)
     return adjust(base(index), steps[index])
+  }
+  /** The plate a note stands on: the smallest note it lies in (a learner's copy of the board doesn't name it). */
+  function plateUnder(id) {
+    const own = noteBoxes.get(id)
+    if (!own) return null
+    let plate = null
+    for (const [other, box] of noteBoxes) {
+      if (other === id || box.x > own.x || box.y > own.y || box.x + box.width < own.x + own.width || box.y + box.height < own.y + own.height) continue
+      if (!plate || box.width * box.height < plate.area) plate = { id: other, area: box.width * box.height }
+    }
+    return plate?.id ?? null
+  }
+  /** The sizes a station was laid out with, kept before the first change to them. `less`: what fit gives up now. */
+  function laid(spec) {
+    const id = String(spec.id)
+    if (laidOut.has(id)) return laidOut.get(id)
+    const plateId = spec.plate ?? (spec.reveal?.note ? plateUnder(String(spec.reveal.note)) : null)
+    const plate = plateId ? slate.nodes?.one?.(String(plateId)) : null
+    const index = steps.findIndex((one) => stopBoards(one).includes(id))
+    // (an explanation already in: its stop and its frame as they were before it)
+    const told = explained.get(index)
+    const step = told?.step ?? steps[index]
+    if (!plate || !step?.box) return null
+    const note = spec.reveal?.note ? slate.nodes?.one?.(String(spec.reveal.note)) ?? null : null
+    const height = told?.frame ?? plate.options.height
+    // (what stands under the station, the last card's next course, goes with its foot; its stop ends there)
+    const under = spec.under ? slate.nodes?.one?.(String(spec.under)) ?? null : null
+    const had = { index, step, plate, note, height, y: note?.options.y, ends: under ? under.options.y + under.options.height : plate.options.y + height, under, underY: under?.options.y, was: spec.fit || 0, less: spec.fit || 0 }
+    laidOut.set(id, had)
+    return had
+  }
+  /**
+   * A station shorter by the room its board does not use (api.fit): its plate and the boxes its stop frames follow, always
+   * from the sizes they were laid out with. An explanation on it keeps its words, and its frame grows from there (seat).
+   */
+  function lay(had) {
+    const { plate, note, index } = had
+    const less = had.less - had.was
+    const height = had.height - less
+    if (note && Number.isFinite(had.y)) {
+      if (note.options.y !== had.y - less) note.position?.(note.options.x, had.y - less)
+      const at = noteBoxes.get(String(note.options.id))
+      if (at) noteBoxes.set(String(note.options.id), { ...at, y: had.y - less })
+    }
+    const own = noteBoxes.get(String(plate.options.id))
+    if (own) noteBoxes.set(String(plate.options.id), { ...own, height })
+    if (had.under && had.under.options.y !== had.underY - less) had.under.position?.(had.under.options.x, had.underY - less)
+    // (a box that ends elsewhere, a wider view, stays)
+    const sized = (box) => (Math.abs(box.y + box.height - had.ends) <= 2 ? { ...box, height: box.height - less } : box)
+    const { box, narrow, beats } = had.step
+    const step = { ...had.step, box: sized(box), ...(narrow && { narrow: sized(narrow) }), ...(Array.isArray(beats) && { beats: beats.map((one) => (one?.rest && one.box ? { ...one, box: sized(one.box) } : one)) }) }
+    const told = explained.get(index)
+    const slot = told && { ...told.slot, y: had.y - less }
+    const tall = height + (told ? frameGrowth({ slot, drawn: told.drawn }) : 0)
+    if (plate.options.height !== tall) plate.setSize(plate.options.width, tall)
+    steps[index] = step
+    if (told) { explained.set(index, { ...told, step, frame: height, slot }); seat(index) }
+    if (current() === index) pinView(slate, steps[index].box)
   }
   // The stops whose explanation is on the slate (fill): the frame grew with its words (reveal-frame.mjs), and the camera
   // frames all of it, or on a small phone the question and then the explanation. Asked anew for every framing: the room
@@ -2083,7 +2209,7 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
     try { extra = step && typeof topFor === 'function' ? Math.max(0, Number(topFor(step)) || 0) : 0 } catch { extra = 0 }
     // a phone frames a station from far out: the stop fills the screen's width, edge to edge, so its boards read larger
     const phone = size().w < 600
-    return { ...target, roll: 0, ...(phone && { fill: PHONE_FILL }), top: Math.max(target.top ?? 0, top ? top + extra + 12 : 0) }
+    return { ...target, roll: 0, ...(phone && { fill: PHONE_FILL, bottom: Math.max(target.bottom ?? 0, foot) }), top: Math.max(target.top ?? 0, top ? top + extra + 12 : 0) }
   }
 
   /**
@@ -2202,6 +2328,7 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
       heldCalls.clear()
       for (const type of PRIME_EVENTS) root.removeEventListener(type, prime, true)
       reachWatch?.disconnect()
+      footWatch?.disconnect()
       win?.removeEventListener?.('keydown', onKey, true)
       root.removeEventListener('wheel', onWheel, { capture: true })
       root.removeEventListener('pointerdown', onDown, true)
@@ -2235,6 +2362,27 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
       setGate(id, known = {}) {
         state.set(String(id), { ...(state.get(String(id)) || {}), ...known })
         refresh()
+      },
+      /**
+       * What the button at the lower right is at the question on screen (answer-way.mjs wayOf, with `id` its component
+       * and `press` a function): Next as the presenter knows it when null, or at any other stop.
+       */
+      setWay(next) {
+        way = next ? { ...next, id: String(next.id) } : null
+        if (gateNote.dataset.shown) { delete gateNote.dataset.shown; gateNote.hidden = true }
+        refresh()
+      },
+      /** Whether the learner may answer this board now: its stop is on screen and the camera has landed on its question. */
+      takes: (id) => active.has(String(id)) && !flying,
+      /** A component's station drawn `less` shorter than it was compiled: the room its board does not use now. */
+      fit(id, less) {
+        const spec = specs.find((b) => String(b?.id) === String(id))
+        const had = spec && Number.isFinite(less) ? laid(spec) : null
+        if (!had || had.less === less) return false
+        had.less = less
+        lay(had)
+        if (had.index === current()) settle()
+        return true
       },
       refresh,
       /**

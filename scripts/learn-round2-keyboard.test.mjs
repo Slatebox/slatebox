@@ -202,16 +202,8 @@ test('a learner coming back finds the keyboard row reading their saved answer', 
   assert.equal(drawnOf(c.model, { response }).cards.find((card) => card.id === stage.chips[0].id).at, k.at[stage.chips[0].id])
 })
 
-test('wiring: the strip answers a round 2 board by keys; Try again takes the truth off until the new answer is graded', () => {
-  const bar = ui('CheckBar.jsx')
-  assert.match(bar, /round2KeyMode\(check\.board\) \? <Round2Keys check=\{check\} \/> : <CheckKeys check=\{check\} \/>/)
-  const keys = ui('Round2Keys.jsx')
-  assert.match(keys, /check\.check\.onMove\(next, \{ cardId: chip\.id \}\)/, 'the same path a drag takes')
-  assert.match(keys, /role="slider"/)
-  assert.match(keys, /aria-valuetext/)
-  assert.match(keys, /role="status" aria-live="polite"/)
-  const hook = ui('useComponentTaking.js')
-  assert.match(hook, /if \(round2 && releaseRef\.current\?\.truth\) \{\s*setRelease\(null\)\s*handlers\.current\.onRelease\?\.\(null, \[\]\)/)
+// (the strip's own keyboard row, and Try again taking the truth off the board: learn-course-reasons-render.test.mjs, which runs them)
+test('wiring: the course player and the author’s preview take a round 2 board’s truth on and off', () => {
   const player = ui('CourseSlatePlayer.jsx')
   assert.match(player, /else if \(b && !release && isRound2\(b\.model\)\)[\s\S]{0,400}setRelease\?\.\(null\)/)
   assert.match(ui('builder/CoursePreviewPlayer.jsx'), /setRelease\?\.\(release\?\.truth \? \{ truth: release\.truth \} : null\)/)
@@ -230,8 +222,7 @@ test('the presenter leaves the arrow keys to a keyboard row (a toolbar, a slider
 })
 
 test('an ungraded board (a spectrum, a ranking) has no strip, so its keyboard row stands alone', () => {
-  const player = ui('CourseSlatePlayer.jsx')
-  assert.match(player, /\{!strip && spec\?\.model && taking\.taking && <BoardKeys check=\{taking\} top=\{barHeight \+ 12\} palette=\{palette\} keys=\{keysShown\} \/>\}/)
+  // (in the player: scripts/learn-course-keys-question.spec.mjs answers these boards from that row in a browser)
   assert.match(ui('builder/CoursePreviewPlayer.jsx'), /\{!strip && spec\?\.model && taking\.taking && <BoardKeys /)
   const keys = ui('BoardKeys.jsx')
   assert.match(keys, /round2KeyMode\(check\.board\) \? <Round2Keys check=\{check\} \/> : <CheckKeys check=\{check\} \/>/)

@@ -85,6 +85,20 @@ export function askRoom(askBottom, barHeight = 0) {
 }
 
 /**
+ * The room the keyboard's answer row keeps over stop `stepId` ({ stepId, room }): the most it has taken there. It stays
+ * when the focus leaves the row and when the row gets shorter (a chip picked up), so the stop moves once and not at
+ * every press. Pure.
+ */
+export const keysRoomAt = (had, stepId, room) => ({ stepId, room: Math.max(had?.stepId === stepId ? had.room : 0, Math.ceil(Number(room) || 0)) })
+
+/**
+ * All the room the player's chrome takes over stop `stepId` (px, under the course bar): the check strip's and the quick
+ * run's finish line's together, or the guest's ask, or the keyboard's answer row (each kept for one stop, { stepId,
+ * room }), whichever reaches furthest down. Pure.
+ */
+export const roomOverStop = (stepId, { strip = 0, quick = 0, ask = null, keys = null } = {}) => Math.max(strip + quick, ...[ask, keys].map((one) => (one && stepId && one.stepId === stepId ? one.room : 0)))
+
+/**
  * Sign in, back into this course (login-return.mjs loginDestination takes ?course=&step=): the guest's progress comes
  * with them (learn.claimGuest).
  */

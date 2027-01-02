@@ -33,6 +33,7 @@ import { componentAddition, readComponentRequest, SPEC_KINDS } from '../web/app/
 import { applyAddComponent, nextStep } from '../web/app/server/actions/component-add-op.mjs'
 import { getComponent } from '../web/app/server/actions/components-list.mjs'
 import { libraryCollection, matches } from './library-test-stores.mjs'
+import { lookBack } from './learn-look-back.mjs'
 
 const AI = LIBRARY_COURSES.find((entry) => entry.slug === 'ai-2010-2026')
 const AI_ITEM = 'builtin-course-ai-2010-2026'
@@ -484,7 +485,8 @@ test('a check group holds each board’s truth (its key) until the group passes;
   assert.equal(failed.group.passed, false)
   assert.ok(!failed.release?.truth, 'a failed group gets no truth')
   assert.ok(!JSON.stringify(await w.svc.state(ann, { itemId: AI_ITEM })).includes('"alexnet":2012'))
-  // tries again, passes: the truth of every board comes back now, to ann only
+  // looks at the stops again (owner 2026-12-25), tries again, passes: the truth of every board comes back now, to ann only
+  if (PATH_CHECK) await lookBack(w.svc, ann, AI_ITEM, PATH_CHECK)
   await w.svc.respond(ann, { itemId: AI_ITEM, componentId: 'r2-g1', answer: { t: 'values', at: { alexnet: 2012, gans: 2014, alphago: 2016 } } })
   const passed = await w.svc.respond(ann, { itemId: AI_ITEM, componentId: 'r2-g2', answer: { t: 'parents', parent: { 'card-email': 'node-phishing', 'card-text-message': 'node-phishing', 'card-phone-call': 'node-vishing' } } })
   assert.equal(passed.group.passed, true)

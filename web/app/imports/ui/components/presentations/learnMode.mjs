@@ -25,6 +25,8 @@ export const LEARN_WORDS = Object.freeze({
   gatePassed: 'Get the question on the slate right to continue.',
   hint: 'Hint: go Back a step and look again, then try once more.',
   last: 'This is the last step.',
+  done: 'Done',
+  close: 'Done: close the course',
   first: 'This is the first step.',
   resume: (n) => `Back to stop ${n}`,
   paused: (n) => `Exploring. Press Escape, or choose Back to stop ${n}, to return.`,
@@ -197,7 +199,8 @@ const EDITABLE = /^(INPUT|TEXTAREA|SELECT)$/
 /** A chip the learner moves (the engine marks a governed note it may move), or a board's own link button. */
 const MOVABLE = '[data-governed="movable"],[data-board-link]'
 // a toolbar or a slider owns its arrow keys (ARIA): the check strip's keyboard rows (CheckKeys, Round2Keys) answer with them
-const OWN_KEYS = '[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"],[role="combobox"],[role="toolbar"],[role="slider"],[contenteditable="true"]'
+// (a course's card stands over the stage: arrows and Space there are the card's own)
+const OWN_KEYS = '[data-course-card],[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"],[role="combobox"],[role="toolbar"],[role="slider"],[contenteditable="true"]'
 
 /**
  * What a key does in learn mode: 'next', 'back', 'skip' (Shift+ArrowRight), 'skipBack' (Shift+ArrowLeft), 'resume' or

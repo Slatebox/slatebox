@@ -15,7 +15,8 @@ import { compileCourse } from '../web/app/imports/api/common/learn/course-compil
 import {
   checkAsk, courseSignInPath, firstCheckIndex, GUEST_ASK_WORDS, GUEST_BAR_WORDS, guestChoiceKey, isBadgeCheckStop, startAsk,
 } from '../web/app/imports/api/common/learn/course-start.mjs'
-import { askedStart, claimAction, courseSignupPath } from '../web/app/imports/api/common/learn/course-play.mjs'
+import { endCard } from '../web/app/imports/api/common/learn/course-cards.mjs'
+import { askedStart, courseSignupPath } from '../web/app/imports/api/common/learn/course-play.mjs'
 import { GUEST_ACTION, GUEST_LINE, myCoursesView } from '../web/app/imports/api/common/learn/my-courses.mjs'
 import { loginDestination } from '../web/app/imports/api/common/login-return.mjs'
 import { seedCoursePack } from '../web/app/server/learn/course-pack.mjs'
@@ -101,7 +102,7 @@ test('the page: no ask before enrolling; the player draws the ask beside the che
   assert.match(page, /const decision = started \? 'play' : startAsk\(\{ account \}\)/, 'a visitor turning guest as they enroll does not restart it')
   const player = app('imports/ui/components/learn/CourseSlatePlayer.jsx')
   assert.match(player, /const guestAsk = checkAsk\(\{ account, chose: choseGuest, stop, path: state\.course\?\.path, recalling \}\) === 'ask'/)
-  assert.match(player, /\{guestAsk && mounted && \(\s*<GuestStartAsk [^\n]*signInTo=\{courseSignInPath\(slug, stop\?\.id\)\} createTo=\{courseSignupPath\(slug, stop\?\.id\)\} onGuest=\{onGuest\}/)
+  assert.match(player, /\{guestAsk && mounted && !covered && \(\s*<GuestStartAsk [^\n]*signInTo=\{courseSignInPath\(slug, stop\?\.id\)\} createTo=\{courseSignupPath\(slug, stop\?\.id\)\} onGuest=\{onGuest\}/)
   // (the bar's lines come from course-bar-lines.mjs, which the server's first stop reads too: scripts/course-bar-lines.test.mjs)
   assert.match(player, /guest=\{guestAsk && mounted && phoneWindow \? null : barLines\.guest\}/, 'the guest line (stepping aside on a phone while the one-row ask says it)')
   assert.match(player, /courseBarLines\(\{\n\s*line: course\.bar\.line, slug, stopId: stop\?\.id, guest: guestLineShown\(\{ account, recalling \}\),/)
@@ -169,7 +170,7 @@ test('sign in (or sign up) from the ask comes back to the same stop, with the gu
   // signed in now: never asked
   assert.equal(checkAsk({ account: 'member', stop: check, path: mine.course?.path }), 'play')
   // a guest who passes is still asked to make an account to claim the badge
-  assert.equal(claimAction({ guest: true, progress: { complete: true } }).signup, true)
+  assert.equal(endCard({ guest: true, progress: { complete: true } }).state, 'account')
 })
 
 test('My courses says the same to a guest: saved in this browser only, create a free account', () => {

@@ -67,7 +67,7 @@ test('Continue: the courses in progress, newest activity first, each resuming in
   // the page draws them with the home page's own "Continue where you left off" cards
   const cards = continueEntries(rows, { limit: 50 })
   assert.deepEqual(cards.map((c) => c.slug), ['ai-2010-2026', 'old-course'])
-  assert.equal(cards[0].step, 'Step 5 of 20')
+  assert.equal(cards[0].step, 'Stop 5 of 20')
 })
 
 test('Completed: the certificate (the newest not revoked), its /verify address, when it lapses, and Retake', () => {

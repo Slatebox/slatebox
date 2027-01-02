@@ -5,17 +5,10 @@
 // onMove → learn.answer), so the canvas redraws the chip where it went. Rules: check-keyboard.mjs.
 import React from 'react'
 import Box from '@mui/material/Box'
+import { useRowFocus } from './useRowFocus.mjs'
+import { againWord } from '../../../api/common/learn/assessment.mjs'
 import { KEYBOARD_WORDS as W, drawnAfterKeyboard, keyboardStage, rovingIndex } from '../../../api/common/learn/check-keyboard.mjs'
-
-// Hidden from sight (never from a screen reader) until something inside has focus.
-const tucked = { position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', clipPath: 'inset(50%)', whiteSpace: 'nowrap' }
-const item = (on) => ({
-  font: 'inherit', fontSize: 13, lineHeight: '20px', px: 1, py: 0.25, borderRadius: 1, cursor: 'pointer',
-  border: '1px solid', borderColor: on ? 'primary.main' : 'rgba(0,0,0,0.23)', bgcolor: on ? 'rgba(45,108,223,0.10)' : '#fff', color: 'text.primary',
-  // the ring stands out 3:1 against the ground it is drawn on: the era's panel sets its color (key-focus.mjs
-  // focusRingColor, the --sb-focus-ring property), else the theme's own (a white strip)
-  '&:focus-visible': { outline: '3px solid', outlineColor: (theme) => `var(--sb-focus-ring, ${theme.palette.primary.main})`, outlineOffset: 2 },
-})
+import { KEY_GAP, keyHint, keyItem as item, keySaid, tucked } from './keyRow.mjs'
 
 export default function CheckKeys({ check }) {
   const { board, attempt, qid, busy } = check
@@ -24,31 +17,36 @@ export default function CheckKeys({ check }) {
   const [chipAt, setChipAt] = React.useState(0)
   const [laneAt, setLaneAt] = React.useState(0)
   const [said, setSaid] = React.useState('')
-  const refs = React.useRef([])
-  const focusNext = React.useRef(false)
+  const [refused, setRefused] = React.useState('') // why the last key did nothing
+  const { buttons, focusAt, row } = useRowFocus(qid)
 
   // another question: nothing is picked up
-  React.useEffect(() => { setPicked(null); setChipAt(0) }, [qid])
-  React.useEffect(() => {
-    if (!focusNext.current) return
-    focusNext.current = false
-    refs.current[picked ? laneAt : chipAt]?.focus()
-  })
+  React.useEffect(() => { setPicked(null); setChipAt(0); setRefused('') }, [qid])
+  // the last answer is checked: nothing to wait for any more (and nothing said again)
+  React.useEffect(() => { if (!busy && refused === W.busy) { setRefused(''); setSaid('') } }, [busy, refused])
   if (!stage || !stage.chips.length || !check.check?.onMove) return null
 
   const chips = stage.chips
   const lanes = stage.lanes
   const chip = chips.find((c) => c.id === picked) ?? null
   const at = Math.min(chipAt, chips.length - 1)
-  const move = (index) => { focusNext.current = true; return index }
+  const say = (words) => { setRefused(''); setSaid(words) }
+  // busy: the last answer is being checked. The buttons stay focusable (a disabled button drops the keyboard user's focus).
+  const open = () => {
+    const words = busy ? W.busy : attempt?.state !== 'open' && !check.retry ? (check.refusal || W.submitted(againWord(check.assessment, attempt?.correct))) : ''
+    setRefused(words)
+    return !words
+  }
 
-  // busy: the last answer is saving. The buttons stay focusable (a disabled button drops the keyboard user's focus).
   async function place(lane) {
-    if (busy) return
-    if (attempt?.state !== 'open' && !check.retry) { setSaid(W.submitted); setPicked(null); return }
+    if (!open()) {
+      // graded while the chip was held: nothing to choose a column for any more
+      if (!busy) { setPicked(null); focusAt(at) }
+      return
+    }
     const drawn = drawnAfterKeyboard(board, { placements: attempt.placements ?? [], qid: stage.qid, cardId: chip.id, laneId: lane.id })
     setPicked(null)
-    focusNext.current = true
+    focusAt(at)
     if (!drawn) return
     const ok = await check.check.onMove(drawn)
     if (ok !== false) setSaid(W.placed(chip, lane))
@@ -58,25 +56,28 @@ export default function CheckKeys({ check }) {
     const next = rovingIndex(index, event.key, chips.length)
     if (next !== null) {
       event.preventDefault()
-      setChipAt(move(next))
-      setSaid(W.chip(chips[next]))
+      setChipAt(next)
+      focusAt(next)
+      say(W.chip(chips[next]))
     } else if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault()
-      if (busy) return
-      if (attempt?.state !== 'open' && !check.retry) { setSaid(W.submitted); return }
+      if (!open()) return
       const target = chips[index]
+      const lane = Math.max(0, lanes.findIndex(({ id }) => id === target.laneId))
       setChipAt(index)
       setPicked(target.id)
-      setLaneAt(move(Math.max(0, lanes.findIndex((lane) => lane.id === target.laneId))))
-      setSaid(W.picked(target))
+      setLaneAt(lane)
+      focusAt(lane)
+      say(W.picked(target))
     }
   }
   function onLaneKey(event, index) {
     const next = rovingIndex(index, event.key, lanes.length)
     if (next !== null) {
       event.preventDefault()
-      setLaneAt(move(next))
-      setSaid(W.lane(lanes[next]))
+      setLaneAt(next)
+      focusAt(next)
+      say(W.lane(lanes[next]))
     } else if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault()
       place(lanes[index])
@@ -84,37 +85,39 @@ export default function CheckKeys({ check }) {
       event.preventDefault()
       event.stopPropagation()
       setPicked(null)
-      focusNext.current = true
-      setSaid(W.cancelled(chip))
+      focusAt(at)
+      say(W.cancelled(chip))
     }
   }
 
   return (
-    <Box data-check-keys={picked ? 'lanes' : 'chips'} sx={{ flexBasis: '100%', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.5, px: 0.5, pb: 0.25, '&:not(:focus-within)': tucked }}>
-      <Box component="span" id="check-keys-hint" sx={{ fontSize: 12, color: 'text.secondary', flexBasis: '100%' }}>{W.hint}</Box>
-      {chip ? (
-        <Box role="toolbar" aria-label={`Columns for ${chip.label}`} aria-describedby="check-keys-hint" sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
-          {lanes.map((lane, index) => (
-            <Box component="button" type="button" key={lane.id} ref={(el) => { refs.current[index] = el }} tabIndex={index === laneAt ? 0 : -1}
-              aria-disabled={busy || undefined} data-check-key-lane={lane.id} sx={item(lane.id === chip.laneId)}
-              onKeyDown={(event) => onLaneKey(event, index)} onClick={() => place(lane)} onFocus={() => setLaneAt(index)}>
-              {lane.label}
-            </Box>
-          ))}
-        </Box>
-      ) : (
-        <Box role="toolbar" aria-label="Answer chips" aria-describedby="check-keys-hint" sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
-          {chips.map((c, index) => (
-            <Box component="button" type="button" key={c.id} ref={(el) => { refs.current[index] = el }} tabIndex={index === at ? 0 : -1}
-              aria-disabled={busy || undefined} aria-label={W.chip(c)} data-check-key-chip={c.id} sx={item(c.placed)}
-              onKeyDown={(event) => onChipKey(event, index)} onFocus={() => setChipAt(index)}
-              onClick={() => onChipKey({ key: 'Enter', preventDefault: () => {} }, index)}>
-              {c.label}
-            </Box>
-          ))}
-        </Box>
-      )}
-      <Box component="span" role="status" aria-live="polite" data-check-keys-said="" sx={tucked}>{said}</Box>
-    </Box>
+    <>
+      <Box {...row} data-check-keys={picked ? 'lanes' : 'chips'} sx={{ flexBasis: '100%', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: KEY_GAP, px: 0.5, pb: 0.25, '&:not(:focus-within)': tucked }}>
+        <Box component="span" id="check-keys-hint" sx={keyHint}>{W.hint}</Box>
+        {chip ? (
+          <Box role="toolbar" aria-label={`Columns for ${chip.label}`} aria-describedby="check-keys-hint" sx={{ display: 'flex', flexWrap: 'wrap', gap: KEY_GAP }}>
+            {lanes.map((lane, index) => (
+              <Box component="button" type="button" key={lane.id} ref={(el) => { buttons.current[index] = el }} tabIndex={index === laneAt ? 0 : -1}
+                aria-disabled={busy || undefined} data-check-key-lane={lane.id} sx={item(lane.id === chip.laneId)}
+                onKeyDown={(event) => onLaneKey(event, index)} onClick={() => place(lane)} onFocus={() => setLaneAt(index)}>
+                {lane.label}
+              </Box>
+            ))}
+          </Box>
+        ) : (
+          <Box role="toolbar" aria-label="Answer chips" aria-describedby="check-keys-hint" sx={{ display: 'flex', flexWrap: 'wrap', gap: KEY_GAP }}>
+            {chips.map((c, index) => (
+              <Box component="button" type="button" key={c.id} ref={(el) => { buttons.current[index] = el }} tabIndex={index === at ? 0 : -1}
+                aria-disabled={busy || undefined} aria-label={W.chip(c)} data-check-key-chip={c.id} sx={item(c.placed)}
+                onKeyDown={(event) => onChipKey(event, index)} onFocus={() => setChipAt(index)}
+                onClick={() => onChipKey({ key: 'Enter', preventDefault: () => {} }, index)}>
+                {c.label}
+              </Box>
+            ))}
+          </Box>
+        )}
+      </Box>
+      <Box component="span" role="status" aria-live="polite" data-check-keys-said="" sx={keySaid(refused)}>{refused || said}</Box>
+    </>
   )
 }

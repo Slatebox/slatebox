@@ -343,6 +343,56 @@ test('a stop reached by a flight that a change of size cut short takes answers, 
   } finally { globalThis.requestAnimationFrame = before.raf; globalThis.cancelAnimationFrame = before.caf }
 })
 
+// The place in a stop is an index into the moves this screen plays, and a phone plays fewer of them. Turned sideways, a
+// phone (844 wide) counted as a wide screen: the question's index then named its approach, a place in the wide layout,
+// and the question was off the screen (7 of 10 questions walked in a browser, 2026-12-24).
+test('turning the phone keeps the learner at the question: on screen, still held, and Back goes where it went before', async () => {
+  const phoneDeck = { ...phoneTour(TOUR, Object.assign({}, ...SLATE.boards.map((b) => b.phone?.stops || {}))) }
+  const turn = (s, w, h) => {
+    const host = s.win.document.getElementById('host')
+    Object.defineProperty(host, 'clientWidth', { value: w, configurable: true })
+    Object.defineProperty(host, 'clientHeight', { value: h, configurable: true })
+    s.player.resize()
+    return wait()
+  }
+  const held = (s) => s.q('[data-learn-next]').getAttribute('aria-disabled')
+  const approached = phoneDeck.steps.filter((step) => step.phone && step.gate && !step.gate.soft && playedBeats(step).length > playedBeats(step, { phone: true }).length)
+  assert.ok(approached.length > 1, 'questions with an approach only a wide screen plays')
+  for (const { id } of approached) {
+    // held upright, then turned sideways, and back
+    const s = await stage({ size: { w: 390, h: 844 }, tour: phoneDeck })
+    await s.player.goTo(at(id), { instant: true })
+    const upright = s.views.at(-1)
+    await turn(s, 844, 390)
+    const fresh = await stage({ size: { w: 844, h: 390 }, tour: { ...phoneDeck, phone: true } })
+    await fresh.player.goTo(at(id), { instant: true })
+    assert.deepEqual(s.views.at(-1), fresh.views.at(-1), `${id}: turned sideways, the question is framed as if opened there`)
+    assert.equal(held(s), 'true', `${id}: still held`)
+    await s.player.next()
+    assert.deepEqual([s.player.index(), s.player.beat()], [at(id), 0], `${id}: Next waits for the answer`)
+    await turn(s, 390, 844)
+    assert.deepEqual(s.views.at(-1), upright, `${id}: turned back, as before`)
+    await turn(s, 844, 390)
+    await s.player.back()
+    assert.equal(s.player.index(), at(id) - 1, `${id}: Back is the stop before, not a place of the wide layout`)
+    // a course opened sideways keeps the wide layout, and its question, when the phone is turned upright
+    const w = await stage({ size: { w: 844, h: 390 } })
+    await w.player.goTo(at(id), { instant: true })
+    const rest = w.player.beat()
+    assert.ok(rest > 0, `${id}: its approach comes first`)
+    await turn(w, 390, 844)
+    await w.player.next()
+    assert.deepEqual([w.player.index(), w.player.beat(), held(w)], [at(id), rest, 'true'], `${id}: opened sideways, turned upright: Next still waits`)
+    for (const one of [s, fresh, w]) one.player.destroy()
+  }
+  // a course of several slates mounts each as it is reached: one reached after the turn plays the phone's moves too
+  const later = await stage({ size: { w: 844, h: 390 }, tour: { ...phoneDeck, phone: true } })
+  await later.player.goTo(at(approached[0].id), { instant: true, beat: 'first' })
+  assert.equal(later.steps.at(-1).beats, playedBeats(phoneDeck.steps[at(approached[0].id)], { phone: true }).length)
+  const player = readFileSync(new URL('../web/app/imports/ui/components/learn/CourseSlatePlayer.jsx', import.meta.url), 'utf8')
+  assert.match(player, /const deck = \{ \.\.\.tour, phone,/, 'the player says which layout it laid out')
+})
+
 // c18/c19 walks (PROD v2.13.6, 2026-12-06): at 1440 the first Next on a course's ~overview seemed ignored: it plays the
 // overview's pull back over the whole course (a camera move of the same stop) and the counter, which named only the
 // stop, still read "1 / 80". Now the counter names the move too ("Stop 1 of 80 · view 2 of 2"), so no press that moves the camera reads as ignored.

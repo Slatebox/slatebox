@@ -38,7 +38,7 @@ test('the owner\'s stop: AI literacy at work teaches the four dates of the Act b
   // without those notes the course is what the owner played: the timeline asks four dates the slate never showed
   const bare = { ...out, slates: out.slates.map((s) => ({ ...s, nodes: s.nodes.filter((n) => !n.id.startsWith('x-when-it-applies__fact')) })) }
   const problems = gate(e, bare).problems.filter((p) => p.stopId === 'c-check-article-4~q2')
-  assert.equal(problems.length, 1)
+  assert.equal(problems.length, 3, 'the question the owner saw, and the two that later attempts ask in its place')
   assert.equal(problems[0].stop, 13)
   // all four of its facts untaught (a source card's "Jul 2024" date is the only month shown), two months never shown
   assert.deepEqual(problems[0].missing.filter((m) => m.kind === 'fact').map((m) => m.id).sort(), ['lit-f5', 'lit-f6', 'lit-f7', 'lit-f8'])
@@ -121,7 +121,7 @@ test('a match names each pair\'s fact: the room draws it and the gate checks it 
   const room = keyFactsByExhibit(git.script, git.steps).get('x-tracking-changes')
   assert.ok(room.includes('git status shows the status of a repository.'), 'the lesson room draws the pair\'s fact')
   const bare = gate(git, without(compiled(git), 'git status shows the status')).problems.filter((p) => p.stopId === 'c-check-tracking-changes')
-  assert.equal(bare.length, 1, 'without it on the slate, the match fails the gate')
+  assert.equal(bare.length, 3, 'without it on the slate, the match fails the gate, and so do the two that later attempts ask')
   assert.deepEqual(bare[0].missing.filter((m) => m.kind === 'fact').map((m) => m.id), ['track-f5'])
   // Secure your startup: SPF and DKIM were a coin flip (only DMARC drawn); each pair names its own fact now
   const startup = entryOf('secure-your-startup')

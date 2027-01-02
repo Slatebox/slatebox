@@ -18,6 +18,8 @@
 // plain words and US spelling otherwise.
 import { estimateQuestion, placeQuestion, treeQuestion, ym } from './interactions.mjs'
 import { aiLiteracyScript, ACT } from './ai-literacy-at-work.script.mjs'
+import { OTHER_QUESTIONS } from './ai-literacy-at-work.questions.mjs'
+import { withOtherQuestions } from './other-questions.mjs'
 
 const art = (n) => `${ACT}#art_${n}`
 const ANNEX_III = `${ACT}#anx_III`
@@ -222,7 +224,7 @@ export const AI_LITERACY_AT_WORK = Object.freeze({
     badge: { name: 'AI literacy at work', color: '#2b6cb0', criteria: 'Finished every lesson and passed each knowledge check at 80%. Taken again every 12 months.' },
     recertMonths: 12,
   },
-  steps,
+  steps: withOtherQuestions(steps, OTHER_QUESTIONS),
   // the guided player plays this (course v2, camera 2): each lesson's exhibit, the learner's answers, and its check
   script: aiLiteracyScript(steps),
 })

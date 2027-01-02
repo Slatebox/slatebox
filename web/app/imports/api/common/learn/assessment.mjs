@@ -150,7 +150,7 @@ export function retryClock(retryAt, locale = undefined) {
  * What a badge check's strip says about its attempts (CheckBar's second line), from the server's window (assessmentView)
  * and the group just graded ({ percent, passed }, when it was). Words for a person, never a count of right pieces:
  *   before any try   "Badge check: no hints, 3 attempts, pass mark 80%."
- *   mid-attempt      "Badge check · attempt 2 of 3 · pass mark 80%."
+ *   mid-attempt      "Badge check: attempt 2 of 3, pass mark 80%."
  *   just failed      "Not passed: 50%. You need 80%. 2 attempts left. Review the lessons, then start attempt 2."
  *   cool-off         "Not passed: 50%. You have used all 3 attempts. Your next attempt opens in 23 hours (Dec 9, 11:05 AM)."
  *   passed           "Passed: 90%. The badge counts this check."
@@ -169,10 +169,26 @@ export function assessmentWords(shown, { graded = null, now = Date.now(), clock 
   }
   if (graded) return `${score}${plural(view.left, 'attempt')} left. Review the lessons, then start attempt ${view.used + 1}.`
   if (!view.used) return `Badge check: no hints, ${plural(view.of, 'attempt')}, ${mark}.`
-  return `Badge check · attempt ${view.used + 1} of ${view.of} · ${mark}.`
+  return `Badge check: attempt ${view.used + 1} of ${view.of}, ${mark}.`
 }
 
-/** The strip's button that opens the next attempt after a failed one (a check group starts again from nothing). */
+/** The button that opens an answered question again: a badge check not graded yet lets the answer be changed. */
+export const againWord = (assessment, correct = null) => (assessment && correct == null ? 'Change answer' : 'Try again')
+
+/**
+ * A badge check's attempt as graded whole: its check group's score once every board is answered, or an era check board's
+ * own once submitted. → { percent, passed } or null while nothing is graded.
+ */
+export function assessmentVerdict(attempt) {
+  if (attempt?.state !== 'submitted') return null
+  // (a passed group read back from the server says only that it passed, and its score: never this one question's own)
+  const g = attempt.group
+  if ((g?.complete || g?.passed === true) && Number.isFinite(g.percent)) return { percent: g.percent, passed: g.passed === true }
+  if (Number.isFinite(attempt.score) && Number.isFinite(attempt.max) && attempt.max > 0) return { percent: Math.round((attempt.score / attempt.max) * 100), passed: attempt.correct === true }
+  return null
+}
+
+/** The button that opens the next attempt after a failed one (a check group starts again from nothing). */
 export const nextAttemptWord = (view) => `Start attempt ${(view?.used ?? 0) + 1}`
 
 // ---- practice hints --------------------------------------------------------------------------------------------
@@ -184,7 +200,7 @@ export const nextAttemptWord = (view) => `Start attempt ${(view?.used ?? 0) + 1}
 export const DEFAULT_NUDGES = Object.freeze({
   single: 'Rule out the answers you are sure are wrong, then choose between the rest.',
   truefalse: 'Read the statement word by word: one word can make it false.',
-  multi: 'More than one answer may fit. Judge each chip on its own.',
+  multi: 'More than one answer may fit. Judge each answer on its own.',
   order: 'Place the one you are surest of first, then fit the others around it.',
   match: 'Start with the pair you are surest of; fewer choices are left for the rest.',
   values: 'Place the moment you are surest of first, then put the others before or after it.',
@@ -202,7 +218,8 @@ export const hintLevel = (wrongs) => Math.max(0, Math.min(3, Math.floor(Number(w
  * The hint a practice question shows after `wrongs` wrong tries:
  *   1  a nudge: the author's hint, else DEFAULT_NUDGES for how it is answered
  *   2  the stop that taught it: "Review “<title>”: it covers this."
- *   3  which of the learner's pieces are right (showRight: the board draws its rings)
+ *   3  which of the learner's pieces are right (showRight: the board draws its rings); one answer to choose has no
+ *      right piece to show while it is wrong, so the second hint stays
  * Review (review: the teaching stop's id) is offered from the first wrong try. → { level, text, review, showRight }
  * or null before the first wrong try. `teaching` is { stopId, title } (teachingStop), or null.
  */
@@ -213,7 +230,8 @@ export function practiceHint({ wrongs = 0, hint = null, shape = 'any', teaching 
   // Review (fly to the stop that taught it, and back) is offered from the first wrong try; the second names that stop
   const review = teaching?.stopId || null
   if (level === 1) return { level, text: `Hint: ${nudge}`, review, showRight: false }
-  if (level === 2) return { level, text: review ? `Hint: review “${teaching.title || 'the lesson'}”: it covers this.` : `Hint: ${nudge}`, review, showRight: false }
+  if (shape === 'multi' && level === 3) return { level, text: 'Hint: the answers marked “Right” are right. Change the others.', review, showRight: true }
+  if (level === 2 || shape === 'single' || shape === 'truefalse') return { level, text: review ? `Hint: review “${teaching.title || 'the lesson'}”: it covers this.` : `Hint: ${nudge}`, review, showRight: level === 3 }
   return { level, text: 'Hint: the pieces ringed green are right. Move the others.', review, showRight: true }
 }
 
@@ -262,7 +280,7 @@ export function teachingStep(steps = [], stepId) {
 // ---- assessments, shuffled ---------------------------------------------------------------------------------------
 
 /** A small seeded random (mulberry32), so an attempt's order is the same on every redraw. */
-function seeded(seed) {
+export function seeded(seed) {
   let h = 2166136261
   for (const ch of String(seed)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619)
   let a = h >>> 0
@@ -299,9 +317,9 @@ export function shuffledForAttempt(model, seed) {
 /**
  * The badge's criteria as the credential states them (OB 3.0 achievement.criteria.narrative): the author's own
  * criteria, then the rules every check was held to, so anyone reading the badge can see what it took. `checks` are the
- * certificate's checks ({ title, passMark, attempts, coolOffHours }).
+ * certificate's checks ({ title, passMark, attempts, coolOffHours }); `said` what is told between attempts (certificates.mjs).
  */
-export function assessmentNarrative({ criteria = '', checks = [] } = {}) {
+export function assessmentNarrative({ criteria = '', checks = [], said = 'Badge checks give no hints and say only the score until they are passed.' } = {}) {
   const own = String(criteria || '').trim() || 'Finished every required step of the course and passed its knowledge checks.'
   const list = (Array.isArray(checks) ? checks : []).filter(Boolean)
   if (!list.length) return own
@@ -311,7 +329,7 @@ export function assessmentNarrative({ criteria = '', checks = [] } = {}) {
   const markText = marks.length === 1 ? `${marks[0]}% or more` : 'its pass mark or more'
   const rules = [
     `Each of the ${plural(list.length, 'knowledge check')} was passed at ${markText}, graded on the server.`,
-    'Badge checks give no hints and say only the score until they are passed.',
+    said,
     tries.length === 1 && waits.length === 1 ? `At most ${plural(tries[0], 'attempt')}, then a ${waits[0]}-hour wait before the next attempts.` : 'Attempts are limited, with a wait after the last one.',
     'Taken by the holder, never by an agent. Every attempt is kept on the server.',
   ]

@@ -12,6 +12,8 @@
 // engineering. Every graded truth names its fact.
 import { estimateQuestion, slotQuestion, treeQuestion } from './interactions.mjs'
 import { securityScript } from './security-awareness.script.mjs'
+import { OTHER_QUESTIONS } from './security-awareness.questions.mjs'
+import { withOtherQuestions } from './other-questions.mjs'
 
 const CISA = 'https://www.cisa.gov/'
 const PHISH = CISA + 'secure-our-world/recognize-and-report-phishing'
@@ -210,7 +212,7 @@ export const SECURITY_AWARENESS = Object.freeze({
     badge: { name: 'Security awareness', color: '#0f7b6c', criteria: 'Finished every lesson and passed each knowledge check. Taken again every 12 months.' },
     recertMonths: 12,
   },
-  steps,
+  steps: withOtherQuestions(steps, OTHER_QUESTIONS),
   // the guided player plays this (course v2): each lesson's exhibit, the learner's answers, and its check
   script: securityScript(steps),
 })

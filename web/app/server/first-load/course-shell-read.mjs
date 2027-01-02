@@ -12,19 +12,18 @@ import { asUnanswered } from '../learn/check-copy.mjs'
 import { isCourseSlate } from '../learn/course-mark.mjs'
 import { scriptFromCourse } from '../../imports/api/common/learn/course-script.mjs'
 import { courseSlateBoards } from '../methods/presentationStepSlateRead.mjs'
+import { DRAWN_NOTE_PATHS } from './canvas-shell-board.mjs'
 import { courseShellStart, courseShellView } from './course-shell.mjs'
 
 /** The item fields read on every page view (an indexed read by slug). */
 export const SHELL_ITEM_FIELDS = Object.freeze({ _id: 1, slug: 1, kind: 1, status: 1, title: 1, publishedVersion: 1, 'course.reports.hiddenAt': 1,
   // whether search engines may list it, and where (public-catalog.mjs isIndexable)
   origin: 1, 'course.visibility': 1, 'course.indexable': 1, 'course.reports.open': 1 })
-/** The course slate fields the first stop is drawn from: the notes as the shell draws them, the boards, the ground. */
+/** The course slate fields the first stop is drawn from: the notes as the shell draws them (the one list of
+ *  canvas-shell-board.mjs, whose drawing it is), the boards, the ground. */
 export const SHELL_SLATE_FIELDS = Object.freeze(Object.fromEntries([
   'shareId', 'options.containerStyle.backgroundColor', 'options.learn', 'options.workshopOrigin', 'creative.learn', 'creative.model', 'creative.cards', 'boards',
-  ...['id', 'x', 'y', 'xPos', 'yPos', 'width', 'height', 'text', 'shape', 'shapeHint', 'vectorPath', 'backgroundColor', 'borderColor',
-    'borderWidth', 'borderStyle', 'fontColor', 'foregroundColor', 'fontSize', 'fontFamily', 'fontWeight', 'fontStyle', 'textXAlign',
-    'textYAlign', 'lineHeight', 'rotate', 'opacity', 'image', 'isComment', 'hidden', 'groupId', 'filters.vect', 'styleRole'].map((f) => `nodes.options.${f}`),
-  'nodes.relationships.associations',
+  ...DRAWN_NOTE_PATHS,
 ].map((path) => [path, 1])))
 
 /** How long a version's reads and a stop's view are kept (ms), and how many of each. */

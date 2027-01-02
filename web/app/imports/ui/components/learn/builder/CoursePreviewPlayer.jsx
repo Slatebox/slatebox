@@ -16,7 +16,10 @@ import { previewRootKey, previewSlate, previewSlateOf } from '../../../../api/co
 import { BUILDER_WORDS } from '../../../../api/common/learn/course-builder-ui.mjs'
 import { mountPresentation } from '../../presentations/liveDeckStack.mjs'
 import CourseBar from '../CourseBar'
-import CheckBar from '../CheckBar'
+import CheckBar, { HIDDEN } from '../CheckBar'
+import { answerLayout, answerStage, fitStations } from '../../../../api/common/learn/answer-view.mjs'
+import { missingWords, unansweredStop, wayOf } from '../../../../api/common/learn/answer-way.mjs'
+import { answerBoards } from '../answerBoards.mjs'
 import BoardKeys from '../BoardKeys'
 import useCourseBar from '../useCourseBar'
 import useComponentTaking from '../useComponentTaking'
@@ -39,6 +42,7 @@ export default function CoursePreviewPlayer({ preview, onTry, onLeave }) {
   const rootKey = previewRootKey(course)
   const hostRef = useRef(null)
   const presenter = useRef(null)
+  const answers = useRef(null)
   const [mounted, setMounted] = useState(null)
   const [failed, setFailed] = useState(false)
   const [barHeight, setBarHeight] = useState(0)
@@ -58,12 +62,12 @@ export default function CoursePreviewPlayer({ preview, onTry, onLeave }) {
 
   const isMet = useCallback((stop) => {
     const id = stop?.gate?.component
-    if (!id) return true
+    if (!id || stop.gate.soft === true) return true
     const g = gatesRef.current[id] || {}
     return stop.gate.need === 'passed' ? Boolean(g.passed) : Boolean(g.answered || g.passed)
   }, [])
   const start = useMemo(() => ({ at: tour.steps[0]?.id, seen: [] }), [tour])
-  const bar = useCourseBar({ tour, eras: script.eras, title: preview.title || 'Your course', start, isMet, percent: null, onSave: NO_SAVE, onClose: onLeave })
+  const bar = useCourseBar({ tour, eras: script.eras, title: preview.title || 'Your course', start, isMet, onSave: NO_SAVE, onClose: onLeave })
   const barRef = useRef(bar)
   barRef.current = bar
 
@@ -85,6 +89,7 @@ export default function CoursePreviewPlayer({ preview, onTry, onLeave }) {
       setComponents((had) => ({ ...had, [id]: { ...(had[id] || {}), correct: result.correct ?? null, ...(result.score !== undefined && { score: result.score, max: result.max, perQuestion: result.perQuestion }), ...(result.release && { release: result.release }) } }))
       const need = tour.steps.find((s) => s.gate?.component === id)?.gate?.need || 'answered'
       const gate = componentGate({ correct: result.correct ?? null }, need)
+      gatesRef.current = { ...gatesRef.current, [id]: gate }
       setGates((had) => ({ ...had, [id]: gate }))
       presenter.current?.setGate?.(id, gate)
     },
@@ -101,6 +106,7 @@ export default function CoursePreviewPlayer({ preview, onTry, onLeave }) {
   componentRef.current = componentId
 
   const onAnswer = useCallback(async (id, model, change) => {
+    answers.current?.moved()
     const check = takingRef.current?.check
     if (id !== componentRef.current || !check) return false
     const answer = answerOfChange(model, change)
@@ -116,13 +122,27 @@ export default function CoursePreviewPlayer({ preview, onTry, onLeave }) {
     let alive = true
     let live = null
     setFailed(false)
-    // a list of stops of its own: an answered question's frame grows with its explanation (livePresenter.mjs)
-    const deck = { ...tour, steps: [...tour.steps] }
     let validate = (w) => w
+    // stops of its own: a station is drawn as tall as its board, and grows with its explanation (livePresenter.mjs)
+    const deck = { ...tour, steps: tour.steps.map((step) => ({ ...step })) }
+    const dressed = answerBoards(host, {
+      current: () => componentRef.current,
+      onPress: (laneId) => { if (presenter.current?.takes?.(componentRef.current)) takingRef.current?.check?.onPress?.(laneId) },
+    })
+    answers.current = dressed
     const loadSlate = async (key) => {
       const slate = previewSlateOf(course, key)
       if (!slate) throw new Error(`The course has no slate ${key}.`)
-      const { json, boards } = previewSlate(slate, { applyPlan: applyPlanToJSON, validate })
+      const read = previewSlate(slate, { applyPlan: applyPlanToJSON, validate })
+      // each question drawn as the course player draws it (answer-view.mjs), its station as tall as its board
+      const boards = read.boards.map((b) => {
+        let shown = null
+        if (b.model?.quiz?.questions?.length) { try { shown = answerStage(b.model, { hold: true }) } catch { shown = null } }
+        const layout = shown ? answerLayout(b, shown) : b.layout
+        return { ...b, ...(shown && { shown }), ...(layout && { layout, kept: b.layout || null }) }
+      })
+      for (const b of boards) if (b.shown) dressed.dress(b, b.shown)
+      const json = fitStations(read.json, boards, deck.steps)
       // the kits its boards draw with (a timeline's axis, a tree's nest), before any is attached
       kits.current = await kitsFor(boards, kits.current)
       for (const b of boards) specs.current.set(b.id, b)
@@ -151,6 +171,13 @@ export default function CoursePreviewPlayer({ preview, onTry, onLeave }) {
           onAnswer: (id, next, change) => onAnswer(id, next, change),
           onExplore: ({ view }) => barRef.current.explore(view),
           paletteOf: (step) => eraPalette(script, step),
+          isMet: (step) => isMet(step),
+          heldFor: (step) => {
+            const model = specs.current.get(step?.gate?.component)?.model
+            if (!model) return null
+            const words = missingWords(model)
+            return { state: 'held', words, name: `Next, not ready: ${words.charAt(0).toLowerCase()}${words.slice(1)}` }
+          },
         },
       })
       if (!alive) { ctl.destroy(); return }
@@ -165,6 +192,8 @@ export default function CoursePreviewPlayer({ preview, onTry, onLeave }) {
     })
     return () => {
       alive = false
+      dressed.destroy()
+      if (answers.current === dressed) answers.current = null
       if (presenter.current === live) presenter.current = null
       live?.destroy()
     }
@@ -189,8 +218,24 @@ export default function CoursePreviewPlayer({ preview, onTry, onLeave }) {
   useEffect(() => {
     const ctl = presenter.current
     if (!ctl || !componentId || !taking.check || (!spec?.model?.quiz && !isRound2(spec?.model))) return
-    try { ctl.board?.(componentId)?.update(taking.check.view(spec.model)) } catch { /* the plain board stays */ }
+    try { answers.current?.show(ctl, spec, taking.check.view(spec.model)) } catch { /* the plain board stays */ }
   }, [mounted, componentId, version])
+
+  // the one button at the lower right, as the course player has it
+  const met = isMet(stop)
+  const open = unansweredStop(tour.steps, specs.current.values(), components, spec)
+  const way = wayOf(taking, { met, open, soft: stop?.gate?.soft === true || !stop?.gate })
+  const wayKey = way && componentId ? `${componentId}|${way.state}|${way.words}|${way.name}` : ''
+  useEffect(() => {
+    const press = way?.press ? () => {
+      const now = takingRef.current
+      if (way.press === 'submit') now?.submit?.()
+      else if (way.press === 'open') barRef.current.go(open.index)
+      else if (way.press === 'turn') now?.turn?.((now.left?.[0] ?? 1) - 1 - now.index)
+      else now?.again?.()
+    } : null
+    presenter.current?.setWay?.(way && componentId ? { id: componentId, ...way, press } : null)
+  }, [wayKey, mounted])
 
   useEffect(() => { presenter.current?.setTop?.(barHeight) }, [barHeight, mounted])
   useEffect(() => {
@@ -213,8 +258,9 @@ export default function CoursePreviewPlayer({ preview, onTry, onLeave }) {
     <Box data-course-preview={preview.draftId} data-course-mode="learn" sx={{ position: 'absolute', inset: 0, bgcolor: palette.bg, overflow: 'hidden' }}>
       <div ref={hostRef} data-course-stage="" style={{ position: 'absolute', inset: 0, overflow: 'clip' }} />
       <CourseBar bar={bar.bar} type={undefined} onGo={bar.go} onClose={bar.close} onHeight={setBarHeight} closeLabel="Leave the preview" contained />
-      {strip && <CheckBar check={taking} top={barHeight + 12} palette={palette} />}
+      {strip && <CheckBar check={taking} top={barHeight + 12} palette={palette} foot met={met} />}
       {!strip && spec?.model && taking.taking && <BoardKeys check={taking} top={barHeight + 12} palette={palette} />}
+      <Box role="status" aria-live="polite" sx={HIDDEN} data-answer-chose="">{taking.chose}</Box>
       {said && (
         <Box role="status" data-course-said="" sx={{ position: 'absolute', top: barHeight + 12, left: 12, right: 12, mx: 'auto', width: 'fit-content', maxWidth: 'calc(100% - 24px)', zIndex: 6, px: 1.5, py: 0.75, borderRadius: 1.5, fontSize: 14, bgcolor: palette.bg2, color: palette.ink, border: `1px solid ${palette.accent}` }}>
           {said}

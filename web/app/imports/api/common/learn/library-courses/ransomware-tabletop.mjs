@@ -15,6 +15,8 @@ import { estimateQuestion, slotQuestion, treeQuestion } from './interactions.mjs
 import { NIST_IR_PDF } from './incident-response.mjs'
 import { ransomwareScript } from './ransomware-tabletop.script.mjs'
 import { RANSOMWARE_PRE_READS } from './pre-reads.mjs'
+import { OTHER_QUESTIONS } from './ransomware-tabletop.questions.mjs'
+import { withOtherQuestions } from './other-questions.mjs'
 
 const PDF = NIST_IR_PDF
 
@@ -180,6 +182,6 @@ export const RANSOMWARE_TABLETOP = Object.freeze({
     badge: { name: 'Ransomware tabletop', color: '#b91c1c', criteria: 'Passed each briefing check at 80% and took part in a live ransomware tabletop with a team: joined the session and added an idea or a vote. Taken again every 12 months.' },
     recertMonths: 12,
   },
-  steps,
+  steps: withOtherQuestions(steps, OTHER_QUESTIONS),
   script: ransomwareScript(steps, RANSOMWARE_PRE_READS),
 })

@@ -19,6 +19,8 @@ import { estimateQuestion, placeQuestion, slotQuestion, treeQuestion } from './i
 import { tokenizerScript } from './tokenizer-from-scratch.script.mjs'
 import { MIT_LICENSE_URL, NOT_ENDORSED } from './ai-code.mjs'
 import { ATTENTION_PAPER, MINBPE_BASE, MINBPE_LICENSE, MINBPE_BASIC, MINBPE_COPYRIGHT, MINBPE_README, MINBPE_REGEX, MINBPE_REPO, RFC_3629, SUBWORD_PAPER, TIKTOKEN_README } from './lm-code.mjs'
+import { OTHER_QUESTIONS } from './tokenizer-from-scratch.questions.mjs'
+import { withOtherQuestions } from './other-questions.mjs'
 
 const lesson = (stepId, title, notes, facts) => ({ stepId, kind: 'read', title, notes, facts })
 const check = (stepId, title, questions) => ({ stepId, kind: 'check', title, passMark: 80, questions })
@@ -216,6 +218,6 @@ export const TOKENIZER_FROM_SCRATCH = Object.freeze({
     badge: { name: 'Build a tokenizer from scratch', color: '#7c3aed', criteria: 'Worked through every lesson and code card and passed each knowledge check at 80%.' },
     recertMonths: 0,
   },
-  steps,
+  steps: withOtherQuestions(steps, OTHER_QUESTIONS),
   script: tokenizerScript(steps),
 })

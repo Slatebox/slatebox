@@ -18,6 +18,8 @@
 import { estimateQuestion, slotQuestion, treeQuestion } from './interactions.mjs'
 import { transformerScript } from './transformer-visually.script.mjs'
 import { LESSONS, LLMVIZ_COPYRIGHT, LLMVIZ_GPTMODEL, LLMVIZ_PROGRAM, LLMVIZ_REPO, VIZ_NOT_ENDORSED, WALKTHROUGH } from './viz-code.mjs'
+import { OTHER_QUESTIONS } from './transformer-visually.questions.mjs'
+import { withOtherQuestions } from './other-questions.mjs'
 
 const lesson = (stepId, title, notes, facts) => ({ stepId, kind: 'read', title, notes, facts })
 const check = (stepId, title, questions) => ({ stepId, kind: 'check', title, passMark: 80, questions })
@@ -275,6 +277,6 @@ export const TRANSFORMER_VISUALLY = Object.freeze({
     badge: { name: 'Inside a transformer', color: '#ea580c', criteria: 'Worked through every lesson and code card and passed each knowledge check at 80%.' },
     recertMonths: 0,
   },
-  steps,
+  steps: withOtherQuestions(steps, OTHER_QUESTIONS),
   script: transformerScript(steps),
 })

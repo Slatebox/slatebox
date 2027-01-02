@@ -5,10 +5,10 @@
 //   timeline   (Incident response, several moments, Check): wrong -> shaken "Not quite. Move the moments, then
 //              Check again." said aloud, no Try again, the truth's spots on the line; one moment dragged on -> the
 //              truth comes off and the answer is open; all placed -> Check -> full score
-//   timeline1  (AI 2010-2026, one moment, on its drop): wrong -> "Not quite. Drag the marker again."; dragged on -> right
+//   timeline1  (AI 2010-2026, one moment, Check): wrong -> "Not quite. Drag the marker again."; dragged on, Check -> right
 //   tree       (Security awareness, Check): wrong -> "Not quite. Move the cards, then Check again."; one card moved ->
 //              open; fixed -> full score. In a check group (Incident response, question 1 of 3, Submit): answered, never
-//              graded or given away before the group is whole, and changed by Change answer
+//              graded or given away before the group is whole, and changed by a move
 //   flow       (AI 2010-2026, Check): wrong -> "Not quite. Move a piece back to Pieces to swap it, then Check again.";
 //              a piece back to Pieces -> the truth's captions come off, open; all placed -> full score
 //   estimate   (Incident response, one marker) and range (AI 2010-2026): answered once by design, the truth is the
@@ -55,6 +55,9 @@ async function open(page, slug, stop) {
     await page.waitForTimeout(1600)
   }
   await page.waitForSelector('[data-check-bar]', { timeout: 30000 })
+  // a guest at the first badge check is asked once whether to sign in; the stop moves up when the card goes
+  const guest = page.locator('[data-course-guest-continue]').first()
+  if (await guest.count()) await guest.click()
   await page.waitForTimeout(1200)
 }
 
@@ -97,26 +100,27 @@ function kit(page, b, narrow) {
     }, chip.y - 120)
     await drag({ x: chip.cx, y: chip.cy }, { x: line.x + frac(value) * line.w, y: line.y - 34 })
   }
-  const submit = async () => { await page.click('[data-check-submit]'); await page.waitForTimeout(2200) }
+  // (the one button at the lower right, once the answer is whole)
+  const submit = async () => { await expect(page.locator('[data-learn-next]')).toHaveAttribute('data-learn-way', 'submit'); await page.click('[data-learn-next]'); await page.waitForTimeout(2200) }
   const truth = () => page.evaluate((captions) => document.querySelectorAll('[data-board-layer*="truth"]').length
     + captions.filter((c) => c && [...document.querySelectorAll('text')].some((t) => t.textContent.includes(c.slice(0, 24)))).length, Object.values(b.key?.captions || {}))
   return { box, drag, place, under, onLine, submit, truth, frac, axis }
 }
 
-// the not-quite line: shaken once, said aloud, no Try again, and what to move next
+// the not-quite line: shaken once, said aloud, no Try again, and what to move next (or on: these checks hold nobody)
 async function notQuite(page, words) {
-  await expect(page.locator('[data-check-wrong]')).toHaveText(new RegExp('^' + words.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
+  await expect(page.locator('[data-check-wrong]')).toHaveText(new RegExp('^' + words.slice(0, -1).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ', or go on\\.'))
   await expect(page.locator('[data-check-wrong-said]')).toHaveText(words)
   await expect(page.locator('[data-check-again]')).toHaveCount(0)
   expect(await page.locator('[data-check-wrong]').evaluate((el) => getComputedStyle(el).animationName)).not.toBe('none')
 }
-// open again by the move: no grade, no Try again, the Check/Submit button back
+// open again by the move: no grade, no Try again, the button waits for the answer (or offers to send it)
 async function openAgain(page) {
   await expect(page.locator('[data-check-wrong]')).toHaveCount(0)
   await expect(page.locator('[data-check-again]')).toHaveCount(0)
-  await expect(page.locator('[data-check-submit]')).toHaveCount(1)
+  await expect(page.locator('[data-learn-next]')).toHaveAttribute('data-learn-way', /^(held|submit)$/)
 }
-const fullScore = async (page) => { await expect(page.locator('[data-check-status]')).toHaveText(/Score (\d+) of \1(\D|$)/); await expect(page.locator('[data-check-wrong]')).toHaveCount(0) }
+const fullScore = async (page) => { await expect(page.locator('[data-check-bar]')).toHaveAttribute('data-check-state', 'submitted'); await expect(page.locator('[data-check-said]')).toHaveText(/^Right\./); await expect(page.locator('[data-check-wrong]')).toHaveCount(0) }
 
 for (const [w, h] of [[1440, 900], [390, 844]]) {
   const narrow = w < 600
@@ -142,7 +146,7 @@ for (const [w, h] of [[1440, 900], [390, 844]]) {
     await ctx.close()
   })
 
-  test(`${w}: a timeline of one moment answered wrong is dragged on and graded right on the drop`, async ({ browser }) => {
+  test(`${w}: a timeline of one moment answered wrong is dragged on and checked right`, async ({ browser }) => {
     const ctx = await context(browser)
     const page = await ctx.newPage()
     const b = boardFor('ai-2010-2026', 'q-timeline-chatgpt')
@@ -151,10 +155,10 @@ for (const [w, h] of [[1440, 900], [390, 844]]) {
     const chip = b.m.cards.find((c) => b.key.at[c.id] !== undefined).id
     const v = b.key.at[chip]
     await k.onLine('card-' + chip, k.frac(v) > 0.5 ? k.axis.min + (k.axis.max - k.axis.min) * 0.06 : k.axis.max - (k.axis.max - k.axis.min) * 0.06)
-    await page.waitForTimeout(1200)
-    await notQuite(page, 'Not quite. Drag the marker again.')
+    await k.submit()
+    await notQuite(page, 'Not quite. Move the marker, then Check again.')
     await k.onLine('card-' + chip, v)
-    await page.waitForTimeout(1200)
+    await k.submit()
     await fullScore(page)
     await ctx.close()
   })
@@ -197,17 +201,17 @@ for (const [w, h] of [[1440, 900], [390, 844]]) {
     const k = kit(page, b, narrow)
     const { parent, a, other, placeWrong } = treeKit(b, k)
     const keptUngraded = async () => {
-      await expect(page.locator('[data-check-status]')).toHaveText(/Question 1 of 3 · Answered · 1 of 3 questions answered/)
-      await expect(page.locator('[data-check-status]')).not.toHaveText(/Score|Not quite|Correct/i)
+      await expect(page.locator('[data-check-status]')).toHaveText('Question 1 of 3')
+      await expect(page.locator('[data-check-said]')).toHaveText('Answer sent. You can still change it.')
+      await expect(page.locator('[data-check-bar]')).not.toHaveText(/Score|Not quite|Correct|Right/i)
       await expect(page.locator('[data-check-wrong]')).toHaveCount(0)
       expect(await k.truth(), 'no truth on the board').toBe(0)
     }
     await placeWrong()
     await k.submit()
     await keptUngraded()
-    await page.getByRole('button', { name: 'Change answer' }).click()
-    await expect(page.locator('[data-check-submit]')).toHaveCount(1)
     await k.under(a, parent[a])
+    await openAgain(page)
     await k.under(other, parent[other])
     await k.submit()
     await keptUngraded()
@@ -245,7 +249,7 @@ for (const [w, h] of [[1440, 900], [390, 844]]) {
       const v = b.key.value
       const far = k.frac(v) > 0.5 ? (k.axis.scale === 'log' ? k.axis.min * 1.5 : k.axis.min + (k.axis.max - k.axis.min) * 0.08) : (k.axis.scale === 'log' ? k.axis.max / 1.5 : k.axis.max - (k.axis.max - k.axis.min) * 0.08)
       await k.onLine('card-' + chip, far)
-      if (b.m.axis.range) await k.submit(); else await page.waitForTimeout(1500)
+      await k.submit()
       await expect(page.locator('[data-check-once]')).toHaveText(/^Answered: here’s the truth\./)
       await expect(page.locator('[data-check-wrong-said]')).toHaveText('Answered: here’s the truth.')
       await expect(page.locator('[data-check-again]')).toHaveCount(0)
@@ -271,7 +275,7 @@ test('with reduced motion the not-quite line on a round 2 board appears without 
   const chip = b.m.cards.find((c) => b.key.at[c.id] !== undefined).id
   const v = b.key.at[chip]
   await k.onLine('card-' + chip, k.frac(v) > 0.5 ? k.axis.min + (k.axis.max - k.axis.min) * 0.06 : k.axis.max - (k.axis.max - k.axis.min) * 0.06)
-  await page.waitForTimeout(1200)
+  await k.submit()
   await expect(page.locator('[data-check-wrong]')).toHaveText(/^Not quite\./)
   expect(await page.locator('[data-check-wrong]').evaluate((el) => getComputedStyle(el).animationName)).toBe('none')
   await ctx.close()

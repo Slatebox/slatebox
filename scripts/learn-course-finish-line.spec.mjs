@@ -2,9 +2,9 @@
 // screen). A fresh browser, as a fresh guest who saves an account, on Security awareness (a short built-in course):
 //   1. the course page offers "Full course" and "Quick run, about 10 minutes" side by side, at 1440 and at 390;
 //   2. ?run=quick plays the quick run under "Quick run · Security awareness"; its stops are walked on the server's
-//      clock (each lesson read, each board answered right, as the player sends them), and its finale shows "You
-//      finished the quick run…" with Continue the full course: no badge yet;
-//   3. Continue the full course opens the first stop the badge still needs; the rest of the course is walked the
+//      clock (each lesson read, each board answered right, as the player sends them), and its end card says
+//      so, "Badge: not yet" and what is left, with Go on now: no badge yet;
+//   3. Go on now opens the first stop the badge still needs; the rest of the course is walked the
 //      same way, the finale says the course is done, and the certificate (the end screen) opens.
 //   0. (2026-12-11, 79% of starts left by step 1) the first stop as a fresh visitor meets it, at 1440 and 390: the
 //      course's poster (its title) at once, then the warm-up board on the slate, answerable with no sign-in, within the
@@ -220,10 +220,11 @@ test('the quick run to its finish line, then the full course to the certificate:
   const afterQuick = await walk(page, { itemId, tour: quick, stepIds, answered, read })
   expect(afterQuick?.complete).not.toBe(true)
 
-  // the quick run's finale: the finish line, no badge
+  // the quick run's finale: the end card, no badge
   await page.goto(`${ORIGIN}/library/security-awareness/play?run=quick&step=${quick.steps.at(-1).id}`)
   const done = page.locator('[data-course-quick-done]')
-  await expect(done).toContainText(QUICK_WORDS.finale, { timeout: 90_000 })
+  await expect(done).toContainText('You finished the quick run, and all of it counts.', { timeout: 90_000 })
+  await expect(done).toContainText('Badge: not yet')
   await shot(page, 'quick-03-quick-finale-desktop')
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(done).toBeInViewport()
@@ -233,8 +234,8 @@ test('the quick run to its finish line, then the full course to the certificate:
   expect(course.progress.complete).not.toBe(true)
   expect(course.progress.percent).toBeGreaterThan(0)
 
-  // Continue the full course: the first stop the badge still needs
-  await page.locator('[data-course-quick-full]').click()
+  // Go on now: the first stop the badge still needs
+  await page.locator('[data-card-go]').first().click()
   await expect(page).toHaveURL(/\/library\/security-awareness\/play\?step=/)
   await expect(page).not.toHaveURL(/run=quick/)
   const full = state.slates.tour
@@ -244,7 +245,7 @@ test('the quick run to its finish line, then the full course to the certificate:
   expect(finished.progress.complete, `the course is complete (${JSON.stringify(last && { done: last.done, required: last.required })})`).toBe(true)
   // the finale says so, and the certificate opens: the end screen
   await page.goto(`${ORIGIN}/library/security-awareness/play?step=${full.steps.at(-1).id}`)
-  await expect(page.locator('[data-course-stage]')).toContainText(/badge|certificate/i, { timeout: 90_000 })
+  await expect(page.locator('[data-course-card]')).toContainText(/You earned the badge|You did all of it/, { timeout: 90_000 })
   await shot(page, 'quick-04-full-finale-desktop')
   const verifyUrl = finished.progress.credential?.verifyUrl
   expect(verifyUrl, 'a certificate was issued').toMatch(/^https?:\/\//)

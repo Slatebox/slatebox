@@ -129,15 +129,10 @@ export function responseComplete(board, response) {
 /**
  * Whether a round 2 board answers on the drop that makes its answer whole, or waits for Submit. Ungraded boards (a
  * spectrum, a ranking) answer as soon as they are whole and stay open (every later move answers again). A graded board
- * answers on the drop only when that drop is the whole answer (one marker on a line: an estimate's point, a timeline of
- * one moment); a graded board of several parts (a timeline of several moments, a range, a tree, a flow) waits for
- * Submit, so the learner can change any part before it is graded.
+ * waits for Submit (Check in practice), so the learner can change any part before it is graded, and a slip never uses a
+ * try.
  */
-export function answersWhenWhole(board) {
-  if (!isRound2(board)) return false
-  if (!isGraded(board)) return true
-  return answerShape(board) === 'values' && axisChips(board).length === 1
-}
+export const answersWhenWhole = (board) => isRound2(board) && !isGraded(board)
 
 /** How much of a round 2 answer is placed, for the strip ("1 of 1 answered"): 1 once whole, else 0. */
 export const responseAnswered = (board, response) => (responseComplete(board, response) ? 1 : 0)
@@ -241,13 +236,14 @@ export function earlierOnBoard(board, paired) {
 }
 
 /**
- * Whether a drop answers at once: a component of one question with one chip (a poll, a scale, a prediction, a single
- * or true/false check) is answered the moment the chip lands in a column. A question of several chips (a multi check,
- * a match, an order: each a board of its own in a check group) and a component of several questions (an era check)
- * are answered at Submit, so the first chip placed is never graded alone. A round 2 board: answersWhenWhole.
+ * Whether choosing answers at once: an ungraded component of one question with one chip (a poll, a scale, a rating) is
+ * answered the moment the chip lands in a column. A graded one (a check, a prediction) waits for Submit, Check in
+ * practice (owner, 2026-12-25: one way to answer): a press on an answer chooses it, and a slip never uses a try. A round
+ * 2 board: answersWhenWhole.
  */
 export function answersOnDrop(board) {
   if (isRound2(board)) return true
+  if (isGraded(board)) return false
   const questions = checkQuestions(board)
   return Boolean(questions && questions.length === 1 && (questions[0].cards || []).length === 1)
 }
@@ -275,7 +271,9 @@ export function courseAttempt(componentId, board, saved = null) {
   const response = isRound2(board) && saved?.response && typeof saved.response.t === 'string' ? saved.response : null
   const own = response ? { response, drawn: applyResponse(board, response) } : {}
   if (saved && graded) {
-    return { attemptId: componentId, rev: 1, state: 'submitted', placements, ...own, perQuestion: saved.perQuestion || [], score: saved.score, max: saved.max, scoreText: scoreText(saved), correct: saved.correct ?? null }
+    return { attemptId: componentId, rev: 1, state: 'submitted', placements, ...own, perQuestion: saved.perQuestion || [], score: saved.score, max: saved.max, scoreText: scoreText(saved), correct: saved.correct ?? null,
+      // a passed check group's own score: what each of its boards says (check-taking.mjs checkStripWords)
+      ...(saved.correct === true && saved.group?.passed === true && { group: saved.group }) }
   }
   return { attemptId: componentId, rev: saved ? 1 : 0, state: 'open', placements, ...own, perQuestion: null }
 }
@@ -321,6 +319,26 @@ export function retriesOnMove(attempt, board, { release = null } = {}) {
   return attempt.correct === false
 }
 
+/** The wrong try from which a practice question's reason is said: with its last hint (assessment.mjs practiceHint). */
+export const REASON_AFTER = 3
+
+/**
+ * Why the question on screen is answered as it is: the author's words, only as the server gave them out with the answer
+ * (release.explain; a badge check's, `badge`, only once it is passed), else ''. A question that can still be answered again after a
+ * wrong try keeps its reason back until the last hint, for it names the answer the hints lead to.
+ */
+export function reasonOf({ attempt, board, release = null, qid, tries = 0, badge = false }) {
+  const said = attempt?.state === 'submitted' && typeof release?.explain?.[qid] === 'string' ? release.explain[qid].trim() : ''
+  if (!said || badge || tries >= REASON_AFTER || !retriesOnMove(attempt, board, { release })) return said
+  return attempt.perQuestion?.find((question) => question.qid === qid)?.correct === true ? said : ''
+}
+
+/**
+ * A badge check's question sent but not graded yet (its group has others to answer): a move changes the answer, no
+ * button first. Never once the attempt is graded whole: the next one starts from nothing (Start attempt 2).
+ */
+export const changesOnMove = (attempt, assessment) => Boolean(assessment && !assessment.locked && attempt?.state === 'submitted' && attempt.correct == null && !attempt.group?.complete)
+
 /** A round 2 board as drawn, without the truth a grade released onto it (a ranking's, a tree's, a flow's). */
 export function withoutTruth(drawn) {
   if (!drawn || typeof drawn !== 'object' || !('truth' in drawn)) return drawn
@@ -342,7 +360,7 @@ export function reopenedAttempt(attempt) {
 // What a round 2 board's learner moves again, by its answer shape, and on a board answered on the drop that makes it
 // whole, the words for doing it again.
 const ROUND2_AGAIN = Object.freeze({
-  values: ['Move the moments', 'Drag the marker again.'],
+  values: ['Move the moments', 'Move the marker'],
   ranges: ['Move your range', 'Drag your range again.'],
   order: ['Change your order', 'Change your order again.'],
   parents: ['Move the cards', 'Move the cards again.'],
@@ -352,21 +370,24 @@ const ROUND2_AGAIN = Object.freeze({
 
 /**
  * What the strip says the moment an answer comes back not quite right (said aloud, shaken once): short, in the
- * course's own voice, and what to do next. A chip answered on drop: another column. A board answered at Check or
- * Submit: move the chips, then the same button again. A round 2 board: its own pieces (the moments, the range, the
+ * course's own voice, and what to do next. A question answered by choosing: another answer. A board of pieces: move
+ * them, then the same button again. A round 2 board: its own pieces (the moments, the range, the
  * order, the cards; a flow's piece by way of its tray, since a slot holds one), then Check or Submit again, or (answered
  * on the drop that makes it whole) just again.
  */
-export function wrongWords(board, { practice = false } = {}) {
+export function wrongWords(board, { practice = false, several = false } = {}) {
   const button = practice ? 'Check' : 'Submit'
   if (isRound2(board)) {
     const shape = answerShape(board)
     const [move, again] = ROUND2_AGAIN[shape] || ROUND2_AGAIN.slots
     if (answersWhenWhole(board)) return `Not quite. ${again}`
     const tray = shape === 'slots' ? (board.lanes || []).find((lane) => lane.id === board.quiz?.tray)?.label : null
-    return `Not quite. ${tray ? move.replace('the tray', tray) : move}, then ${button} again.`
+    const moves = shape === 'values' && axisChips(board).length === 1 ? again : move
+    return `Not quite. ${tray ? moves.replace('the tray', tray) : moves}, then ${button} again.`
   }
-  if (answersOnDrop(board)) return 'Not quite. Try another column.'
+  const questions = checkQuestions(board) || []
+  if (several) return `Not quite. Change your answers, then ${button} again.`
+  if (questions.length === 1 && (questions[0].cards || []).length === 1) return 'Not quite. Choose another answer.'
   return `Not quite. Move your chips, then ${button} again.`
 }
 

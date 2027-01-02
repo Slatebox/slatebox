@@ -26,7 +26,9 @@ import { quickTeachProblems, taughtQuick } from '../web/app/imports/api/common/l
 import { openingFirst } from '../web/app/imports/api/common/learn/course-opening.mjs'
 import { validateScript } from '../web/app/imports/api/common/learn/course-script.mjs'
 import { courseSaver, savePoint } from '../web/app/imports/api/common/learn/course-bar.mjs'
-import { claimAction, componentGate, finaleFill, finaleJump, slateShareOf, stopComponent } from '../web/app/imports/api/common/learn/course-play.mjs'
+import { endCard } from '../web/app/imports/api/common/learn/course-cards.mjs'
+import { claimAction, componentGate, finaleJump, slateShareOf, stopComponent } from '../web/app/imports/api/common/learn/course-play.mjs'
+import { roomOverStop } from '../web/app/imports/api/common/learn/course-start.mjs'
 import { courseActions } from '../web/app/imports/ui/components/learn/coursePage/coursePageModel.mjs'
 import { COURSE_PACK_PREFIX, compiledCourse, seedCoursePack } from '../web/app/server/learn/course-pack.mjs'
 import { courseTourDeck, createCoursePublisher } from '../web/app/server/learn/course-publish.mjs'
@@ -351,7 +353,7 @@ test('quickFirst (settings.public.learn.quickFirst, off unless true): the quick 
   assert.equal(courseActions({ quickFirst: true }).primary.label, 'Start course')
   // the badge still needs the full course: the words say so wherever the run is offered or ends
   assert.match(QUICK_WORDS.caption, /the badge needs the full course/)
-  assert.match(QUICK_WORDS.finale, /the badge needs the full course/)
+  assert.match(endCard({ quick: true, path: [{ stepId: 'a', kind: 'read' }], progress: { done: 0, required: 1, steps: [] } }).line, /The badge needs the full course/)
   // the page reads the switch from Meteor.settings and hands it to courseActions
   const page = read('web/app/imports/ui/components/learn/coursePage/CoursePage.jsx')
   assert.match(page, /courseActions\(\{ progress, place, signedIn, guest, phone, quick, quickFirst: quickFirst\(Meteor\.settings\) \}\)/)
@@ -401,7 +403,6 @@ test('the player: ?run=quick plays the quick tour, never saves its finale as the
   assert.equal(asksQuick('?run=quick'), true)
   assert.equal(asksQuick('?run=quick&step=x-phishing'), true)
   assert.equal(asksQuick('?step=x'), false)
-  assert.equal(QUICK_WORDS.finale, 'You finished the quick run. Your progress carries into the full course; the badge needs the full course.')
   assert.equal(fullCoursePath('git-for-teams', 'x-merges'), '/library/git-for-teams/play?step=x-merges')
   assert.equal(fullCoursePath('git-for-teams', null), '/library/git-for-teams/play')
   assert.equal(fullCoursePath('git-for-teams', 'bad id"'), '/library/git-for-teams/play')
@@ -418,34 +419,25 @@ test('the player: ?run=quick plays the quick tour, never saves its finale as the
   // quickResume opens the first stop the badge needs (learn-course-finish.test.mjs), never the finale again
   assert.match(player, /const save = saveAll\n/, 'the quick run saves every stop it settles on, its finale included')
   assert.doesNotMatch(player, /quickFinale \? Promise\.resolve\(null\)/)
-  // and it is saved and celebrated when its finish line shows, not only when the camera settles (a mid-flight refit or
-  // a second beat left the place at the run's last lesson and no burst: wave11 TEST walks)
-  assert.match(player, /if \(!quickDone \|\| !stop\) return\n\s+Promise\.resolve\(save\?\.\(course\.index\)\)\.catch\(\(\) => \{\}\)\n\s+landed\(stop\)\n\s+\}, \[quickDone\]\)/)
-  assert.match(player, /data-course-quick-done=""/)
-  // QUICK_WORDS.finale, told in two parts (course-finish.mjs quickFinish): the moment large, then what it means
-  assert.match(player, /<QuickFinish finish=\{finish\} palette=\{palette\} shareSaid=\{shareSaid\} onShare=\{onShare\} \/>/)
-  assert.match(read('web/app/imports/ui/components/learn/QuickFinish.jsx'), /\{finish\.headline\}[\s\S]{0,200}\{' '\}[\s\S]{0,120}\{finish\.line\}/)
-  assert.match(player, /fullCoursePath\(slug, finaleJump\(state\.slates\.tour, progress\)\)/, 'Continue the full course opens the first stop the badge needs')
-  assert.match(player, /\$\{QUICK_WORDS\.title\} · \$\{state\.item\.title\}/, 'the course bar says it is the quick run')
-  // no badge for the quick run: the finish line gives way to the claim's own words (what is left for the badge)
-  assert.match(player, /quickRun && stop\?\.quickFinale && mounted && !claimSaid/)
+  // and it is saved and celebrated as the run ends, not only when the camera settles (a mid-flight refit or a second beat
+  // left the place at the run's last lesson and no burst: wave11 TEST walks); its card shows once the server has it
+  assert.match(player, /Promise\.resolve\(save\?\.\(course\.index\)\)\.then\(\(\) => show\(false\), \(\) => show\(true\)\)\.finally\([^\n]*landed\(stop\) \}\)/)
+  assert.match(player, /<EndCard [^\n]*quick=\{Boolean\(quickRun\)\}/)
+  assert.match(player, /quick: quickRun, guest: isGuest/, 'the end card knows it is the quick run (learn-course-cards.test.mjs)')
 })
 
-test('the finish line never stands over the trophy: the finale is framed under it (TEST walk 2026-12-11, 1440 and 390)', () => {
+test('nothing stands over the trophy: the finale is framed under the button to the end card (TEST walk 2026-12-11, 1440 and 390)', () => {
   const player = read('web/app/imports/ui/components/learn/CourseSlatePlayer.jsx')
   const compile = read('web/app/imports/api/common/learn/course-compile.mjs')
   // the finale's card is framed right under the course bar, its trophy beside its words
   assert.match(compile, /if \(beside\) body\.push\(artNote\(id\('badge'\), 100, \(cardH - 320\) \/ 2, 320, 320, trophy\)\)/)
-  // the finish line sits there too (under the bar, centered), so the camera keeps the finale clear of it
-  assert.match(player, /data-course-quick-done="" sx=\{\{ position: 'absolute', top: barHeight \+ 12, \.\.\.CENTERED_NOTE/)
-  assert.match(player, /const QUICK_ROOM = Object\.freeze\(\{ wide: \d+, phone: \d+ \}\)/, 'a room for wide screens and phones until measured')
+  // the end card stands over it; put aside, the slate's own finale is framed under the one button that brings it back
+  assert.match(player, /top: barHeight \+ \(strip \? stripHeight - STRIP_TUCK : 0\) \+ 8, \.\.\.CENTERED_NOTE/)
   const topFor = player.slice(player.indexOf('topFor: (step) => {'), player.indexOf('},', player.indexOf('topFor: (step) => {')) + 2)
-  assert.match(topFor, /quickRun && step\?\.quickFinale \? \(quickRoomRef\.current \?\? \(phone \? QUICK_ROOM\.phone : QUICK_ROOM\.wide\)\) : 0/, 'the quick finale is framed under the finish line')
-  assert.match(topFor, /return stripRoom \+ quickRoom/, 'the strip\'s room and the finish line\'s add up, never one hiding the other')
-  // measured as it shows and wraps: the note's own height and a 12px gap, and a different room refits the stop
-  assert.match(player, /<Box ref=\{quickDoneRef\} role="status" data-course-quick-done=""/)
-  assert.match(player, /const room = Math\.ceil\(el\.getBoundingClientRect\(\)\.height\) \+ 12/)
-  assert.match(player, /if \(Math\.abs\(room - was\) > 4\) presenter\.current\?\.resize\?\.\(\)/)
+  assert.match(topFor, /const over = overRoomRef\.current/)
+  assert.match(topFor, /quick: over/)
+  assert.equal(roomOverStop('finale', { strip: 58, quick: 120 }), 178, 'the strip\'s room and what stands under it add up, never one hiding the other')
+  assert.match(player, /if \(Math\.abs\(overRoomRef\.current - overRoom\) <= 4\) return\n\s+overRoomRef\.current = overRoom\n\s+presenter\.current\?\.resize\?\.\(\)/)
 })
 
 test('the deck keeps the quick run: courseTourDeck carries tour.quick, the deck check keeps it on a course tour only', () => {
@@ -599,9 +591,8 @@ test('the finish line: Security awareness\'s quick run to its finale (no badge),
   assert.ok(passed.some((id) => id.startsWith('c-check-phishing')), 'the quick run\'s badge checks are passed and kept')
   assert.equal(w.t.certCollection.docs().length, 0, 'no certificate for the quick run')
   // the claim on the quick run's finale says what is left for the badge, never a certificate
-  const said = claimAction({ progress: between.progress, criteria: between.course.badge.criteria, path: between.course.path })
-  assert.equal(said.open, undefined)
-  assert.match(said.say, /You are \d+% of the way there\./)
+  assert.equal(claimAction({ progress: between.progress }), null)
+  assert.equal(endCard({ progress: between.progress, path: between.course.path, quick: true }).state, 'left')
   // Continue the full course opens the first stop the badge still needs
   const next = finaleJump(full, between.progress)
   assert.ok(next && full.steps.some((s) => s.id === next), `Continue the full course goes to ${next}`)
@@ -620,30 +611,16 @@ test('the finish line: Security awareness\'s quick run to its finale (no badge),
   assert.equal(certificate.badge.name, SEC.course.badge.name)
   assert.ok(certificate.checks.every((check) => check.percent === 100), 'every badge check passed, the quick run\'s among them')
   assert.equal(after.progress.credential?.certificateId, row._id)
-  const claim = claimAction({ progress: after.progress, criteria: after.course.badge.criteria, path: after.course.path })
+  const claim = claimAction({ progress: after.progress })
   assert.match(String(claim.open || ''), /^https?:\/\//, 'Claim your badge opens the certificate')
 })
 
-// posture 2026-12-11, edges B11: at 390 the quick run's finale stacked confetti, the finish line and "Still to do: 2
-// lessons and 3 knowledge checks". On a phone the finish line alone says what is left.
-test('the quick run finale on a phone: no "Still to do" list under the finish line; the burst plays on every screen (feedback is fun)', () => {
-  const noteId = (stopId, part) => `${stopId}__${part}`
-  const stop = { id: 'finale', kind: 'finale', quickFinale: true }
-  const script = { steps: [{ id: 'finale', kind: 'finale', headline: 'Phishing', body: 'Pass the checks.' }] }
-  const progress = { complete: false, percent: 40, next: 'l2', steps: [{ stepId: 'l1', done: true }, { stepId: 'l2', done: false }, { stepId: 'c1', done: false }] }
-  const path = [{ stepId: 'l1', kind: 'read' }, { stepId: 'l2', kind: 'read' }, { stepId: 'c1', kind: 'check' }]
-  const wide = finaleFill({ stop, progress, path, script, title: 'Phishing', noteId })
-  assert.match(wide.find((f) => f.id === 'finale__body').text, /^Still to do: /)
-  const phone = finaleFill({ stop, progress, path, script, title: 'Phishing', noteId, quickCompact: true })
-  assert.equal(phone.find((f) => f.id === 'finale__body').text, '', 'the list is cleared, not left as the compiled words')
-  assert.equal(phone.find((f) => f.id === 'finale__kicker').text, '40% of the badge', 'the rest of the card stays')
+// posture 2026-12-11, edges B11: at 390 the quick run's finale stacked confetti, the finish line and "Still to do". One card
+// says it now, on every screen (2026-12-25), and a finish always gets its confetti (feedback is fun, 2026-12-13).
+test('the quick run finale: one card says what is left, nothing stands on another; the burst plays on every screen', () => {
   const player = readFileSync(new URL('../web/app/imports/ui/components/learn/CourseSlatePlayer.jsx', import.meta.url), 'utf8')
-  assert.match(player, /const quickOnPhone = \(at\) => Boolean\(at\?\.quickFinale && playsPhone\(hostRef\.current\?\.clientWidth \|\| window\.innerWidth\)\)/)
-  assert.match(player, /const quickCompact = quickOnPhone\(step\)/)
-  // 2026-12-13 (the course finish brief, feedback is fun): a finish always gets its confetti, the phone included
-  assert.match(player, /finaleDelightEvent\(progressRef\.current\) \|\| \(step\.quickFinale \? 'pass' : null\)/, 'the quick finale bursts on every screen')
-  assert.match(player, /noteId: noteIdOf\.current, quickCompact \}\)\)/, 'on landing')
-  assert.match(player, /noteId: noteIdOf\.current, quickCompact: quickOnPhone\(stop\) \}\)\)/, 'and as progress comes back')
+  assert.match(player, /finaleDelightEvent\(progressRef\.current\) \|\| \(step\.quickFinale \? 'pass' : null\)/)
+  for (const part of [/\{strip && !covered && <CheckBar/, /\{claimSaid && !covered && \(/, /\{team && !claimSaid && !covered/, /\{guestAsk && mounted && !covered/, /madeWithShown && !covered/]) assert.match(player, part)
 })
 
 // ---- 6. the finish line, round 3 (2026-12-13): the probe's walk and the resume counts, through the real server -------
@@ -954,4 +931,11 @@ test('courses everywhere: three featured quick runs on the library page and unde
   assert.match(quickRuns, /if \(!runs\.length\) return <QuickRunsSpace surface=\{surface\} empty \/>/, 'no runs keeps the space, not null')
   assert.match(cards, /bgcolor: empty \? 'transparent' : 'action\.hover'/, 'the kept space is blank, not grey shells')
   assert.doesNotMatch(cards.slice(cards.indexOf('function QuickRunsSpace'), cards.indexOf('export default function QuickRuns')), /Link|onClick|href/, 'nothing in the kept space is a control')
+})
+
+test('a quick run card says its whole title at every width: no line limit, no cut words (everyday walk, 2026-12-24)', () => {
+  const cards = readFileSync(new URL('../web/app/imports/ui/components/learn/QuickRuns.jsx', import.meta.url), 'utf8')
+  const title = /<Typography[^\n]*>\{run\.title\}<\/Typography>/.exec(cards)[0]
+  assert.doesNotMatch(title, /LineClamp|ellipsis|nowrap|overflow: 'hidden'/)
+  assert.match(title, /overflowWrap: 'anywhere'/)
 })

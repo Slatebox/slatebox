@@ -41,6 +41,17 @@ export function textHeight(text, look, width) {
   return measureText(text, style, width, { lineHeight: look.lineHeight || LINE_HEIGHT }).height
 }
 
+/**
+ * The size another question is written in where the first one stood (a badge check's later attempt): its own (`look.size`),
+ * or as much smaller as it takes to stand in that note's `height` and a little under half a line of the gap under it. A
+ * question a line or two longer ran into the board's own title.
+ */
+export function askedSize(text, look, width, height) {
+  const room = height + 0.45 * LINE_HEIGHT * look.size, least = Math.ceil(look.size * 0.6)
+  for (let size = look.size; size > least; size -= 1) if (textHeight(text, { ...look, size }, width) <= room) return size
+  return least
+}
+
 // ---- notes -----------------------------------------------------------------------------------------------------------
 
 const CLEAR = Object.freeze({ opacity: 0, borderOpacity: 0, borderWidth: 0 })

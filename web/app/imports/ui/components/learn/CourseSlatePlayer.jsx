@@ -23,8 +23,14 @@
 //
 // The quick run (`quick`, course-quick.mjs quickTour; 2026-12-10): the opening, a few core exhibits and badge checks
 // of the same tour, the camera panning and zooming the one slate between them, ending on the course's real finale with
-// "You finished the quick run" over it. Its answers and its place are the course's own (the same saver), so they carry
-// into the full course; the badge needs the full course, and Continue the full course opens the first stop it still needs.
+// the end card over it. Its answers and its place are the course's own (the same saver), so they carry into the full
+// course; the badge needs the full course, and Go on now opens the first step it still needs there.
+//
+// The cards (owner 2026-12-25, course-cards.mjs, drawn by CourseCards.jsx over the stage): at the end, whether the badge is
+// earned, what is left with a button each, and that it is kept (EndCard; the slate's own finale, with its rating, is a
+// press behind it); at a badge check that was missed, the stops to look at again, there and back, then the next attempt with
+// other questions or its answers in another order (CheckCard, LookAgain; learn.checkCard and checkPractice decide);
+// after a pass every answer and why.
 //
 // The opening (2026-12-11, course-opening.mjs; 79% of starts left by step 1): the course and the quick run open on the
 // warm-up board (openingFirst: the cover, the map and the chapter come after it, as the tour is played; the saved
@@ -37,17 +43,17 @@ import { Slatebox } from 'slateboxjs'
 import '../../../api/client/stickyShape'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
+import useMediaQuery from '@mui/material/useMediaQuery'
 import learnApi from '../../../api/client/learn'
-import { courseSaver, stopPlace } from '../../../api/common/learn/course-bar.mjs'
-import { checkStageView } from '../../../api/common/learn/check-taking.mjs'
+import { courseSaver, placeLabel, stopPlace } from '../../../api/common/learn/course-bar.mjs'
+import { checkQuestions } from '../../../api/common/learn/check-taking.mjs'
 import { keyAnswerable, keysOnScreen } from '../../../api/common/learn/key-focus.mjs'
-import { isMember } from '../../../api/common/account-kind.mjs'
-import { earlierOnBoard, isGraded, isRound2, revealChanges, round2Shown, writeRule } from '../../../api/common/learn/component-taking.mjs'
+import { courseAttempt, earlierOnBoard, isGraded, isRound2, revealChanges, round2Shown, writeRule } from '../../../api/common/learn/component-taking.mjs'
 import { COURSE_CHUNKS, kitsFor, warmCourseKits } from './courseKits'
 import { warmSlateFaces } from '../presentations/slateFaces.mjs'
 import { PlayLoading } from '../SlateLoading'
 import {
-  answerOfChange, askedStart, claimAction, heldQuestions, claimNotes, componentGate, courseBoardSpecs, courseSignupPath, eraPalette, finaleFill, finaleJump, gatesOf, mapNotes, mapWords, nextNotes, practiceBoard, reflectView, regroupComponents, slateShareOf, stopComponent, stopsLeft, answerCutOff,
+  answerOfChange, askedStart, claimAction, claimLabel, heldQuestions, claimNotes, componentGate, courseBoardSpecs, courseSignupPath, eraPalette, finaleFill, finaleJump, gatesOf, leftPath, mapNotes, mapWords, nextNotes, practiceBoard, pressedNear, reflectView, regroupComponents, slateShareOf, stopComponent, stopPathSteps, stopsLeft, answerCutOff,
   teamExerciseNote, TEAM_EXERCISE_WORDS,
 } from '../../../api/common/learn/course-play.mjs'
 import libraryApi from '../../../api/client/library'
@@ -55,28 +61,33 @@ import { forkErrorText } from '../library/gallery/galleryCopy.mjs'
 import { MOMENT_READ_SECONDS } from '../../../api/common/learn/course-model.mjs'
 import { mountPresentation } from '../presentations/liveDeckStack.mjs'
 import { rectOfNote } from '../../common/viewCull.mjs'
-import { phoneSlate, phoneStep, playsPhone } from '../../../api/common/learn/course-phone-play.mjs'
+import { phoneSlate, phoneStep, playsPhone, restation } from '../../../api/common/learn/course-phone-play.mjs'
 import { nextCourseWords, recallTour } from '../../../api/common/learn/recall.mjs'
 import { delightFor, finaleDelightEvent, recallDelight } from '../../../api/common/delight.mjs'
 import { isAssessment, teachingStep } from '../../../api/common/learn/assessment.mjs'
-import { askRoom, checkAsk, courseSignInPath } from '../../../api/common/learn/course-start.mjs'
+import { askRoom, checkAsk, courseSignInPath, keysRoomAt, roomOverStop } from '../../../api/common/learn/course-start.mjs'
 import { QUICK_WORDS, fullCoursePath, quickTour } from '../../../api/common/learn/course-quick.mjs'
 import { courseBarLines, guestLineShown, quickOfferShown } from '../../../api/common/learn/course-bar-lines.mjs'
 import { quickResume } from '../../../api/common/learn/course-quick-resume.mjs'
-import { FINISH_WORDS, badgePercent, groupedCount, groupedPlace, quickFinish, shareResult } from '../../../api/common/learn/course-finish.mjs'
+import { FINISH_WORDS, badgeShare, coursePageUrl, groupedCount, groupedPlace, shareResult, shareText } from '../../../api/common/learn/course-finish.mjs'
 import { MADE_WITH_ROOM, QUICK_MINUTES, madeWithOnPhone, madeWithPhoneTop, openingFirst, posterFacts } from '../../../api/common/learn/course-opening.mjs'
 import CourseBar from './CourseBar'
 import CoursePoster from './CoursePoster'
 import GuestStartAsk, { usePhoneWindow } from './GuestStartAsk'
-import QuickFinish from './QuickFinish'
-import CheckBar from './CheckBar'
+import { CheckCard, EndCard, LookAgain } from './CourseCards'
+import CheckBar, { HIDDEN } from './CheckBar'
 import { underStrip } from './learnChromeClear.mjs'
+import { answerLayout, answerStage, fitStations } from '../../../api/common/learn/answer-view.mjs'
+import { CARD_WORDS, PRACTICE_CARD, askedBoard, checkCard, endCard, firstOrder } from '../../../api/common/learn/course-cards.mjs'
+import { missingWords, unansweredStop, wayOf } from '../../../api/common/learn/answer-way.mjs'
+import { answerBoards } from './answerBoards.mjs'
 import reportLibraryDemand from '../library/libraryDemand'
 import AddToLinkedIn from './AddToLinkedIn'
 import BoardKeys from './BoardKeys'
+import { answerNotes, promptOf, QUESTION_PX, wordsOnScreen } from './keysRoom.mjs'
 import useCourseBar from './useCourseBar'
 import useComponentTaking from './useComponentTaking'
-import MadeWithSlatebox from '../MadeWithSlatebox'
+import MadeWithSlatebox, { useMadeWithEnabled } from '../MadeWithSlatebox'
 import { markPageDrawn } from '../../../api/client/page-drawn.mjs'
 import { browserPause } from '../../../api/client/boot-slices.mjs'
 import { courseShellUp, joinCourseSlate, readCourseSlatePieces, takeCourseSlateRead } from '../../../api/client/course-shell.mjs'
@@ -112,15 +123,20 @@ const STRIP_ROOM = 72
  * over the badge card (POST-TEST course-checks 2026-12-05).
  */
 const CENTERED_NOTE = Object.freeze({ left: 12, right: 12, mx: 'auto', width: 'fit-content' })
-/**
- * The room the quick run's finish line takes over the finale (px: its height and a 12px gap), until it has been measured:
- * it stands under the course bar, where the finale's trophy is framed, so the camera frames the finale below it
- * (TEST walk 2026-12-11: at 1440 the note covered the trophy). It wraps to two lines and its button on a wide screen,
- * to more on a phone.
- */
-const QUICK_ROOM = Object.freeze({ wide: 150, phone: 250 })
+// the Made with Slatebox chip under the bar, 28px and the 12 above it: a stop framed below it stands 12px clear of it
+const CHIP_ROOM = 40
+// on a phone it ends where the stop would begin (madeWithPhoneTop), so the stop begins this much lower: two cards never touch
+const CHIP_GAP = 8
 /** The docked strip stands this far up into the course bar's own bottom (it is placed at the bar's height less it). */
 const STRIP_TUCK = 22
+// what stands over the slate at a passed check and on the finale once its card is put aside: one button, a finger's size
+const PILL_ROOM = 56
+// where a person's badges are kept (Profile)
+const BADGES_PATH = '/profile?tab=badges'
+// a badge check just graded is seen on its board (the strip's score, the glow) before its card comes
+const CARD_AFTER = 1200
+// of the window's height, what the stop keeps under the bar however tall the keyboard's row is (its foot's Back and Next too)
+const KEEPS_FOR_STOP = 200
 
 /** The learner's own words in a reflection's card, so a returning learner sees what they wrote. */
 const writtenOf = (spec, saved) => {
@@ -128,10 +144,16 @@ const writtenOf = (spec, saved) => {
   return rule?.card && typeof saved?.text === 'string' && saved.text ? { [rule.card]: saved.text } : null
 }
 
+/** What a learner answered before, as answer-view.mjs answerStage draws it (their placements, the marks they were given). */
+const savedStage = (saved) => ({ placements: saved?.placements || [], perQuestion: saved?.perQuestion || null, hold: !saved?.release })
+
 /** How often the stop on screen tells the server it is still open (learn.courseStep event stay). */
 export const STAY_EVERY_MS = 10_000
 
-export default function CourseSlatePlayer({ state, asked = null, recall = null, quick = false, onClose, onEarned, onPlace, account = 'member', choseGuest = true, onGuest = null }) {
+/** Whether what is kept of a badge check's board is a graded attempt's (a group counts once every board of it is in). */
+const gradedWhole = (mine) => (mine?.group ? mine.group.complete === true : mine?.score !== undefined)
+
+export default function CourseSlatePlayer({ state, asked = null, recall = null, quick = false, onClose, onLater = null, onEarned, onPlace, account = 'member', choseGuest = true, onGuest = null }) {
   const itemId = state.item.id
   // a quick recall plays the course's own check stops again, on its own slate (recall.mjs recallTour)
   const recallStops = useMemo(() => (recall ? recallTour(state.slates.tour, recall) : null), [state.slates.tour, recall])
@@ -150,6 +172,8 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
   const rootKey = state.slates.rootKey || tour.steps[0]?.slate || null
   const hostRef = useRef(null)
   const presenter = useRef(null)
+  // the boards drawn as answers to choose: their style, their names and their presses (answerBoards.mjs)
+  const answers = useRef(null)
   const [mounted, setMounted] = useState(null)
   // the course's first stop came in the page's HTML (server/first-load/course-shell.mjs) and is still up
   const shellUp = courseShellUp()
@@ -167,6 +191,26 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
   progressRef.current = progress
   // the badge checks' attempt windows as the server says them (learn.course assessments, then each answer's), by path step
   const [assessments, setAssessments] = useState(() => (recalling ? {} : state.assessments || {}))
+  const assessmentsRef = useRef(assessments)
+  assessmentsRef.current = assessments
+  // the badge checks' cards (learn.checkCard), by path step, as the server last said them; what each attempt asks other
+  // than the slate does, by component; the attempt started here, by path step; the checks put off for later
+  const [cards, setCards] = useState({})
+  const loadCardRef = useRef(null)
+  const askedNow = useRef(new Map())
+  const [began, setBegan] = useState({})
+  const putOff = useRef(new Set())
+  // a check just graded: its card waits a moment; a passed check's card, opened; the stop looked at again
+  const [grading, setGrading] = useState(false)
+  const gradingTimer = useRef(null)
+  const [openCard, setOpenCard] = useState(null)
+  const [looking, setLooking] = useState(null)
+  const [practicing, setPracticing] = useState(false)
+  const [lookRoom, setLookRoom] = useState(0)
+  const [cardSaid, setCardSaid] = useState('')
+  // the end card: up once the server has the finale (so it never says "not yet" of a step it is about to count), put
+  // aside for the slate's own finale (the rating, the next course)
+  const [end, setEnd] = useState({ ready: false, aside: false, unsaved: false })
   // Review: the stop the learner flew back from (a practice hint's Review), to bring them back to the question
   const [reviewFrom, setReviewFrom] = useState(null)
   // the finale's "Claim your badge" note acts (claimAction): the certificate opens, or the learner hears what is left
@@ -185,13 +229,20 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
   const [teamCopy, setTeamCopy] = useState({ busy: false, failure: null })
   // the docked check strip's height: the camera frames a graded stop below it
   const stripRef = useRef(STRIP_ROOM)
-  // the quick run's finish line, measured as it shows (null: QUICK_ROOM for the screen until then)
-  const quickRoomRef = useRef(null)
-  const quickDoneRef = useRef(null)
+  // the room of what stands over the slate besides: the line at a stop looked at again, or the one button (PILL_ROOM)
+  const overRoomRef = useRef(0)
+  // the room the Made with Slatebox chip takes under the bar at the end of a course on a narrow screen
+  const chipRoomRef = useRef(0)
   // the guest's ask at the first badge check: its card's bottom edge (GuestStartAsk onBottom), and the room it takes
   // over that stop ({ stepId, room }, course-start.mjs askRoom): the camera frames the stop below the card
   const [askBottom, setAskBottom] = useState(0)
   const askRoomRef = useRef(null)
+  // the room the keyboard's answer row took over a stop ({ stepId, room }, course-start.mjs keysRoomAt), and whether it is open now
+  const keysRoomRef = useRef(null)
+  const [keysOpen, setKeysOpen] = useState(false)
+  // the stop whose question is drawn too small to read under that row, so the row says it (a low window)
+  const [askedInRow, setAskedInRow] = useState(null)
+  const [rowRoom, setRowRoom] = useState(0)
   const [stripHeight, setStripHeight] = useState(0)
   const [gates, setGates] = useState(() => gatesOf(tour, saved0))
   const gatesRef = useRef(gates)
@@ -227,8 +278,10 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
 
   const heard = useCallback((out) => {
     if (out?.progress) setProgress(out.progress)
-    if (out?.progress?.credential?.issuedNow) onEarned?.(out.progress.credential)
+    // (a card on screen says it: the end card, or the check just passed; the note at the foot is for anywhere else)
+    if (out?.progress?.credential?.issuedNow && !cardSays.current) onEarned?.(out.progress.credential)
   }, [onEarned])
+  const cardSays = useRef(false)
   // a recall leaves the course's place as it was: nothing is saved. The quick run saves as the course does, its finale
   // included (2026-12-13): a learner who finished the run is then told the full course's stops to the finish, and
   // Continue where you left off opens the first stop the badge needs (course-quick-resume.mjs quickResume, finishLeft),
@@ -251,12 +304,15 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
   })), [itemId, tour, script, heard, recalling, state.slates.tour, run])
   const save = saveAll
 
+  // the path step each stop stands for; a check put off for later holds nobody (it stays on "What is left")
+  const pathOf = useMemo(() => stopPathSteps(tour, script), [tour, script])
   const isMet = useCallback((stop) => {
     const id = stop?.gate?.component
     if (!id || stop.gate.soft === true) return true
+    if (putOff.current.has(pathOf.get(String(stop.id)))) return true
     const g = gatesRef.current[id] || {}
     return stop.gate.need === 'passed' ? Boolean(g.passed) : Boolean(g.answered || g.passed)
-  }, [])
+  }, [pathOf])
   const start = useMemo(() => {
     if (recalling) return { at: tour.steps[0]?.id || null, seen: [] }
     const at = askedStart(tour, asked)
@@ -277,7 +333,7 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
   // counts the same steps (stopsLeft and leftWords both read stepsLeft), so the two always agree
   const left = useMemo(() => (recalling ? null : stopsLeft({ tour, script, progress, path: state.course?.path })), [recalling, tour, script, progress, state.course])
   const course = useCourseBar({
-    tour, eras: script.eras, title: recalling ? `Quick recall · ${state.item.title}` : quickRun ? `${QUICK_WORDS.title} · ${state.item.title}` : state.item.title, start, isMet, percent: recalling ? null : badgePercent(progress),
+    tour, eras: script.eras, title: recalling ? `Quick recall · ${state.item.title}` : quickRun ? `${QUICK_WORDS.title} · ${state.item.title}` : state.item.title, start, isMet, progress: recalling ? null : progress,
     left, onSave: save, onClose,
     // the bar's "Stop 1 of 47 · about 50 min": the course's minutes, the quick run's ten, none for a recall
     minutes: recalling ? null : quickRun ? QUICK_MINUTES : state.course?.minutes ?? null,
@@ -327,7 +383,7 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
     if (id !== componentRef.current || !b || !host) return false
     // A note the view cull set aside (outside the stop's pinned box) is laid out for its measure: display:none would
     // read as nothing, never as cut off (viewCull.mjs rectOfNote).
-    const rects = [b.prompt, b.reveal?.note].filter(Boolean)
+    const rects = answerNotes(b)
       .map((note) => rectOfNote(host.querySelector(`g[data-node-id="${String(note).replace(/["\\]/g, '')}"]`)))
       .filter(Boolean)
     return answerCutOff(rects, host.getBoundingClientRect())
@@ -343,10 +399,10 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
     source: spec ? {
       kind: 'course', itemId, componentId, stopId: stop?.id, board: spec.model, saved: components[componentId] || null,
       // its place in a check group (the strip names it as its card does) and whether it is practice (checked, not graded)
-      group: spec.group ?? null, practice: practiceBoard(spec),
+      group: spec.group ?? null, practice: practiceBoard(spec), form: spec.form ?? null,
       // practice: the author's hint (the script step's) and the stop that taught it; a badge check: its attempts
       hint: script.steps.find((s) => s.id === spec.stepId)?.hint ?? null, teaching, onReview: (to) => review(to),
-      ...(badgeCheck && { assessment: assessments[spec.pathStepId] || {}, checkStepId: spec.checkStepId || null, onNextAttempt: (group) => nextAttempt(group) }),
+      ...(badgeCheck && { assessment: assessments[spec.pathStepId] || {}, checkStepId: spec.checkStepId || null, onNextAttempt: () => fromTheButton() }),
       // a recall's answers are graded against the course's keys and kept on the recall, never as the course's answers
       ...(recalling && { recall: recall.day, respond: (input) => learnApi.player.recallAnswer({ itemId, day: recall.day, componentId: input.componentId, answer: input.answer }) }),
     } : null,
@@ -384,7 +440,12 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
         learnApi.player.course({ itemId }).then((fresh) => {
           for (const [cid, mine] of Object.entries(fresh?.components || {})) {
             const b = specs.current.get(cid)
-            if (!b || !isRound2(b.model) || !mine?.release?.truth || mine.group?.checkStepId !== result.group.checkStepId) continue
+            if (!b || !mine?.release || mine.group?.checkStepId !== result.group.checkStepId) continue
+            // the reasons too, for every question of the check
+            if (!isRound2(b.model) || !mine.release.truth) {
+              setComponents((had) => ({ ...had, [cid]: { ...(had[cid] || {}), release: mine.release } }))
+              continue
+            }
             b.release = mine.release
             setComponents((had) => ({ ...had, [cid]: { ...(had[cid] || {}), release: mine.release } }))
             if (cid === componentRef.current) continue
@@ -398,9 +459,25 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
       }
       // a badge check's window after this answer: attempts used and left, or when the next attempt opens
       if (result.assessment?.pathStepId) setAssessments((had) => ({ ...had, [result.assessment.pathStepId]: result.assessment }))
+      // graded whole: its card after a moment, the stops to look at again or every answer and why
+      const graded = result.assessment?.pathStepId && !recalling && gradedWhole({ group: result.group, score: result.score }) && (result.assessment.attempt ?? 0) !== (assessmentsRef.current[result.assessment.pathStepId]?.attempt ?? 1)
+      if (graded) {
+        setGrading(true)
+        clearTimeout(gradingTimer.current)
+        gradingTimer.current = setTimeout(() => setGrading(false), CARD_AFTER)
+        if (result.assessment.passed) setOpenCard(result.assessment.pathStepId)
+      }
+      cardSays.current = Boolean(graded && result.assessment.passed)
       heard(result)
+      cardSays.current = false
       if (result.round) setRecallRound(result.round)
       if (result.kind === 'rating') cheer('rate')
+    },
+    // the server asks for something else first (another window went on with this check): its card says what
+    onRefused: (error) => {
+      if (!['review_first', 'other_question'].includes(error?.error) || !badgeCheck) return
+      setBegan((had) => ({ ...had, [spec.pathStepId]: null }))
+      loadCardRef.current(spec.pathStepId)
     },
     onRelease: (release, changes) => {
       presenter.current?.fill?.(changes)
@@ -433,6 +510,7 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
 
   // A learner's move on the stop's board: their chip or their words, theirs alone (never the board's).
   const onAnswer = useCallback(async (id, model, change) => {
+    answers.current?.moved()
     const check = takingRef.current?.check
     if (id !== componentRef.current || !check) return false
     const answer = answerOfChange(model, change)
@@ -458,13 +536,21 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
     setFailed(false)
     // a phone plays each station in the phone column the compiler laid out (course-phone-play.mjs): the same notes and
     // boards, moved and drawn narrow, each stop framed there. Decided once, as the course mounts; the tour is a copy.
+    // (a copy on every screen: a station is drawn as tall as its board is now, answer-view.mjs fitStations)
     const phone = playsPhone(host.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : 0))
-    const deck = phone ? { ...tour, steps: tour.steps.map((step) => ({ ...step })) } : { ...tour, steps: [...tour.steps] }
+    const deck = { ...tour, phone, steps: tour.steps.map((step) => ({ ...step })) }
+    const dressed = answerBoards(host, {
+      current: () => componentRef.current,
+      onPress: (laneId) => { if (presenter.current?.takes?.(componentRef.current)) takingRef.current?.check?.onPress?.(laneId) },
+    })
+    answers.current = dressed
     const loadSlate = async (key) => {
       const shareId = slateShareOf(state.slates, key)
       if (!shareId) throw new Error(`The course has no slate ${key}.`)
       const read = await readCourseSlate(shareId)
       let { json, boards } = read
+      // a badge check's boards as this attempt asks them, where that is known already
+      boards = boards.map((b) => asAsked(b))
       // every weight of the slate's faces asked for at once (the presenter waits on them in two rounds otherwise)
       warmSlateFaces(json)
       if (phone) {
@@ -474,13 +560,17 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
         // (phoneStep: the phone box, marked phone so a desktop `narrow` never wins, its rest beats resting there too)
         for (const step of deck.steps) if (laid.stops[step.id]) Object.assign(step, phoneStep(step, laid.stops[step.id]))
       }
+      if (boards.some((b) => b.asks)) {
+        const { askedSize } = await COURSE_CHUNKS.layout()
+        for (const node of json.nodes || []) { const own = boards.find((b) => b.asks && promptOf(b.id) === node?.options?.id); if (own) Object.assign(node.options, askedWords(own, node.options, askedSize)) }
+      }
       const saved = componentsRef.current
       const own = boards.map((b) => {
         const written = writtenOf(b, saved[b.id])
         // a check is shown one question at a time everywhere on the slate (its plate is sized for one), not only at its stop
         let shown = null
         if (b.model?.quiz?.questions?.length) {
-          try { shown = checkStageView(b.model, { placements: saved[b.id]?.placements || [], perQuestion: saved[b.id]?.perQuestion || null }) } catch { shown = null }
+          try { shown = answerStage(b.model, savedStage(saved[b.id])) } catch { shown = null }
         }
         // a reflection already written shows its saved state from the start
         const said = written && writeRule(b.model) ? reflectView(b.model, true) : null
@@ -489,8 +579,15 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
         const r2 = round2Shown(b.model, saved[b.id])
         const release = isRound2(b.model) && saved[b.id]?.release?.truth ? saved[b.id].release : null
         const earlier = earlierOnBoard(b.model, saved[b.id]?.paired)
-        return { ...b, ...(written && { written }), ...(shown && { shown }), ...(said && { shown: said }), ...(r2 && { shown: r2 }), ...(release && { release }), ...(earlier && { earlier }) }
+        const drawn = r2 || said || shown
+        const layout = drawn ? answerLayout(b, drawn) : b.layout
+        return { ...b, ...(written && { written }), ...(drawn && { shown: drawn }), ...(release && { release }), ...(earlier && { earlier }), ...(layout && { layout, kept: b.layout || null }) }
       })
+      for (const b of own) if (b.shown) dressed.dress(b, b.shown)
+      // (a board with rules has no height before they are loaded: a slate read first left every station unmeasured until
+      // its stop was already framed. The mount below waits for the same chunk.)
+      if (own.some((b) => b.shown)) await COURSE_CHUNKS.behaviour()
+      json = fitStations(json, own, deck.steps, { phone })
       // the kits its boards draw with (a timeline's axis, a tree's nest), before any is attached
       kitFor.current = await kitsFor(own, kitFor.current)
       for (const b of own) specs.current.set(b.id, b)
@@ -539,7 +636,16 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
           // alone: a range estimate or a timeline of several moments waits for Submit, as every graded question does
           isMet: (step) => isMet(step),
           onExplore: ({ view }) => courseRef.current.explore(view),
+          // the last view of the last stop: Next is Done there, and closes the course as the bar's own close does
+          onEnd: () => courseRef.current.close(),
           paletteOf: (step) => eraPalette(script, step),
+          // the button at the lower right while the camera flies to a question: what the question will ask
+          heldFor: (step) => {
+            const b = specs.current.get(step?.gate?.component)
+            if (!b?.model) return null
+            const words = missingWords(b.model, courseAttempt(b.id, b.model, componentsRef.current[b.id] || null))
+            return { state: 'held', words, name: `Next, not ready: ${words.charAt(0).toLowerCase()}${words.slice(1)}` }
+          },
           // the counter beside Back and Next counts as the bar's line does (the quick run: a badge check is one stop)
           place: (index) => stopPlace(tour.steps, index, quickRun),
           // a graded stop (a check, an era check) brings the docked strip: the stop is framed under it
@@ -550,17 +656,14 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
             const id = step?.gate?.component || step?.boards?.[0]
             const board = id ? specs.current.get(id)?.model : null
             // the strip's own room under the bar (it is tucked STRIP_TUCK up into the bar), and a little more
-            const graded = board ? isGraded(board) : step?.gate?.need === 'passed'
-            // (a phone's last stop has the Made with Slatebox chip under its strip as well)
-            const chipRoom = graded && phone && !step?.quickFinale && step === tour.steps[tour.steps.length - 1] ? MADE_WITH_ROOM : 0
-            const stripRoom = graded ? stripRef.current - STRIP_TUCK + 8 + chipRoom : 0
-            // the quick run's finale is framed under its finish line, so the line never stands over the trophy
-            const quickRoom = quickRun && step?.quickFinale ? (quickRoomRef.current ?? (phone ? QUICK_ROOM.phone : QUICK_ROOM.wide)) : 0
-            // the guest's ask stands under the bar and the strip at its stop: the stop is framed below the card
-            const ask = askRoomRef.current
-            const asking = ask && step?.id === ask.stepId ? ask.room : 0
-            if (asking > stripRoom + quickRoom) return asking
-            return stripRoom + quickRoom
+            const stripRoom = (board ? isGraded(board) : step?.gate?.need === 'passed') ? stripRef.current - STRIP_TUCK + 8 : 0
+            // the line at a stop looked at again, and the one button over a passed check or the finale
+            const over = overRoomRef.current
+            // at the end on a narrow screen the chip stands under the bar: the badge card is framed below it
+            const chip = madeWithOnPhone({ stop: step, index: tour.steps.findIndex((s) => s.id === step?.id), count: tour.steps.length }) ? chipRoomRef.current : 0
+            // the guest's ask stands under the bar and the strip at its stop: the stop is framed below the card; answered by
+            // keyboard, below the row of answers, so the question can be read all the time
+            return roomOverStop(step?.id, { strip: stripRoom + chip, quick: over, ask: askRoomRef.current, keys: keysRoomRef.current })
           },
         },
       })
@@ -576,7 +679,7 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
       for (const [id, mine] of Object.entries(saved)) {
         const b = specs.current.get(id)
         if (b && Array.isArray(mine?.placements) && b.model?.quiz) {
-          try { ctl.board?.(id)?.update(checkStageView(b.model, { placements: mine.placements, perQuestion: mine.perQuestion || null })) } catch { /* the plain board stays */ }
+          try { dressed.show(ctl, b, answerStage(b.model, savedStage(mine))) } catch { /* the plain board stays */ }
         }
         const changes = revealChanges(mine?.release)
         if (changes.length) ctl.fill?.(changes)
@@ -593,27 +696,25 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
     })
     return () => {
       alive = false
+      dressed.destroy()
+      if (answers.current === dressed) answers.current = null
       if (presenter.current === live) presenter.current = null
       live?.destroy()
     }
   }, [tour, rootKey])
 
   // Landing on the finale: the learner's next course drawn into its slot (a link, theirs alone), and the course done or
-  // the quick run's finale on a phone (edges B11): the finish line alone says what is left there
-  const quickOnPhone = (at) => Boolean(at?.quickFinale && playsPhone(hostRef.current?.clientWidth || window.innerWidth))
   // a certificate earned celebrated, once.
   const landed = useCallback((step) => {
     if (step?.kind !== 'finale' || recalling) return
     // the course's finale reached: library demand's complete (once per course in a tab)
     reportLibraryDemand('complete', state.item)
     // the card says how far the learner really is: done, or what is left (never "Course complete" before the badge)
-    // the quick run's finale on a phone: its finish line says what is left, so the card's list and the burst stay off (B11)
-    const quickCompact = quickOnPhone(step)
-    presenter.current?.fill?.(finaleFill({ stop: step, progress: progressRef.current, path: state.course?.path, script, title: state.item.title, noteId: noteIdOf.current, quickCompact }))
+    presenter.current?.fill?.(finaleFill({ stop: step, progress: progressRef.current, path: state.course?.path, script, title: state.item.title, noteId: noteIdOf.current }))
     const words = nextCourseWords(state.next)
     const slots = [...nexts.current].filter(([, stopId]) => stopId === step.id).map(([id]) => ({ id, text: words }))
     if (words && slots.length) { presenter.current?.fill?.(slots); markClaims() }
-    // the quick run's finish line is celebrated too, on every screen (a medium burst: the full course keeps the big one;
+    // the quick run's end is celebrated too, on every screen (a medium burst: the full course keeps the big one;
     // feedback is fun, 2026-12-13: a finish always gets its confetti, reduced motion keeps it still)
     const event = finaleDelightEvent(progressRef.current) || (step.quickFinale ? 'pass' : null)
     if (event && !celebrated.current) { celebrated.current = true; cheer(event) }
@@ -622,7 +723,8 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
   // says what the bar shows, never a count from before the last lesson was read
   useEffect(() => {
     if (stop?.kind !== 'finale' || recalling || !mounted) return
-    presenter.current?.fill?.(finaleFill({ stop, progress, path: state.course?.path, script, title: state.item.title, noteId: noteIdOf.current, quickCompact: quickOnPhone(stop) }))
+    presenter.current?.fill?.(finaleFill({ stop, progress, path: state.course?.path, script, title: state.item.title, noteId: noteIdOf.current }))
+    markClaims()
   }, [progress, stop?.id, mounted])
   // the recall's last answer: how it went, and a pass celebrated
   useEffect(() => { if (recallRound?.done && recallDelight(recallRound)) cheer(recallDelight(recallRound)) }, [recallRound?.done])
@@ -646,9 +748,9 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
       for (const g of host.querySelectorAll(`g[data-node-id="${id}"]`)) {
         // the engine's own focus order may have taken the note out of the tab order: it is a control, so it goes back in
         g.setAttribute('tabindex', '0')
+        g.setAttribute('aria-label', claimLabel(progressRef.current))
         if (g.getAttribute('role') === 'link') continue
         g.setAttribute('role', 'link')
-        g.setAttribute('aria-label', 'Claim your badge')
         g.setAttribute('data-course-claim', '')
         g.style.cursor = 'pointer'
       }
@@ -679,18 +781,22 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
   const goNext = useCallback(() => {
     if (state.next?.slug) window.location.assign(`/library/${encodeURIComponent(state.next.slug)}`)
   }, [state.next])
+  // the slate's own claim note: the certificate, once earned; "Go to what is left" goes there; else the card says it
   const claim = useCallback(() => {
-    const action = claimAction({ progress: progressRef.current, guest: !isMember(Meteor.user()), criteria: state.course?.badge?.criteria, path: state.course?.path })
-    if (action.open) {
+    const action = claimAction({ progress: progressRef.current })
+    if (action) {
       window.open(action.open, '_blank', 'noopener')
       // the badge is theirs: Add to LinkedIn here too, with the fields to copy if LinkedIn's form opens empty
       if (action.linkedInUrl) setClaimSaid({ say: 'Your certificate opened in a new tab.', linkedInUrl: action.linkedInUrl, issuer: action.issuer })
       return
     }
-    // not done yet: a way straight to what is left (its first stop)
+    // at the end of the quick run what is left is in the full course, so it opens there, for a guest too
+    const rest = leftPath({ quickRun, slug: state.item.slug, fullTour: state.slates.tour, progress: progressRef.current })
+    if (rest) { window.location.assign(rest); return }
     const to = finaleJump(tour, progressRef.current)
-    setClaimSaid({ ...action, ...(to && { to, toLabel: mapWords(tour, to).label }) })
-  }, [state.course, tour])
+    const i = to ? tour.steps.findIndex((s) => s.id === to) : -1
+    if (i < 0 || !courseRef.current.back(i)) setEnd((had) => ({ ...had, aside: false }))
+  }, [state.item.slug, state.slates.tour, tour, quickRun])
   // Review (a practice hint): the camera flies to the stop that taught the question, and "Back to the question" returns
   const review = useCallback((to) => {
     const i = tour.steps.findIndex((s) => s.id === to)
@@ -721,12 +827,123 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
       const need = tour.steps.find((s) => s.gate?.component === id)?.gate?.need || 'passed'
       putGate(id, componentGate(null, need))
       const b = specs.current.get(id)
-      if (b?.model?.quiz) { try { presenter.current?.board?.(id)?.update(checkStageView(b.model, { placements: [], perQuestion: null })) } catch { /* the plain board stays */ } }
+      if (b?.model?.quiz) { try { answers.current?.show(presenter.current, b, answerStage(b.model, { placements: [] })) } catch { /* the plain board stays */ } }
     }
     takingRef.current?.again?.()
     const first = group ? tour.steps.findIndex((s) => s.id === group) : -1
-    if (first >= 0 && first !== courseRef.current.index) courseRef.current.go(first)
+    // back, not go: a check opened past an earlier one put off or not passed is still theirs to take
+    if (first >= 0 && first !== courseRef.current.index) courseRef.current.back(first)
   }, [tour, putGate])
+
+  // ---- a badge check's card ------------------------------------------------------------------------------------------
+  const checkAt = badgeCheck ? spec.pathStepId || null : null
+  const view = checkAt ? assessments[checkAt] || null : null
+  const cardNow = checkAt && cards[checkAt]?.assessment?.attempt === view?.attempt && Boolean(cards[checkAt]?.assessment?.passed) === Boolean(view?.passed) ? cards[checkAt] : null
+  /** A board as this attempt asks it (learn.checkCard boards), from the one its slate came with. */
+  const asAsked = (b) => {
+    const slateModel = b.slateModel || b.model
+    // a first attempt: its choices in the learner's own order, never the author's
+    const first = isAssessment(b) && !recalling ? firstOrder(slateModel, `${state.enrollment?.id || itemId}:${b.id}`) : null
+    const now = askedNow.current.get(b.id) || (first && { order: first })
+    if (!now && !b.slateModel) return b
+    return Object.assign(b, { slateModel, model: restation(askedBoard(slateModel, now), b.stations), form: now?.form || null, asks: now?.form ? now.prompt || null : null })
+  }
+  /** The words of a board's question note and their size, for what it asks now: another question's in the first one's room. */
+  const askedWords = (b, note, askedSize) => {
+    const { text, fontSize, height } = b.slatePrompt ??= { text: note.text, fontSize: note.fontSize, height: note.height }
+    return b.asks ? { text: b.asks, fontSize: askedSize(b.asks, { family: note.fontFamily, size: fontSize, weight: note.fontWeight }, note.width, height) } : { text, fontSize }
+  }
+  const loadCard = useCallback(async (pathStepId) => {
+    let card, askedSize
+    try { [card, { askedSize }] = await Promise.all([learnApi.player.checkCard({ itemId, pathStepId }), COURSE_CHUNKS.layout()]) } catch { return null }
+    for (const b of specs.current.values()) if (b.pathStepId === pathStepId && isAssessment(b)) askedNow.current.delete(b.id)
+    for (const one of card.boards || []) askedNow.current.set(one.componentId, one)
+    for (const b of specs.current.values()) {
+      if (b.pathStepId !== pathStepId || !isAssessment(b)) continue
+      const was = b.model, asked = b.asks
+      asAsked(b)
+      if (was === b.model) continue
+      // the learner's own answers of this attempt stay on it; a graded attempt's are gone with it
+      const mine = componentsRef.current[b.id]
+      const saved = mine && (card.assessment.passed || !gradedWhole(mine)) ? mine : null
+      try {
+        if (b.model.quiz) answers.current?.show(presenter.current, b, answerStage(b.model, saved ? savedStage(saved) : { placements: [] }))
+        else presenter.current?.board?.(b.id)?.update(round2Shown(b.model, saved) || b.model)
+      } catch { /* the plain board stays */ }
+      const prompt = promptOf(b.id), note = b.asks !== asked ? presenter.current?.slate?.nodes?.one?.(prompt) : null
+      if (note) {
+        const { text, fontSize } = askedWords(b, note.options, askedSize)
+        if (note.options.fontSize !== fontSize) { note.options.fontSize = fontSize; note.applyTextStyle?.() }
+        presenter.current.fill?.([{ id: prompt, text }])
+      }
+    }
+    setCards((had) => ({ ...had, [pathStepId]: card }))
+    setSpecsRead((n) => n + 1)
+    return card
+  }, [itemId])
+  loadCardRef.current = loadCard
+  // the card of the check on screen, once an attempt was graded; and, as the course opens, of each check in the middle of
+  // a later attempt: its boards may ask other questions than the slate shows
+  useEffect(() => {
+    if (mounted && checkAt && view && (view.attempt > 1 || view.passed) && !cardNow) loadCard(checkAt)
+  }, [mounted, checkAt, view?.attempt, view?.passed])
+  useEffect(() => {
+    if (!mounted || recalling) return
+    for (const [id, one] of Object.entries(state.assessments || {})) if (one?.attempt > 1 && !one.passed && id !== checkAt) loadCard(id)
+  }, [mounted])
+  useEffect(() => () => clearTimeout(gradingTimer.current), [])
+  const members = checkAt ? [...specs.current.values()].filter((b) => b.pathStepId === checkAt && isAssessment(b)) : []
+  // between two attempts: the last one is graded, the next one not begun (no answer given, not started here)
+  const between = Boolean(cardNow && !view.passed && view.attempt > 1 && began[checkAt] !== view.attempt && !members.some((b) => components[b.id] && !gradedWhole(components[b.id])))
+  const checkShown = !recalling && !grading && !looking && cardNow && (between || (view.passed && openCard === checkAt)) ? checkCard(cardNow, { progress }) : null
+  const startAttempt = () => {
+    if (!checkAt) return
+    setCardSaid('')
+    setBegan((had) => ({ ...had, [checkAt]: view?.attempt }))
+    putOff.current.delete(checkAt)
+    nextAttempt(spec.checkStepId || null)
+  }
+  // the strip says how the attempt went a moment before its card comes: the one button leads to the card then, never past
+  // it (an attempt begun without its stops would be answered and refused)
+  const cardFirst = Boolean(checkAt && view && !view.passed && !recalling && began[checkAt] !== view.attempt)
+  const fromTheButton = async () => {
+    if (!cardFirst) { startAttempt(); return }
+    clearTimeout(gradingTimer.current)
+    setGrading(false)
+    if (!cardNow && !(await loadCard(checkAt))) setClaimSaid({ say: PRACTICE_CARD.failed })
+  }
+  /** On from the check on screen: the stop after its last question. */
+  const pastCheck = () => {
+    const last = tour.steps.reduce((at, s, i) => (pathOf.get(String(s.id)) === checkAt && (s.gate?.component || s.boards?.length) ? i : at), course.index)
+    presenter.current?.goTo?.(Math.min(tour.steps.length - 1, last + 1))
+  }
+  const leaveCheck = () => {
+    if (view?.passed) { setOpenCard(null); pastCheck(); return }
+    putOff.current.add(checkAt)
+    for (const b of members) putGate(b.id, gatesRef.current[b.id] || {})
+    pastCheck()
+  }
+  // there and back: the stop itself, on the slate, then the check it came from
+  const takeStop = (row) => {
+    const i = tour.steps.findIndex((s) => s.id === row.stopId)
+    // a stop this run leaves out: the check's card is in the full course too
+    if (i < 0) { window.location.assign(fullCoursePath(state.item.slug, stop?.id)); return }
+    setCardSaid('')
+    setLooking({ ...row, pathStepId: checkAt, from: course.index, optional: Boolean(cardNow?.review?.optional) })
+    courseRef.current.back(i)
+  }
+  const lookBack = () => { const { from } = looking; setLooking(null); courseRef.current.back(from) }
+  const practice = async (pick) => {
+    if (looking.optional) return { right: true }
+    return learnApi.player.checkPractice({ itemId, pathStepId: looking.pathStepId, stopId: looking.stopId, ...(Number.isInteger(pick) && { pick }) })
+  }
+  const practiced = async () => {
+    await loadCard(looking.pathStepId)
+    setCardSaid(looking.ask ? PRACTICE_CARD.right(looking.title) : PRACTICE_CARD.looked(looking.title))
+    lookBack()
+  }
+  // another stop: a passed check's card is closed again
+  useEffect(() => { if (openCard && openCard !== checkAt) setOpenCard(null) }, [checkAt])
   // A map card pressed: the stop it names, when the learner has reached it (the course bar's own rule); else they hear
   // how to get there.
   const goMap = useCallback((to) => {
@@ -745,6 +962,9 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
       const id = g?.getAttribute('data-node-id')
       return g && (claims.current.has(id) || maps.current.has(id) || nexts.current.has(id)) ? g : null
     }
+    // the claim is a finger's size wherever it is drawn: a press close by it counts, unless it hit another control
+    const pressed = (event) => claimOf(event.target) || (event.target?.closest?.('a,button,[role="link"]') ? null
+      : pressedNear([...host.querySelectorAll('g[data-course-claim]')].map((g) => ({ g, box: g.getBoundingClientRect() })), event.clientX, event.clientY)?.g ?? null)
     const act = (g) => {
       const id = g.getAttribute('data-node-id')
       if (maps.current.has(id)) goMap(maps.current.get(id).to)
@@ -752,16 +972,18 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
       else claim()
     }
     const onDown = (event) => {
-      const g = claimOf(event.target)
+      const g = pressed(event)
       if (g) markClaims()
+      // (close by it: not also a press on what is drawn there, nor the tap at the screen's side that turns the page)
+      if (g && !claimOf(event.target)) event.stopPropagation()
       down = g ? { id: event.pointerId, x: event.clientX, y: event.clientY } : null
     }
     const onUp = (event) => {
       const was = down
       down = null
-      if (!was || was.id !== event.pointerId || !claimOf(event.target)) return
-      if (Math.hypot(event.clientX - was.x, event.clientY - was.y) > 8) return
-      const g = claimOf(event.target)
+      if (!was || was.id !== event.pointerId) return
+      const g = pressed(event)
+      if (!g || Math.hypot(event.clientX - was.x, event.clientY - was.y) > 8) return
       act(g)
       // a press is not a keyboard visit: the note gives up the focus it took, so no focus ring stays on it
       g.blur?.()
@@ -787,44 +1009,44 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
   useEffect(() => {
     const ctl = presenter.current
     if (!ctl || !componentId || !taking.check || (!spec?.model?.quiz && !isRound2(spec?.model))) return
-    try { ctl.board?.(componentId)?.update(taking.check.view(spec.model)) } catch { /* the plain board stays */ }
+    try { answers.current?.show(ctl, spec, taking.check.view(spec.model)) } catch { /* the plain board stays */ }
   }, [mounted, componentId, version])
+
+  // The one button at the lower right: what the question on screen still needs, Submit, Next or the next attempt.
+  const met = isMet(stop)
+  const open = unansweredStop(tour.steps, specs.current.values(), components, spec)
+  const offered = wayOf(taking, { met, open, soft: stop?.gate?.soft === true || !stop?.gate })
+  const way = offered?.state === 'start' && cardFirst ? { ...offered, words: CARD_WORDS.reopen, name: CARD_WORDS.reopen, why: `Choose ${CARD_WORDS.reopen}.` } : offered
+  const wayKey = way && componentId ? `${componentId}|${way.state}|${way.words}|${way.name}|${mounted ? 1 : 0}` : ''
+  useEffect(() => {
+    const press = way?.press ? () => {
+      const now = takingRef.current
+      if (way.press === 'submit') now?.submit?.()
+      else if (way.press === 'open') courseRef.current.go(open.index)
+      else if (way.press === 'turn') now?.turn?.((now.left?.[0] ?? 1) - 1 - now.index)
+      else if (now?.nextAttempt) now.nextAttempt()
+      else now?.again?.()
+    } : null
+    presenter.current?.setWay?.(way && componentId ? { id: componentId, ...way, press } : null)
+  }, [wayKey, mounted])
 
   // the bar's height: the camera keeps every stop clear of it
   useEffect(() => { presenter.current?.setTop?.(barHeight) }, [barHeight, mounted])
 
-  // the quick run's finish line: measured as it shows and wraps; a room other than the one the finale was framed with
-  // refits the stop under it
-  const quickDone = Boolean(quickRun && stop?.quickFinale && mounted && !claimSaid)
-  // The finish line on screen IS arriving (wave11 TEST walks, 2026-12-13): the box shows as soon as the finale is the
-  // stop, but the presenter's settled step (the save of the place and landed's burst) can come late or never: a finale
-  // of two beats settles only on its rest beat, and the box's own measured room refits the camera mid-flight, which
-  // cancels the flight's settle (seen at 390 and 1440 with motion on; a cut, reduced motion or ?step= was fine). So the
-  // quick finale is saved as the place and landed (once: the burst is guarded by celebrated, the save by courseSaver's
-  // same-stop check) when its finish line shows, whatever the camera is doing.
+  // The end, of the course and of the quick run. The card shows as soon as the server has the finale: the settled step that
+  // saves it can come late or never (a finale of two beats settles only on its rest beat, wave11 TEST walks 2026-12-13), so
+  // the finale is saved as the place, landed (once: the burst is guarded by celebrated, the save by courseSaver's
+  // same-stop check) and named in the address here, whatever the camera is doing.
+  const atEnd = Boolean(stop?.kind === 'finale' && mounted && !recalling)
   useEffect(() => {
-    if (!quickDone || !stop) return
-    Promise.resolve(save?.(course.index)).catch(() => {})
-    landed(stop)
-  }, [quickDone])
-  // the address moves to the finale with its finish line (CoursePlayer's onPlace: course-quick.mjs stopUrl), so a reload
-  // or a shared link lands on the finale, never the stop before it (the settled step that names it may never come)
-  useEffect(() => { if (quickDone && stop) onPlace?.(stop) }, [quickDone])
-  useEffect(() => {
-    const el = quickDoneRef.current
-    if (!quickDone || !el) return undefined
-    const measure = () => {
-      const room = Math.ceil(el.getBoundingClientRect().height) + 12
-      const was = quickRoomRef.current ?? (playsPhone(window.innerWidth) ? QUICK_ROOM.phone : QUICK_ROOM.wide)
-      quickRoomRef.current = room
-      if (Math.abs(room - was) > 4) presenter.current?.resize?.()
-    }
-    measure()
-    if (typeof ResizeObserver === 'undefined') return undefined
-    const watch = new ResizeObserver(measure)
-    watch.observe(el)
-    return () => watch.disconnect()
-  }, [quickDone])
+    if (!atEnd) { setEnd({ ready: false, aside: false, unsaved: false }); return undefined }
+    let gone = false
+    const show = (unsaved) => { if (!gone) setEnd((had) => (had.ready ? { ...had, unsaved: had.unsaved && unsaved } : { ...had, ready: true, unsaved })) }
+    const late = setTimeout(() => show(false), 2500)
+    Promise.resolve(save?.(course.index)).then(() => show(false), () => show(true)).finally(() => { clearTimeout(late); if (!gone) landed(stop) })
+    onPlace?.(stop)
+    return () => { gone = true; clearTimeout(late) }
+  }, [atEnd, stop?.id])
 
   // a resize refits the stop
   useEffect(() => {
@@ -859,31 +1081,102 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
   const strip = Boolean(spec?.model && isGraded(spec.model) && taking.taking)
   // the Made with Slatebox chip on a phone: only at the end (course-opening.mjs madeWithOnPhone)
   const chipOnPhone = madeWithOnPhone({ stop, index: course.index, count: tour.steps.length })
-  // the chip for everyone but the course's author, once the stop is drawn: in its corner, or folded into the quick run's
-  // finish line while that shows; never beside the guest's ask, which is the one thing asked of them then
+  // the chip for everyone but the course's author, once the stop is drawn: in its corner, or in the foot of the end card;
+  // never beside the guest's ask, which is the one thing asked of them then
   const madeWithShown = Boolean(mounted && !failed && !state.item.byYou)
+  const chipOn = useMadeWithEnabled() === true && madeWithShown
+  // under 900px the chip's place is the top right, under the bar: the last stop is framed below it (topFor), and the
+  // words after "Claim your badge", which stand in that same place, take it for as long as they show
+  const chipOnTop = useMediaQuery('(max-width:899.95px)', { noSsr: true })
+  useEffect(() => {
+    // (on a phone it stands beside the bar's last line, or under a check's strip: madeWithPhoneTop)
+    const room = !chipOn || !chipOnTop || guestAsk ? 0 : !phoneWindow ? CHIP_ROOM : strip ? MADE_WITH_ROOM : CHIP_GAP
+    if (room === chipRoomRef.current) return
+    chipRoomRef.current = room
+    if (chipOnPhone) presenter.current?.resize?.()
+  }, [chipOn, chipOnTop, guestAsk, phoneWindow, strip])
   const team = recalling ? null : teamExerciseNote(stop, state.course?.path)
-  // the quick run's way into the full course: the first stop the badge still needs (finaleJump), else the course's start
-  const fullCourseHref = quickRun ? fullCoursePath(slug, finaleJump(state.slates.tour, progress)) : null
-  // the finish line's offers (course-finish.mjs quickFinish): the full course, a share of the result, and for a guest a
-  // free account that keeps their progress (the sign-up comes back to the stop the full course opens on)
-  const finish = quickDone ? quickFinish({
-    slug, title: state.item.title, origin: typeof window === 'undefined' ? '' : window.location.origin,
-    guest: account === 'guest' || account === 'none', fullHref: fullCourseHref, nextStop: finaleJump(state.slates.tour, progress),
+  const isGuest = account === 'guest' || account === 'none'
+  const lookingAt = looking && stop?.id === looking.stopId
+  const ending = atEnd && end.ready && !end.aside ? endCard({
+    progress, path: state.course?.path, tour: state.slates.tour, script, assessments, quick: quickRun, guest: isGuest, unsaved: end.unsaved, passMark: state.course?.passMark ?? 80,
   }) : null
-  const shareOf = finish?.share || null
+  cardSays.current = atEnd
+  // a card stands over the stage: what is under it can't be reached until it is gone
+  const covered = Boolean(ending || checkShown || practicing)
+  useEffect(() => { if (hostRef.current) hostRef.current.inert = covered }, [covered])
+  // one button over the slate: a passed check's answers, or back to the end card
+  const pill = covered || looking || recalling || !mounted ? null
+    : atEnd && end.aside ? { label: CARD_WORDS.reopen, onPress: () => setEnd((had) => ({ ...had, aside: false })) }
+      : checkAt && view?.passed && cardNow?.answers?.length && !grading ? { label: CARD_WORDS.answers, onPress: () => setOpenCard(checkAt) } : null
+  const overRoom = looking && !practicing ? lookRoom + 12 : pill ? PILL_ROOM : 0
+  useEffect(() => {
+    if (Math.abs(overRoomRef.current - overRoom) <= 4) return
+    overRoomRef.current = overRoom
+    presenter.current?.resize?.()
+  }, [overRoom])
+  // a row of "What is left": a stop of this run the learner has been to, or the full course's own address
+  const stopOf = (row) => askedStart(state.slates.tour, row.stepId)
+  const rowHref = (row) => {
+    if (row.kind === 'exercise') return isGuest ? courseSignupPath(slug, stopOf(row)) : null
+    return quickRun || !tour.steps.some((s) => s.id === stopOf(row)) ? fullCoursePath(slug, stopOf(row)) : null
+  }
+  const goRow = (row) => {
+    if (row.kind === 'exercise') { runWithTeam(); return }
+    courseRef.current.back(tour.steps.findIndex((s) => s.id === stopOf(row)))
+  }
+  const share = useMemo(() => {
+    if (!ending) return null
+    const { origin } = window.location
+    return ending.earned ? badgeShare({ title: state.item.title, verifyUrl: ending.badge.verifyUrl }) : { url: coursePageUrl(origin, slug), text: shareText(state.item.title, { quick: quickRun }), title: state.item.title }
+  }, [ending?.earned, Boolean(ending), quickRun])
   const onShare = useCallback(() => {
-    shareResult(shareOf).then((said) => { if (said === 'shared' || said === 'copied') setShareSaid(said) })
-  }, [shareOf?.url, shareOf?.text])
+    shareResult(share).then((said) => { if (said === 'shared' || said === 'copied') setShareSaid(said) })
+  }, [share])
+  const saveForLater = useCallback(async () => {
+    try { await save?.(courseRef.current.index, { leave: true }) } catch { /* the finale was saved as it opened */ }
+    if (onLater) onLater()
+    else window.location.assign('/courses/mine')
+  }, [save, onLater])
   const onStripHeight = useCallback((h) => {
     // kept for the next graded stop's framing; the stop on screen is not moved under the learner (a longer sentence
-    // grows the strip down into the stop's own margin) unless the strip would lie over the question
-    const next = Math.max(STRIP_ROOM, Math.round(Number(h) || 0))
-    const grew = next > stripRef.current
-    setStripHeight(next)
+    // grows the strip down into the stop's own margin) unless the strip would lie over the question, or says why the answer
+    // is right: then the stop is framed between the strip and the controls as they are now
+    const tall = Math.max(STRIP_ROOM, Math.round(Number(h) || 0)), was = stripRef.current, reason = Boolean(takingRef.current?.reason)
+    setStripHeight(tall)
+    // (a window too low for both: the stop keeps its part of it, and a long reason lies over the rest)
+    const next = reason ? Math.min(tall, Math.max(STRIP_ROOM, window.innerHeight - barHeightRef.current - KEEPS_FOR_STOP)) : tall
     stripRef.current = next
-    if (grew) presenter.current?.settle?.(() => underStrip(hostRef.current, specs.current.get(componentRef.current)?.prompt, barHeightRef.current - STRIP_TUCK + stripRef.current))
+    if (next > was) presenter.current?.settle?.(() => reason || underStrip(hostRef.current, promptOf(componentRef.current), barHeightRef.current - STRIP_TUCK + stripRef.current))
   }, [])
+  // the keyboard's row opened or grew: the stop goes below it, at once and once
+  const onKeysRoom = useCallback((room) => {
+    setKeysOpen(room > 0)
+    const stepId = tour.steps[courseRef.current.index]?.id
+    if (!room || !stepId) return
+    const was = keysRoomRef.current
+    // (a window too low for both: the stop keeps a strip of it, and the row says the question itself)
+    keysRoomRef.current = keysRoomAt(was, stepId, Math.min(room, Math.max(0, window.innerHeight - barHeightRef.current - KEEPS_FOR_STOP)))
+    setRowRoom(keysRoomRef.current.room)
+    if (keysRoomRef.current.room - (was?.stepId === stepId ? was.room : 0) > 4) presenter.current?.resize?.()
+  }, [tour])
+  const promptId = componentId ? promptOf(componentId) : null
+  // looked at once the stop is framed under the row (and again as the row grows or the window changes); kept for the stop
+  useEffect(() => {
+    if (!keysOpen || !promptId) return undefined
+    const look = () => { const px = wordsOnScreen(hostRef.current, promptId); if (px && px < QUESTION_PX) setAskedInRow(stop?.id) }
+    const soon = setTimeout(look, 150)
+    const later = () => setTimeout(look, 300)
+    window.addEventListener('resize', later)
+    return () => { clearTimeout(soon); window.removeEventListener('resize', later) }
+  }, [keysOpen, rowRoom, promptId, stop?.id])
+  // (a board of several questions: the one shown)
+  const questions = (spec?.model && checkQuestions(spec.model)) || []
+  const rowQuestion = askedInRow && askedInRow === stop?.id
+    ? String((questions.length > 1 && questions.find(({ qid }) => qid === taking.qid)?.prompt) || presenter.current?.slate?.nodes?.one?.(promptId)?.options?.text || '')
+    : ''
+  const onStripKeys = useCallback((h) => onKeysRoom(h && h - STRIP_TUCK + 8), [onKeysRoom])
+  const onPanelKeys = useCallback((h) => onKeysRoom(h && h + 12), [onKeysRoom])
   return (
     <Box data-course-slate={rootKey || ''} data-course-mode="learn" sx={{
       position: 'fixed', inset: 0, bgcolor: palette.bg, overflow: 'hidden',
@@ -892,22 +1185,23 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
       // reaches (a map card, Claim your badge) is ringed in the era's accent
       '& [data-course-stage] g[tabindex="-1"]:focus': { outline: 'none' },
       '& [data-course-stage] g[tabindex="0"]:focus-visible': { outline: `3px solid ${palette.accent}`, outlineOffset: 4 },
+      // looking at a stop again: its question is the way on, so Next steps back beside it
+      ...(lookingAt && !looking.done && { '& .sbp-learn-controls button[data-learn-next]': { background: 'none', color: palette.ink, boxShadow: `inset 0 0 0 1.5px ${palette.muted}` } }),
     }}>
       <CourseBar bar={course.bar} type={script.type} onGo={course.go} onClose={course.close} onHeight={setBarHeight} guest={guestAsk && mounted && phoneWindow ? null : barLines.guest} offer={barLines.offer} />
-      {strip && <CheckBar check={taking} top={Math.max(0, barHeight - STRIP_TUCK)} palette={palette} docked onHeight={onStripHeight} keys={keysShown} />}
+      {strip && !covered && <CheckBar check={taking} top={Math.max(0, barHeight - STRIP_TUCK)} palette={palette} docked onHeight={onStripHeight} onKeys={onStripKeys} question={rowQuestion} keys={keysShown} foot met={met} />}
       {/* an ungraded board (a spectrum, a ranking, a poll) has no strip: its keyboard row stands alone, out of sight until Tab reaches it */}
-      {!strip && spec?.model && taking.taking && <BoardKeys check={taking} top={barHeight + 12} palette={palette} keys={keysShown} />}
-      {!strip && taking.said && (
-        <Box role="status" data-course-said="" sx={{ position: 'absolute', top: barHeight + 12, left: 12, zIndex: 6, px: 1.5, py: 0.75, borderRadius: 1.5, fontSize: 14, bgcolor: palette.bg2, color: palette.ink, border: `1px solid ${palette.accent}` }}>
+      {!strip && !covered && spec?.model && taking.taking && <BoardKeys check={taking} top={barHeight + 12} palette={palette} keys={keysShown} onKeys={onPanelKeys} question={rowQuestion} />}
+      <Box role="status" aria-live="polite" sx={HIDDEN} data-answer-chose="">{taking.chose}</Box>
+      {!strip && !covered && taking.said && (
+        <Box role="status" data-course-said="" sx={keysOpen ? HIDDEN : { position: 'absolute', top: barHeight + 12, left: 12, zIndex: 6, px: 1.5, py: 0.75, borderRadius: 1.5, fontSize: 14, bgcolor: palette.bg2, color: palette.ink, border: `1px solid ${palette.accent}` }}>
           {taking.said}
         </Box>
       )}
-      {claimSaid && (
+      {claimSaid && !covered && (
         <Box role="status" data-course-claim-said="" sx={{ position: 'absolute', top: barHeight + (strip ? stripHeight : 0) + 12, ...CENTERED_NOTE, zIndex: 6, display: 'flex', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: 1.5, maxWidth: 'calc(100% - 24px)', px: 2, py: 1, borderRadius: 1.5, fontSize: 15, bgcolor: palette.bg2, color: palette.ink, border: `1px solid ${palette.accent}` }}>
           <span>{claimSaid.say}</span>
-          {claimSaid.to && <Button onClick={() => goMap(claimSaid.to)} size="small" variant="outlined" data-course-claim-go="" aria-label={claimSaid.toLabel} sx={{ textTransform: 'none', color: palette.ink, borderColor: palette.accent, flexShrink: 0 }}>Go there</Button>}
           {claimSaid.linkedInUrl && <AddToLinkedIn linkedInUrl={claimSaid.linkedInUrl} issuer={claimSaid.issuer} buttonSx={{ textTransform: 'none', color: palette.ink, borderColor: palette.accent }} />}
-          {claimSaid.signup && <Button href={courseSignupPath(state.item.slug, stop?.id)} size="small" variant="contained" disableElevation sx={{ textTransform: 'none', bgcolor: palette.accent, color: palette.bg, flexShrink: 0, '&:hover': { bgcolor: palette.accent } }}>{FINISH_WORDS.saveCertificate}</Button>}
         </Box>
       )}
       {reviewFrom !== null && course.index !== reviewFrom && (
@@ -916,7 +1210,7 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
           <Button onClick={backFromReview} size="small" variant="contained" disableElevation data-course-review-return="" sx={{ textTransform: 'none', bgcolor: palette.accent, color: palette.bg, flexShrink: 0, '&:hover': { bgcolor: palette.accent } }}>Back to the question</Button>
         </Box>
       )}
-      {team && !claimSaid && (
+      {team && !claimSaid && !covered && !looking && (
         <Box role="status" data-course-team-exercise="" sx={{ position: 'absolute', top: barHeight + 12, ...CENTERED_NOTE, zIndex: 6, display: 'flex', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: 1.5, maxWidth: 'min(720px, calc(100% - 24px))', px: 2, py: 1, borderRadius: 1.5, fontSize: 15, bgcolor: palette.bg2, color: palette.ink, border: `1px solid ${palette.accent}` }}>
           <span>{teamCopy.failure || team.say}</span>
           <Button onClick={runWithTeam} disabled={teamCopy.busy} size="small" variant="contained" disableElevation data-course-team-run="" sx={{ textTransform: 'none', bgcolor: palette.accent, color: palette.bg, flexShrink: 0, '&:hover': { bgcolor: palette.accent } }}>{teamCopy.busy ? TEAM_EXERCISE_WORDS.busy : team.action}</Button>
@@ -928,23 +1222,30 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
           <Button onClick={course.close} size="small" variant="contained" disableElevation sx={{ textTransform: 'none', bgcolor: palette.accent, color: palette.bg, flexShrink: 0, '&:hover': { bgcolor: palette.accent } }}>Back to the course page</Button>
         </Box>
       )}
-      {/* the quick run's finish line: on the course's real finale, what the run was worth and the way into the full course */}
-      {/* (the camera frames the finale under it: topFor's quickRoom, so it never covers the trophy) */}
-      {quickDone && finish && (
-        <Box ref={quickDoneRef} role="status" data-course-quick-done="" sx={{ position: 'absolute', top: barHeight + 12, ...CENTERED_NOTE, zIndex: 6, display: 'flex', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: 1.5, maxWidth: 'min(720px, calc(100% - 24px))', px: 2, py: 1, borderRadius: 1.5, fontSize: 15, bgcolor: palette.bg2, color: palette.ink, border: `1px solid ${palette.accent}` }}>
-          <QuickFinish finish={finish} palette={palette} shareSaid={shareSaid} onShare={onShare} />
-          {/* "Made with Slatebox · Make your own" folds into the finish line here, at every width (r6 TEST walk B3: at 390
-              the card, zIndex 6, covered the chip, zIndex 5, at the same top), so both are whole and the camera frames
-              the finale under them (the card's measured room holds the chip) */}
-          <Box data-course-quick-made-with="" sx={{ display: 'flex', flexBasis: '100%', justifyContent: 'center', '&:empty': { display: 'none' }, '& > [data-made-with-chip]': { mt: 0, alignSelf: 'center' } }}>
-            <MadeWithSlatebox surface="course" placement="inline" show={madeWithShown} />
-          </Box>
+      {pill && (
+        <Box data-course-pill="" sx={{ position: 'absolute', top: barHeight + (strip ? stripHeight - STRIP_TUCK : 0) + 8, ...CENTERED_NOTE, zIndex: 6 }}>
+          <Button onClick={pill.onPress} variant="outlined" sx={{ textTransform: 'none', minHeight: 44, px: 2.5, borderRadius: 6, fontWeight: 600, bgcolor: palette.bg2, color: palette.ink, borderColor: palette.accent, '&:hover': { bgcolor: palette.bg2, borderColor: palette.ink } }}>{pill.label}</Button>
         </Box>
+      )}
+      {looking && mounted && (
+        <LookAgain key={looking.stopId} look={looking} at={lookingAt} palette={palette} type={script.type} top={barHeight} send={practice} onDone={practiced} onBack={lookBack} onAsking={setPracticing} onRoom={setLookRoom}
+          onReturn={() => courseRef.current.back(tour.steps.findIndex((s) => s.id === looking.stopId))} />
+      )}
+      {checkShown && (
+        <CheckCard card={checkShown} palette={palette} type={script.type} top={barHeight} said={cardSaid} onTake={takeStop} onStart={startAttempt} onExit={leaveCheck} badgeHref={checkShown.earned ? BADGES_PATH : null} />
+      )}
+      {ending && (
+        <EndCard card={ending} palette={palette} type={script.type} top={barHeight} place={placeLabel(stopPlace(tour.steps, course.index, quickRun))} quick={Boolean(quickRun)}
+          onGo={goRow} hrefOf={rowHref} team={teamCopy} account={isGuest ? courseSignupPath(slug, stop?.id) : null} badgeHref={BADGES_PATH} coursesHref="/courses/mine"
+          share={share?.url && (ending.earned || (quickRun && !isGuest)) ? { label: shareSaid === 'copied' ? FINISH_WORDS.copied : shareSaid === 'shared' ? FINISH_WORDS.shared : ending.earned ? CARD_WORDS.share : CARD_WORDS.shareCourse, onPress: onShare } : null}
+          next={ending.earned && state.next?.slug ? { words: nextCourseWords(state.next).replace(/ →$/, ''), href: `/library/${encodeURIComponent(state.next.slug)}` } : null}
+          onLater={saveForLater} onClose={course.close} onBack={() => presenter.current?.goTo?.(Math.max(0, course.index - 1))} onRate={componentId ? () => setEnd((had) => ({ ...had, aside: true })) : null}
+          madeWith={<MadeWithSlatebox surface="course" placement="inline" show={madeWithShown} />} />
       )}
       {/* a guest's sign-in ask, just before their first badge check (course-start.mjs checkAsk): a card beside the stop,
           under the course bar and the check strip, above Back and Next (never over them) */}
-      {guestAsk && mounted && (
-        <GuestStartAsk title={state.item.title} signInTo={courseSignInPath(slug, stop?.id)} createTo={courseSignupPath(slug, stop?.id)} onGuest={onGuest} top={barHeight + (strip ? stripHeight - STRIP_TUCK : 0)} onBottom={setAskBottom} bg={palette.bg} ink={palette.ink} accent={palette.accent} />
+      {guestAsk && mounted && !covered && (
+        <GuestStartAsk title={state.item.title} signInTo={courseSignInPath(slug, stop?.id)} createTo={courseSignupPath(slug, stop?.id)} onGuest={onGuest} top={barHeight + (strip ? stripHeight - STRIP_TUCK : 0)} onBottom={setAskBottom} bg={palette.bg} ink={palette.ink} accent={palette.accent} stopId={stop?.id} rowOpen={keysOpen} />
       )}
       {/* the Slatebox mark on the course's own ground until the first stop is drawn (under the course bar: Close works) */}
       {/* (none of it while the server's first stop is up: that stays the page until the stop below has landed) */}
@@ -965,15 +1266,16 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
         </Box>
       )}
       {/* "Made with Slatebox · Make your own" (made-with.mjs) for everyone but the course's author, once the stop is drawn:
-          top right under the course bar (and the check strip), below every note (they sit at zIndex 6), clear of Back and Next.
-          On a phone only at the end (course-opening.mjs madeWithOnPhone): at 390px it covered the stop's question; there it
-          stands at the bar's own foot, above the last stop's card (madeWithPhoneTop) and over the bar's ground. The
-          wrapper draws no box of its own (display: contents), so the chip keeps its place in the player. While the quick
-          run's finish line shows, the chip is inside it instead (data-course-quick-made-with); while the guest's ask
-          shows, it waits. */}
-      <Box data-made-with-phone={chipOnPhone ? 'shown' : 'held'} sx={{ display: { xs: chipOnPhone ? 'contents' : 'none', sm: 'contents' } }}>
-        <MadeWithSlatebox surface="course" show={madeWithShown && !quickDone && !guestAsk} zIndex={{ xs: 'appBar', sm: 5 }}
-          at={{ top: { xs: madeWithPhoneTop({ bar: barHeight, strip: strip ? stripHeight - STRIP_TUCK : 0 }), sm: barHeight + (strip ? stripHeight : 0) + 12 }, right: { xs: 8, sm: 12 } }} />
+          at the foot on the left, on the row of Back and Next, which every stop is framed above: at the top right it lay
+          over the corner of the stop's card. Where that row has no room beside them (under 1200px, or a window as low as a phone on its
+          side) it shows only at the
+          end (course-opening.mjs madeWithOnPhone): at 390px it covered the stop's question. On a phone it stands
+          at the bar's own foot there, above the last stop's card (madeWithPhoneTop) and over the bar's ground, for Back and Next fill the row. The
+          wrapper draws no box of its own (display: contents), so the chip keeps its place in the player. While a card
+          stands over the stage it waits (the end card holds its own, data-course-made-with), and so it does beside the guest's ask. */}
+      <Box data-made-with-phone={chipOnPhone ? 'shown' : 'held'} sx={{ display: { xs: chipOnPhone ? 'contents' : 'none', lg: 'contents' }, ...(!chipOnPhone && { '@media (max-height: 560px)': { display: 'none' } }) }}>
+        <MadeWithSlatebox surface="course" show={madeWithShown && !covered && !guestAsk && !(chipOnTop && (claimSaid || looking || pill))} zIndex={{ xs: 'appBar', sm: 5 }}
+          at={{ top: { xs: madeWithPhoneTop({ bar: barHeight, strip: strip ? stripHeight - STRIP_TUCK : 0 }), sm: barHeight + (strip ? stripHeight : 0) + 12, md: 'auto' }, right: { xs: 8, sm: 12, md: 'auto' }, bottom: { md: 'calc(clamp(12px, 2.4vh, 24px) + 8px)' }, left: { md: 'clamp(12px, 2vw, 28px)' } }} />
       </Box>
       {/* the stage comes last in the page's order, so Tab goes top to bottom: the course bar (Close, the steps), the
           check strip and the keyboard row, then the stop and its Back and Next (K6: Tab went Back, Next, then Close).

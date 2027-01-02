@@ -23,6 +23,7 @@ import AppPage, { PAGE_SPACE } from '../common/AppPage'
 import { useSaveYourWork } from '../components/AccountMenu'
 import { ContinueCards } from '../components/learn/ContinueCourses'
 import CourseCard from '../components/learn/catalog/CourseCard'
+import EarnedBadges from '../components/learn/catalog/EarnedBadges'
 import BadgeShare from '../components/learn/BadgeShare'
 import coursesApi from '../../api/client/courses'
 import { continueEntries } from '../../api/common/learn/course-continue.mjs'
@@ -180,6 +181,8 @@ export default function MyCourses() {
               ? <ContinueCards entries={entries} surface="my-courses" compact heading={null} />
               : <Empty id="continue" action={<Button component="a" href="#my-courses-find" size="small">Find a course</Button>}>{EMPTY.continue}</Empty>}
           </Section>
+
+          {!guest && view.completed.some((row) => row.certificate) && <EarnedBadges />}
 
           <Section id="completed" title="Completed" count={view.completed.length || null}>
             {view.completed.length

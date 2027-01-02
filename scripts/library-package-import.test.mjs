@@ -247,6 +247,7 @@ test('a course brought in before its chips were named by their words still goes 
 test('two chips of the same words, or of words that differ in capitals only, never make a course look changed', async () => {
   const entry = cleanEntry(LIBRARY_COURSES.find((one) => one.steps.some((step) => step.kind === 'check' && step.questions.some((q) => q.type === 'match'))))
   const q = entry.steps.flatMap((step) => (step.kind === 'check' ? step.questions : [])).find((one) => one.type === 'match')
+  delete q.alternates // (the built-in course's own second and third question are about the words replaced here)
   const [x, y] = q.targets, slug = 'mine', item = { _id: 'c1', kind: 'course', origin: 'user', slug, provenance: { draftId: 'd1' } }
   for (const words of [['Lab', 'Lab'], ['Lab', 'lab']]) {
     q.pairs = [{ item: words[0], target: x }, { item: words[1], target: y }]

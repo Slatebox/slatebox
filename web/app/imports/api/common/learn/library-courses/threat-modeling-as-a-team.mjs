@@ -18,6 +18,8 @@
 // Every fact names the page it comes from and `check`, a phrase copied from that page. Plain words, US spelling.
 import { estimateQuestion, slotQuestion, treeQuestion } from './interactions.mjs'
 import { threatScript, MANIFESTO, CAPABILITIES } from './threat-modeling-as-a-team.script.mjs'
+import { OTHER_QUESTIONS } from './threat-modeling-as-a-team.questions.mjs'
+import { withOtherQuestions } from './other-questions.mjs'
 
 const lesson = (stepId, title, notes, facts) => ({ stepId, kind: 'read', title, notes, facts })
 const check = (stepId, title, questions) => ({ stepId, kind: 'check', title, passMark: 80, questions })
@@ -168,6 +170,6 @@ export const THREAT_MODELING_AS_A_TEAM = Object.freeze({
     badge: { name: 'Threat modeling as a team', color: '#b45309', criteria: 'Passed each briefing check at 80% and took part in a live threat modeling session with a team: joined the session and added a threat or a vote. Taken again every 12 months.' },
     recertMonths: 12,
   },
-  steps,
+  steps: withOtherQuestions(steps, OTHER_QUESTIONS),
   script: threatScript(steps),
 })

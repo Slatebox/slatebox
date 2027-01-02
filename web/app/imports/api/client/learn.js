@@ -52,6 +52,14 @@ const learnApi = {
     /** @param {{itemId: string, stepId: string, answer: any}} input */
     // an answer outlives the page: sent again over HTTP if the page goes before it is answered (leaveSave.js)
     respond: (input) => callKept('learn.respond', input, { idempotencyKey: Random.id(24) }),
+    /**
+     * A badge check's card: where you stand, the stops to look at again before the next attempt, what this attempt asks,
+     * and every answer with its reason once you passed.
+     * @param {{itemId: string, pathStepId: string}} input
+     */
+    checkCard: (input) => call('learn.checkCard', input),
+    /** The short practice at such a stop. @param {{itemId: string, pathStepId: string, stopId: string, pick?: number}} input */
+    checkPractice: (input) => once('learn.checkPractice', input),
     /** @param {{itemId: string}} input */
     results: (input) => call('learn.courseResults', input),
     /** @returns {Promise<{courses: object[]}>} */

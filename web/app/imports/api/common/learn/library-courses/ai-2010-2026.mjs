@@ -9,6 +9,8 @@
 
 import { aiScript } from './ai-2010-2026.script.mjs'
 import { placeQuestion, ym } from './interactions.mjs'
+import { OTHER_QUESTIONS } from './ai-2010-2026.questions.mjs'
+import { withOtherQuestions } from './other-questions.mjs'
 
 const WIKI = 'https://en.wikipedia.org/wiki/'
 const ARXIV = 'https://arxiv.org/abs/'
@@ -181,7 +183,7 @@ export const AI_2010_2026 = Object.freeze({
     badge: { name: 'AI history: 2010 to 2026', color: '#5b3fd6', criteria: 'Opened every moment and passed the knowledge check for each era.' },
     recertMonths: 0,
   },
-  steps,
+  steps: withOtherQuestions(steps, OTHER_QUESTIONS),
   // the guided player plays this (course v2): exhibits, official videos, artifacts and the learner's feedback in between
   script: aiScript(CHECKS, MOMENTS),
 })

@@ -8,6 +8,12 @@ import { test } from 'node:test'
 import { buildQuizBoard } from '../web/app/imports/api/common/learn/quiz.mjs'
 import { courseAttempt, reopenedAttempt, retriesOnMove, wrongWords } from '../web/app/imports/api/common/learn/component-taking.mjs'
 import { answerCutOff } from '../web/app/imports/api/common/learn/course-play.mjs'
+import 'slateboxjs/workshops/behaviour'
+import { noteId } from '../web/app/imports/api/common/learn/course-layout.mjs'
+import { LIBRARY_COURSES } from '../web/app/imports/api/common/learn/library-courses/index.mjs'
+import { answerNotes, promptOf } from '../web/app/imports/ui/components/learn/keysRoom.mjs'
+import { compiledCourse } from '../web/app/server/learn/course-pack.mjs'
+import { courseSlateBoards } from '../web/app/server/methods/presentationStepSlateRead.mjs'
 
 const app = (path) => readFileSync(new URL('../web/app/' + path, import.meta.url), 'utf8')
 
@@ -45,9 +51,9 @@ test('the reopened answer keeps the chips where they are, graded nothing', () =>
   assert.equal(open.attemptId, 'comp')
 })
 
-test('the not-quite words: another column on a drop, the same button again on a board answered at Check or Submit', () => {
-  assert.equal(wrongWords(board(single), { practice: true }), 'Not quite. Try another column.')
-  assert.equal(wrongWords(board(single)), 'Not quite. Try another column.')
+test('the not-quite words: another answer, or the same button again on a board of pieces', () => {
+  assert.equal(wrongWords(board(single), { practice: true }), 'Not quite. Choose another answer.')
+  assert.equal(wrongWords(board(single)), 'Not quite. Choose another answer.')
   assert.equal(wrongWords(board(several), { practice: true }), 'Not quite. Move your chips, then Check again.')
   assert.equal(wrongWords(board(several)), 'Not quite. Move your chips, then Submit again.')
   for (const words of [wrongWords(board(single)), wrongWords(board(several))]) assert.doesNotMatch(words, /[A-Z]{3,}|colour|analyse/, 'course voice, US spelling, no all-caps')
@@ -63,18 +69,55 @@ test('cut off: a question or reveal past the stage on any side', () => {
   assert.equal(answerCutOff([{ left: -50, right: 10, top: 0, bottom: 10 }], null), false)
 })
 
+// The player once read the question by board.prompt while the server took it off: nothing was measured, nobody brought back.
+test('every board of our courses, as a learner\'s page gets it: its question is found, cut off zoomed in, whole at its stop', () => {
+  const wrong = []
+  let boards = 0
+  for (const entry of LIBRARY_COURSES) {
+    const { slates, tour } = compiledCourse(entry)
+    for (const slate of slates) {
+      const notes = new Map(slate.nodes.map((node) => [node.id, node])), compiled = new Map(slate.boards.map((one) => [one.id, one]))
+      const records = Object.fromEntries(slate.boards.map(({ id, model, origin, ...learn }) => [id, { learn: { ...learn, componentId: id }, model: { workshop: model } }]))
+      for (const sent of courseSlateBoards({ options: { learn: { compiled: true } }, boards: records })) {
+        boards += 1
+        const name = `${entry.slug} ${sent.id}`, asked = compiled.get(sent.id).prompt
+        // (where the server names the question's note, it is the one the player works out from the board's id)
+        if ('prompt' in sent) assert.equal(sent.prompt, asked, name)
+        const read = answerNotes(sent)
+        if (read[0] !== asked || !notes.has(asked)) { wrong.push(`${name}: reads ${read[0]}, asked by ${asked}`); continue }
+        // the screen at 1440 by 900 on `box`: where each note the answer is read from stands
+        const on = (box) => {
+          const scale = Math.min(1440 / box.width, 900 / box.height), x = box.x + box.width / 2, y = box.y + box.height / 2
+          return read.map((id) => notes.get(id)).map((n) => ({ left: 720 + (n.x - x) * scale, right: 720 + (n.x + n.width - x) * scale, top: 450 + (n.y - y) * scale, bottom: 450 + (n.y + n.height - y) * scale }))
+        }
+        const frame = { left: 0, top: 0, right: 1440, bottom: 900 }, note = notes.get(asked)
+        // zoomed in on the board under it, as somebody who moves a small chip does
+        if (!answerCutOff(on({ x: note.x + note.width / 3, y: note.y + note.height + 10, width: note.width / 3, height: 200 }), frame)) wrong.push(`${name}: zoomed in, its question isn't read as cut off`)
+        const stop = tour.steps.find((step) => step.gate?.component === sent.id) || tour.steps.find((step) => step.boards?.includes(sent.id))
+        if (stop && answerCutOff(on(stop.box), frame)) wrong.push(`${name}: read as cut off at its own stop`)
+      }
+    }
+  }
+  assert.ok(boards > 400, `${boards} boards`)
+  assert.deepEqual(wrong, [])
+})
+
+test('the question of a board whose id was cut to 64 characters', () => {
+  for (const step of ['q-short', 'a-step-of-fifty-six-characters-in-all-as-long-as-it-gets', 'a-step-with-a-very-long-name-that-goes-on-well-past-what-a-note-id-may-hold']) assert.equal(promptOf(noteId(step, 'board')), noteId(step, 'prompt'))
+})
+
 test('wiring: the hook reopens on a move and says not quite; the strip hides Try again then, shakes once, says it aloud; the player reframes', () => {
   const hook = app('imports/ui/components/learn/useComponentTaking.js')
-  assert.match(hook, /if \(course && qid && retriesOnMove\(now, whole, \{ release: releaseRef\.current \}\)\) \{\s*now = reopenedAttempt\(now\)\s*sync\.reset\(now\)/)
+  // (a badge check's graded answer is changed by its next attempt only: changesOnMove)
+  assert.match(hook, /if \(course && qid && \(badge \? changesOnMove\(now, badge\) : retriesOnMove\(now, whole, \{ release: releaseRef\.current \}\)\)\) \{\s*now = reopenedAttempt\(now\)\s*sync\.reset\(now\)/)
   assert.match(hook, /cheer\(attempt, true\)\s*sayWrong\(attempt\)/)
   assert.match(hook, /cheer\(graded, true\)\s*sayWrong\(graded\)/)
-  assert.match(hook, /retry: Boolean\(course && retriesOnMove\(attempt, board, \{ release \}\)\)/)
+  assert.match(hook, /retry: Boolean\(course && \(assessment \? changesOnMove\(attempt, from\.assessment\) : retriesOnMove\(attempt, board, \{ release \}\)\)\)/)
   const strip = app('imports/ui/components/learn/CheckBar.jsx')
   assert.match(strip, /\{submitted && !retry && !once && <Button/)
   assert.match(strip, /role="status" aria-live="polite" aria-atomic="true"[^>]*data-check-wrong-said=""/)
   assert.match(strip, /'@media \(prefers-reduced-motion: reduce\)': \{ animation: 'none' \}/)
-  const keys = app('imports/ui/components/learn/CheckKeys.jsx')
-  assert.equal((keys.match(/attempt\?\.state !== 'open' && !check\.retry/g) || []).length, 2, 'the keyboard answers again too')
+  // (the keyboard answers again too: learn-keys-focus.test.mjs)
   const player = app('imports/ui/components/learn/CourseSlatePlayer.jsx')
   assert.match(player, /setTimeout\(\(\) => frameAnswer\(id\), 0\)/)
   // (asked of the presenter's settle, which waits for the finger: course-explanation-fits.test.mjs plays it)

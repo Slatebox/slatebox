@@ -78,11 +78,13 @@ test('the breadcrumb: the course, then the era (span and title) and the stop; th
   assert.equal(bar.era, 'era-2')
 })
 
-test('"N% of the badge": the server\'s percent, whole and within 0..100; none until the server says', () => {
-  assert.equal(courseBarModel({ tour, eras: ERAS, percent: 36.4 }).percent, 36)
-  assert.equal(courseBarModel({ tour, eras: ERAS, percent: 140 }).percent, 100)
-  assert.equal(courseBarModel({ tour, eras: ERAS }).percent, null)
-  assert.equal(courseBarModel({ tour, eras: ERAS, percent: 'x' }).percent, null)
+// (2026-12-25: a percent beside a pass mark of 80% read as a grade not good enough, so the steps are counted)
+test('"5 of 7 steps": the steps the server counts, never past the end; none until the server says', () => {
+  const steps = (progress) => courseBarModel({ tour, eras: ERAS, progress }).steps
+  assert.equal(steps({ done: 5, required: 7, percent: 71 }), '5 of 7 steps')
+  assert.equal(steps({ done: 9, required: 7 }), '7 of 7 steps')
+  assert.equal(steps({ done: 'x', required: 7 }), '0 of 7 steps')
+  for (const none of [undefined, null, {}, { required: 0 }, { percent: 36 }]) assert.equal(steps(none), '')
 })
 
 // ---- where a segment can take you ----------------------------------------------------------------------------------
@@ -245,12 +247,12 @@ test('the server keeps the stop a learner closed on: learn.courseStep leave reco
 
 const render = (props) => strip(renderToStaticMarkup(React.createElement(CourseBar, { onGo() {}, onClose() {}, type: SCRIPT.type, ...props })))
 
-test('drawn: fixed at the top, the mono-caps breadcrumb with the era and stop in the accent, the percent and Close', () => {
+test('drawn: fixed at the top, the mono-caps breadcrumb with the era and stop in the accent, the steps done and Close', () => {
   const i = at('x-alexnet')
-  const html = render({ bar: courseBarModel({ title: TITLE, eras: ERAS, tour, index: i, reached: i, percent: 36 }) })
+  const html = render({ bar: courseBarModel({ title: TITLE, eras: ERAS, tour, index: i, reached: i, progress: { done: 5, required: 14, percent: 36 } }) })
   assert.match(html, /<header[^>]*data-course-bar=""[^>]*data-era="era-1"/)
   assert.match(html, /data-bar-crumb="">AI from 2010 to 2026<span[^>]*data-bar-era=""> · 2010 to 2016 · Deep learning takes off<\/span><span[^>]*data-bar-stop=""> · /)
-  assert.match(html, /data-bar-progress="">36% of the badge</)
+  assert.match(html, /data-bar-progress="">5 of 14 steps</)
   assert.match(html, /<button[^>]*aria-label="Leave the course \(your place is kept\)"[^>]*data-bar-close=""/)
   const n = tour.steps.length
   // the place in stops only, never a count of the segments (r5 walk: "4 of 15 reached" beside "Stop 4 of 10")
@@ -272,7 +274,7 @@ test('drawn: reached segments are buttons, the rest are not (no dead controls); 
   assert.match(html, new RegExp(`<span[^>]*aria-current="step"[^>]*aria-label="Stop ${poll + 1} of ${tour.steps.length}: Ranking, [^"]*"[^>]*data-bar-segment="q-start-rank"[^>]*data-state="current"`))
   assert.match(html, /<span class="[^"]*" aria-hidden="true" data-bar-segment="x-gans" data-state="upcoming" data-era="era-1"><\/span>/)
   const none = render({ bar: courseBarModel({ title: TITLE, eras: ERAS, tour }) })
-  assert.doesNotMatch(none, /data-bar-progress/, 'no percent until the server sends one')
+  assert.doesNotMatch(none, /data-bar-progress/, 'no count until the server sends one')
 })
 
 // ---- in a page (jsdom): the hook drives a presenter ---------------------------------------------------------------
@@ -298,7 +300,7 @@ test('in a page: the presenter\'s steps light the bar, a reached segment moves i
     }
     function Host() {
       course = useCourseBar({
-        tour, eras: ERAS, title: TITLE, start: { at: 'q-start-spectrum', seen: ['~overview', 'ch-open'] }, percent: 12,
+        tour, eras: ERAS, title: TITLE, start: { at: 'q-start-spectrum', seen: ['~overview', 'ch-open'] }, progress: { done: 1, required: 8 },
         isMet: (stop) => stop.id !== 'q-start-rank' || gateMet,
         onSave: async (index, opts = {}) => { saved.push([tour.steps[index].id, Boolean(opts.leave)]); order.push('save') },
         onClose: () => order.push('close'),

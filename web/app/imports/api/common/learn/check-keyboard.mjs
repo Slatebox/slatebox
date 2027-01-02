@@ -55,5 +55,7 @@ export const KEYBOARD_WORDS = Object.freeze({
   lane: (lane) => `${lane.label}.`,
   placed: (chip, lane) => (lane.tray ? `${chip.label} taken back: not answered.` : `${chip.label} placed in ${lane.label}.`),
   cancelled: (chip) => `${chip.label} put down where it was.`,
-  submitted: 'This attempt is submitted. Choose Try again to answer again.',
+  // again: the button's own word (assessment.mjs againWord)
+  submitted: (again) => `This attempt is submitted. Choose ${again} to answer again.`,
+  busy: 'Your answer is being checked. Press Enter again in a moment.',
 })

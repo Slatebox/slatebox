@@ -15,6 +15,8 @@
 // fetches it again). Plain words, US spelling, "agent" never needed here.
 import { estimateQuestion, placeQuestion, slotQuestion, treeQuestion, ym } from './interactions.mjs'
 import { lateralScript, LATERAL_NOT_ENDORSED, LATERAL_SOURCES as S } from './check-before-you-share.script.mjs'
+import { OTHER_QUESTIONS } from './check-before-you-share.questions.mjs'
+import { withOtherQuestions } from './other-questions.mjs'
 
 const lesson = (stepId, title, notes, facts) => ({ stepId, kind: 'read', title, notes, facts })
 const check = (stepId, title, questions) => ({ stepId, kind: 'check', title, passMark: 80, questions })
@@ -169,6 +171,6 @@ export const CHECK_BEFORE_YOU_SHARE = Object.freeze({
     badge: { name: 'Lateral reading', color: '#2563eb', criteria: 'Worked through every lesson and passed each of the five badge checks at 80% or better, with no hints, in at most three attempts per window.' },
     recertMonths: 0,
   },
-  steps,
+  steps: withOtherQuestions(steps, OTHER_QUESTIONS),
   script: lateralScript(steps),
 })

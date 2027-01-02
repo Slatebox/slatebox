@@ -16,6 +16,8 @@
 // fetches it again). Plain words, US spelling.
 import { estimateQuestion, placeQuestion, treeQuestion, ym } from './interactions.mjs'
 import { firstWeekScript, FIRST_WEEK_NOT_ENDORSED, FIRST_WEEK_SOURCES as S } from './your-first-week-here.script.mjs'
+import { OTHER_QUESTIONS } from './your-first-week-here.questions.mjs'
+import { withOtherQuestions } from './other-questions.mjs'
 
 const lesson = (stepId, title, notes, facts) => ({ stepId, kind: 'read', title, notes, facts })
 const check = (stepId, title, questions) => ({ stepId, kind: 'check', title, passMark: 80, questions })
@@ -145,6 +147,6 @@ export const YOUR_FIRST_WEEK_HERE = Object.freeze({
     badge: { name: 'First week, done well', color: '#0d9488', criteria: 'Worked through every lesson and passed each of the five badge checks at 80% or better, with no hints, in at most three attempts per window.' },
     recertMonths: 0,
   },
-  steps,
+  steps: withOtherQuestions(steps, OTHER_QUESTIONS),
   script: firstWeekScript(steps),
 })

@@ -21,14 +21,16 @@ import { QUICK_LIMITS, QUICK_WORDS, quickRunPath, quickTour, stopUrl } from '../
 import { finishLeft, quickResume, stopName } from '../web/app/imports/api/common/learn/course-quick-resume.mjs'
 import { openingFirst, posterFacts } from '../web/app/imports/api/common/learn/course-opening.mjs'
 import { courseBarModel } from '../web/app/imports/api/common/learn/course-bar.mjs'
-import { claimAction, claimNotes, finaleFill, finaleJump } from '../web/app/imports/api/common/learn/course-play.mjs'
+import * as coursePlay from '../web/app/imports/api/common/learn/course-play.mjs'
+import { endCard } from '../web/app/imports/api/common/learn/course-cards.mjs'
 import {
-  FINISH_WORDS, afterQuickWords, badgePercent, coursePageUrl, groupedCount, groupedPlace, questionWords, quickFinish, resumeHref, resumeWords, shareResult, shareText, stopGroups, stopsToFinish,
+  afterQuickWords, badgeShare, coursePageUrl, groupedCount, groupedPlace, questionWords, resumeHref, resumeWords, shareResult, shareText, stepsWords, stopGroups, stopsToFinish,
 } from '../web/app/imports/api/common/learn/course-finish.mjs'
 import { continueEntries, continueLabel } from '../web/app/imports/api/common/learn/course-continue.mjs'
 import { courseActions, enrollmentProgress, resumePlace } from '../web/app/imports/ui/components/learn/coursePage/coursePageModel.mjs'
 import { canWalk, coursePlan, probeFinishLine, readOnlyChecks, reportLines } from './course-finish-probe.mjs'
 
+const { claimAction, claimLabel, claimNotes, finaleFill, finaleJump, leftPath } = coursePlay
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
 const compiled = new Map(LIBRARY_COURSES.map((entry) => [entry.slug, compileCourse(entry.script, { path: entry.steps })]))
 const playedQuick = (entry) => {
@@ -77,8 +79,8 @@ test('every full course ends on a finale with its Claim your badge, and the quic
     assert.equal(c.tour.steps.at(-1).kind, 'finale', entry.slug)
     assert.ok(claimNotes(c.tour, noteId).size >= 1, `${entry.slug}: the finale's claim note`)
     const finale = playedQuick(entry).steps.at(-1)
-    const fill = finaleFill({ stop: finale, progress: { complete: false, percent: 30, next: null, steps: [] }, path: entry.steps, script: entry.script, title: entry.course?.title || entry.slug, noteId })
-    assert.equal(fill.find((f) => f.id === noteId(finale.id, 'kicker')).text, '30% of the badge', entry.slug)
+    const fill = finaleFill({ stop: finale, progress: { complete: false, done: 3, required: 10, percent: 30, next: null, steps: [] }, path: entry.steps, script: entry.script, title: entry.course?.title || entry.slug, noteId })
+    assert.equal(fill.find((f) => f.id === noteId(finale.id, 'kicker')).text, '3 of 10 steps done', entry.slug)
   }
 })
 
@@ -111,26 +113,14 @@ test('the quick run counts a badge check as one stop: stopGroups, groupedPlace, 
 
 // ---- 2. the finish moment --------------------------------------------------------------------------------------------
 
-test('the quick finish: "You finished the quick run." large, Continue the full course, a share, and a guest keeps their progress', () => {
-  assert.equal(`${FINISH_WORDS.done} ${FINISH_WORDS.quickLine}`, QUICK_WORDS.finale, 'the two parts are the one finale sentence')
-  assert.match(FINISH_WORDS.done, /^You finished/)
-  const member = quickFinish({ slug: 'security-awareness', title: 'Security awareness', origin: 'https://app.slatebox.com/', fullHref: '/library/security-awareness/play?step=x-mfa', nextStop: 'x-mfa' })
-  assert.equal(member.headline, 'You finished the quick run.')
-  assert.deepEqual(member.primary, { label: 'Continue the full course', href: '/library/security-awareness/play?step=x-mfa' })
-  assert.deepEqual(member.share, { label: 'Share', url: 'https://app.slatebox.com/library/security-awareness', text: 'I finished the quick run of Security awareness on Slatebox. Try it:', title: 'Security awareness' })
-  assert.equal(member.save, null, 'a member has nothing to save')
-  const guest = quickFinish({ slug: 'security-awareness', title: 'Security awareness', origin: 'https://app.slatebox.com', guest: true, nextStop: 'x-mfa' })
-  assert.deepEqual(guest.save, { label: 'Save your progress', line: FINISH_WORDS.saveProgressLine, href: '/signup?course=security-awareness&step=x-mfa' })
-  assert.match(guest.save.line, /free account/)
-  assert.match(guest.save.line, /Nothing you did is lost/)
-  assert.equal(guest.primary.href, '/library/security-awareness/play', 'no full-course stop known: the course start')
-  // nothing unsafe reaches an address
-  assert.equal(quickFinish({ slug: 'security-awareness', guest: true, nextStop: 'x"><script>' }).save.href, '/signup?course=security-awareness')
-  assert.equal(quickFinish({ slug: '../evil', guest: true }).save.href, '/signup')
-  assert.equal(quickFinish({ slug: '../evil' }).share, null)
+test('what is shared: the course for one still on the way, the badge\'s own page once it is earned', () => {
+  assert.equal(coursePageUrl('https://app.slatebox.com/', 'security-awareness'), 'https://app.slatebox.com/library/security-awareness')
   assert.equal(coursePageUrl('https://x.test', 'a b'), null)
+  assert.equal(shareText('Security awareness', { quick: true }), 'I finished the quick run of Security awareness on Slatebox. Try it:')
   assert.equal(shareText(''), 'I finished a Slatebox course on Slatebox. Try it:')
   assert.equal(shareText('Git for teams'), 'I finished Git for teams on Slatebox. Try it:')
+  assert.deepEqual(badgeShare({ title: 'Git for teams', verifyUrl: 'https://app.slatebox.com/verify/c1' }), { url: 'https://app.slatebox.com/verify/c1', text: 'I earned the badge for Git for teams on Slatebox:', title: 'Git for teams' })
+  assert.equal(badgeShare({ title: 'Git for teams' }), null)
 })
 
 test('share: the system sheet where there is one, else the link copied; a cancel says nothing', async () => {
@@ -149,37 +139,63 @@ test('share: the system sheet where there is one, else the link copied; a cancel
   assert.equal(await shareResult(null, {}), 'failed')
 })
 
-test('the player draws the finish moment: headline, line, Continue, Save your progress for a guest, Share; the burst on every screen', async () => {
+test('the end card, drawn: what a guest and a member see at the end of the quick run, and once the badge is earned', async () => {
   const player = read('web/app/imports/ui/components/learn/CourseSlatePlayer.jsx')
-  assert.match(player, /const finish = quickDone \? quickFinish\(\{/)
-  assert.match(player, /guest: account === 'guest' \|\| account === 'none', fullHref: fullCourseHref, nextStop: finaleJump\(state\.slates\.tour, progress\)/)
-  assert.match(player, /<Box ref=\{quickDoneRef\} role="status" data-course-quick-done=""[^\n]*\n\s*<QuickFinish finish=\{finish\} palette=\{palette\} shareSaid=\{shareSaid\} onShare=\{onShare\} \/>/)
-  assert.match(player, /shareResult\(shareOf\)\.then\(\(said\) => \{ if \(said === 'shared' \|\| said === 'copied'\) setShareSaid\(said\) \}\)/)
+  assert.match(player, /quick: quickRun, guest: isGuest/)
+  assert.match(player, /account=\{isGuest \? courseSignupPath\(slug, stop\?\.id\) : null\}/)
+  assert.match(player, /shareResult\(share\)\.then\(\(said\) => \{ if \(said === 'shared' \|\| said === 'copied'\) setShareSaid\(said\) \}\)/)
   assert.match(player, /finaleDelightEvent\(progressRef\.current\) \|\| \(step\.quickFinale \? 'pass' : null\)/, 'the quick finale bursts on every screen')
-  // the full course's claim, for a guest: one tap to a free account that saves the certificate
-  assert.match(player, /claimSaid\.signup && <Button href=\{courseSignupPath\(state\.item\.slug, stop\?\.id\)\}[^>]*>\{FINISH_WORDS\.saveCertificate\}<\/Button>/)
-  assert.equal(FINISH_WORDS.saveCertificate, 'Save your certificate')
-  const said = claimAction({ guest: true })
-  assert.equal(said.signup, true)
-  assert.match(said.say, /Your progress comes with you/)
-
-  // the real QuickFinish, rendered (jsx-render.mjs): what a guest and a member see on the quick run's finale
   const { React, renderToStaticMarkup } = await import('./jsx-render.mjs')
-  const { default: QuickFinish } = await import('../web/app/imports/ui/components/learn/QuickFinish.jsx')
-  const palette = { bg: '#111111', bg2: '#222222', ink: '#ffffff', accent: '#e8b765', muted: '#cccccc' }
-  const text = (html) => html.replace(/<style[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, '')
-  const base = { slug: 'security-awareness', title: 'Security awareness', origin: 'https://app.slatebox.com', fullHref: '/library/security-awareness/play?step=x-mfa', nextStop: 'x-mfa' }
-  const guestHtml = renderToStaticMarkup(React.createElement(QuickFinish, { finish: quickFinish({ ...base, guest: true }), palette, onShare: () => {} }))
-  assert.match(guestHtml, /<strong[^>]*data-course-quick-headline=""[^>]*>You finished the quick run\.<\/strong>/)
-  assert.ok(text(guestHtml).includes(QUICK_WORDS.finale), 'the finale sentence whole, as the browser spec reads it (its two parts, a space between)')
-  assert.match(guestHtml, /<a [^>]*href="\/library\/security-awareness\/play\?step=x-mfa"[^>]*data-course-quick-full=""[^>]*>Continue the full course<\/a>/)
-  assert.match(guestHtml, /<a [^>]*href="\/signup\?course=security-awareness&amp;step=x-mfa"[^>]*data-course-quick-save=""[^>]*>Save your progress<\/a>/)
-  assert.match(guestHtml, /data-course-quick-save-line="">Make a free account to keep your progress and earn the certificate\. Nothing you did is lost\.</)
-  assert.match(guestHtml, /<button [^>]*data-course-quick-share=""[^>]*>Share<\/button>/)
-  const memberHtml = renderToStaticMarkup(React.createElement(QuickFinish, { finish: quickFinish(base), palette, onShare: () => {}, shareSaid: 'copied' }))
-  assert.doesNotMatch(memberHtml, /data-course-quick-save/, 'a member has nothing to save')
-  assert.match(memberHtml, /data-course-quick-share=""[^>]*>Link copied<\/button>/, 'the share says what it did')
-  assert.equal(renderToStaticMarkup(React.createElement(QuickFinish, { finish: null, palette })), '')
+  const { EndCard } = await import('../web/app/imports/ui/components/learn/CourseCards.jsx')
+  const palette = { bg: '#111111', bg2: '#222222', ink: '#ffffff', accent: '#e8b765', accent2: '#77ddaa', muted: '#cccccc' }
+  const path = [{ stepId: 'one', kind: 'read', title: 'Phishing' }, { stepId: 'two', kind: 'check', title: 'Check: phishing' }]
+  const under = { complete: false, done: 1, required: 2, steps: [{ stepId: 'one', done: true }] }
+  const draw = (own, props = {}) => renderToStaticMarkup(React.createElement(EndCard, { card: endCard({ path, quick: true, ...own }), palette, type: {}, top: 64, onGo() {}, hrefOf: () => '/library/x/play?step=two', badgeHref: '/profile?tab=badges', coursesHref: '/courses/mine', onBack() {}, ...props })).replace(/<style[\s\S]*?<\/style>/g, '')
+  const guest = draw({ progress: under, guest: true }, { account: '/signup?course=x&step=f' })
+  assert.match(guest, /<h2[^>]*tabindex="-1"[^>]*>Badge: not yet<\/h2>/)
+  assert.match(guest, /You finished the quick run, and all of it counts\. The badge needs the full course: 1 step is left\./)
+  assert.match(guest, /<a [^>]*href="\/library\/x\/play\?step=two"[^>]*aria-label="Go on now: Check: phishing"[^>]*>Go on now<\/a>/)
+  assert.match(guest, /<a [^>]*href="\/signup\?course=x&amp;step=f"[^>]*data-card-account=""[^>]*>Create a free account<\/a>/)
+  assert.match(guest, /Saved in this browser only\./)
+  const member = draw({ progress: under })
+  assert.doesNotMatch(member, /data-card-account/, 'a member has nothing to save')
+  assert.match(member, /data-card-later=""[^>]*>Save for later<\/button>/)
+  assert.doesNotMatch(member + guest, /\d%|data-card-badge/)
+  const earned = draw({ progress: { complete: true, done: 2, required: 2, credential: { verifyUrl: 'https://app.slatebox.com/verify/c1' } } })
+  assert.match(earned, />You earned the badge<\/h2>/)
+  assert.match(earned, /<a [^>]*href="\/profile\?tab=badges"[^>]*data-card-badge=""[^>]*>See my badge<\/a>/)
+})
+
+test('the badge is spoken of as earned only when it is, and what is left always opens: 40 and 100 percent, guest and account', () => {
+  const entry = LIBRARY_COURSES.find((e) => e.slug === 'security-awareness')
+  const { tour: fullTour } = compiled.get(entry.slug)
+  const quick = playedQuick(entry)
+  const next = entry.steps.find((s) => s.required !== false && finaleJump(quick, { next: s.stepId }) === null)?.stepId
+  const under = { percent: 40, done: 2, required: 5, complete: false, next }
+  const met = { percent: 100, complete: true, next: null }
+  for (const guest of [true, false]) {
+    const who = guest ? 'a guest' : 'an account'
+    // on the way: what is left, never a certificate
+    assert.equal(claimAction({ progress: under }), null, who)
+    const card = endCard({ progress: under, guest, path: entry.steps })
+    assert.deepEqual([card.state, card.earned, card.badge], ['left', false, null], who)
+    // on the quick run the way on is the full course, at the stop still needed (the run itself does not have it)
+    assert.ok(next, 'a step the badge needs is not in the run: "Go there" had nowhere to go')
+    assert.equal(leftPath({ quickRun: true, slug: entry.slug, fullTour, progress: under }), `/library/${entry.slug}/play?step=${finaleJump(fullTour, under)}`, who)
+    assert.ok(finaleJump(fullTour, under), 'a stop of the full course')
+    assert.equal(leftPath({ quickRun: false, slug: entry.slug, fullTour, progress: under }), null, 'the full course goes there on its own slate')
+    assert.equal(leftPath({ quickRun: true, slug: entry.slug, fullTour, progress: met }), null, 'nothing is left')
+  }
+  // 100 percent: a guest keeps it with a free account; an account hears of its certificate, or opens it
+  assert.equal(endCard({ progress: met, guest: true, path: entry.steps }).state, 'account')
+  assert.equal(endCard({ progress: met, path: entry.steps }).state, 'waiting')
+  assert.equal(claimAction({ progress: { ...met, credential: { verifyUrl: 'https://app.slatebox.com/verify/c1' } } }).open, 'https://app.slatebox.com/verify/c1')
+  // the finale's note says the same of it, to a screen reader too
+  assert.equal(claimLabel(under), 'Go to what is left')
+  assert.equal(claimLabel(met), 'Claim your badge')
+  const player = read('web/app/imports/ui/components/learn/CourseSlatePlayer.jsx')
+  assert.match(player, /const rest = leftPath\(\{ quickRun, slug: state\.item\.slug, fullTour: state\.slates\.tour, progress: progressRef\.current \}\)\n\s*if \(rest\) \{ window\.location\.assign\(rest\); return \}/)
+  assert.match(player, /g\.setAttribute\('aria-label', claimLabel\(progressRef\.current\)\)/)
 })
 
 // ---- 3. coming back ------------------------------------------------------------------------------------------------
@@ -286,8 +302,8 @@ test('the library card: the finish line under the place, and the quick run opene
   assert.equal(f.resume, 'Pick up where you left off: 30 stops to the finish')
   assert.equal(o.resume, '', 'a server that does not count says nothing')
   assert.equal(o.to, '/library/old/play')
-  assert.equal(continueLabel(q), 'Continue where you left off in Security awareness: Passwords · MFA, step 10 of 48, 20% done, 3 stops to the finish')
-  assert.equal(continueLabel(o), 'Continue where you left off in Old: X, step 2 of 5, 30% done')
+  assert.equal(continueLabel(q), 'Continue where you left off in Security awareness: Passwords · MFA, stop 10 of 48, 20% done, 3 stops to the finish')
+  assert.equal(continueLabel(o), 'Continue where you left off in Old: X, stop 2 of 5, 30% done')
   const cards = read('web/app/imports/ui/components/learn/ContinueCourses.jsx')
   assert.match(cards, /\{e\.resume && \(\s*<Typography component="p" data-continue-finish=\{e\.left \?\? ''\}/)
 })
@@ -388,34 +404,24 @@ test('every built-in course has a plan the probe can walk: 12 stops or fewer, it
 
 // ---- 5. the quick run's finale, TEST walk fixes (2026-12-13) --------------------------------------------------------
 
-test('one badge percent: at the quick run\'s finale the card says the very number the course bar says', () => {
-  // badgePercent is the one source: whole, within 0..100, 100 only once complete, null before the server says
-  assert.equal(badgePercent({ percent: 36.4, complete: false }), 36)
-  assert.equal(badgePercent({ percent: 99.6, complete: false }), 99, '199 of 200 rounds to 100, but the badge is not earned')
-  assert.equal(badgePercent({ percent: 100, complete: true }), 100)
-  assert.equal(badgePercent({ complete: false }), null)
-  assert.equal(badgePercent(140), 100)
-  assert.equal(badgePercent(null), null)
+// (2026-12-25: a percent of the badge beside a pass mark of 80% read as a grade, so both count the steps)
+test('one count: at the quick run\'s finale the card says the very steps the course bar says', () => {
   for (const slug of ['security-awareness', 'your-first-week-here', 'ai-2010-2026']) {
     const entry = LIBRARY_COURSES.find((e) => e.slug === slug)
-    if (!entry) continue
     const run = playedQuick(entry)
     const finale = run.steps.at(-1)
     assert.equal(finale.quickFinale, true, slug)
     const noteId = (stop, part) => `${stop}:${part}`
-    for (const percent of [0, 12.5, 36.4, 61, 99.4, 99.6]) {
-      const progress = { complete: false, percent, next: null, steps: [] }
-      // the player hands the bar badgePercent(progress) (CourseSlatePlayer), the finale card reads finaleFill
-      const bar = courseBarModel({ tour: run, index: run.steps.length - 1, reached: run.steps.length - 1, percent: badgePercent(progress), grouped: true })
+    for (const done of [0, 1, 5, 7]) {
+      const progress = { complete: false, done, required: 8, percent: done * 12.5, next: null, steps: [] }
+      const bar = courseBarModel({ tour: run, index: run.steps.length - 1, reached: run.steps.length - 1, progress, grouped: true })
       const card = finaleFill({ stop: finale, progress, path: entry.steps, script: entry.script, title: entry.slug, noteId })
-      const kicker = card.find((n) => n.id === noteId(finale.id, 'kicker'))
-      assert.equal(kicker.text, `${bar.percent}% of the badge`, `${slug} at ${percent}%`)
+      assert.equal(card.find((n) => n.id === noteId(finale.id, 'kicker')).text, `${bar.steps} done`, `${slug} at ${done}`)
+      assert.equal(bar.steps, stepsWords(progress))
+      assert.equal(endCard({ progress, path: entry.steps }).steps.words, `${bar.steps} done`)
     }
   }
-  const player = read('web/app/imports/ui/components/learn/CourseSlatePlayer.jsx')
-  assert.match(player, /isMet, percent: recalling \? null : badgePercent\(progress\),/)
-  assert.match(read('web/app/imports/api/common/learn/course-play.mjs'), /const percent = badgePercent\(progress\) \?\? 0/)
-  assert.match(read('web/app/imports/api/common/learn/course-bar.mjs'), /percent: badgePercent\(percent\),/)
+  assert.match(read('web/app/imports/ui/components/learn/CourseSlatePlayer.jsx'), /isMet, progress: recalling \? null : progress,/)
 })
 
 test('after the quick run the top line names the next stop (or says Continue the full course), never "Step 44 of 44"', () => {
@@ -456,9 +462,9 @@ test('after the quick run the top line names the next stop (or says Continue the
     assert.deepEqual(page, { stepId: next.pathStepId, text: `Next: ${done.next}`, era: null, afterQuick: true })
     assert.equal(resumePlace(null, { complete: false, place, finish: unnamed }).text, 'Continue the full course')
   }
-  // mid-course stays as it is: "Step 10 of 48" on the card, the place on the page
+  // mid-course stays as it is: "Stop 10 of 48" on the card, the place on the page
   const [mid] = continueEntries([{ itemId: 'm', slug: 'm', title: 'M', percent: 20, complete: false, at: 'x', place: { text: 'Passwords · MFA', stop: 'MFA', era: { title: 'E', span: '2020' }, index: 9, of: 48 }, finish: { left: 3, run: 'quick' }, updatedAt: '2026-12-13T10:00:00Z' }])
-  assert.equal(mid.step, 'Step 10 of 48')
+  assert.equal(mid.step, 'Stop 10 of 48')
   assert.equal(mid.span, '2020')
   assert.equal(mid.afterQuick, undefined)
   assert.equal(resumePlace(null, { complete: false, resumeStepId: 'a', place: { text: 'Passwords · MFA' }, finish: { left: 3, run: 'full' } }).text, 'Passwords · MFA')
@@ -487,5 +493,5 @@ test('the address moves to the finale when its finish line shows: a reload or a 
   const page = read('web/app/imports/ui/pages/CoursePlayer.jsx')
   assert.match(page, /const to = stopUrl\(window\.location\.pathname, window\.location\.search, stop\?\.id\)\n\s+if \(to\) window\.history\.replaceState\(window\.history\.state, '', to\)/)
   const player = read('web/app/imports/ui/components/learn/CourseSlatePlayer.jsx')
-  assert.match(player, /useEffect\(\(\) => \{ if \(quickDone && stop\) onPlace\?\.\(stop\) \}, \[quickDone\]\)/)
+  assert.match(player, /onPlace\?\.\(stop\)\n\s+return \(\) => \{ gone = true; clearTimeout\(late\) \}\n\s+\}, \[atEnd, stop\?\.id\]\)/)
 })

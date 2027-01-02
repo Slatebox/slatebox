@@ -13,6 +13,8 @@
 // pages carry the dates and the life cycle summary. Plain words, US spelling, "agent" not "AI".
 import { estimateQuestion, slotQuestion, treeQuestion } from './interactions.mjs'
 import { incidentResponseScript } from './incident-response.script.mjs'
+import { OTHER_QUESTIONS } from './incident-response.questions.mjs'
+import { withOtherQuestions } from './other-questions.mjs'
 
 export const NIST_IR_PDF = 'https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-61r3.pdf'
 export const NIST_IR_PAGE = 'https://csrc.nist.gov/pubs/sp/800/61/r3/final'
@@ -228,6 +230,6 @@ export const INCIDENT_RESPONSE = Object.freeze({
     badge: { name: 'Incident response for teams', color: '#c2410c', criteria: 'Finished every lesson and passed each knowledge check at 80%. Taken again every 12 months.' },
     recertMonths: 12,
   },
-  steps,
+  steps: withOtherQuestions(steps, OTHER_QUESTIONS),
   script: incidentResponseScript(steps),
 })

@@ -14,6 +14,8 @@
 // fetches it again). Plain words, US spelling; "agent" for the thing that acts, "LLM" where the sources mean the model.
 import { estimateQuestion, slotQuestion, treeQuestion } from './interactions.mjs'
 import { agentsScript, AGENTS_NOT_ENDORSED, AGENTS_SOURCES as S } from './agents-on-your-canvas.script.mjs'
+import { OTHER_QUESTIONS } from './agents-on-your-canvas.questions.mjs'
+import { withOtherQuestions } from './other-questions.mjs'
 
 const lesson = (stepId, title, notes, facts) => ({ stepId, kind: 'read', title, notes, facts })
 const check = (stepId, title, questions) => ({ stepId, kind: 'check', title, passMark: 80, questions })
@@ -174,6 +176,6 @@ export const AGENTS_ON_YOUR_CANVAS = Object.freeze({
     badge: { name: 'Agents on a team canvas', color: '#7c3aed', criteria: 'Worked through every lesson and passed each of the five badge checks at 80% or better, with no hints, in at most three attempts per window.' },
     recertMonths: 12,
   },
-  steps,
+  steps: withOtherQuestions(steps, OTHER_QUESTIONS),
   script: agentsScript(steps),
 })

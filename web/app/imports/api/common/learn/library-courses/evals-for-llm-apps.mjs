@@ -16,6 +16,8 @@
 // fetches it again). Plain words, US spelling.
 import { estimateQuestion, slotQuestion, treeQuestion } from './interactions.mjs'
 import { evalsScript, EVALS_NOT_ENDORSED, EVALS_SOURCES as S } from './evals-for-llm-apps.script.mjs'
+import { OTHER_QUESTIONS } from './evals-for-llm-apps.questions.mjs'
+import { withOtherQuestions } from './other-questions.mjs'
 
 const lesson = (stepId, title, notes, facts) => ({ stepId, kind: 'read', title, notes, facts })
 const check = (stepId, title, questions) => ({ stepId, kind: 'check', title, passMark: 80, questions })
@@ -184,6 +186,6 @@ export const EVALS_FOR_LLM_APPS = Object.freeze({
     badge: { name: 'Evals for LLM apps', color: '#0f766e', criteria: 'Worked through every lesson and passed each knowledge check at 80%.' },
     recertMonths: 0,
   },
-  steps,
+  steps: withOtherQuestions(steps, OTHER_QUESTIONS),
   script: evalsScript(steps),
 })

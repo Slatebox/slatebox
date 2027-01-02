@@ -12,6 +12,7 @@ import { applyPlanToJSON } from 'slateboxjs/operations'
 import { gradeQuiz, readPlacements, validateWorkshop } from 'slateboxjs/workshops/model'
 import { AI_2010_2026_CLASSIC } from './fixtures/classic-courses/index.mjs'
 import { courseSaver } from '../web/app/imports/api/common/learn/course-bar.mjs'
+import { endCard } from '../web/app/imports/api/common/learn/course-cards.mjs'
 import { claimAction, componentGate, slateShareOf, stopComponent } from '../web/app/imports/api/common/learn/course-play.mjs'
 import { READ_DWELL_SECONDS } from '../web/app/imports/api/common/learn/course-model.mjs'
 import { COURSE_PACK_PREFIX, compiledCourse, seedCoursePack } from '../web/app/server/learn/course-pack.mjs'
@@ -134,20 +135,20 @@ test('a walked course at a reader\'s pace: every lesson counts, the meter reache
   assert.match(certificate.badgeUrls.svg, /\/verify\/cert\w+\/badge\.svg$/, 'the badge itself is there')
   assert.equal(after.progress.credential?.certificateId, row._id, 'after a reload the course knows its badge')
   // Claim opens it; the meter, Claim and the finale card say one rule
-  const said = claimAction({ progress: after.progress, criteria: after.course.badge.criteria, path: after.course.path })
+  const said = claimAction({ progress: after.progress })
   assert.match(String(said.open || ''), /^https?:\/\//, 'Claim your badge opens the certificate')
   const finale = state.script.steps.find((s) => s.kind === 'finale')
   assert.equal(finale.body, after.course.badge.criteria, 'the finale card says the badge criteria')
 })
 
-test('before the badge: Claim quotes the badge criteria (the finale card words), the meter\'s percent and the next step left', async () => {
+test('before the badge: there is no certificate to open, and the end card says not yet, how many steps, and what is left first', async () => {
   const w = await world()
   const ann = { kind: 'person', userId: 'ann' }
   const state = await w.svc.enroll(ann, { itemId: AI.slug })
-  const said = claimAction({ progress: state.progress, criteria: state.course.badge.criteria, path: state.course.path })
-  assert.ok(said.say.includes(`"${state.course.badge.criteria}"`), said.say)
-  assert.match(said.say, /You are 0% of the way there\. Next: /)
-  assert.doesNotMatch(said.say, /Finish every lesson/)
+  assert.equal(claimAction({ progress: state.progress }), null)
+  const card = endCard({ progress: state.progress, path: state.course.path, tour: state.slates.tour, script: state.script, assessments: state.assessments })
+  assert.deepEqual([card.state, card.earned, card.steps.done, card.steps.of], ['left', false, 0, state.progress.required])
+  assert.equal(card.left[0].stepId, state.progress.next, 'the first button goes where the server says the badge is waiting')
 })
 
 test('a quick glance is not reading: an exhibit seen for 6 s in all leaves its lesson unread; the server clock adds up visits', async () => {
@@ -176,7 +177,7 @@ test('a guest walks the whole course, then signs up: the progress comes over and
   const guest = { kind: 'guest', userId: 'gina' }
   const { progress } = await walk(w, guest)
   assert.equal(progress.percent, 100)
-  assert.equal(claimAction({ progress, guest: true }).signup, true, 'a guest is asked to make a free account')
+  assert.equal(endCard({ progress, guest: true }).state, 'account', 'a guest is asked to make a free account')
   assert.equal(w.t.certCollection.docs().length, 0, 'no certificate for a guest')
   // sign-up (server/learn/meteor.js claimGuest): attempts, progress and the enrollment become the account's, then award
   await w.t.learn.attempts.claimGuest('gina', 'hal')

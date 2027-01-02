@@ -230,10 +230,18 @@ test('the Made with Slatebox chip waits for the end on a phone: never over a sto
   assert.equal(madeWithOnPhone({ stop: quick.steps.find((s) => s.quickFinale), index: 0, count: 99 }), true, 'the quick run\'s finale')
   assert.equal(madeWithOnPhone({ stop: { kind: 'finale' }, index: 0, count: 99 }), true)
   assert.equal(madeWithOnPhone({}), false)
-  // the player hides it below the phone width (MUI sm, course-phone-play.mjs PHONE_MAX_WIDTH 600) until then
+  // the player hides it until then wherever the row of Back and Next has no room for it (under MUI lg, 1200px), and in a window as
+  // low as a phone on its side (seen in a browser: learn-course-keys-question.spec.mjs)
   const player = read('web/app/imports/ui/components/learn/CourseSlatePlayer.jsx')
   assert.match(player, /const chipOnPhone = madeWithOnPhone\(\{ stop, index: course\.index, count: tour\.steps\.length \}\)/)
-  assert.match(player, /<Box data-made-with-phone=\{chipOnPhone \? 'shown' : 'held'\} sx=\{\{ display: \{ xs: chipOnPhone \? 'contents' : 'none', sm: 'contents' \} \}\}>\n\s*<MadeWithSlatebox surface="course"/)
+  assert.match(player, /<Box data-made-with-phone=\{chipOnPhone \? 'shown' : 'held'\} sx=\{\{ display: \{ xs: chipOnPhone \? 'contents' : 'none', lg: 'contents' \}, \.\.\.\(!chipOnPhone && \{ '@media \(max-height: 560px\)': \{ display: 'none' \} \}\) \}\}>\n\s*<MadeWithSlatebox surface="course"/)
+  // 2026-12-23: at 1440 it lay over the corner of the stop's card. From 900px it stands at the foot, left, on the row of
+  // Back and Next (livePresenter.mjs .sbp-learn-controls: the same foot), which every stop is framed above
+  const at = /<MadeWithSlatebox surface="course" show=\{madeWithShown[^}]*\} zIndex=\{\{ xs: 'appBar', sm: 5 \}\}\s*at=\{\{([^\n]*)\}\} \/>/.exec(player)[1]
+  assert.match(at, /top: \{ xs: madeWithPhoneTop\(\{[^{}]*\}\), sm: [^{}]*, md: 'auto' \}/)
+  assert.match(at, /right: \{ [^{}]*md: 'auto' \}/)
+  assert.match(at, /bottom: \{ md: 'calc\(clamp\(12px, 2\.4vh, 24px\) \+ 8px\)' \}/)
+  assert.match(read('web/app/imports/ui/components/presentations/livePresenter.mjs'), /\.sbp-learn-controls\{position:absolute;right:clamp\(12px,2vw,28px\);bottom:clamp\(12px,2\.4vh,24px\)/)
 })
 
 // ---- 4. the poster, rendered -----------------------------------------------------------------------------------------

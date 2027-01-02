@@ -130,6 +130,7 @@ import { soundHere } from '../../imports/api/common/talk-sound-flag.mjs'
 import learnActions from './learn.mjs'
 import learnCourseActions from './learn-courses.mjs'
 import learnEnrollActions from './learn-enroll.mjs'
+import learnCheckActions from './learn-check.mjs'
 import coursesRetentionActions from './courses-retention.mjs'
 import learnCredentialActions from './learn-credentials.mjs'
 import learnCertificateMoveActions from './learn-certificate-move.mjs'
@@ -301,6 +302,7 @@ export const actions = [
   // courses (server/learn/courses.mjs): a project's path of slates, a learner's progress, publishing a version
   ...learnCourseActions,
   ...learnEnrollActions,
+  ...learnCheckActions,
   ...coursesRetentionActions,
   // certificates, assignments and the learners report (server/learn/certificates.mjs, assignments.mjs, report.mjs)
   ...learnCredentialActions,

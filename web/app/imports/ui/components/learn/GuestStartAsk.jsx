@@ -10,13 +10,18 @@
 // inside itself if the window is short. Not modal: the stop and its controls stay live under it, focus starts on Sign
 // in, Tab goes on to the course, and Escape continues as a guest.
 //
+// It waits while the keyboard's answer row is open, and then for the rest of that stop: in a low window the row and the
+// card left the board no room and the card lay over Back and Next. The same where the window is too low for the card to
+// stand above them (then it never had the focus). It is there again at the next check, without taking the focus a second
+// time; the course bar's guest line at the other stops and the finale's badge offer the account too.
+//
 // On a phone (under 600 wide, as the player plays the phone column) it is one row: the title, Sign in, Sign up, and a
 // close that continues as a guest (r8 TEST walk C 2026-12-14: at 390 the full card was 260 px tall, and the stop framed
 // under it drew the board about 150x190 px with words about 4 px). A wide screen keeps the card as it was, unless the
 // window is short (under GUEST_ASK_SLIM_BELOW tall: a 1280 x 720 laptop, fun P2-7 2026-12-14): the 223 px card left the
 // board 290 px of height there, so it is one slim strip (the title and the three choices; the course bar's guest line
 // says what the ask means, and a screen reader hears it), and the board keeps its 420 px.
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import IconButton from '@mui/material/IconButton'
 import CloseIcon from '@mui/icons-material/Close'
 import { playsPhone } from '../../../api/common/learn/course-phone-play.mjs'
@@ -26,7 +31,7 @@ import Typography from '@mui/material/Typography'
 import WorkspacePremiumOutlinedIcon from '@mui/icons-material/WorkspacePremiumOutlined'
 import ArrowForwardRoundedIcon from '@mui/icons-material/ArrowForwardRounded'
 import { GUEST_ASK_WORDS } from '../../../api/common/learn/course-start.mjs'
-import { useClearOfLearnChrome } from './learnChromeClear.mjs'
+import { clearOfLearnChrome, useClearOfLearnChrome } from './learnChromeClear.mjs'
 
 /** The card's room above the window's foot when no course chrome is on screen (px). */
 export const GUEST_ASK_ROOM = 16
@@ -62,7 +67,17 @@ function useWindowFact(fact) {
 
 const GUEST_CHOICES = ['signin', 'create', 'continue']
 
-export default function GuestStartAsk({ title = '', signInTo, createTo, onGuest, onBottom = null, top = 0, bg = '#15110e', ink = '#f5efe6', accent = '#e0a458' }) {
+/** stopId: the stop on screen; rowOpen: whether the keyboard's answer row is open there. */
+export default function GuestStartAsk({ stopId = null, rowOpen = false, title = '', signInTo, createTo, onGuest, onBottom = null, top = 0, bg = '#15110e', ink = '#f5efe6', accent = '#e0a458' }) {
+  const [waitsAt, setWaitsAt] = useState(null)
+  const shown = useRef(false)
+  const wait = useCallback(() => setWaitsAt({ stopId }), [stopId])
+  useEffect(() => { if (rowOpen) wait() }, [rowOpen, wait])
+  if (rowOpen || (waitsAt && waitsAt.stopId === stopId)) return null
+  return <AskCard title={title} signInTo={signInTo} createTo={createTo} onGuest={onGuest} onBottom={onBottom} top={top} bg={bg} ink={ink} accent={accent} shown={shown} onNoRoom={wait} />
+}
+
+function AskCard({ shown, onNoRoom, title, signInTo, createTo, onGuest, onBottom, top, bg, ink, accent }) {
   const first = useRef(null)
   const card = useRef(null)
   const compact = usePhoneWindow()
@@ -74,10 +89,22 @@ export default function GuestStartAsk({ title = '', signInTo, createTo, onGuest,
     const key = GUEST_CHOICES.find((k) => event.target?.closest?.(`[data-course-guest-${k}]`))
     if (key) choice.current = key
   }
+  // whether it stands above Back and Next, looked at before the focus goes anywhere: a card without the room for it goes
+  // away again and leaves the focus where the learner has it (the full card keeps to its room by itself: it scrolls)
+  const fits = useRef(true)
+  const clear = useClearOfLearnChrome(true)
+  useLayoutEffect(() => {
+    const room = clearOfLearnChrome()
+    fits.current = !(compact || slim) || room === null || !card.current || card.current.getBoundingClientRect().bottom <= window.innerHeight - room
+    if (!fits.current) onNoRoom()
+  }, [clear, top, compact, slim, onNoRoom])
   useEffect(() => {
+    if (!fits.current) return
     const again = choice.current && card.current?.querySelector?.(`[data-course-guest-${choice.current}]`)
-    ;(again || first.current)?.focus?.()
-  }, [compact, slim])
+    // (back after it waited: the focus stays where the learner has it)
+    if (again || !shown.current) (again || first.current)?.focus?.()
+    shown.current = true
+  }, [compact, slim, shown])
   // where the card ends, from the window's top, as it shows, wraps or the window turns (0 once it goes): the camera
   // frames the stop below it, so the card never stands over the board
   useLayoutEffect(() => {
@@ -91,7 +118,6 @@ export default function GuestStartAsk({ title = '', signInTo, createTo, onGuest,
     return () => { watch?.disconnect(); window.removeEventListener('resize', measure); onBottom(0) }
   }, [onBottom, top, compact, slim])
   // the player's Back and Next (and the gate's words over them) stay clear below the card
-  const clear = useClearOfLearnChrome(true)
   const bottom = clear ?? GUEST_ASK_ROOM
   // the presenter never takes a key pressed inside a dialog (learnMode.mjs OWN_KEYS): Escape here is the ask's own
   const onKey = (event) => {

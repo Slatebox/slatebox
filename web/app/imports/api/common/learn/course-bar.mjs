@@ -11,7 +11,7 @@
 import { DEFAULT_TYPE, ERA_PALETTES } from './course-script.mjs'
 import { cleanBeat, cleanCam, nearestStop } from './course-resume.mjs'
 import { placeWords } from './course-opening.mjs'
-import { badgePercent, groupedPlace, questionWords } from './course-finish.mjs'
+import { groupedPlace, questionWords, stepsWords } from './course-finish.mjs'
 import { plainColors, plainFont } from '../svg-values.mjs'
 
 /** What a stop is called on the bar (its aria label and the place line). */
@@ -77,7 +77,7 @@ export function barCrumb({ title = '', eras = [], stop } = {}) {
 
 /**
  * The bar's whole picture for one moment. → { crumb, accent, palette, segments: [{ id, index, era, color, state,
- * reachable, label, fill? }], limit, percent, left, tabStop }. `beat` / `beats`: where the camera is in the current
+ * reachable, label, fill? }], limit, steps, left, tabStop }. `beat` / `beats`: where the camera is in the current
  * stop's beats (camera journeys): its segment carries `fill`, the share played (no new marks). `visited` is the stop ids already seen (or a Set). `left`
  * (course-play.mjs stopsLeft: { stops, count }) is what the badge still needs: the one stop marked for each step still
  * to do is 'todo' once passed or seen, not 'done' (a lesson not read yet, a check not passed), so the bar's 'todo'
@@ -85,7 +85,7 @@ export function barCrumb({ title = '', eras = [], stop } = {}) {
  * course's, or the quick run's) gives `line` its time: "Stop 1 of 47 · about 50 min" (course-opening.mjs placeWords).
  * `grouped` (the quick run) counts a badge check's questions as one stop on that line (groupedLine).
  */
-export function courseBarModel({ title = '', eras = [], tour, index = 0, reached = 0, visited = [], isMet = () => true, percent = null, left = null, beat = 0, beats = 1, minutes = null, grouped = false } = {}) {
+export function courseBarModel({ title = '', eras = [], tour, index = 0, reached = 0, visited = [], isMet = () => true, progress = null, left = null, beat = 0, beats = 1, minutes = null, grouped = false } = {}) {
   const steps = tour?.steps || []
   const seen = visited instanceof Set ? visited : new Set(visited || [])
   const unfinished = left?.stops instanceof Set ? left.stops : new Set(left?.stops || [])
@@ -107,8 +107,8 @@ export function courseBarModel({ title = '', eras = [], tour, index = 0, reached
     crumb: barCrumb({ title, eras, stop }), palette: paletteOf(era), accent: paletteOf(era).accent, era: era.id,
     segments, limit, place: steps.length ? placeLabel(here) : '',
     line: grouped ? groupedLine(steps, index, minutes) : placeWords({ index, count: steps.length, minutes }),
-    // the one badge percent (course-finish.mjs badgePercent): the finale's card says the same number
-    percent: badgePercent(percent),
+    // how far the badge is (course-finish.mjs stepsWords): the finale's card says the same
+    steps: stepsWords(progress),
     left: Number.isInteger(left?.count) ? left.count : null,
     tabStop: barTabStop(segments, index),
   }

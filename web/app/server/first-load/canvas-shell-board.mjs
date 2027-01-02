@@ -56,10 +56,14 @@ export const SHELL_BOARD = Object.freeze({
 // that is left out: it can run to tens of KB a note, and without it the first view's lines meet such a note's shape
 // instead of its box (the canvas, drawn a moment later, has it). That a note holds one (artwork.fit) is read, so the
 // first view leaves its place empty for the drawing instead of showing a gray box there.
+// One list for every first view drawn here, a course's stops too (course-shell-read.mjs): a field the drawing starts to read is
+// added in this one place.
 const NOTE_FIELDS = Object.freeze(['id', 'x', 'y', 'xPos', 'yPos', 'width', 'height', 'text', 'shape', 'shapeHint', 'vectorPath',
   'backgroundColor', 'borderColor', 'borderWidth', 'borderStyle', 'fontColor', 'foregroundColor', 'fontSize', 'fontFamily',
   'fontWeight', 'fontStyle', 'textXAlign', 'textYAlign', 'lineHeight', 'rotate', 'opacity', 'image', 'isComment', 'hidden',
   'groupId', 'filters.vect', 'textInset.left', 'textTransform', 'borderOpacity', 'artwork.fit', 'styleRole'])
+/** The note fields and lines drawnSlate draws from, as the paths of a find projection. */
+export const DRAWN_NOTE_PATHS = Object.freeze([...NOTE_FIELDS.map((field) => `nodes.options.${field}`), 'nodes.relationships.associations'])
 // A further board's id is 'b' and its number (slate-boards.mjs nextBoardId; numbers are never given out twice): its model
 // and its place, never its undo history or trades.
 const FURTHER_BOARDS = Array.from({ length: 63 }, (_, i) => `b${i + 2}`)
@@ -72,8 +76,7 @@ export const SHELL_BOARD_FIELDS = Object.freeze(Object.fromEntries([
   'options.isPublic', 'options.isPrivate', 'options.isUnlisted', 'options.containerStyle.backgroundColor', 'options.workshopOrigin', 'options.openOn',
   'created', 'projectId', 'creative.model', 'creative.cards', 'creative.learn',
   ...FURTHER_BOARDS.flatMap((id) => [`boards.${id}.model`, `boards.${id}.origin`, `boards.${id}.cards`, `boards.${id}.learn`]),
-  ...NOTE_FIELDS.map((field) => `nodes.options.${field}`),
-  'nodes.relationships.associations',
+  ...DRAWN_NOTE_PATHS,
 ].map((path) => [path, 1])))
 
 // The engine's defaults for a note (slateboxjs Node.ts) where the stored note has none.

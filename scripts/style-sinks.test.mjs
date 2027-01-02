@@ -173,6 +173,9 @@ const SAFE = {
   'a component\'s prop (selectionStyle); plainColor and plainBackground check it where it is drawn': [
     'web/app/imports/ui/components/stylebar/NoteBar.jsx | style | style | style',
   ],
+  'every id in it is letters, digits and dashes, every color a plain one (answer-view.mjs answerStyle, learn-one-answer.test.mjs)': [
+    'web/app/imports/ui/components/learn/answerBoards.mjs | css | textContent | css',
+  ],
   'every name is escaped; the sheet is written in the code': [
     'web/app/imports/ui/common/hiddenNotes.mjs | css | textContent | notes.map((note) => `[data-node-id=${CSS.escape(note)}]:not([${MARK}]){visibility:hidden!i',
     'web/app/imports/ui/common/hiddenNotes.mjs | css | textContent | rules',

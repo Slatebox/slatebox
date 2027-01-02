@@ -100,6 +100,8 @@ export function componentsOf(content, secrets = {}) {
         tallyAs: tally ? (tally.as || (board.model?.rank ? 'rank' : 'counts')) : null,
         write: ruleOf(board.model, 'write'),
         checkStepId: grouped,
+        // its place in the check group (Question 2 of 3 is 1), or null
+        place: grouped && Number.isInteger(board.group?.index) ? board.group.index : null,
         pairsWith: typeof board.pairsWith === 'string' && board.pairsWith ? board.pairsWith : null,
         keys: secrets?.keys?.[slate.key]?.[board.id] || null,
         release: secrets?.releases?.[board.id] || null,

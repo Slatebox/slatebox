@@ -35,9 +35,11 @@ import { cleanCourse } from '../web/app/imports/api/common/learn/course-model.mj
 import { validateScript } from '../web/app/imports/api/common/learn/course-script.mjs'
 import { courseQuality } from '../web/app/imports/api/common/learn/course-quality.mjs'
 import { checkAsk, courseSignInPath, GUEST_ASK_WORDS, guestChoiceKey, startAsk } from '../web/app/imports/api/common/learn/course-start.mjs'
-import { claimAction, courseSignupPath } from '../web/app/imports/api/common/learn/course-play.mjs'
+import { endCard } from '../web/app/imports/api/common/learn/course-cards.mjs'
+import { courseSignupPath } from '../web/app/imports/api/common/learn/course-play.mjs'
 import { loginDestination } from '../web/app/imports/api/common/login-return.mjs'
 import { libraryCollection } from './library-test-stores.mjs'
+import { lookBack } from './learn-look-back.mjs'
 
 const HOUR = 3_600_000
 const AI = LIBRARY_COURSES.find((entry) => entry.slug === 'ai-2010-2026')
@@ -120,6 +122,8 @@ async function attempt(w, who, right) {
   const last = await answer(w, who, 'g2', (right ? RIGHT : WRONG).g2)
   return { first, last }
 }
+/** Between two attempts: the stops the last one missed, looked at again (owner 2026-12-25). */
+const again = (w, who) => lookBack(w.svc, who, AI_ITEM, PATH_CHECK)
 const refusal = async (promise) => { try { await promise } catch (error) { return error } return null }
 
 // ---- the rules, pure ------------------------------------------------------------------------------------------------
@@ -201,8 +205,10 @@ test('the strip says the rules, the score after a failed attempt, the attempts l
   assert.equal(assessmentWords({}, { now, clock }), 'Badge check: no hints, 3 attempts, pass mark 80%.')
   // a badge check's board says it was answered, and the group's score once graded: never its own score
   const where = { index: 0, count: 1, group: { index: 1, of: 3 } }
-  assert.equal(checkStripWords({ ...where, attempt: { state: 'submitted', correct: null, group: { answered: 2, of: 3, complete: false } } }), 'Question 2 of 3 · Answered · 2 of 3 questions answered')
+  assert.equal(checkStripWords({ ...where, attempt: { state: 'submitted', correct: null, group: { answered: 2, of: 3, complete: false } } }), 'Question 2 of 3 · Answered, 1 left')
   assert.equal(checkStripWords({ ...where, attempt: { state: 'submitted', correct: false, group: { answered: 3, of: 3, complete: true, percent: 33, passed: false } } }), 'Question 2 of 3 · Score 33% · Not passed')
+  // nothing left and no score yet: no "0 left"
+  assert.equal(checkStripWords({ index: 0, count: 1, group: { index: 2, of: 3 }, attempt: { state: 'submitted', correct: null, group: { answered: 3, of: 3, complete: false } } }), 'Question 3 of 3 · Answered')
   // a practice board keeps its own words
   assert.equal(checkStripWords({ index: 0, count: 1, practice: true, attempt: { state: 'submitted', score: 1, max: 4, scoreText: '1 of 4', correct: false } }), 'Practice · Score 1 of 4')
 })
@@ -240,6 +246,7 @@ test('one board moved after a failed attempt is not graded alone: the next attem
   await w.svc.enroll(ann, { itemId: AI_ITEM })
   await attempt(w, ann, false)
   assert.equal(w.pathAttempts().length, 1)
+  await again(w, ann)
   const moved = await answer(w, ann, 'g1', RIGHT.g1)
   assert.equal(moved.group.complete, false, 'attempt 2 has one of its two answers')
   assert.equal(w.pathAttempts().length, 1, 'no attempt used by one move')
@@ -262,6 +269,7 @@ test('three failed attempts, then a 24 hour cool-off held on the server; the nex
     const { last } = await attempt(w, ann, false)
     assert.equal(last.assessment.used, i)
     assert.equal(last.assessment.left, 3 - i)
+    await again(w, ann)
     w.tick(10 * 60_000)
   }
   const third = w.pathAttempts().filter((a) => a.state === 'submitted').at(-1)
@@ -296,7 +304,9 @@ test('the course’s own rules: 2 attempts and a 1 hour cool-off', async () => {
   const ann = person('ann')
   await w.svc.enroll(ann, { itemId: AI_ITEM })
   await attempt(w, ann, false)
+  await again(w, ann)
   const { last } = await attempt(w, ann, false)
+  await again(w, ann)
   assert.deepEqual([last.assessment.of, last.assessment.locked, last.assessment.coolOffHours], [2, true, 1])
   assert.equal((await refusal(answer(w, ann, 'g1', RIGHT.g1)))?.code, 'cool_off')
   w.tick(HOUR)
@@ -306,7 +316,7 @@ test('the course’s own rules: 2 attempts and a 1 hour cool-off', async () => {
 test('an agent’s attempts use up the person’s: no agent can practice on a badge check for them', async () => {
   const w = await world()
   await w.svc.enroll(person('ann'), { itemId: AI_ITEM })
-  for (let i = 0; i < 3; i += 1) await attempt(w, agent('ann'), false)
+  for (let i = 0; i < 3; i += 1) { await attempt(w, agent('ann'), false); await again(w, person('ann')) }
   assert.equal((await refusal(answer(w, person('ann'), 'g1', RIGHT.g1)))?.code, 'cool_off')
 })
 
@@ -349,6 +359,9 @@ test('practice hints grow with each wrong try: a nudge (the author’s, else one
   assert.equal(practiceHint({ wrongs: 2, shape: 'values', teaching }).text, 'Hint: review “AlexNet wins ImageNet”: it covers this.')
   const three = practiceHint({ wrongs: 5, teaching })
   assert.deepEqual([three.level, three.showRight, three.review], [3, true, 'm-alexnet'])
+  // one answer to choose: nothing is ringed green while it is wrong, so the hint never says so; several say "Right" on them
+  for (const shape of ['single', 'truefalse']) assert.equal(practiceHint({ wrongs: 3, shape, teaching }).text, 'Hint: review “AlexNet wins ImageNet”: it covers this.')
+  assert.equal(practiceHint({ wrongs: 3, shape: 'multi', teaching }).text, 'Hint: the answers marked “Right” are right. Change the others.')
   // no hint ever names an answer: every default nudge is advice, never a value
   for (const text of Object.values(DEFAULT_NUDGES)) assert.doesNotMatch(text, /\d{3,}/)
 })
@@ -501,7 +514,7 @@ test('a visitor or a guest starts with no ask and is asked at the first badge ch
   assert.equal(loginDestination(new URLSearchParams('course=eu-ai-act&step=x1')), '/library/eu-ai-act/play?step=x1')
   assert.equal(courseSignupPath('eu-ai-act'), '/signup?course=eu-ai-act')
   // a guest who finished is asked to sign in to claim: their attempts come with them
-  assert.equal(claimAction({ guest: true, progress: { complete: true } }).signup, true)
+  assert.equal(endCard({ guest: true, progress: { complete: true } }).state, 'account')
   const page = app('imports/ui/pages/CoursePlayer.jsx')
   assert.match(page, /if \(decision !== 'play'\) return undefined/)
   assert.doesNotMatch(page, /<GuestStartAsk /, 'never asked before the course starts')
@@ -514,10 +527,12 @@ test('a guest’s attempts come with them when they sign up, and count toward th
   const guest = { kind: 'guest', userId: 'g1' }
   await w.svc.enroll(guest, { itemId: AI_ITEM })
   await attempt(w, guest, false)
+  await again(w, guest)
   await attempt(w, guest, false)
   const store = createLearnAttempts({ collection: w.attemptsCol, now: w.now })
   await store.claimGuest('g1', 'ann')
   await w.svc.claimGuest('g1', 'ann')
+  await again(w, person('ann'))
   const { last } = await attempt(w, person('ann'), false)
   assert.deepEqual([last.assessment.used, last.assessment.locked], [3, true])
 })

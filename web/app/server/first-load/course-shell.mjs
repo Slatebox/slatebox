@@ -329,7 +329,7 @@ export function courseShellHtml(view, { frame = COURSE_FRAME } = {}) {
     + `#${id}{position:fixed;inset:0;z-index:2;overflow:hidden;background:${bg};color:${ink};font:16px/1.5 system-ui,sans-serif}`
     + `html.sb-drawn #${id}{display:none}`
     // the bar: CourseBar.jsx row for row (padding, gaps, the 40 px Close, the 8 px track, the place and guest lines)
-    + `#${id} .sb-cbar{position:absolute;top:0;left:0;right:0;z-index:3;box-sizing:border-box;padding:12px 16px 20px;display:grid;grid-template-columns:minmax(0,1fr);gap:8px;background:linear-gradient(180deg,${bg} 0%,${bg} 76%,transparent 100%)}`
+    + `#${id} .sb-cbar{position:absolute;top:0;left:0;right:0;z-index:3;box-sizing:border-box;padding:12px 16px 20px;display:grid;grid-template-columns:minmax(0,1fr);gap:8px;background:linear-gradient(180deg,${bg} 0%,${bg} calc(100% - 20px),transparent 100%)}`
     + `@media (min-width:900px){#${id} .sb-cbar{padding:16px 32px 28px}}`
     + `#${id} .sb-crow{display:flex;align-items:center;gap:16px;min-width:0;height:40px}`
     + `#${id} .sb-ccrumb{margin:0;flex:1;min-width:0;font:12px/1.5 ${MONO};letter-spacing:.16em;text-transform:uppercase;color:${muted};white-space:nowrap;overflow:hidden;text-overflow:ellipsis}`

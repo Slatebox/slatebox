@@ -2,7 +2,7 @@
 // learn-in-slatebox: "a wrong drop shakes, shows a short 'not quite' message, and lets the learner try again right
 // away. Never a locked card that needs a 'Try again' button."). course/wrong-retry did it for boards of columns; here
 // the round 2 boards, per type, on the real compiled courses (Incident response, AI 2010-2026):
-//   a timeline (several moments at Submit, or one moment on its drop)  answered again by a move; the truth's spots
+//   a timeline (one moment or several, at Submit)                      answered again by a move; the truth's spots
 //                                                                      and drift lines come off with that move
 //   a tree, a flow (at Submit)                                         answered again by a move; the truth comes off
 //   an estimate (a point or a range) with its truth on the board       answered once, by design: "Answered: here's
@@ -11,16 +11,13 @@
 //   a spectrum, a ranking (ungraded)                                   open as always: every move answers again
 // The browser proof is learn-course-wrong-retry-all.spec.mjs (a real drag on each type at 1440 and 390).
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import 'slateboxjs/workshops/behaviour'
 import { seededLibraryCourses } from '../web/app/imports/api/common/learn/library-courses/index.mjs'
 import { compiledCourse } from '../web/app/server/learn/course-pack.mjs'
 import { answeredOnce, attemptAfterRespond, isEstimate, ONCE_WORDS, reopenedAttempt, retriesOnMove, withoutTruth, wrongWords } from '../web/app/imports/api/common/learn/component-taking.mjs'
 import { checkStripWords } from '../web/app/imports/api/common/learn/check-taking.mjs'
-import { ROUND2_KEY_WORDS } from '../web/app/imports/api/common/learn/round2-keyboard.mjs'
 
-const app = (path) => readFileSync(new URL('../web/app/' + path, import.meta.url), 'utf8')
 const courses = Object.fromEntries(seededLibraryCourses('test').filter((e) => ['incident-response', 'ai-2010-2026'].includes(e.slug)).map((e) => [e.slug, compiledCourse(e)]))
 const boardOf = (slug, id) => {
   for (const slate of courses[slug].slates) for (const b of slate.boards || []) if (b.id === id || b.stepId === id) return b.model
@@ -34,7 +31,7 @@ const graded = (board, { score = 1, max = 2, truth = { at: { x: 1 } } } = {}) =>
 
 const TYPES = [
   ['a timeline of several moments, at Submit', 'incident-response', 'q-guide-history', 'Not quite. Move the moments, then Submit again.'],
-  ['a timeline of one moment, on its drop', 'ai-2010-2026', 'q-timeline-chatgpt', 'Not quite. Drag the marker again.'],
+  ['a timeline of one moment, at Submit', 'ai-2010-2026', 'q-timeline-chatgpt', 'Not quite. Move the marker, then Submit again.'],
   ['a tree, at Submit', 'incident-response', 'c-check-incidents', 'Not quite. Move the cards, then Submit again.'],
   // a slot holds one piece: the words say how a piece changes place (back to the board's own tray, "Pieces")
   ['a flow, at Submit', 'incident-response', 'c-check-recover', 'Not quite. Move a piece back to Pieces to swap it, then Submit again.'],
@@ -97,19 +94,4 @@ test('withoutTruth: the drawn board less its released truth, the rest untouched'
   assert.equal(withoutTruth(null), null)
 })
 
-test('wiring: the hook reopens round 2 answers too and takes their truth off; the strip and the keys follow', () => {
-  const hook = app('imports/ui/components/learn/useComponentTaking.js')
-  assert.match(hook, /if \(course && qid && retriesOnMove\(now, whole, \{ release: releaseRef\.current \}\)\) \{\s*now = reopenedAttempt\(now\)\s*sync\.reset\(now\)/)
-  assert.match(hook, /if \(isRound2\(whole\) && releaseRef\.current\?\.truth\) \{\s*releaseRef\.current = null\s*setRelease\(null\)\s*handlers\.current\.onRelease\?\.\(null, \[\]\)/)
-  assert.match(hook, /const drawn = releaseRef\.current\?\.truth \? seen : withoutTruth\(seen\)/)
-  assert.match(hook, /releaseRef\.current = result\.release\s*setRelease\(result\.release\)/, 'the grade is read against what it released, at once')
-  assert.match(hook, /once: Boolean\(course && answeredOnce\(attempt, board, \{ release \}\)\)/)
-  assert.doesNotMatch(hook, /isRound2\(board\) \|\| !checkQuestions/, 'round 2 boards no longer excluded')
-  const strip = app('imports/ui/components/learn/CheckBar.jsx')
-  assert.match(strip, /\{submitted && !retry && !once && <Button/)
-  assert.match(strip, /else if \(once\) line = onceLine\(graded\)/)
-  assert.match(strip, /else if \(once\) spoken = <span>\{ONCE_WORDS\.line\}<\/span>/, 'answered once is said aloud too')
-  const keys = app('imports/ui/components/learn/Round2Keys.jsx')
-  assert.match(keys, /attempt\?\.state !== 'open' && !check\.retry\) \{ setSaid\(check\.once \? W\.once : W\.submitted\)/)
-  assert.equal(ROUND2_KEY_WORDS.once, 'Answered: here’s the truth. An estimate is answered once.')
-})
+// (the hook and the strip themselves, answered wrong, moved again and answered once: learn-course-reasons-render.test.mjs)

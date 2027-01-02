@@ -10,9 +10,23 @@ export const PHONE_MAX_WIDTH = 600
 /** Whether a screen this wide plays the course's phone stations. */
 export const playsPhone = (width) => Number.isFinite(width) && width > 0 && width < PHONE_MAX_WIDTH
 
-const restation = (model, stations) => (stations && model?.lanes
-  ? { ...model, lanes: model.lanes.map((lane) => (stations[lane.id] && lane.station ? { ...lane, station: { ...lane.station, ...stations[lane.id] } } : lane)) }
-  : model)
+/**
+ * A flow's lanes where a phone stands them (`stations`, a board's phone.stations). Another question asked on the same board
+ * (a badge check's later attempt) names its slots itself: they take the same places in order, the pieces first.
+ */
+export function restation(model, stations) {
+  if (!stations || !model?.lanes) return model
+  const across = 1 + Math.max(...Object.values(stations).map((at) => at.column))
+  const tray = model.quiz?.tray
+  const order = [...model.lanes.filter((l) => l.id === tray), ...model.lanes.filter((l) => l.id !== tray)]
+  // (the places as they were given, the pieces' first; a question with more steps goes on as the rows do: every second one back)
+  const given = Object.values(stations)
+  const place = (i) => given[i] ?? { column: Math.floor(i / across) % 2 ? across - 1 - (i % across) : i % across, row: Math.floor(i / across) }
+  const at = model.lanes.every((l) => stations[l.id]) ? stations : Object.fromEntries(order.map((l, i) => [l.id, place(i)]))
+  const stands = (lane) => !at[lane.id] || !lane.station || (lane.station.column === at[lane.id].column && lane.station.row === at[lane.id].row)
+  if (model.lanes.every(stands)) return model
+  return { ...model, lanes: model.lanes.map((lane) => (stands(lane) ? lane : { ...lane, station: { ...lane.station, ...at[lane.id] } })) }
+}
 
 /**
  * → { json, specs, stops }: the slate JSON with every phone station's notes where the phone column puts them, the board
@@ -35,6 +49,7 @@ export function phoneSlate(json, specs) {
       ...(Number.isFinite(phone.chrome) && { chromeMaxScale: phone.chrome }),
     }
     if (phone.stations) {
+      next.stations = phone.stations
       next.model = restation(spec.model, phone.stations)
       if (spec.shown) next.shown = restation(spec.shown, phone.stations)
     }

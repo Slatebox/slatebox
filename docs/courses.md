@@ -200,6 +200,43 @@ mark as `requiredValue`) with the learner's `result`, the per-check scores in th
 A Slatebox library course keeps its standards beside its entry (`library-courses/badges.mjs`), so they never make a new
 course version. The achievement type is always `CertificateOfCompletion`, never `Certification`.
 
+## Badge checks in a library course
+
+A knowledge check that counts for a library course's badge says only the score until it is passed. The pass mark, the
+three attempts and the wait after the third are the server's rules (`imports/api/common/learn/assessment.mjs`).
+
+- **After an attempt that does not pass**, `learn.checkCard` names the one to three stops that teach what was missed,
+  each with one short practice question (`learn.checkPractice`). The next attempt opens once each stop is done. It never
+  says which question was wrong: when a list of stops would tell, all of the check's stops are named instead.
+- **After a pass**, the card lists every question with its right answer and its reason, also the ones missed earlier.
+- **Both are for the learner alone**, a person or a guest. An agent gets neither.
+
+A question may have other questions beside it, asked in turn by the next attempts. They stay on the server until then:
+
+```js
+{ type: 'truefalse', prompt: 'A backup kept offline survives ransomware.', answer: true, explain: '…', factId: 'rw-f7',
+  alternates: [
+    { type: 'truefalse', prompt: 'Ransomware can always reach an offline backup.', answer: false, explain: '…', factId: 'rw-f7' },
+  ] }
+```
+
+Write one to six `alternates`, each a whole question of the same `type` about the same facts (`factId`, `factIds` or
+`cites`), so every attempt proves the same thing. They are optional: a course without them, one an agent built included,
+asks the same questions with their choices in another order. The first attempt shows them in an order of the learner's
+own as well, so it doesn't matter where you write the right one.
+
+The library's own courses keep theirs in `library-courses/<slug>.questions.mjs`, two for each question, written with the
+short makers of `other-questions.mjs`. `scripts/learn-other-questions.test.mjs` holds them to the first question's kind,
+facts and room, and to being taught before they are asked.
+
+## The end of a course
+
+The last stop of a course, and of its quick run, opens a card that answers three things in order: whether the badge is
+earned, what is left (a button for each step), and that the place is saved. The words and states are in
+`imports/api/common/learn/course-cards.mjs`, drawn by `ui/components/learn/CourseCards.jsx`; the slate's own last stop,
+with its rating, is one press behind it (**Rate this course**). Progress is counted in steps everywhere. An earned badge is
+kept under Profile, **Badges**, and in My courses.
+
 ## Assigning a course and the learners report
 
 A manager asks a person (by email address or account), their own team, or an address nobody confirmed yet to take the

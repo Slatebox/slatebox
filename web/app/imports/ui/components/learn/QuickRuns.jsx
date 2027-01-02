@@ -58,7 +58,7 @@ export function QuickRunCards({ runs, surface, heading = true }) {
               }}
             >
               <Box sx={{ minWidth: 0 }}>
-                <Typography component="p" sx={{ fontWeight: 700, fontSize: 16, lineHeight: 1.25, color: p.ink, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{run.title}</Typography>
+                <Typography component="p" sx={{ fontWeight: 700, fontSize: 16, lineHeight: 1.25, color: p.ink, overflowWrap: 'anywhere' }}>{run.title}</Typography>
                 <Typography component="p" sx={{ fontSize: 13, fontWeight: 600, color: p.accent, mt: 0.5 }}>{QUICK_RUNS_WORDS.offer}</Typography>
               </Box>
               <Box aria-hidden="true" sx={{ width: 40, height: 40, borderRadius: '50%', display: 'grid', placeItems: 'center', bgcolor: p.accent, color: p.bg }}>

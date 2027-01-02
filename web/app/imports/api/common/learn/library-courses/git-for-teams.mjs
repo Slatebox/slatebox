@@ -15,6 +15,8 @@
 // fetches it again). Plain words, US spelling; command names in their own form.
 import { estimateQuestion, placeQuestion, slotQuestion, treeQuestion } from './interactions.mjs'
 import { gitScript, GIT_NOVICE, GITHUB_DOCS } from './git-for-teams.script.mjs'
+import { OTHER_QUESTIONS } from './git-for-teams.questions.mjs'
+import { withOtherQuestions } from './other-questions.mjs'
 
 const BASICS = GIT_NOVICE + '01-basics.html'
 const CHANGES = GIT_NOVICE + '04-changes.html'
@@ -209,7 +211,7 @@ export const GIT_FOR_TEAMS = Object.freeze({
     badge: { name: 'Version control for teams', color: '#c2410c', criteria: 'Finished every lesson and passed each knowledge check at 80%.' },
     recertMonths: 0,
   },
-  steps,
+  steps: withOtherQuestions(steps, OTHER_QUESTIONS),
   // the guided player plays this (course v2, camera 2): each lesson's exhibit, the learner's answers, and its check
   script: gitScript(steps),
 })

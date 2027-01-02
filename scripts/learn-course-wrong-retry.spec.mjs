@@ -4,8 +4,8 @@
 // Try again was pressed. "It should shake the message or something saying wrong, and then auto let the user try again."
 // In the same screenshot the question and its reveal were cut off on both sides: the learner had zoomed in (a pinch),
 // and the answer left the camera there.
-//   1. a wrong drop says "Not quite. Try another column." (shaken once, said to screen readers), no Try again button;
-//      the card is dragged on to the right column and graded right, with no press in between;
+//   1. a wrong answer, checked, says "Not quite. Choose another answer." (shaken once, said to screen readers), no Try
+//      again button; the check mark is dragged on to the right answer and checked right (one button answers, 2026-12-25);
 //   2. with reduced motion the line appears without the shake;
 //   3. at 1440 and 390 the question and the reveal sit inside the stop's frame and on screen at rest, and after an
 //      answer given zoomed in, the camera comes back so both are seen whole: clear of the strip over them and of Back
@@ -50,15 +50,24 @@ async function laneOf(page) {
   }
   return null
 }
+// an answer chosen: the first by a press on it (its open mark becomes the check mark), then the check mark is dragged on
 async function drag(page, lane) {
-  const chip = await rectOf(page, `${SCOPE}:card-guess`)
   const col = await rectOf(page, `${SCOPE}:column-${lane}`)
+  if (await laneOf(page) === 'tray') { await page.mouse.click(col.cx, col.top + col.height * 0.62); await page.waitForTimeout(1200); return }
+  const chip = await rectOf(page, `${SCOPE}:card-guess`)
   const to = { x: col.cx, y: col.top + col.height * 0.62 }
   await page.mouse.move(chip.cx, chip.cy)
   await page.mouse.down()
   for (let i = 1; i <= 24; i++) await page.mouse.move(chip.cx + (to.x - chip.cx) * i / 24, chip.cy + (to.y - chip.cy) * i / 24)
   await page.waitForTimeout(140)
   await page.mouse.up()
+  await page.waitForTimeout(1200)
+}
+// the one button at the lower right, once it offers to check
+async function check(page) {
+  await expect(page.locator('[data-learn-next]')).toHaveAttribute('data-learn-way', 'submit')
+  await expect(page.locator('[data-learn-next]')).toHaveText('Check')
+  await page.click('[data-learn-next]')
   await page.waitForTimeout(1200)
 }
 async function open(page) {
@@ -99,20 +108,21 @@ async function contained(page, label, ids = ['prompt', 'reveal']) {
   }
 }
 
-test('a wrong drop says not quite, and the card is dragged on to the right column with no Try again', async ({ browser }) => {
+test('a wrong answer says not quite, and the check mark is dragged on to the right answer with no Try again', async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } })
   const page = await ctx.newPage()
   await open(page)
   await drag(page, 'c1')
   expect(await laneOf(page)).toBe('c1')
-  await expect(page.locator('[data-check-said]')).toHaveText(/^Not quite\. Try another column\./)
-  await expect(page.locator('[data-check-wrong-said]')).toHaveText('Not quite. Try another column.')
+  await check(page)
+  await expect(page.locator('[data-check-said]')).toHaveText(/^Not quite\. Choose another answer(\.|, or go on\.)/)
+  await expect(page.locator('[data-check-wrong-said]')).toHaveText('Not quite. Choose another answer.')
   await expect(page.locator('[data-check-again]')).toHaveCount(0)
   // the line shakes once (an animation is set on it)
   expect(await page.locator('[data-check-wrong]').evaluate((el) => getComputedStyle(el).animationName)).not.toBe('none')
   await drag(page, 'c2')
   expect(await laneOf(page), 'the card moved on, not snapped back').toBe('c2')
-  await expect(page.locator('[data-check-status]')).toHaveText(/Score 1 of 1/)
+  await check(page)
   await expect(page.locator('[data-check-said]')).toHaveText(/^Right\./)
   await expect(page.locator('[data-check-wrong]')).toHaveCount(0)
   await ctx.close()
@@ -123,6 +133,7 @@ test('with reduced motion the not-quite line appears without the shake', async (
   const page = await ctx.newPage()
   await open(page)
   await drag(page, 'c3')
+  await check(page)
   await expect(page.locator('[data-check-wrong]')).toHaveText(/^Not quite\./)
   expect(await page.locator('[data-check-wrong]').evaluate((el) => getComputedStyle(el).animationName)).toBe('none')
   await ctx.close()
@@ -135,6 +146,7 @@ for (const [w, h] of [[1440, 900], [390, 844]]) {
     await open(page)
     await contained(page, `${w} at rest`)
     await drag(page, 'c1')
+    await check(page)
     await contained(page, `${w} after a wrong answer`)
     expect(await lettersOf(page, `${STEP}__reveal`), `${w}: the explanation's letters`).toBeGreaterThanOrEqual(14)
     // the explanation says more than a nudge would: Review stands by itself beside the score
@@ -150,6 +162,7 @@ for (const [w, h] of [[1440, 900], [390, 844]]) {
     await drag(page, 'c2')
     await page.waitForTimeout(1800)
     expect(await laneOf(page)).toBe('c2')
+    await check(page)
     await contained(page, `${w} after an answer given zoomed in`)
     await shot(page, `right-${w}`)
     await ctx.close()

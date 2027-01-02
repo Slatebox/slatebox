@@ -16,6 +16,7 @@ import { JSDOM } from 'jsdom'
 import { Camera } from 'slateboxjs'
 import 'slateboxjs/workshops/behaviour'
 import { gradeQuiz, readPlacements } from 'slateboxjs/workshops/model'
+import * as componentTaking from '../web/app/imports/api/common/learn/component-taking.mjs'
 import * as checkTaking from '../web/app/imports/api/common/learn/check-taking.mjs'
 import * as coursePlay from '../web/app/imports/api/common/learn/course-play.mjs'
 import * as courseBar from '../web/app/imports/api/common/learn/course-bar.mjs'
@@ -53,7 +54,8 @@ test('(a) a check group board says its own question is left to answer: "Question
   // a board of one question (count 1) in a check group of four, at its second question: its own question is left
   assert.equal(checkStripWords({ index: 0, count: 1, attempt: open, left: [1], group: { index: 1, of: 4 } }), 'Question 2 of 4 · Answer question 2')
   assert.equal(checkStripWords({ index: 0, count: 1, attempt: open, left: [1], group: { index: 3, of: 4 } }), 'Question 4 of 4 · Answer question 4')
-  assert.equal(checkStripWords({ index: 0, count: 1, attempt: open, left: [], group: { index: 1, of: 4 } }), 'Question 2 of 4 · Submit to grade')
+  assert.equal(checkStripWords({ index: 0, count: 1, attempt: open, left: [], group: { index: 1, of: 4 } }), 'Question 2 of 4 · Submit your answer')
+  assert.equal(checkStripWords({ index: 0, count: 1, attempt: open, left: [], group: { index: 3, of: 4 } }), 'Question 4 of 4 · Submit to grade', 'only the last one is graded')
   // a board of several questions numbers its own, as before
   assert.equal(checkStripWords({ index: 0, count: 4, attempt: open, left: [2, 3] }), 'Question 1 of 4 · Answer questions 2–3')
   // the real era check groups: every board's strip names the question its card names, never question 1 after it
@@ -166,7 +168,7 @@ test('(1) the finale\'s "Still to do" and the bar\'s unfinished stops come from 
   assert.match(player, /stopsLeft\(\{ tour, script, progress, path: state\.course\?\.path \}\)/)
   assert.match(player, /left, onSave: save, onClose/)
   assert.match(player, /if \(stop\?\.kind !== 'finale' \|\| recalling \|\| !mounted\) return\n\s+presenter\.current\?\.fill\?\.\(finaleFill\(\{ stop, progress,/)
-  assert.match(app('imports/ui/components/learn/useCourseBar.jsx'), /percent, left \}\)/)
+  assert.match(app('imports/ui/components/learn/useCourseBar.jsx'), /progress, left \}\)/)
   // a lesson read later lights its stops: nothing is still to do once every step is done
   const all = { steps: path.map((p) => ({ stepId: p.stepId, done: true })), percent: 100, complete: true }
   const lit = courseBarModel({ tour, index: finale, reached: finale, visited: tour.steps.map((s) => s.id), left: stopsLeft({ tour, script, progress: all, path }) })
@@ -402,7 +404,10 @@ test('(6) once a check group is graded, every board of it says what the group sa
   for (const id of ids) {
     assert.equal(after[id].correct, true, `${id} says the group passed`)
     assert.equal(after[id].group.passed, true)
-    assert.equal(checkStripWords({ index: 0, count: 1, attempt: { state: 'submitted', scoreText: '1 of 1', correct: after[id].correct }, group: { index: 3, of: 4 } }), 'Question 4 of 4 · Score 1 of 1 · Passed')
+    const board = compiled.slates.flatMap((slate) => slate.boards || []).find((b) => b.id === id)
+    assert.deepEqual(componentTaking.courseAttempt(id, board.model, after[id]).group, after[id].group, 'the group comes with its answer, after a reload too')
+    assert.equal(componentTaking.courseAttempt(id, board.model, before[id]).group, undefined, 'and never before it is passed')
+    assert.equal(checkStripWords({ index: 0, count: 1, attempt: { state: 'submitted', scoreText: '1 of 1', correct: after[id].correct, group: after[id].group }, group: { index: 3, of: 4 } }), 'Question 4 of 4 · Score 100% · Passed', 'the score of all four, never of this one board')
   }
   assert.equal(after.other.correct, false, 'another component is left as it was')
   assert.equal(regroupComponents(before, tour, { ...group, complete: false }), before, 'a group not yet whole changes nothing')

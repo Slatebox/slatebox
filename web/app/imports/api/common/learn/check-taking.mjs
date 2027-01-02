@@ -170,11 +170,13 @@ export function placementsAfterMove(board, placements, drawn, qid) {
   if (!stage || !drawn) return placements
   const chips = new Set(stage.cards)
   const tray = board.quiz.tray
+  // (a course draws an open mark in each answer not chosen, answer-view.mjs: no card of the board, so never counted)
+  const own = new Set((board.cards ?? []).map((card) => card.id))
   const here = []
   for (const lane of drawn.lanes ?? []) {
     let index = 0
     for (const card of drawn.cards ?? []) {
-      if (card.laneId !== lane.id) continue
+      if (card.laneId !== lane.id || !own.has(card.id)) continue
       if (chips.has(card.id)) here.push({ cardId: card.id, laneId: lane.id, index })
       index += 1
     }
@@ -253,21 +255,25 @@ export function questionsLeftWords(left = []) {
  * What the check strip says: the question it shows, then what is left to do. Open: which questions still need an
  * answer (`left`, numbers from 1), or "Submit to grade" once each has one. Graded: the score and, on a course check (the
  * attempt says whether it passed), "Passed" or "Not passed yet: try again", so a learner never wonders why Next stays
- * locked. Without `left` the open strip counts the answered questions.
+ * locked. Without `left` the open strip counts the answered questions. A board that is one question of a check group
+ * says "Submit your answer" until the group's last one (submitting it grades nothing yet), and once the group is passed
+ * its score is the group's: after three questions, "Score 100%", never this one board's "Score 1 of 1".
  */
 export function checkStripWords({ index = 0, count = 0, attempt = null, answered = 0, left = null, group = null, practice = false, once = false } = {}) {
   const where = stripPlace({ index, count, group, practice })
   if (!attempt) return where
   if (attempt.state === 'submitted') {
     // a badge check's board says nothing of its own answer (assessment.mjs): only the group's score once it is graded
-    // whole, and until then how many of its questions are answered
+    // whole, and until then how many of its questions are left
     if (attempt.scoreText === undefined && attempt.max === undefined && !practice) {
       const g = attempt.group
       if (g?.complete && Number.isFinite(g.percent)) return `${where} · Score ${g.percent}% · ${g.passed ? 'Passed' : 'Not passed'}`
-      if (g && Number.isFinite(g.answered) && Number.isFinite(g.of)) return `${where} · Answered · ${g.answered} of ${g.of} questions answered`
+      if (g && g.of > g.answered) return `${where} · Answered, ${g.of - g.answered} left`
       if (attempt.correct === true) return `${where} · Passed`
       return `${where} · Answered`
     }
+    const g = !practice && inGroup({ count, group }) ? attempt.group : null
+    if (g?.passed === true && attempt.correct === true && Number.isFinite(g.percent)) return `${where} · Score ${g.percent}% · Passed`
     const score = `${where} · Score ${attempt.scoreText ?? `${attempt.score ?? 0} of ${attempt.max ?? 0}`}`
     // practice counts toward nothing: there is no pass to win, so no "Passed" or "try again"; an estimate answered once
     // (its truth on the board: component-taking.mjs answeredOnce) is not tried again, so it never says "try again"
@@ -277,6 +283,7 @@ export function checkStripWords({ index = 0, count = 0, attempt = null, answered
     return score
   }
   if (practice && Array.isArray(left) && !left.length) return `${where} · ${PRACTICE_WORDS.ready}`
+  if (Array.isArray(left) && !left.length && inGroup({ count, group }) && Number(group.index) < Number(group.of) - 1) return `${where} · Submit your answer`
   if (Array.isArray(left)) return `${where} · ${questionsLeftWords(groupNumbers(left, { count, group }))}`
   return `${where} · ${answered} of ${count} answered`
 }
@@ -286,11 +293,14 @@ export function checkStripWords({ index = 0, count = 0, attempt = null, answered
  * "Question 2 of 4"), so what is left reads "Answer question 2", never "Answer question 1" on question 2.
  */
 function groupNumbers(left, { count = 0, group = null } = {}) {
-  if (count > 1) return left
+  return inGroup({ count, group }) ? left.map((n) => n + Number(group.index)) : left
+}
+
+/** Whether a board is one question of a check group of several (`group`: its place in it, { index, of }). */
+function inGroup({ count = 0, group = null } = {}) {
   const of = Number(group?.of)
   const at = Number(group?.index)
-  if (!(Number.isInteger(of) && of > 1 && Number.isInteger(at) && at >= 0 && at < of)) return left
-  return left.map((n) => n + at)
+  return !(count > 1) && Number.isInteger(of) && of > 1 && Number.isInteger(at) && at >= 0 && at < of
 }
 
 /** What a practice board (graded for feedback, counted toward nothing) says, and what its button is called. */

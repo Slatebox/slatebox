@@ -5,6 +5,7 @@
 //                            against the ground (WCAG 2.2 non-text contrast), else its ink, else white or black. The
 //                            theme's dark green ring (#254b3b) on a dark era's panel was about 1.3:1 (TEST keyboard
 //                            walk K2, 2026-12-06): a chip's focus showed only by its fill.
+//   keyRowVars(palette)      the row's own colors over that ground: its words at least 4.5:1, a chip's edge at least 3:1.
 //   keyAnswerable(board)     whether the stop's board is answered from the keyboard row (CheckKeys.jsx: a board of
 //                            columns; Round2Keys.jsx: a line or a tree). Such a board's own notes leave the tab order:
 //                            Enter on one only selected it (K3), and the row is the way to answer.
@@ -16,6 +17,7 @@
 import { contrastRatio } from './course-script.mjs'
 import { keyboardStage } from './check-keyboard.mjs'
 import { axisKeyStage, round2KeyMode, treeKeyStage } from './round2-keyboard.mjs'
+import { plainColor } from '../svg-values.mjs'
 
 /** The least contrast a focus ring has against the ground it is drawn on. */
 export const FOCUS_CONTRAST = 3
@@ -32,6 +34,29 @@ export function focusRingColor(palette) {
 
 /** The CSS custom property a strip or a panel sets for the rings inside it. */
 export const FOCUS_RING_VAR = '--sb-focus-ring'
+
+/** The least contrast words have against the ground they stand on. */
+export const WORDS_CONTRAST = 4.5
+/** The first of these colors words can be read in on `ground`, else white or black, whichever reads better. */
+const readable = (colors, ground) => plainColor(colors.find((color) => HEX.test(String(color || '')) && contrastRatio(color, ground) >= WORDS_CONTRAST))
+  ?? (contrastRatio('#ffffff', ground) >= contrastRatio('#000000', ground) ? '#ffffff' : '#000000')
+
+/**
+ * A keyboard answer row's colors over the palette's second ground, as the CSS custom properties its chips take
+ * (keyRow.mjs): the era's ink on the strip's own ground with an edge in the ring's color, and a chip that has its place
+ * filled with that color, its words in whichever of the era's colors reads on it. {} with no palette (the theme's own).
+ */
+export function keyRowVars(palette) {
+  const edge = focusRingColor(palette)
+  if (!edge) return {}
+  return {
+    '--sb-key-ink': readable([palette.ink], palette.bg2),
+    '--sb-key-ground': palette.bg2,
+    '--sb-key-edge': edge,
+    '--sb-key-on': edge,
+    '--sb-key-on-ink': readable([palette.bg, palette.bg2, palette.ink], edge),
+  }
+}
 
 /** Whether a board has a keyboard answer row (the same test CheckKeys and Round2Keys draw by, with no answer yet). */
 export function keyAnswerable(board) {

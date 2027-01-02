@@ -21,6 +21,7 @@ import enrollActions from '../web/app/server/actions/learn-enroll.mjs'
 import { libraryCollection, matches } from './library-test-stores.mjs'
 import { TEST_ISSUER, world as certificateWorld } from './learn-test-world.mjs'
 import { SLATEBOX_LINKEDIN_ORGANIZATION_ID } from '../web/app/server/learn/certificate-render.mjs'
+import { lookBack } from './learn-look-back.mjs'
 
 // The server mechanics here are proven over every classic kind on the courses as they were before round 2 (frozen
 // fixtures); the live round 2 courses play end to end in learn-course-slate-play.test.mjs and learn-round2-answers.
@@ -241,6 +242,8 @@ test('era checks are graded on the server against the pack keys; every step done
   // a wrong attempt does not pass
   const wrong = await w.svc.respond(ann, { itemId: ITEM, stepId: 'ec-check-era-1', answer: { placements: [] } })
   assert.equal(wrong.correct, false)
+  // the next attempt opens once the stops that taught what was missed were looked at again (owner 2026-12-25)
+  await lookBack(w.svc, ann, ITEM, 'check-era-1')
   for (const step of s.script.steps.filter((x) => x.kind === 'eraCheck')) {
     const board = version.content.steps[step.pathStepId].slate.creative.model.workshop
     const out = await w.svc.respond(ann, { itemId: ITEM, stepId: step.id, answer: { placements: rightPlacements(board, hidden.keys[step.pathStepId]) } })

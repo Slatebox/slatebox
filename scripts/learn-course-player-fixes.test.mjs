@@ -55,7 +55,7 @@ test('a check group\'s question: the strip names it ("Question 2 of 4"), never "
     assert.equal(b.callout, undefined, `${b.id}: no callout`)
     assert.equal(b.slate.nodes.some((n) => n.text === said || /__callout$/.test(n.id)), false, `${b.id}: no card says it again`)
     assert.equal(stripPlace({ index: 0, count: 1, group: b.group }), said, b.id)
-    assert.equal(checkStripWords({ index: 0, count: 1, attempt: { state: 'open' }, left: [], group: b.group }), `${said} · Submit to grade`, b.id)
+    assert.equal(checkStripWords({ index: 0, count: 1, attempt: { state: 'open' }, left: [], group: b.group }), `${said} · ${b.group.index === b.group.of - 1 ? 'Submit to grade' : 'Submit your answer'}`, b.id)
   }
   // a board of several questions counts its own, and a lone question is still question 1 of 1
   assert.equal(stripPlace({ index: 2, count: 4, group: { index: 1, of: 4 } }), 'Question 3 of 4')
@@ -177,12 +177,12 @@ test('the finale says how far the learner really is: no "Course complete" before
   const required = path.filter((s) => s.required !== false)
   const doneIds = new Set(required.slice(0, Math.round(required.length * 0.61)).map((s) => s.stepId))
   const next = required.find((s) => !doneIds.has(s.stepId))
-  const progress = { complete: false, percent: 61, next: next.stepId, steps: path.map((s) => ({ stepId: s.stepId, done: doneIds.has(s.stepId) })) }
+  const progress = { complete: false, done: doneIds.size, required: required.length, percent: 61, next: next.stepId, steps: path.map((s) => ({ stepId: s.stepId, done: doneIds.has(s.stepId) })) }
   const fill = finaleFill({ stop: finale, progress, path, script: AI_ENTRY.script, title: 'AI from 2010 to 2026', noteId })
   const by = Object.fromEntries(fill.map((f) => [f.id.split('__').pop(), f.text]))
   for (const f of fill) assert.ok(nodes.has(f.id), `${f.id} is a note on the finale card`)
   assert.equal(nodes.get(noteId(finale.id, 'kicker')).text, 'Course complete', 'the slate itself says complete (it is everyone\'s)')
-  assert.equal(by.kicker, '61% of the badge')
+  assert.equal(by.kicker, `${doneIds.size} of ${required.length} steps done`)
   assert.equal(by.claim, 'Go to what is left')
   assert.match(by.body, /^Still to do: \d+ (lesson|knowledge check)/)
   assert.ok(!fill.some((f) => /complete|passed the knowledge check/i.test(f.text)), 'nothing on the card says done')
@@ -200,7 +200,7 @@ test('the finale says how far the learner really is: no "Course complete" before
   const player = app('imports/ui/components/learn/CourseSlatePlayer.jsx')
   assert.match(player, /presenter\.current\?\.fill\?\.\(finaleFill\(\{ stop: step, progress: progressRef\.current/)
   assert.match(player, /const to = finaleJump\(tour, progressRef\.current\)/)
-  assert.match(player, /claimSaid\.to && <Button onClick=\{\(\) => goMap\(claimSaid\.to\)\}/)
+  assert.match(player, /if \(i < 0 \|\| !courseRef\.current\.back\(i\)\) setEnd\(/, 'the claim goes there, else the end card says what is left')
 })
 
 test('a guest who makes an account mid-course comes back to the same stop of the same course', () => {
@@ -224,6 +224,6 @@ test('a guest who makes an account mid-course comes back to the same stop of the
   assert.equal(loginDestination(new URLSearchParams('course=..%2Fevil&step=x')), '/')
   assert.equal(loginDestination(new URLSearchParams('course=ai-2010-2026&step=%3Cscript%3E')), '/library/ai-2010-2026/play')
   const player = app('imports/ui/components/learn/CourseSlatePlayer.jsx')
-  assert.match(player, /href=\{courseSignupPath\(state\.item\.slug, stop\?\.id\)\}/)
+  assert.match(player, /account=\{isGuest \? courseSignupPath\(slug, stop\?\.id\) : null\}/)
   assert.doesNotMatch(player, /href="\/signup"/)
 })

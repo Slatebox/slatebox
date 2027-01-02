@@ -63,6 +63,8 @@ export function ContinueCards({ entries, surface, heading = 'Continue where you 
                   {e.era && <Box component="span" sx={{ color: p.accent, fontWeight: 600 }}>{e.era}</Box>}
                   {e.era && e.stop ? ' · ' : ''}{e.stop || (!e.era ? e.line : '')}
                 </Typography>
+                {/* what the badge has, and the step to go on with (course-continue.mjs stepsLine) */}
+                {e.steps && <Typography component="p" data-continue-steps="" sx={{ fontSize: 14, lineHeight: 1.35, color: p.ink, mt: 0.5, overflowWrap: 'anywhere' }}>{e.steps}</Typography>}
                 {/* how close the finish is, from the server's count (course-finish.mjs resumeWords) */}
                 {e.resume && (
                   <Typography component="p" data-continue-finish={e.left ?? ''} sx={{ fontSize: 14, fontWeight: 600, lineHeight: 1.35, color: p.accent, mt: 0.5 }}>{e.resume}</Typography>

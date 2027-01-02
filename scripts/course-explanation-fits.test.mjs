@@ -268,9 +268,9 @@ test('the strip: no nudge beside an explanation, and the stop moves on from unde
   assert.match(bar, /\{tip && check\.explained && review\}/)
   assert.match(bar, /\{tip && !said && !check\.explained && \(/)
   assert.match(app('imports/ui/components/learn/useComponentTaking.js'), /explained: Boolean\(release\?\.reveal\?\.text\)/)
-  assert.match(app('imports/ui/components/learn/CourseSlatePlayer.jsx'), /if \(grew\) presenter\.current\?\.settle\?\.\(\(\) => underStrip\([^\n]+stripRef\.current\)\)/)
+  assert.match(app('imports/ui/components/learn/CourseSlatePlayer.jsx'), /if \(next > was\) presenter\.current\?\.settle\?\.\(\(\) => reason \|\| underStrip\([^\n]+stripRef\.current\)\)/)
   for (const player of ['CourseSlatePlayer.jsx', 'builder/CoursePreviewPlayer.jsx']) {
     const source = app(`imports/ui/components/learn/${player}`)
-    assert.match(source, /\{ \.\.\.tour, steps: \[\.\.\.tour\.steps\] \}/, `${player}: a list of its own, the tour stays as it is`)
+    assert.match(source, /\{ \.\.\.tour, (phone, )?steps: tour\.steps\.map\(\(step\) => \(\{ \.\.\.step \}\)\) \}/, `${player}: a list of its own, the tour stays as it is`)
   }
 })

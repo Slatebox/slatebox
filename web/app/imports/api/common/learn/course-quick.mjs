@@ -1,8 +1,8 @@
 // The quick run (2026-12-10, from the learner data: 77 starts, 0 completions ever; courses run 44 to 80 stops and 79%
 // of learners stop by step 1). Every course over QUICK_LIMITS.over steps offers "Quick run, about 10 minutes" beside
 // "Full course": a marked subset of its stops (the opening, 3 or 4 core exhibits, 2 badge checks), played on the same
-// slate. The camera still pans and zooms the one slate between them: no deck cuts. It ends on the course's real finale
-// with QUICK_WORDS.finale. There is no badge for the quick run; its progress and its passed checks are the course's own
+// slate. The camera still pans and zooms the one slate between them: no deck cuts. It ends on the course's real finale,
+// under the end card (course-cards.mjs). There is no badge for the quick run; its progress and its passed checks are the course's own
 // (the same enrollment, the same answers), so they carry into the full course, and the badge needs the full course.
 //
 // Stored as data: `quick: true` on the script steps of the run (course-script.mjs). A library course marks its own
@@ -47,7 +47,6 @@ export const QUICK_WORDS = Object.freeze({
   offer: 'Quick run, about 10 minutes',
   full: 'Full course',
   title: 'Quick run',
-  finale: 'You finished the quick run. Your progress carries into the full course; the badge needs the full course.',
   continue: 'Continue the full course',
   continueQuick: 'Continue the quick run',
   caption: 'The quick run plays the opening, a few core lessons and badge checks on the same slate. Your answers and passed checks carry into the full course; the badge needs the full course.',

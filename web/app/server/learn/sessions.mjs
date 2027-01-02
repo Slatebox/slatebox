@@ -84,6 +84,8 @@ export function createLearnSessions({ collection, now = () => Date.now(), newId 
     current: (slateId, stepId) => collection.findOne({ slateId, stepId, state: { $in: ['open', 'running'] } }),
     /** A step's run that has ended (one by id, else the last to end), for its after-action report. */
     lastClosed: async (projectId, stepId, sessionId = null) => (await collection.find({ projectId, stepId, state: 'closed', ...(sessionId && { _id: sessionId }) }, { sort: { closedAt: -1 }, limit: 1 }).toArray())[0] || null,
+    /** Every ended run of a course's exercise step (who took part and was credited). */
+    ended: (projectId, stepId) => collection.find({ projectId, stepId, state: 'closed' }).toArray(),
     latest: async (slateId, stepId) => (await collection.find({ slateId, stepId }, { sort: { created: -1 }, limit: 1 }).toArray())[0] || null,
 
     /**

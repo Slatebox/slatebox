@@ -27,6 +27,7 @@ import {
   checkStripWords, createAnswerSync, nextQuestionIndex, questionDone, questionHint, questionsLeft, questionsLeftWords, questionType,
 } from '../web/app/imports/api/common/learn/check-taking.mjs'
 import { libraryCollection } from './library-test-stores.mjs'
+import { lookBack } from './learn-look-back.mjs'
 
 // the walked versions, where the owner met the bug (classic era checks: a quiz board of several questions). Production
 // seeded them until the owner flipped it to the newest (2026-12-06, owner-authorized PROD course flip); learners still
@@ -185,6 +186,9 @@ async function ownerSequence(slug, ec) {
   assert.equal(failed.correct, false, `${ec.id}: all wrong does not pass`)
   assert.match(me.words(), /Score \d+ of \d+ · Not passed yet: try again$/)
   assert.deepEqual(me.gate, { answered: true, passed: false }, 'Next stays locked')
+  // the stops that taught what was missed first (owner 2026-12-25: attempt 2 opens once they were looked at again)
+  assert.equal((await svc.checkCard(me.who, { itemId: ITEM(slug), pathStepId: ec.pathStepId })).state, 'review')
+  await lookBack(svc, me.who, ITEM(slug), ec.pathStepId)
   // Try again: nothing of the failed attempt is left
   me.start(true)
   assert.equal(me.attempt.state, 'open')

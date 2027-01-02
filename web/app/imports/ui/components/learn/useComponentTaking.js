@@ -7,9 +7,11 @@ import { workshopNodeIds } from 'slateboxjs/workshops/model'
 import { CreativeStates } from '../../../api/client/creativeSlateStates'
 import { LANE_DROP_KINDS, delightContext, delightFor, delightKindOf, dropDelight, gradedDelight, gradedInteractionDelight, rankClassOf, rankNeed, revealDelight } from '../../../api/common/delight.mjs'
 import { NOT_SUBMITTED, VISITOR_WORDS, answerRefused, answeredCount, checkErrorWords, checkQuestions, checkStageView, createAnswerSync, nextQuestionIndex, placementsAfterMove, PRACTICE_WORDS, questionDone, questionsLeft, questionsLeftWords, questionType, startingBoard, submitWord, takesCheck } from '../../../api/common/learn/check-taking.mjs'
-import { answeredOnce, answerShape, answersWhenWhole, applyResponse, componentErrorWords, courseAttempt, courseTransport, earlierOnBoard, isGraded, isRound2, responseAnswered, responseOfBoard, reopenedAttempt, retriesOnMove, revealChanges, round2Qid, ONCE_WORDS, wantsTally, withoutTruth, withTally, withTruth, writeRule, wrongWords } from '../../../api/common/learn/component-taking.mjs'
-import { hintShape, practiceHint, shuffledForAttempt } from '../../../api/common/learn/assessment.mjs'
+import { answeredOnce, answerShape, answersWhenWhole, applyResponse, componentErrorWords, courseAttempt, courseTransport, earlierOnBoard, isGraded, isRound2, responseAnswered, responseOfBoard, reopenedAttempt, retriesOnMove, revealChanges, round2Qid, ONCE_WORDS, wantsTally, withoutTruth, withTally, withTruth, writeRule, wrongWords, reasonOf, changesOnMove } from '../../../api/common/learn/component-taking.mjs'
+import { hintShape, practiceHint, shuffledForAttempt, againWord, assessmentVerdict, nextAttemptWord } from '../../../api/common/learn/assessment.mjs'
 import { NOT_SAVED, laidOn, ownPlacements } from '../../../api/common/learn/own-placements.mjs'
+import { answerKind, asAnswers, pressedAnswer } from '../../../api/common/learn/answer-view.mjs'
+import { answerProgress } from '../../../api/common/learn/answer-way.mjs'
 import { callKept, watchLeave } from '../../../api/client/leaveSave'
 import createAnonymousUser from '../../../api/client/createAnonymousUser'
 import { guestRefusal } from '../../../api/common/guest-refusal.mjs'
@@ -23,8 +25,10 @@ const MAIN_BOARD = 'main'
 // workshop in answering mode (useWorkshopOnCanvas `check`): this hook says what it shows this learner (`view`) and
 // takes their moves (`onMove`) and words (`onWrite`), which go to their own answer, never to the board.
 //   source { kind: 'course', itemId, componentId, stopId, board, saved }: a component on a course slate. A drop on a
-//     one-question component (poll, scale, prediction, check) answers at once (learn.respond with the componentId,
-//     graded on the server); an era check answers at Submit; a reflection with its words. What the server releases
+//     one-question component that is not graded (poll, scale) answers at once (learn.respond with the componentId); a
+//     graded one (check, prediction, era check) at Submit, Check in practice; a reflection with its words.
+//     An answer to choose is drawn as an open mark on each answer and a check mark on the one chosen (answer-view.mjs),
+//     and a press on an answer chooses it (`onPress`). What the server releases
 //     once they answered (a reveal, explanations) comes back as `release` (and onRelease); a tallied board shows the
 //     class's counts (learn.tally) once its rule allows.
 //     A source may hand in its own `respond(input)` for learn.respond: the course builder's preview checks its answers
@@ -52,6 +56,26 @@ const ROUND2_HINT = Object.freeze({
   slots: 'Drag each piece into its place in the flow.',
 })
 
+/** Why a question of a course takes no move: it is answered, or its attempt is graded and the next one is started. */
+function answeredWords(badge, attempt) {
+  if (badge?.locked) return 'This attempt is graded. The next one is not open yet.'
+  const verdict = badge ? assessmentVerdict(attempt) : null
+  if (verdict ? !verdict.passed : badge && attempt.correct === false) return `This attempt is graded. Choose ${nextAttemptWord(badge)} to answer again.`
+  return 'You answered this one. Choose Answer again to change it.'
+}
+
+/** What a screen reader hears once an answer is chosen, or taken back: the answer, and that the button is ready. */
+function choseWords(board, qid, placements, change, practice) {
+  const kind = answerKind(board, qid)
+  if (!kind) return ''
+  const stage = checkQuestions(board).find((one) => one.qid === qid)
+  const nameOf = (id) => stage.labels?.[stage.lanes.indexOf(id)] ?? board.lanes.find((lane) => lane.id === id)?.label ?? ''
+  const at = placements.find((item) => item.cardId === change.cardId)
+  if (!at) return change.pressed ? `${nameOf(change.pressed)}: not chosen.` : 'Not chosen.'
+  const what = kind === 'many' ? `${nameOf(at.laneId)}: chosen.` : `${board.cards.find((card) => card.id === at.cardId)?.label ?? 'My answer'}: ${nameOf(at.laneId)}.`
+  return isGraded(board) && answerProgress(board, { placements }, qid).whole ? `${what} ${practice ? PRACTICE_WORDS.button : 'Submit'} is ready.` : what
+}
+
 /**
  * `engine`: () => the canvas's engine (slate.v2), for the delight effects; `passMark`: the course step's pass mark (a
  * percentage), for the celebration; `onRelease(release, changes)`: the server released a reveal or explanations (the
@@ -60,7 +84,7 @@ const ROUND2_HINT = Object.freeze({
  * answer, by this board's chip ids (the presenter's board draws how far they moved). `guestAnswers`: someone signed out may
  * answer this slate's quiz as a guest (the server says so as the slate opens); false where they sign in first.
  */
-export default function useComponentTaking({ source = null, shareId = null, boardId = MAIN_BOARD, enabled = true, learnStepKind = null, onSubmitted, onAnswered, onRelease, onEarlier, engine = null, passMark = null, host = false, guestAnswers = false } = {}) {
+export default function useComponentTaking({ source = null, shareId = null, boardId = MAIN_BOARD, enabled = true, learnStepKind = null, onSubmitted, onAnswered, onRefused, onRelease, onEarlier, engine = null, passMark = null, host = false, guestAnswers = false } = {}) {
   const from = source || (shareId ? { kind: 'slate', shareId } : null)
   const course = from?.kind === 'course'
   const slateId = course ? null : from?.shareId ?? null
@@ -92,12 +116,17 @@ export default function useComponentTaking({ source = null, shareId = null, boar
   // nothing said of a board's own answer until the check is passed, its chips in a new order each attempt. Every other
   // graded course board is practice in that sense: unlimited tries, each wrong one bringing the next hint
   const assessment = Boolean(course && from.assessment)
+  // (a badge check's later attempt may ask another question in the same place: that is another board to answer)
   // a quick recall asks a course board again: an answer of its own, never the course's (recall.mjs)
-  const sourceKey = course ? `course:${from.itemId}:${from.componentId}${from.recall ? ':recall-' + from.recall : ''}` : `slate:${recordId}`
+  const sourceKey = course ? `course:${from.itemId}:${from.componentId}${from.recall ? ':recall-' + from.recall : ''}${from.form ? ':asks-' + from.form : ''}` : `slate:${recordId}`
   const [attempt, setAttempt] = React.useState(null)
   const [index, setIndex] = React.useState(0)
   const [busy, setBusy] = React.useState(false)
   const [said, setSaid] = React.useState('')
+  // Submit did not go through: the button offers it again
+  const [failed, setFailed] = React.useState(false)
+  // what a screen reader hears as an answer is chosen by a press or a drag
+  const [chose, setChose] = React.useState('')
   // the strip's word when it turned to another question by itself ("Question 2 of 4"), for the live region
   const [note, setNote] = React.useState('')
   const advanceRef = React.useRef(null)
@@ -135,7 +164,7 @@ export default function useComponentTaking({ source = null, shareId = null, boar
     triesRef.current += 1
     setTries(triesRef.current)
     wrongAt.current += 1
-    setWrong({ text: wrongWords(boardRef.current, { practice: Boolean(fromRef.current?.practice) }), n: wrongAt.current })
+    setWrong({ text: wrongWords(boardRef.current, { practice: Boolean(fromRef.current?.practice), several: answerKind(boardRef.current, qidRef.current) === 'many' }), n: wrongAt.current })
   }, [course])
   const show = React.useCallback((next) => { attemptRef.current = next; setAttempt(next); setVersion((n) => n + 1) }, [])
   const engineRef = React.useRef(engine)
@@ -143,8 +172,8 @@ export default function useComponentTaking({ source = null, shareId = null, boar
   const passMarkRef = React.useRef(passMark)
   passMarkRef.current = passMark
   const handlers = React.useRef({})
-  handlers.current = { onSubmitted, onAnswered, onRelease, onEarlier }
-  const refused = React.useCallback((error) => setSaid(course ? componentErrorWords(error) : checkErrorWords(error)), [course])
+  handlers.current = { onSubmitted, onAnswered, onRefused, onRelease, onEarlier }
+  const refused = React.useCallback((error) => { setSaid(course ? componentErrorWords(error) : checkErrorWords(error)); handlers.current.onRefused?.(error) }, [course])
   // What a component's events play (api/common/delight.mjs): its kind's (a column board plays the knowledge check's,
   // a round 2 board its own: delightKindOf), and the board may carry its own celebrate map.
   const delight = React.useCallback((event, at = {}, kind = delightKindOf(boardRef.current)) => {
@@ -312,6 +341,8 @@ export default function useComponentTaking({ source = null, shareId = null, boar
     stopAdvance()
     setIndex(0)
     setSaid('')
+    setFailed(false)
+    setChose('')
     setWrong(null)
     triesRef.current = 0
     setTries(0)
@@ -356,9 +387,11 @@ export default function useComponentTaking({ source = null, shareId = null, boar
     // are right or its third hint says so (practiceHint showRight); before that the strip's hint is the help
     const asked = fromRef.current?.assessment ? shuffledForAttempt(workshop, `${fromRef.current.componentId}:${fromRef.current.assessment.attempt ?? 1}`) : fresh ? startingBoard(workshop) : workshop
     const rings = !course || fromRef.current?.assessment || now?.correct === true || triesRef.current >= 3
-    const staged = checkStageView(asked, { placements: now?.placements ?? [], perQuestion: now?.state === 'submitted' && rings ? now.perQuestion : null, qid, submitted: now?.state === 'submitted' })
-    return withTally(staged, tally)
-  }, [qid, tally, release, tries, fresh])
+    const perQuestion = now?.state === 'submitted' && rings ? now.perQuestion : null
+    const staged = checkStageView(asked, { placements: now?.placements ?? [], perQuestion, qid, submitted: now?.state === 'submitted' })
+    // a course: the answers to choose from, the check mark on this learner's (an ordinary slate's check keeps its chips)
+    return withTally(course ? asAnswers(staged, { perQuestion, missed: count === 1 && now?.state === 'submitted' && now.correct === false && !fromRef.current?.assessment, hold: now?.state !== 'submitted' && !release && isGraded(workshop) }) : staged, tally)
+  }, [qid, count, tally, release, tries, fresh])
 
   // A slate's check: a question must be read whole, and a board's name is cut to its room (a few words on a phone, about 90
   // characters on a wide screen). So on a phone, and in a check with a long question, the strip asks each question
@@ -376,23 +409,27 @@ export default function useComponentTaking({ source = null, shareId = null, boar
   const onMove = React.useCallback((seen, change = null) => {
     let now = attemptRef.current
     const whole = boardRef.current
-    if (course && qid && retriesOnMove(now, whole, { release: releaseRef.current })) {
+    const badge = fromRef.current?.assessment
+    if (course && qid && (badge ? changesOnMove(now, badge) : retriesOnMove(now, whole, { release: releaseRef.current }))) {
       now = reopenedAttempt(now)
       sync.reset(now)
       lastState.current = 'open'
-      if (isRound2(whole) && releaseRef.current?.truth) {
+      const shown = releaseRef.current
+      if (isRound2(whole) && shown?.truth) {
         releaseRef.current = null
         setRelease(null)
-        handlers.current.onRelease?.(null, [])
       }
+      // (a board framed on its explanation is framed whole again, its question and cards in sight)
+      if (shown?.reveal || (isRound2(whole) && shown?.truth)) handlers.current.onRelease?.(null, [])
     }
     // the board as the learner drew it, never with a truth that is no longer theirs to see (a reopened answer)
     const drawn = releaseRef.current?.truth ? seen : withoutTruth(seen)
     setWrong(null)
+    setFailed(false)
     if (!now || now.state !== 'open' || !whole || !qid) {
       if (course && answeredOnce(now, whole, { release: releaseRef.current })) setSaid(ONCE_WORDS.moved)
       else if (visitor) setSaid(guestAnswers ? VISITOR_WORDS.first : VISITOR_WORDS.why)
-      else if (now?.state === 'submitted') setSaid(course ? 'You answered this one. Choose Try again to answer again.' : 'This attempt is submitted. Choose Try again to answer again.')
+      else if (now?.state === 'submitted') setSaid(course ? answeredWords(badge, now) : `This attempt is submitted. Choose ${againWord(null, now.correct)} to answer again.`)
       // the chip goes back where the answer has it: the board is drawn again from the learner's answer
       setVersion((n) => n + 1)
       return false
@@ -414,6 +451,7 @@ export default function useComponentTaking({ source = null, shareId = null, boar
     }
     const next = placementsAfterMove(whole, now.placements, drawn, qid)
     const moved = sync.move(next)
+    if (course && moved && change?.cardId) setChose(choseWords(whole, qid, next, change, fromRef.current?.practice))
     // the question is done (and it was not before this move): the next one follows by itself, said in the strip
     stopAdvance()
     setNote('')
@@ -441,6 +479,15 @@ export default function useComponentTaking({ source = null, shareId = null, boar
     }
     return moved
   }, [qid, at, count, sync, delight, moment, course, stopAdvance, visitor, guestAnswers])
+
+  // A press on an answer: the check mark goes there (several fit: a second press takes it back), as a drag would put it.
+  const onPress = React.useCallback((laneId) => {
+    const pressed = pressedAnswer(boardRef.current, { placements: attemptRef.current?.placements ?? [], qid, laneId })
+    if (pressed) return onMove(pressed.drawn, { cardId: pressed.cardId, laneId: pressed.laneId, pressed: laneId })
+    // nothing to change: the board is drawn again, so a chip the press picked up is put down
+    setVersion((n) => n + 1)
+    return false
+  }, [onMove, qid])
 
   // A reflection: the learner's words in their own card (the write rule), kept for them alone (learn.respond { text }).
   const onWrite = React.useCallback(async (text) => {
@@ -503,6 +550,7 @@ export default function useComponentTaking({ source = null, shareId = null, boar
     }
     stopAdvance()
     setBusy(true)
+    setFailed(false)
     try {
       // Every chip let go before Submit is graded: the answers on their way are answered first.
       // (one did not get through: nothing is graded without it, and that is said; at the server's own no its reason is)
@@ -519,7 +567,7 @@ export default function useComponentTaking({ source = null, shareId = null, boar
       handlers.current.onSubmitted?.(graded)
       cheer(graded, true)
       sayWrong(graded)
-    } catch (error) { refused(error) } finally { setBusy(false) }
+    } catch (error) { refused(error); setFailed(true) } finally { setBusy(false) }
   }, [sourceKey, sync, transport, count, stopAdvance, practice])
 
   // Turning to another question of a graded attempt shows its results the same way (no celebration again).
@@ -536,10 +584,9 @@ export default function useComponentTaking({ source = null, shareId = null, boar
     try {
       // a round 2 board is answered afresh: the truth released for the last answer comes off the board (true spots, drift
       // lines, a ranking's or a tree's truth) until the new answer is graded, so it is never answered by copying it
-      if (round2 && releaseRef.current?.truth) {
-        setRelease(null)
-        handlers.current.onRelease?.(null, [])
-      }
+      const shown = releaseRef.current
+      if (round2 && shown?.truth) setRelease(null)
+      if (shown?.reveal || (round2 && shown?.truth)) handlers.current.onRelease?.(null, [])
       await start(true)
       lastState.current = attemptRef.current?.state ?? null
       setIndex(0)
@@ -559,7 +606,7 @@ export default function useComponentTaking({ source = null, shareId = null, boar
     boardId,
     taking,
     // for useWorkshopOnCanvas: the learner's view, their moves and words; `version` redraws the board when any changes
-    check: taking ? { view, onMove, ...(write && { onWrite, written: words }), version: `${version}:${question ? 'n' : ''}${qid}:${tally?.total ?? ''}:${release?.truth ? 't' : ''}:${tries >= 3 ? 'r' : ''}` } : null,
+    check: taking ? { view, onMove, ...(course && { onPress }), ...(write && { onWrite, written: words }), version: `${version}:${question ? 'n' : ''}${qid}:${tally?.total ?? ''}:${release?.truth ? 't' : ''}:${tries >= 3 ? 'r' : ''}:${release ? 'g' : ''}` } : null,
     attempt,
     // nobody is signed in: the one button of the strip ({ guest: answers as a guest, else signs in })
     visitor: visitor ? { guest: guestAnswers, answer: answerAsGuest, shareId: slateId } : null,
@@ -582,14 +629,21 @@ export default function useComponentTaking({ source = null, shareId = null, boar
     practice,
     busy,
     said,
+    // Submit did not go through; what a press or a drag chose, in words (a screen reader's); why a graded question takes no
+    // move now (the keyboard rows say it)
+    failed,
+    chose,
+    refusal: course && attempt?.state === 'submitted' ? answeredWords(assessment ? from.assessment : null, attempt) : null,
     // an answer just graded not quite right ({ text, n }), and whether a move answers it again (no Try again needed)
     wrong,
-    retry: Boolean(course && retriesOnMove(attempt, board, { release })),
+    retry: Boolean(course && (assessment ? changesOnMove(attempt, from.assessment) : retriesOnMove(attempt, board, { release }))),
     // an estimate answered once, its truth on the board: "Answered: here's the truth.", no Try again (answeredOnce)
     once: Boolean(course && answeredOnce(attempt, board, { release })),
     submit,
     again,
     turn,
+    // the author's reason for the question shown, once the server gave it out (component-taking.mjs reasonOf)
+    reason: course ? reasonOf({ attempt, board, release: release ?? from.saved?.release ?? null, qid, tries, badge: assessment }) : '',
     // course components: what the server released once answered, and the class's counts on a tallied board
     release,
     tally,

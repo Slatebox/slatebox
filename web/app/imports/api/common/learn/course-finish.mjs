@@ -5,9 +5,8 @@
 //   - stops as a learner counts them (stopGroups, groupedPlace): a badge check of 3 questions is one stop with 3
 //     questions, as the quality gate already counts it (course-quick.mjs QUICK_LIMITS.max: 12 stops or fewer). The quick run's bar
 //     and poster say "Stop 6 of 10 · question 2 of 3", never "Stop 8 of 15";
-//   - the quick run's finish (quickFinish): a clear "You finished" moment, the way into the full course, a one-tap
-//     share of the result, and for a guest a free account that keeps their progress (the sign-up returns them to the
-//     course: course-play.mjs courseSignupPath, learn.claimGuest);
+//   - how far the badge is, in steps (stepsWords), the one count everything says; what is shared (badgeShare, shareResult)
+//     (the end card itself: course-cards.mjs);
 //   - coming back (resumeWords): "Pick up where you left off: 7 stops to the finish" on the library card and the
 //     course page, from the server's count (course-quick-resume.mjs finishLeft).
 //
@@ -15,21 +14,8 @@
 
 import { QUICK_WORDS } from './course-quick.mjs'
 
-// the quick run's finish line, as one sentence (QUICK_WORDS.finale) told in two parts: the moment, then what it means
-const FINALE_AT = QUICK_WORDS.finale.indexOf('. ') + 1
-
-/** What the finish line says (UI copy). */
-export const FINISH_WORDS = Object.freeze({
-  done: QUICK_WORDS.finale.slice(0, FINALE_AT),
-  quickLine: QUICK_WORDS.finale.slice(FINALE_AT).trim(),
-  share: 'Share',
-  shared: 'Shared',
-  copied: 'Link copied',
-  saveProgress: 'Save your progress',
-  saveProgressLine: 'Make a free account to keep your progress and earn the certificate. Nothing you did is lost.',
-  saveCertificate: 'Save your certificate',
-  resume: 'Pick up where you left off',
-})
+/** What the share and the way back say (UI copy). */
+export const FINISH_WORDS = Object.freeze({ shared: 'Shared', copied: 'Link copied', resume: 'Pick up where you left off' })
 
 const list = (value) => (Array.isArray(value) ? value : [])
 const base = (id) => String(id ?? '').split('~')[0]
@@ -87,21 +73,15 @@ export function stopsToFinish(steps, index = 0) {
 }
 
 /**
- * The badge's percent, the one number the course bar ("36% of the badge") and the finale's card both say (TEST walk
- * 2026-12-13: the quick run's finale card and the bar said different numbers). `progress` the server's ({ percent,
- * complete }) or a bare percent. Whole and within 0..100; 100 only once the badge's rules are met: a progress not
- * complete stops at 99 (199 of 200 steps rounds to 100, but the badge is not earned). → a whole number, or null when
- * there is no percent yet.
+ * How far the badge is, the one count the course bar, the finale's card, the end card and My courses all say: "5 of 7
+ * steps". Steps, never a percent: "71% of the badge" beside a pass mark of 80% read as a grade not good enough (owner,
+ * 2026-12-25). `progress` the server's ({ done, required }). '' before there is any.
  */
-export function badgePercent(progress) {
-  const own = progress !== null && typeof progress === 'object'
-  if (own && progress.complete === true) return 100
-  const raw = own ? progress.percent : progress
-  if (raw === null || raw === undefined || raw === '') return null
-  const p = Number(raw)
-  if (!Number.isFinite(p)) return null
-  const whole = Math.max(0, Math.min(100, Math.round(p)))
-  return own ? Math.min(99, whole) : whole
+export function stepsWords(progress) {
+  const of = Math.floor(Number(progress?.required) || 0)
+  if (of < 1) return ''
+  const done = progress.complete === true ? of : Math.max(0, Math.min(of, Math.floor(Number(progress.done) || 0)))
+  return `${done} of ${of} ${of === 1 ? 'step' : 'steps'}`
 }
 
 /**
@@ -128,27 +108,10 @@ export const shareText = (title, { quick = false } = {}) => {
   return quick ? `I finished the quick run of ${name} on Slatebox. Try it:` : `I finished ${name} on Slatebox. Try it:`
 }
 
-/**
- * The quick run's finish line, for the player: what it says and what it offers.
- *   slug, title   the course
- *   origin        the app's origin (window.location.origin), for the share link
- *   guest         a guest (or nobody signed in): offer a free account that keeps their progress
- *   fullHref      where the full course goes on (course-quick.mjs fullCoursePath)
- *   nextStop      the stop the full course opens on (the guest's sign-up returns there)
- * → { headline, line, primary: { label, href }, share: { label, url, text, title } | null, save: { label, line, href } | null }
- */
-export function quickFinish({ slug = '', title = '', origin = '', guest = false, fullHref = null, nextStop = null } = {}) {
-  const url = coursePageUrl(origin, slug)
-  const course = SLUG.test(String(slug)) ? String(slug) : ''
-  const step = typeof nextStop === 'string' && STOP.test(nextStop) ? nextStop : ''
-  const signup = course ? `/signup?course=${course}${step ? `&step=${step}` : ''}` : '/signup'
-  return {
-    headline: FINISH_WORDS.done,
-    line: FINISH_WORDS.quickLine,
-    primary: { label: QUICK_WORDS.continue, href: fullHref || (course ? `/library/${course}/play` : '/library') },
-    share: url ? { label: FINISH_WORDS.share, url, text: shareText(title, { quick: true }), title: String(title || 'Slatebox course') } : null,
-    save: guest ? { label: FINISH_WORDS.saveProgress, line: FINISH_WORDS.saveProgressLine, href: signup } : null,
-  }
+/** An earned badge, shared: its public page (/verify/<id>), whose preview is the badge's own card. */
+export const badgeShare = ({ title = '', verifyUrl = null } = {}) => {
+  const name = String(title || '').trim().slice(0, 120) || 'a Slatebox course'
+  return verifyUrl ? { url: verifyUrl, text: `I earned the badge for ${name} on Slatebox:`, title: name } : null
 }
 
 /**

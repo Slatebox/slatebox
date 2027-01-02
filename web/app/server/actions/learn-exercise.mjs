@@ -290,6 +290,8 @@ async function closeRun(session, found, ctx, { by, principal = null, debrief = f
   })
   if (!closedNow) return closed
   const saved = await saveCredits(closed, credited, learn)
+  // the course may be a copy of a library course: whoever takes that one is credited there too
+  await learn.enrollments?.creditTeam?.({ projectId: found.drive._id, stepId: found.step.stepId, credited })
   if (debrief && principal) {
     const people = Object.values(closed.participants || {}).filter((p) => p.joinedAt).length
     // the vote ends with the exercise: its tallies (dots per note, never who) name what was chosen most

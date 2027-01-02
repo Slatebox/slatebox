@@ -13,7 +13,7 @@
 //   SLATEBOX_ENGINE_DIR=~/Projects/node/slateboxjs-v2 node --test scripts/engine-imports.test.mjs
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -57,9 +57,40 @@ function engineEntry(specifier) {
   return import(pathToFileURL(join(dir, file)).href)
 }
 
+/** Every piece of the engine a file loads, however it does: by name, for its effect, or on demand (`import('slateboxjs/…')`). */
+export const enginePieces = (source) => new Set([...source.matchAll(/\b(?:from|import)\s*\(?\s*['"](slateboxjs(?:\/[\w/-]+)?)['"]/g)].map(([, specifier]) => specifier))
+
+/** The file of a piece in the engine asked about, or null. */
+function pieceFile(specifier) {
+  const dir = process.env.SLATEBOX_ENGINE_DIR
+  try {
+    if (!dir) return fileURLToPath(import.meta.resolve(specifier))
+    const target = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).exports?.['.' + specifier.slice('slateboxjs'.length)]
+    return join(dir, typeof target === 'string' ? target : target?.import ?? target?.default)
+  } catch { return null }
+}
+
 test('the parser reads named imports, aliases and re-exports, and leaves type-only imports out', () => {
   assert.deepEqual(engineImports(`import { a, b as c,\n  d } from 'slateboxjs/operations'\nimport type { T } from 'slateboxjs'\nexport { e } from "slateboxjs/catalog"\nimport { type U, f } from 'slateboxjs'`),
     [{ specifier: 'slateboxjs/operations', names: ['a', 'b', 'd'] }, { specifier: 'slateboxjs/catalog', names: ['e'] }, { specifier: 'slateboxjs', names: ['f'] }])
+})
+
+// A piece loaded on demand may be asked for with a way out (courseKits.js: without its kit a board stays
+// plain), so an engine built without it broke nothing and was seen by nobody (2026-12-28).
+test('every piece of slateboxjs the app loads, on demand too, is in the engine build', () => {
+  assert.deepEqual([...enginePieces(`import 'slateboxjs/workshops/rules'\nimport { a } from "slateboxjs"\nconst b = () => import('slateboxjs/boards/nest')\nimport x from 'other'`)],
+    ['slateboxjs/workshops/rules', 'slateboxjs', 'slateboxjs/boards/nest'])
+  const missing = new Map()
+  let seen = 0
+  for (const base of SOURCES)
+    for (const file of files(join(root, base)))
+      for (const specifier of enginePieces(readFileSync(file, 'utf8'))) {
+        seen += 1
+        const built = pieceFile(specifier)
+        if (!built || !existsSync(built)) missing.set(specifier, [...(missing.get(specifier) ?? []), relative(root, file)])
+      }
+  assert.ok(seen > 50, `read ${seen} engine pieces from the app`)
+  assert.deepEqual([...missing].map(([specifier, where]) => `${specifier} (${where.join(', ')})`), [], 'the engine lacks these pieces')
 })
 
 test('every named import from slateboxjs exists in the engine build', async () => {

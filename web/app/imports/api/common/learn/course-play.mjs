@@ -15,8 +15,7 @@
 //                                    card or a round 2 drag (edits), or null
 //   askedStart(tour, asked)          the stop an address's ?step= opens (a stop id, or the first stop of a path step)
 //   claimNotes(tour, noteId)         the finale's "Claim your badge" notes, by note id (course-layout.mjs noteId)
-//   claimAction({ progress, guest, criteria, path }) what pressing that note does: open the certificate, or say what is
-//                                    left in the badge's own words (its criteria, as the finale card says) and what is next
+//   claimAction({ progress })        the certificate that note opens, or null: the end card says where the learner stands
 //   mapNotes(tour)                   the map's cards (the ~map stop's `map`): every note of a card, by id, with its stop
 //   mapWords(tour, to)               what a map card is called, and what is said when its stop is not reached yet
 //   nextNotes(tour, noteId)          the finale's "Next course" slots, note id -> its finale stop (the player draws the
@@ -28,7 +27,8 @@
 //   courseSignupPath(slug, stopId)   the sign-up address that comes back to this stop of the course (login-return.mjs)
 import { ERA_PALETTES } from './course-script.mjs'
 import { isGraded, writeRule } from './component-taking.mjs'
-import { badgePercent } from './course-finish.mjs'
+import { stepsWords } from './course-finish.mjs'
+import { fullCoursePath } from './course-quick.mjs'
 import { plainColors } from '../svg-values.mjs'
 
 /**
@@ -181,6 +181,24 @@ export function claimNotes(tour, noteId) {
   return new Set((tour?.steps || []).filter((s) => s.kind === 'finale' && s.id).map((s) => noteId(s.id, 'claim')))
 }
 
+/** The least a finger gets of a control that the camera draws small, px. */
+export const TOUCH = 44
+/**
+ * The control a press at (x, y) means when it hit none: the nearest of these boxes, each grown to TOUCH. A slate's button is
+ * drawn as small as the camera is far: at the end of a quick run on a phone "Go to what is left" was 14 by 3 px.
+ * controls: [{ box: DOMRect, ... }] → one of them, or null.
+ */
+export function pressedNear(controls, x, y, least = TOUCH) {
+  let best = null
+  for (const control of controls) {
+    const { left, top, width, height } = control.box
+    const dx = Math.abs(x - left - width / 2)
+    const dy = Math.abs(y - top - height / 2)
+    if (width && dx <= Math.max(least, width) / 2 && dy <= Math.max(least, height) / 2 && (!best || dx + dy < best.far)) best = { control, far: dx + dy }
+  }
+  return best?.control ?? null
+}
+
 /**
  * The finale's "Next course" slots (course-compile.mjs finaleCell: noteId(<finale stop>, 'next')), as a Map of note id
  * to the finale stop it sits on. Empty and clear on the slate; the player fills one for the learner on landing there.
@@ -191,29 +209,18 @@ export function nextNotes(tour, noteId) {
 }
 
 /**
- * What pressing the finale's "Claim your badge" note does, so it is never a dead control: the earned certificate opens
- * ({ open: verifyUrl }, with its Add to LinkedIn address, linkedInUrl and issuer, when it has one); a guest is asked to make a free account, which keeps their progress ({ say, signup: true });
- * a learner who finished but got no certificate hears why (progress.certificateHeld, the server's words: e.g. the
- * author must change a badge the certificate rules refuse); anyone else hears what is left ({ say }).
+ * The earned certificate the finale's "Claim your badge" note opens ({ open: verifyUrl }, with its Add to LinkedIn address,
+ * linkedInUrl and issuer, when it has one), or null without one: then the end card says where the learner stands
+ * (course-cards.mjs endCard), so the note is never a dead control.
  */
-export function claimAction({ progress = null, guest = false, criteria = null, path = null } = {}) {
+export function claimAction({ progress = null } = {}) {
   const url = progress?.credential?.verifyUrl
-  if (typeof url === 'string' && /^https?:\/\//.test(url)) {
-    const linkedIn = progress.credential.linkedInUrl
-    return {
-      open: url,
-      ...(typeof linkedIn === 'string' && linkedIn.startsWith('https://www.linkedin.com/profile/add?') && { linkedInUrl: linkedIn, issuer: String(progress.credential.issuer || 'Slatebox') }),
-    }
+  if (typeof url !== 'string' || !/^https?:\/\//.test(url)) return null
+  const linkedIn = progress.credential.linkedInUrl
+  return {
+    open: url,
+    ...(typeof linkedIn === 'string' && linkedIn.startsWith('https://www.linkedin.com/profile/add?') && { linkedInUrl: linkedIn, issuer: String(progress.credential.issuer || 'Slatebox') }),
   }
-  if (guest) return { say: 'Make a free account to claim your badge. Your progress comes with you.', signup: true }
-  const held = progress?.certificateHeld?.message
-  if (progress?.complete && typeof held === 'string' && held.trim()) return { say: held.trim().slice(0, 400), held: String(progress.certificateHeld.code || '') }
-  if (progress?.complete) return { say: 'You finished the course. Your certificate opens here once it is issued.' }
-  const percent = Math.max(0, Math.min(100, Math.round(Number(progress?.percent) || 0)))
-  // the badge's own words (the finale card and the certificate say the same), then what the meter counts and what is next
-  const rule = typeof criteria === 'string' && criteria.trim() ? `The badge says: "${criteria.trim().slice(0, 300)}"` : 'Finish every lesson and pass each knowledge check to earn the badge.'
-  const next = progress?.next && Array.isArray(path) ? path.find((step) => step?.stepId === progress.next)?.title : null
-  return { say: `${rule} You are ${percent}% of the way there.${typeof next === 'string' && next.trim() ? ` Next: ${next.trim().slice(0, 120)}.` : ''}` }
 }
 
 /**
@@ -358,7 +365,7 @@ export function leftWords(progress, path = []) {
 }
 
 /** The words the finale's card says when the course is done (the slate's own), and its claim note's. */
-export const FINALE_WORDS = Object.freeze({ kicker: 'Course complete', claim: 'Claim your badge', left: 'Go to what is left' })
+export const FINALE_WORDS = Object.freeze({ kicker: 'Course complete', notYet: 'Badge: not yet', claim: 'Claim your badge', left: 'Go to what is left' })
 
 /**
  * A group exercise in the library player (catalog walk 2026-12-05: the tabletop and the threat-modeling session): one
@@ -390,9 +397,7 @@ export function teamExerciseNote(stop, path = []) {
  * walked ("You walked the whole of...", "You finished the course") is the course's title until then; an author's own
  * headline stays. [] when there is no finale stop or no progress yet.
  */
-// quickCompact (posture 2026-12-11, edges B11): the quick run's finale on a phone. Its finish line already says the badge
-// needs the full course, so the card drops its "Still to do" list there rather than stack two notes saying the same.
-export function finaleFill({ stop, progress, path = [], script = null, title = '', noteId, quickCompact = false } = {}) {
+export function finaleFill({ stop, progress, path = [], script = null, title = '', noteId } = {}) {
   if (stop?.kind !== 'finale' || !stop.id || typeof noteId !== 'function' || !progress) return []
   const own = (script?.steps || []).find((s) => s.id === stop.id) || {}
   const headline = String(own.headline || own.title || stop.title || '')
@@ -403,17 +408,28 @@ export function finaleFill({ stop, progress, path = [], script = null, title = '
     return [{ id: id('kicker'), text: FINALE_WORDS.kicker }, { id: id('claim'), text: FINALE_WORDS.claim },
       ...(claimed ? [{ id: id('headline'), text: headline }] : []), ...(body ? [{ id: id('body'), text: body }] : [])]
   }
-  // the course bar's own number (course-finish.mjs badgePercent): the card and the bar never disagree
-  const percent = badgePercent(progress) ?? 0
-  return [{ id: id('kicker'), text: `${percent}% of the badge` }, { id: id('claim'), text: FINALE_WORDS.left },
-    ...(claimed && title ? [{ id: id('headline'), text: String(title) }] : []), ...(body ? [{ id: id('body'), text: quickCompact ? '' : leftWords(progress, path) }] : [])]
+  // the course bar's own count (course-finish.mjs stepsWords): the card and the bar never disagree
+  const steps = stepsWords(progress)
+  return [{ id: id('kicker'), text: steps ? `${steps} done` : FINALE_WORDS.notYet }, { id: id('claim'), text: FINALE_WORDS.left },
+    ...(claimed && title ? [{ id: id('headline'), text: String(title) }] : []), ...(body ? [{ id: id('body'), text: leftWords(progress, path) }] : [])]
 }
+
+/** What the finale's claim note is called to a screen reader: the words finaleFill writes on it. */
+export const claimLabel = (progress) => (progress && !progress.complete ? FINALE_WORDS.left : FINALE_WORDS.claim)
 
 /** The stop where what is left for the badge starts (the first stop of progress.next), or null once complete. */
 export function finaleJump(tour, progress) {
   if (!progress || progress.complete) return null
   return askedStart(tour, progress.next)
 }
+
+/**
+ * Where "Go to what is left" on a quick run's finale leads: what is left is in the full course (`fullTour`), never in
+ * the run, so its address there, for a guest as for anyone. Null on the full course (its own stops are on this slate)
+ * and once the badge's rules are met.
+ */
+export const leftPath = ({ quickRun = false, slug = '', fullTour = null, progress = null } = {}) => (
+  quickRun && !progress?.complete ? fullCoursePath(slug, finaleJump(fullTour, progress)) : null)
 
 /**
  * The sign-up address that comes back to this course at this stop once the account is made (login-return.mjs reads

@@ -107,7 +107,7 @@ test('a round 2 board put back to unanswered is a board, and as nobody had tried
   }
 })
 
-test('an answer is not whole until every part is placed; a graded board of several parts waits for Submit', () => {
+test('an answer is not whole until every part is placed; a graded board waits for Submit', () => {
   const timeline = ofKind('timeline').find((c) => axisChips(c.model).length > 1)
   const one = ofKind('timeline').find((c) => axisChips(c.model).length === 1)
   const range = ofKind('estimate').find((c) => c.model.axis.range)
@@ -124,10 +124,11 @@ test('an answer is not whole until every part is placed; a graded board of sever
   assert.equal(responseComplete(tree.model, { t: 'parents', parent }), false, 'a tree card still in the tray')
   const [slot, piece] = Object.entries(keyOf(flow).slot)[0]
   assert.equal(responseComplete(flow.model, { t: 'placements', placements: [{ cardId: piece, laneId: slot, index: 0 }] }), false, 'a flow slot empty')
-  // what answers on the drop that makes it whole: one marker (graded or not), an ungraded ranking or spectrum
-  for (const c of [one, point, spectrum, rank]) assert.equal(answersWhenWhole(c.model), true, c.id)
-  // what waits for Submit: several moments, a range, a tree, a flow (each part may change before it is graded)
-  for (const c of [timeline, range, tree, flow]) assert.equal(answersWhenWhole(c.model), false, c.id)
+  // what answers on the drop that makes it whole: an ungraded ranking or spectrum
+  for (const c of [spectrum, rank]) assert.equal(answersWhenWhole(c.model), true, c.id)
+  // what waits for Submit: everything graded, one marker too (an answer may change before it is graded; owner 2026-12-25:
+  // one clear way to answer)
+  for (const c of [one, point, timeline, range, tree, flow]) assert.equal(answersWhenWhole(c.model), false, c.id)
   // graded boards bring the strip; spectrum and ranking (opinions) do not
   for (const c of [timeline, range, point, tree, flow]) assert.equal(isGraded(c.model), true, c.id)
   for (const c of [spectrum, rank]) assert.equal(isGraded(c.model), false, c.id)
@@ -136,16 +137,18 @@ test('an answer is not whole until every part is placed; a graded board of sever
   assert.equal(round2Qid(rank.model), 'rank')
 })
 
-test('a one-chip column board answers on the drop; a question of several chips (multi, match) waits for Submit', () => {
+test('a graded column board waits for Submit, one chip or several; an ungraded one of one chip answers on the drop', () => {
   const columns = [...COMPONENTS.values()].filter((c) => c.model.quiz && answerShape(c.model) === 'placements' && c.model.behaviour.rules.some((r) => r.kind === 'answer'))
   const single = columns.find((c) => c.model.quiz.questions.length === 1 && c.model.quiz.questions[0].cards.length === 1)
   const multi = columns.find((c) => c.model.quiz.questions.length === 1 && c.model.quiz.questions[0].cards.length > 1)
-  assert.ok(single && multi)
-  assert.equal(answersOnDrop(single.model), true)
+  const poll = [...COMPONENTS.values()].find((c) => c.model.quiz && answerShape(c.model) === 'placements' && !isGraded(c.model) && c.model.quiz.questions.length === 1 && c.model.quiz.questions[0].cards.length === 1)
+  assert.ok(single && multi && poll)
+  assert.equal(answersOnDrop(single.model), false, 'an answer is sent by Submit, never by the drop')
+  assert.equal(answersOnDrop(poll.model), true)
   assert.equal(answersOnDrop(multi.model), false, `${multi.id}: its first chip is never graded alone`)
 })
 
-test('the transport sends each board\'s own answer (QuizResponse), at the drop that makes it whole or at Submit', async () => {
+test('the transport sends each board\'s own answer (QuizResponse), at the drop that makes it whole (ungraded) or at Submit', async () => {
   const sent = []
   const respond = async (input) => { sent.push(input); return { componentId: input.componentId, correct: null } }
   // an ungraded spectrum: whole on the drop, sent as values, still open (moving it answers again)
@@ -181,11 +184,14 @@ test('the transport sends each board\'s own answer (QuizResponse), at the drop t
   const point = ofKind('estimate').find((c) => !c.model.axis.range)
   const after = attemptAfterRespond(point.id, point.model, [], { correct: true, score: 1, max: 1, perQuestion: [], delight: { closerThanMost: true } }, { response: rightResponse(point) })
   assert.equal(after.closerThanMost, true)
-  // a board of columns still sends its placements, as always
+  // a graded board of columns waits for Submit too, and sends its placements
   const check = [...COMPONENTS.values()].find((c) => c.component === 'quiz' && c.model.quiz.questions[0].cards.length === 1 && c.keys)
   const t3 = courseTransport({ componentId: check.id, board: check.model, respond: async (input) => { sent.push(input); return { correct: true, score: 1, max: 1 } } })
   const q = check.model.quiz.questions[0]
+  const drops = sent.length
   await t3.send({ placements: [{ cardId: q.cards[0], laneId: q.lanes[0], index: 0 }] })
+  assert.equal(sent.length, drops, 'the drop sends nothing')
+  await t3.submit([{ cardId: q.cards[0], laneId: q.lanes[0], index: 0 }])
   assert.deepEqual(sent.at(-1).answer, { placements: [{ cardId: q.cards[0], laneId: q.lanes[0], index: 0 }] })
 })
 

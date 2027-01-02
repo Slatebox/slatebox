@@ -36,6 +36,7 @@ import AISettings from '../components/profile/AISettings'
 import AboutYou from '../components/profile/AboutYou'
 import { slateReportsHere } from '../../api/common/slate-reports/offer.mjs'
 import { lazyQuiet } from '../common/guarded'
+import EarnedBadges from '../components/learn/catalog/EarnedBadges'
 import SignInSettings from '../components/profile/SignInSettings'
 import { ConfirmDialog } from '../components/profile/ConnectedSignIns'
 import { listSignInMethods } from '../../api/client/connect-signin'
@@ -65,10 +66,11 @@ const BASE_DAILY_URL = Meteor.settings.public.dailyBaseUrl
 // tab=free is where links from before Pro point, so it opens Credits too. /profile?tab=about opens About you;
 // /profile?tab=sign-in opens Sign-in (passkeys and the password; the passkey notice email links there).
 // /profile?tab=devices opens Devices (phones signed in with the Slatebox phone app, and the QR code that pairs one).
+// /profile?tab=badges opens Badges (a course's end card, "See my badge", links there).
 const metered = Meteor.settings.public.metered === true
 const EDUCATION_BADGE = 'Education'
 // /profile?tab=education opens Education (free Slatebox Pro for teachers and staff), on Slatebox Cloud.
-const TABS = { profile: 1, about: 'about', 'sign-in': 'sign-in', devices: 'devices', developer: 4, ai: 'ai', ...(metered ? { credits: 'credits', free: 'credits', education: 'education' } : {}) }
+const TABS = { profile: 1, about: 'about', badges: 'badges', 'sign-in': 'sign-in', devices: 'devices', developer: 4, ai: 'ai', ...(metered ? { credits: 'credits', free: 'credits', education: 'education' } : {}) }
 
 export default function Profile() {
   const theme = useTheme()
@@ -332,6 +334,7 @@ export default function Profile() {
             {/* each tab names its panel, and each panel (TabPanel) is labelled by its tab */}
             <Tab label="Profile" value={1} id="scrollable-auto-tab-1" aria-controls="scrollable-auto-tabpanel-1" />
             <Tab label="About you" value="about" id="scrollable-auto-tab-about" aria-controls="scrollable-auto-tabpanel-about" />
+            <Tab label="Badges" value="badges" id="scrollable-auto-tab-badges" aria-controls="scrollable-auto-tabpanel-badges" />
             <Tab label="Sign-in" value="sign-in" id="scrollable-auto-tab-sign-in" aria-controls="scrollable-auto-tabpanel-sign-in" />
             {credits && <Tab label="Credits" value="credits" id="scrollable-auto-tab-credits" aria-controls="scrollable-auto-tabpanel-credits" />}
             {metered && <Tab label="Education" value="education" id="scrollable-auto-tab-education" aria-controls="scrollable-auto-tabpanel-education" />}
@@ -490,6 +493,9 @@ export default function Profile() {
                 </AccountSection>
               )}
             </AccountPanel>
+          </TabPanel>
+          <TabPanel value={tabValue} index="badges">
+            <AccountPanel>{tabValue === 'badges' && <EarnedBadges empty />}</AccountPanel>
           </TabPanel>
           <TabPanel value={tabValue} index="sign-in">
             <AccountPanel>

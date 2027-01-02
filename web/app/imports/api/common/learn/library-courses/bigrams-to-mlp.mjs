@@ -21,6 +21,8 @@ import { estimateQuestion, placeQuestion, slotQuestion, treeQuestion } from './i
 import { bigramsScript } from './bigrams-to-mlp.script.mjs'
 import { MIT_LICENSE_URL, NANOGPT_MODEL, NOT_ENDORSED } from './ai-code.mjs'
 import { MAKEMORE_COPYRIGHT, MAKEMORE_NAMES, MAKEMORE_PY, MAKEMORE_README, MAKEMORE_REPO } from './lm-code.mjs'
+import { OTHER_QUESTIONS } from './bigrams-to-mlp.questions.mjs'
+import { withOtherQuestions } from './other-questions.mjs'
 
 const lesson = (stepId, title, notes, facts) => ({ stepId, kind: 'read', title, notes, facts })
 const check = (stepId, title, questions) => ({ stepId, kind: 'check', title, passMark: 80, questions })
@@ -204,6 +206,6 @@ export const BIGRAMS_TO_MLP = Object.freeze({
     badge: { name: 'Bigrams to an MLP', color: '#b45309', criteria: 'Worked through every lesson and code card and passed each knowledge check at 80%.' },
     recertMonths: 0,
   },
-  steps,
+  steps: withOtherQuestions(steps, OTHER_QUESTIONS),
   script: bigramsScript(steps),
 })

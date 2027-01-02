@@ -45,6 +45,10 @@ import { UNNAMED_AUTHOR } from '../../imports/api/common/library-model.mjs'
 import { deriveProgress, passMarkOf, percentOf } from '../../imports/api/common/learn/course-model.mjs'
 import { assessmentNarrative, assessmentPolicy, passedWithinRules } from '../../imports/api/common/learn/assessment.mjs'
 import { LearnError } from './keys.mjs'
+import { CHECK_RULES } from './check-guide.mjs'
+
+/** What a badge says of its checks when all of them were taken since a missed attempt names the lessons to look at again. */
+export const SAID_BETWEEN_ATTEMPTS = 'Badge checks give no hints, and never say which answers were wrong before they are passed. After a missed attempt, the lessons to look at again are named, and the next attempt opens once they are done.'
 import { badgeColor, badgeSvg, linkedInAddUrl } from './certificate-render.mjs'
 import { signerOf } from '../credentials/core.mjs'
 import { ageBandOfAccount, isStudentAccount } from '../../imports/api/common/classroom.mjs'
@@ -350,7 +354,7 @@ export function credentialInput(row, user, { verifyUrl, description = null, host
       description: attribution ? `${summary} ${attribution}` : summary,
       // the author's criteria and the rules every check was held to (assessment.mjs assessmentNarrative): a certificate
       // issued before the rules (its checks carry no attempts) says the criteria alone, as it did
-      criteria: { narrative: checks.some((c) => Number.isInteger(c.attempts)) ? assessmentNarrative({ criteria: row.badge?.criteria, checks }) : (row.badge?.criteria || defaultCriteria(checks)) },
+      criteria: { narrative: checks.some((c) => Number.isInteger(c.attempts)) ? assessmentNarrative({ criteria: row.badge?.criteria, checks, ...(checks.every((c) => c.review === true) && { said: SAID_BETWEEN_ATTEMPTS }) }) : (row.badge?.criteria || defaultCriteria(checks)) },
       image: { id: `data:image/svg+xml;base64,${Buffer.from(art, 'utf8').toString('base64')}`, caption: `Badge: ${row.badge?.name || row.course.title}` },
       version: String(row.course.version ?? 0),
       otherIdentifier: [
@@ -645,6 +649,8 @@ export function createCertificates({ store, users, attempts, record = async () =
         stepId: step.stepId, title: step.title || '', score: best.score, max: best.max, percent: percentOf(best.score, best.max), passMark: mark, attemptId: best._id,
         ...(Number.isInteger(best.n) && { attempt: best.n }), ...(best.submittedAt && { passedAt: new Date(best.submittedAt).toISOString() }),
         ...(rules && { attempts: rules.attempts, coolOffHours: rules.coolOffHours }),
+        // passed where every counted attempt before it named the lessons to look at again (enrollments.mjs): said on it
+        ...(rules && best.rules >= CHECK_RULES && docs.every((doc) => doc.counted !== true || doc.rules >= CHECK_RULES || new Date(doc.submittedAt || 0) > new Date(best.submittedAt || 0)) && { review: true }),
       })
     }
     const score = checks.reduce((sum, c) => sum + c.score, 0)

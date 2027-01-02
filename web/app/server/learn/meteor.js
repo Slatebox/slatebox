@@ -48,7 +48,7 @@ import { createEnrollments } from './enrollments.mjs'
 import { growthStep, courseReminderFinished } from '../growth/meteor.js'
 import { completedTeamCourse } from '../tips/course-reminder.mjs'
 import { certificateCourseKind } from '../../imports/api/common/growth.mjs'
-import { createCompiledFallback } from './course-compiled.mjs'
+import { createCheckQuestions, createCompiledFallback } from './course-compiled.mjs'
 import { setLibraryCourses } from '../library/course-hooks.mjs'
 import { setLibraryPackageHooks } from '../library/package-hooks.mjs'
 import { COMPILE_VERSION, createCourseImporter, createCourseSource } from './course-import.mjs'
@@ -309,6 +309,10 @@ learn.enrollments = createEnrollments({
   grade: { read: readPlacements, quiz: gradeQuiz },
   // a seeded course whose version predates its compiled slates: compiled here from the same library entry
   compiledFallback: createCompiledFallback({ courses: SEEDED_LIBRARY_COURSES }),
+  // the badge checks' questions as written, for the guidance between attempts (check-guide.mjs)
+  checkQuestions: createCheckQuestions({ courses: SEEDED_LIBRARY_COURSES }),
+  // the ended runs of a team exercise, for its credit in the library course a copy came from
+  sessions,
   // read when called: the library's Meteor side loads its own dependencies
   isReviewer: async (userId) => Boolean(userId) && (await import('../library/meteor')).isLibraryReviewer(userId),
   appOrigin,
