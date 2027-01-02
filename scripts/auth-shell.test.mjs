@@ -177,21 +177,22 @@ test('when the app does not come, the form says so and offers to try again; anot
     script.dispatchEvent(new page.win.Event('error'))
   }
   for (const path of ['/login', '/signup']) {
-    for (const how of ['script', 'stopped']) {
-      const page = open(path)
-      page.doc.querySelector('form').dispatchEvent(new page.win.Event('submit', { bubbles: true, cancelable: true }))
-      const again = page.doc.querySelector('[data-auth-again]')
-      const late = page.doc.querySelector('[data-auth-late]')
-      assert.equal(late.getAttribute('role'), 'status')
-      assert.match(page.doc.querySelector('[data-auth-heard]').textContent, /still loading/)
-      fail(page, 'https://chat.example/sdk.js')
-      assert.equal(again.hidden, true)
-      if (how === 'script') { fail(page, '/abc.js?meteor_js_resource=true'); page.doc.dispatchEvent(new page.win.Event('DOMContentLoaded')) } else authShellLost(page.win)
-      assert.equal(again.hidden, false)
-      assert.match(late.textContent, /did not finish loading/)
-      assert.equal(page.part('submit').hasAttribute('aria-busy'), false, 'nothing is under way')
-      assert.equal(page.win.sbAuth.want, 'submit')
-    }
+    const page = open(path)
+    page.doc.querySelector('form').dispatchEvent(new page.win.Event('submit', { bubbles: true, cancelable: true }))
+    const again = page.doc.querySelector('[data-auth-again]')
+    const late = page.doc.querySelector('[data-auth-late]')
+    assert.equal(late.getAttribute('role'), 'status')
+    assert.match(page.doc.querySelector('[data-auth-heard]').textContent, /still loading/)
+    fail(page, 'https://chat.example/sdk.js')
+    assert.equal(again.hidden, true)
+    // (its file lost, twice: page-stopped.test.mjs)
+    fail(page, '/abc.js?meteor_js_resource=true')
+    assert.equal(again.hidden, true, 'client/main.html asks for it once more first')
+    authShellLost(page.win)
+    assert.equal(again.hidden, false)
+    assert.match(late.textContent, /did not finish loading/)
+    assert.equal(page.part('submit').hasAttribute('aria-busy'), false, 'nothing is under way')
+    assert.equal(page.win.sbAuth.want, 'submit')
   }
   assert.match(read('client/main.jsx'), /onUncaughtError: \(error, info\) => \{\n\s*authShellLost\(\)/)
   authShellLost(open('/login', { storage: { 'Meteor.loginToken': 'x' } }).win) // no form here: nothing to say

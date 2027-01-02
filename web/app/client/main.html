@@ -17,9 +17,7 @@
     name="viewport"
     content="width=device-width, initial-scale=1.0, viewport-fit=cover"
   />
-  <!-- The boot splash (#sb-boot below): painted from this page before any script, so a slow link sees the
-       Slatebox mark and a line at once instead of a white page while the app downloads. It hides itself
-       as soon as the app has drawn anything (the :not(:empty) rule), and main.jsx removes it on mount. -->
+  <!-- The boot splash: hides once the app has drawn; main.jsx removes it. -->
   <style>
     #sb-boot { position: fixed; inset: 0; z-index: 1; display: flex; flex-direction: column; align-items: center;
       justify-content: center; gap: 24px; padding: 24px; box-sizing: border-box; text-align: center;
@@ -64,10 +62,7 @@
     </svg>
     <p id="sb-boot-line">Opening Slatebox…</p>
   </div>
-  <!-- The splash's words, before the app loads: a launch-day welcome on /new (the same refs and hosts, and the same
-       conditions, as launchWelcome in imports/api/common/first-slate-route.mjs; scripts/first-load.test.mjs keeps them equal;
-       the app asks them first since growth/funnel-dropoffs-1216, so no slate is promised),
-       "Opening your slate…" where a slate opens, and the dark colours for someone who chose dark mode. -->
+  <!-- The splash's words; the welcome as launchWelcome has it (scripts/first-load.test.mjs) -->
   <script>
     (function () {
       var boot = document.getElementById('sb-boot'), line = document.getElementById('sb-boot-line')
@@ -94,19 +89,21 @@
       }
     })()
   </script>
-  <!-- When the page breaks: a card that needs nothing of the app (docs/offline.md, "When a page breaks"; scripts/page-stopped.test.mjs) -->
+  <!-- When the page breaks, or the app does not come (docs/offline.md; scripts/page-stopped.test.mjs) -->
   <script>
     (function () {
-      var d = document, w = window, started, timer, errors = [], mark = (d.querySelector('#sb-boot svg') || d.createElement('i')).cloneNode(true)
+      var d = document, w = window, started, timer, again, at, errors = [], mark = (d.querySelector('#sb-boot svg') || d.createElement('i')).cloneNode(true)
       function note(how, error, stack) {
         if (errors.some(function (one) { return one.error === error }) || (how !== 'page' && errors.filter(function (one) { return one.how === how }).length > 2)) return
         errors.push({ how: how, error: error, stack: stack, path: location.pathname })
         if (w.sbPage.send) w.sbPage.send()
       }
       function up() {
+        var el = d.getElementById('sb-stopped')
         started = true
         clearTimeout(timer)
-        if (d.getElementById('sb-stopped')) d.getElementById('sb-stopped').remove()
+        if (el) el.remove()
+        if (el && at) at.focus()
       }
       function stopped(network) {
         var form = d.getElementById('sb-auth'), el = d.createElement('div'), mode, card
@@ -126,13 +123,27 @@
         mark.setAttribute('height', 48)
         card.insertBefore(mark, card.firstChild)
         card.querySelector('button').onclick = function () { location.reload() }
+        at = d.activeElement
         d.body.appendChild(el)
         card.focus()
       }
+      // The app's file did not come: asked for once more, unless one of several (their order); /draw has its own way
+      function lost(old) {
+        if (started || w.sbDrawStarts) return
+        if (again || navigator.onLine === false || d.querySelectorAll('script[src*=meteor_js]').length > 1) return stopped(true)
+        again = setTimeout(function () {
+          var script = d.createElement('script')
+          script.src = old.src
+          script.integrity = old.integrity
+          script.crossOrigin = old.crossOrigin
+          old.replaceWith(script)
+        }, 1000)
+      }
+      setTimeout(function () { if (!started && !w.sbDrawStarts) stopped(true) }, 90000)
       w.sbPage = { errors: errors, note: note, stopped: stopped, up: up }
       w.addEventListener('error', function (e) {
         var app = /[?&]meteor_js_resource=true/, file = e.filename || ''
-        if (e.target.src) return !started && app.test(e.target.src) && stopped(true)
+        if (e.target.src) return app.test(e.target.src) && lost(e.target)
         if (!e.error || !/^\/|\/imports\/|meteor_js_resource=true/.test(file)) return
         note('script', e.error)
         if (!started && !timer && app.test(file)) timer = setTimeout(function () { stopped() }, 10000)

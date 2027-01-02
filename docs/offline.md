@@ -146,6 +146,12 @@ keeps its rooms to itself.
   may still be listening, and the line says that.
 - When the whole page breaks, or Slatebox could not load, a card says so with **Reload**, in place of the loading screen. It
   is in the page itself (`client/main.html`), so it needs nothing of the app.
+- When the app's main file is lost on its way, the page asks for it once more by itself after a second, and says nothing.
+  The page is not loaded again, so what was typed into the sign-in form stays. Only when that fails too does the card show
+  (on `/login` and `/signup` the form says it). Offline, it says so at once. A file that neither comes nor fails gets the
+  card after 90 seconds; it is not asked for again, as both copies could then run, and the card goes if the app still
+  starts, with the cursor back where it was. `/draw` has its own way and says it itself (`draw-page/page.entry.mjs`),
+  except when the app had to start before its script came.
 - What was changed just before is sent as the slate closes, the same as when you leave a page. The card still asks to
   check the last changes: it cannot know whether they arrived.
 - The page tells its own server that it broke, over the connection reports' method: whether the page, a part, a script or a

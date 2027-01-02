@@ -9,12 +9,19 @@ import { gzipSync } from 'node:zlib'
 import { SSR_STYLE } from '../web/app/server/seo/library-crawl.mjs'
 import { authShellHtml } from '../web/app/server/first-load/auth-shell.mjs'
 import { same } from './dom-assert.mjs'
+import { BUNDLE_LOADER, bundleTag } from '../web/app/server/first-load/bundle-after-paint.mjs'
+import { DRAW_FILES } from '../web/app/server/first-load/draw-files.mjs'
+import { drawShellHtml } from '../web/app/server/first-load/draw-shell.mjs'
 
 const app = new URL('../web/app/', import.meta.url)
 const read = (path) => readFileSync(new URL(path, app), 'utf8')
 const appRequire = createRequire(new URL('package.json', app))
 const { JSDOM, VirtualConsole } = await import(pathToFileURL(appRequire.resolve('jsdom')).href)
 const html = read('client/main.html')
+
+// (closed at the end: a page's own timers would keep this file running)
+const opened = []
+test.after(() => { for (const dom of opened) dom.window.close() })
 
 function open(path = '/canvas/a1b2c3', { storage = {}, systemDark = false, before = '' } = {}) {
   const dom = new JSDOM('<!DOCTYPE html><html>' + html.replace('<body>', `<body>${before}`) + '</html>', {
@@ -24,6 +31,7 @@ function open(path = '/canvas/a1b2c3', { storage = {}, systemDark = false, befor
       win.matchMedia = (query) => ({ matches: systemDark && /dark/.test(query) })
     },
   })
+  opened.push(dom)
   const win = dom.window
   const doc = win.document
   const broke = (error, filename = '/imports/ui/pages/Canvas.jsx') => win.dispatchEvent(new win.ErrorEvent('error', { error, filename, message: 'x' }))
@@ -93,16 +101,176 @@ test('dark for someone who chose dark, or whose system is and who follows it', (
   assert.equal(dark({ storage: { 'mui-mode': 'system' } }), '')
 })
 
-test('the app never came: its script could not be fetched, or broke before it started', () => {
-  const late = (page) => { const script = page.doc.createElement('script'); script.src = '/3aed.js?meteor_js_resource=true'; page.doc.body.appendChild(script); script.dispatchEvent(new page.win.Event('error')) }
-  const one = open()
-  late(one)
-  assert.deepEqual(words(one.card()), ['Slatebox did not finish loading', 'Check your connection, then reload the page.'])
-  one.page.up()
-  assert.equal(one.card(), null, 'the app came after all')
-  late(one)
-  assert.equal(one.card(), null, 'a script that fails later is not the app')
+// The app's file as the page's own loader asks for it (server/first-load/bundle-after-paint.mjs); time passes when told to.
+const APP = '/3aed.js?meteor_js_resource=true'
+const timed = (path, { offline = false, count = 1, ...opts } = {}) => {
+  const one = open(path, { ...opts, before: `${opts.before ?? ''}<script>window.waits = []; window.setTimeout = function (run, ms) { return window.waits.push([run, ms]) }; window.clearTimeout = function (n) { if (n) window.waits[n - 1] = null }</script>` })
+  const { win, doc } = one
+  Object.defineProperty(win.navigator, 'onLine', { value: !offline })
+  for (let i = 0; i < count; i += 1) {
+    const script = doc.createElement('script')
+    Object.assign(script, { src: APP.replace('3', `${3 + i}`), integrity: 'sha512-S1', crossOrigin: 'anonymous' })
+    script.async = false
+    doc.body.append(script)
+  }
+  const scripts = () => [...doc.querySelectorAll('script[src*="meteor_js_resource=true"]')]
+  return { ...one, scripts,
+    fails: (script = scripts()[0]) => script.dispatchEvent(new win.Event('error')),
+    waits: (ms) => win.waits.filter((wait) => wait?.[1] === ms).length,
+    pass: (ms) => { win.waits.forEach((wait, i) => { if (wait?.[1] === ms) { win.waits[i] = null; wait[0]() } }) } }
+}
+const LOST = ['Slatebox did not finish loading', 'Check your connection, then reload the page.']
 
+test('the app\'s file is lost once: asked for again by itself after a second, and nothing is said', () => {
+  const { page, doc, card, scripts, fails, waits, pass } = timed()
+  const [first] = scripts()
+  fails()
+  assert.equal(card(), null)
+  assert.equal(doc.getElementById('sb-boot-line').textContent, 'Opening your slate…', 'the splash, as it was')
+  assert.equal(scripts()[0], first, 'after a pause')
+  assert.equal(waits(1000), 1)
+  pass(1000)
+  const [again, ...more] = scripts()
+  assert.equal(more.length, 0, 'one script for the app, as before')
+  assert.ok(again !== first, 'a script that was asked for never runs again: a new one')
+  assert.deepEqual([again.src, again.integrity, again.crossOrigin, again.parentNode], [first.src, 'sha512-S1', 'anonymous', doc.body])
+  assert.equal(card(), null)
+  page.up()
+  pass(90000)
+  assert.equal(card(), null)
+  // the app runs: whatever fails now is not its start
+  fails(again)
+  assert.equal(waits(1000), 0)
+  assert.equal(card(), null)
+})
+
+test('lost twice: the card, and no third time; an app that starts in the pause is not asked for again', () => {
+  const { page, card, scripts, fails, waits, pass } = timed()
+  fails()
+  pass(1000)
+  fails()
+  assert.deepEqual(words(card()), LOST)
+  const [last] = scripts()
+  fails()
+  assert.equal(waits(1000), 0, 'never a loop')
+  assert.equal(scripts()[0], last)
+  page.up()
+  assert.equal(card(), null, 'the app came after all')
+})
+
+test('not asked for again where that cannot help: offline (said at once), one of several files; /draw says it itself', () => {
+  for (const [path, opts, draw] of [['/canvas/a1', { offline: true }], ['/canvas/a1', { count: 2 }], ['/draw', {}, true]]) {
+    const { win, card, fails, waits } = timed(path, opts)
+    if (draw) win.sbDrawStarts = true
+    fails()
+    assert.equal(waits(1000), 0, JSON.stringify([path, opts]))
+    if (draw) assert.equal(card(), null, 'its own words, and the drawing, stay in sight')
+    else assert.deepEqual(words(card()), LOST)
+  }
+  // an extension's or a chat's script is not the app
+  const { doc, card, fails, waits } = timed()
+  const other = doc.createElement('script')
+  other.src = 'https://chat.example/sdk.js'
+  doc.body.append(other)
+  fails(other)
+  assert.equal(waits(1000), 0)
+  assert.equal(card(), null)
+})
+
+test('the app\'s file neither comes nor fails: the card after a minute and a half, gone when the app starts after all', () => {
+  const { page, card, scripts, pass } = timed()
+  const [first] = scripts()
+  pass(90000)
+  assert.deepEqual(words(card()), LOST)
+  assert.equal(scripts()[0], first, 'not asked for again: both would run')
+  page.up()
+  assert.equal(card(), null)
+  // whoever was typing in the page the server sent types on, once the app is here
+  const typing = timed('/new', { before: '<input id="say">' })
+  typing.doc.getElementById('say').focus()
+  typing.pass(90000)
+  assert.equal(typing.doc.activeElement.getAttribute('role'), 'alertdialog')
+  typing.page.up()
+  assert.equal(typing.doc.activeElement.id, 'say')
+  typing.page.up()
+  // the second time it hangs
+  const late = timed()
+  late.fails()
+  late.pass(1000)
+  late.pass(90000)
+  assert.deepEqual(words(late.card()), LOST)
+  // /draw asks for the app when someone presses Edit, and waits for it itself
+  const draw = timed('/draw')
+  draw.win.sbDrawStarts = true
+  draw.pass(90000)
+  assert.equal(draw.card(), null)
+})
+
+test('the sign-in form keeps what was typed while the app\'s file is asked for again, and is told only when that is lost too', () => {
+  const { doc, card, fails, pass } = timed('/login', { before: authShellHtml('login', {}) })
+  const email = doc.querySelector('[data-auth=email]')
+  const again = doc.querySelector('[data-auth-again]')
+  const late = doc.querySelector('[data-auth-late]')
+  email.value = 'ana@example.com'
+  fails()
+  assert.equal(again.hidden, true)
+  assert.equal(late.textContent, '')
+  pass(1000)
+  same(doc.querySelector('[data-auth=email]'), email)
+  assert.equal(email.value, 'ana@example.com')
+  assert.equal(again.hidden, true)
+  fails()
+  assert.equal(again.hidden, false)
+  assert.match(late.textContent, /did not finish loading/)
+  assert.equal(email.value, 'ana@example.com')
+  assert.equal(card(), null, 'the form says it, not the card')
+})
+
+test('/draw: a lost or missing app is always said, by its own script or, when the app was let go before that came, by the page', () => {
+  const draw = ({ layoutFails, lost }) => {
+    const waits = [], workers = []
+    let now = 0
+    const dom = new JSDOM('<!DOCTYPE html><html>' + html.replace('<body>', `<body>${drawShellHtml()}`)
+      .replace('</body>', `${bundleTag({ url: APP })}${BUNDLE_LOADER}</body>`) + '</html>', {
+      url: 'https://app.slatebox.com/draw#x', runScripts: 'dangerously', virtualConsole: new VirtualConsole(),
+      beforeParse(win) {
+        Object.assign(win, {
+          setTimeout: (run, ms = 0) => waits.push({ at: now + ms, run }), clearTimeout: (n) => { if (n) waits[n - 1].run = null },
+          requestAnimationFrame: (run) => win.setTimeout(run, 16), matchMedia: () => ({ matches: false, addEventListener() {} }),
+          Worker: class { constructor() { workers.push(this) } postMessage() {} terminate() {} },
+          DecompressionStream: class {}, ResizeObserver: class { observe() {} disconnect() {} }, PointerEvent: win.MouseEvent,
+        })
+      },
+    })
+    opened.push(dom)
+    const { document: doc, Event } = dom.window
+    const pass = (ms) => {
+      const end = now + ms
+      for (let next; (next = waits.filter((wait) => wait.run && wait.at <= end).sort((a, b) => a.at - b.at)[0]);) { const { run } = next; next.run = null; now = next.at; run() }
+      now = end
+    }
+    const scripts = () => [...doc.querySelectorAll('script[src*="meteor_js_resource"]:not([data-sb-bundle])')]
+    doc.dispatchEvent(new Event('DOMContentLoaded'))
+    pass(200)
+    if (layoutFails) workers[0].onerror({ message: 'x', preventDefault() {} })
+    pass(100)
+    const own = doc.createElement('script') // (the page's script, late)
+    own.textContent = read(`public${DRAW_FILES.page}`)
+    doc.body.append(own)
+    const asked = new Set()
+    for (let second = 0; second < 150; second += 1) {
+      pass(1000)
+      for (const script of scripts()) if (!asked.has(script)) { asked.add(script); if (lost) script.dispatchEvent(new Event('error')) }
+    }
+    return { asked: asked.size, card: Boolean(doc.getElementById('sb-stopped')), said: doc.querySelector('[data-draw=problem]').textContent }
+  }
+  assert.deepEqual(draw({ layoutFails: true, lost: true }), { asked: 2, card: true, said: '' })
+  assert.deepEqual(draw({ layoutFails: true, lost: false }), { asked: 1, card: true, said: '' }, 'it hangs')
+  // (its own script asks twice more, draw-page/ask-script.mjs; the page does not ask on top of that)
+  assert.deepEqual(draw({ layoutFails: false, lost: true }), { asked: 3, card: false, said: 'Slatebox did not load. Check your connection and reload the page.' })
+})
+
+test('the app broke before it started', () => {
   const two = open()
   const timers = []
   two.win.setTimeout = (run, ms) => { timers.push([run, ms]); return timers.length }

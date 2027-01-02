@@ -15,7 +15,7 @@ import { pageDark } from '../../common/page-mode.mjs'
 import { askScript } from './ask-script.mjs'
 import { camera } from './camera.mjs'
 import { countOpen } from './count.mjs'
-import { DRAW_PAGE_ID, startApp } from '../../common/draw-hand-off.mjs'
+import { DRAW_PAGE_ID, WAITS, startApp } from '../../common/draw-hand-off.mjs'
 import { paintPicture } from './paint.mjs'
 
 const doc = document
@@ -43,6 +43,9 @@ const bundle = () => [...doc.querySelectorAll('script[data-sb-bundle]')]
 
 const state = { draw: null, want: null, keep: null, counted: false, problem: null, leave: null }
 window.sbDraw = state
+// The app starts from here, so its loss is said here (lost) and client/main.html leaves it to us. Not when draw-shell.mjs let
+// it go before this script came: its tag is gone then, and main.html asks again and says it.
+window.sbDrawStarts = doc.documentElement.hasAttribute(WAITS)
 
 const pause = () => (window.scheduler?.yield ? window.scheduler.yield() : new Promise((resolve) => { setTimeout(resolve, 0) }))
 /** Painting in pieces of `slice` ms (paint.mjs). */

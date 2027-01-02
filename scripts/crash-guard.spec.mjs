@@ -226,6 +226,20 @@ test('nothing is sent with Do Not Track on; the card comes all the same', async 
   await context.close()
 })
 
+test('the app\'s script is lost once: the page asks for it again and opens, with nothing said', async ({ browser }) => {
+  // (no copy of it kept by the page's worker)
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' })
+  const page = await context.newPage()
+  let asked = 0
+  await page.route(/meteor_js_resource=true/, (route) => { asked += 1; return asked === 1 ? route.abort() : route.continue() })
+  await page.goto(`${ORIGIN}/login`)
+  await expect(page.locator('#sb-auth')).toHaveCount(0, { timeout: 60000 })
+  await expect(page.locator('#email')).toBeVisible()
+  await expect(page.getByRole('alertdialog')).toHaveCount(0)
+  expect(asked).toBe(2)
+  await context.close()
+})
+
 test('the app\'s script does not come: the page says so', async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
   const page = await context.newPage()

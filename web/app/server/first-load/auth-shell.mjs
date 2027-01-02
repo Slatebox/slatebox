@@ -180,8 +180,8 @@ export function authShellScript(page) {
     + `var d=document,w=window,l=location,el=d.getElementById("${AUTH_SHELL_ID}");if(!el)return;`
     + 'var s=w.sbAuth={want:null,at:null,down:false,ime:false,lost:lost},coarse=false,before=false,missing=false,losing=false,kept="",q;'
     + `try{kept=sessionStorage.getItem("${AGAIN_KEY}")||"";sessionStorage.removeItem("${AGAIN_KEY}")}catch(e){}`
-    + 'function gone(){if(el.parentNode)el.parentNode.removeChild(el);w.sbAuth=undefined;w.removeEventListener("error",failed,true)}'
-    // the app did not arrive (its script could not be fetched, or it stopped: client/main.jsx), so nothing here can be sent
+    + 'function gone(){if(el.parentNode)el.parentNode.removeChild(el);w.sbAuth=undefined}'
+    // the app did not arrive (its script did not come, asked for twice: client/main.html; or it stopped: client/main.jsx), so nothing here can be sent
     + 'function say(words){each("[data-auth-late]",function(p){p.textContent=words});each("[data-auth-strip]",function(x){x.className="strip on";clear(x)})}'
     // the button that was pressed, or Sign in, stays in sight above the strip where the strip would lie over it
     + 'function clear(x){var b=el.querySelector("[aria-busy]")||el.querySelector("[data-auth=submit]");if(!b)return;var r=b.getBoundingClientRect(),t=x.getBoundingClientRect().top;if(r.top<w.innerHeight&&r.bottom>t-8)el.scrollTop+=Math.ceil(r.bottom-t+8)}'
@@ -189,8 +189,6 @@ export function authShellScript(page) {
     + 'function again(){each("[data-auth-again]",function(x){x.hidden=false});each("[data-auth-strip]",clear)}'
     + `function retry(){each("[data-auth=email]",function(x){try{if(x.value)sessionStorage.setItem("${AGAIN_KEY}",x.value)}catch(e){}});l.reload()}`
     + `function lost(){if(!el.parentNode||missing)return;missing=true;calm();say("${LATE_WORDS.lost}");again()}`
-    + 'function failed(e){var t=e.target;if(t&&t.tagName==="SCRIPT"&&/[?&]meteor_js_resource=true/.test(t.src)){if(d.readyState==="loading")d.addEventListener("DOMContentLoaded",lost);else lost()}}'
-    + 'w.addEventListener("error",failed,true);'
     // still without the app: each said once, whether or not anything was pressed. The strip may come up under a finger, so it
     // waits for a press to end; once there it stays, also when something is pressed or typed after it.
     + 'function late(words,more){if(!el.parentNode||missing)return;if(s.down){setTimeout(function(){late(words,more)},100);return}say(words);if(more)more()}'
