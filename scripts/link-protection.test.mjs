@@ -14,6 +14,7 @@ import {
   openGuardedRows,
   readProtectInput,
 } from '../web/app/server/link-protection/guard.mjs'
+import { readFileSync } from 'node:fs'
 import { createLinkProtection, LINK_TRIES_PER_HOUR, unlockId } from '../web/app/server/link-protection/core.mjs'
 import { WRONG_PASSWORDS } from '../web/app/server/link-protection/wrong-tries.mjs'
 import { ANSWER_MS, ASK_AGAIN_MS, createLiveRecheck, HOLD_MS, nextLinkEnd, RECHECK_MAX_DELAY_MS, slateStillReadable, UNANSWERED_MS } from '../web/app/server/link-protection/live-recheck.mjs'
@@ -507,4 +508,19 @@ test('a visitor on an edit link with an end date keeps their edits and is offere
   const creative = await read('methods/creative-slates.js')
   assert.match(creative, /canJoin = Boolean\(link && guardedRole\(link, \{ now: Date\.now\(\) \}\) === edit\)/)
   assert.match(creative, /SlateAccess\.find\(\{ slateId: id \}, \{ fields: \{ userId: 1, type: 1, accessKey: 1, slateAccessPermissionId: 1, guard: 1, endedAt: 1 \} \}\)/)
+})
+
+test('the Share window\'s rows stand in one column, and each Set button is level with its field', () => {
+  const ui = (name) => readFileSync(new URL(`../web/app/imports/ui/components/slate/${name}`, import.meta.url), 'utf8')
+  const row = /const getAccordionBorderStyle = \(type\) => \{[\s\S]*?\n {2}\}/.exec(ui('SlateSharing.jsx'))[0]
+  const widths = [...row.matchAll(/border: '(\d+)px solid/g)].map((m) => m[1])
+  assert.equal(widths.length, 2, 'the chosen row and every other')
+  assert.equal(widths[0], widths[1], 'the same thickness')
+  const safety = ui('LinkProtection.jsx')
+  const style = /const FIELD_ROW = \{(.*)\}\n/.exec(safety)[1]
+  assert.match(style, /alignItems: 'flex-start'/)
+  const [, high, lift] = /minHeight: (\d+), my: '-(\d+)px'/.exec(style)
+  assert.equal(Number(high) / 2 - Number(lift), 20, 'the middle of a 40 px field')
+  assert.ok(Number(high) >= 44)
+  assert.equal(safety.match(/<Box sx=\{FIELD_ROW\}>/g).length, 2)
 })

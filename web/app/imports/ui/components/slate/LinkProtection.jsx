@@ -13,6 +13,8 @@ const dateField = (when) => {
   const d = new Date(when)
   return Number.isNaN(d.getTime()) ? '' : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
+// A field with its buttons beside it: they stand level with the field (40 px), not with the field and the line under it.
+const FIELD_ROW = { display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'flex-start', '& > .MuiButton-root': { minHeight: 44, my: '-2px' } }
 const endOfDay = (day) => new Date(`${day}T23:59:59`).toISOString()
 
 // Link safety, free for everyone: a password people enter before the slate opens, and a day after which
@@ -73,7 +75,7 @@ export default function LinkProtection({ shareId, grant, busy, note: always = ''
       {on ? `Password and end date (${on})` : 'Add a password or an end date'}
     </Box>
     <Box sx={{ display: 'grid', gap: 1.25, pt: 1 }}>
-    <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }}>
+    <Box sx={FIELD_ROW}>
       <TextField size="small" type="password" label={guard?.password ? 'New password' : 'Password'} value={password}
         onChange={event => setPassword(event.target.value)} helperText="At least 6 characters"
         slotProps={{ htmlInput: { minLength: 6, maxLength: 128, ...secretInputAttrs('link guard'), 'data-link-password': '' } }} />
@@ -82,7 +84,7 @@ export default function LinkProtection({ shareId, grant, busy, note: always = ''
       }}>Set password</Button>
       {guard?.password && <Button disabled={off} onClick={() => save({ password: null }, 'Password removed.')}>Remove password</Button>}
     </Box>
-    <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }}>
+    <Box sx={FIELD_ROW}>
       <TextField size="small" type="date" label="Link works until" value={day} onChange={event => setDay(event.target.value)}
         helperText="Up to two years from today"
         slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: today, max: latest, 'data-link-ends': '' } }} />

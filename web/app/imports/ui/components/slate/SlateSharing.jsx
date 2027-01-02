@@ -541,7 +541,8 @@ export default function SlateSharing({ slate }) {
     onTakeOff={one => handlePermission(one, CONSTANTS.slateAccessPermissions.none.id)} />
   const getAccordionBorderStyle = (type) => {
     if (visibility !== type) {
-      return {}
+      // as thick as the chosen row's, unseen, so the rows' icons and words stay in one column
+      return { border: '2px solid transparent' }
     }
     return {
       border: '2px solid',
