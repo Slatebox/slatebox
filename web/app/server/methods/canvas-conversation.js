@@ -51,7 +51,7 @@ import { agentPicturesRefusal } from '../classroom/outside-search-meteor.js'
 import { designHere } from '../../imports/api/common/design/flag.mjs'
 import { infographicsHere } from '../../imports/api/common/infographics/flag.mjs'
 import { createNoSourceTurn } from '../exec/no-source-turn.mjs'
-import { asksInfographic } from '../infographics/no-source.mjs'
+import { asksInfographic, namesInfographic } from '../infographics/no-source.mjs'
 import { hearingSteps } from '../infographics/steps.mjs'
 import { asksChange, doorAsk, startAsk } from '../../imports/api/common/design/say.mjs'
 import { actionOf } from '../../imports/api/common/design/actions.mjs'
@@ -599,7 +599,7 @@ async function revised(call, { board, shareId, message, history, selection, view
       const answer = await runAIAction(CANVAS_ASK_METER, async () => {
         await draftPlace()
         try {
-          const preview = await wholeOrFree(() => conversation.preview({ principal, shareId, board, message, typed: was.design ? null : message, history, useAI: true, guest: () => isGuest(call.userId), id, design: was.design ?? null, paper: paperHere(call.connection), selection, view, waiting, was: was.writes, files, fromFile: Boolean(was.mayOpen), model: modelFor(shareId, 'canvas', call.userId) }))
+          const preview = await wholeOrFree(() => conversation.preview({ principal, shareId, board, message, typed: was.design ? null : message, history, useAI: true, guest: () => isGuest(call.userId), id, design: was.design ?? null, paper: paperHere(call.connection), selection, view, waiting, was: was.writes, instead: !board.nodes?.length, files, fromFile: Boolean(was.mayOpen), model: modelFor(shareId, 'canvas', call.userId) }))
           // the slate moved on meanwhile (a teammate): nobody sees this one, the page asks again for the slate as it is, and that is the ask that counts
           if (!preview.reply) await stillThere().catch(async (error) => { await giveBack(call.userId, preview.planIds); throw error })
           if (preview.nothing || preview.nothingMade) markNothingMade({ asks: preview.nothingMade === true })
@@ -1008,7 +1008,7 @@ Meteor.methods(onSlates({
         return made
       }
       // (an infographic takes a while: its page asks meanwhile what it is at, canvasConversation.making)
-      if (useAI && infographicsHere() && asksInfographic(message)) { making.told = true; this.unblock?.() }
+      if (useAI && infographicsHere() && (asksInfographic(message) || (!board.nodes?.length && namesInfographic(message)))) { making.told = true; this.unblock?.() }
       const result = useAI ? await hearingSteps((step) => { making.step = step }, () => runAIAction(CANVAS_ASK_METER, kept)).finally(() => { making.told = false }) : await kept()
       if (result.drawing) return result
       if (result.handed) {

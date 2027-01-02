@@ -15,7 +15,7 @@ import { roomsHere } from '../../../imports/api/common/rooms/flag.mjs'
 import { CREDIT_REFUSALS } from '../../../imports/api/common/native-canvas-conversation.mjs'
 import { designHere } from '../../../imports/api/common/design/flag.mjs'
 import { infographicAsk } from '../../../imports/api/common/start-goals.mjs'
-import { asksInfographic, lastInfographicAsk } from '../../infographics/no-source.mjs'
+import { asksInfographic, lastInfographicAsk, namesInfographic, withoutTopic } from '../../infographics/no-source.mjs'
 import { designLines } from '../../exec/design-draft.mjs'
 import { tellOf, withTell } from '../../exec/tell.mjs'
 import { DESIGN_LABELS, frameAsked, pageLines } from '../../../imports/api/common/design/request.mjs'
@@ -384,18 +384,30 @@ async function drafted({ first, model, manifest, tool, shareId, board, message, 
   // the slate refused) goes to the model with the runner's words, as a repair does
   // (a poster may be one of facts or one to hang up: the agent says which)
   // (a change to a preview that waits is never a new one)
-  const wanted = !waiting && !design && infographicsHere() && asksInfographic(message)
+  const named = instead && namesInfographic(message)
+  const wanted = !waiting && !design && infographicsHere() && (named || asksInfographic(message))
   let other = false
-  let infographic = wanted && !(designs && !asksInfographic(message.replace(/\bposters?\b/gi, '')))
+  const plainly = message.replace(/\bposters?\b/gi, '')
+  let infographic = wanted && !(designs && !asksInfographic(plainly) && !(instead && namesInfographic(plainly)))
   const intent = 'Make the infographic the person asked for'
   let call = null, slips = 0
   /** The server's own call for their words (with those that asked for it before, when these only go on with it). → what it made, or null */
   const made = async () => {
-    const first = wanted ? null : lastInfographicAsk(history)
+    const first = wanted || named ? null : lastInfographicAsk(history)
     call = `return await slatebox.infographics.create(${JSON.stringify(infographicCall({ shareId, message: first ? `${first}\n${message}` : message, selection, files, language }))})`
     last = await run(intent, call, { wallMs: INFOGRAPHIC_WALL_MS })
     const writes = writesTo(last, shareId)
     return last.status === 'completed' && writes.length ? { result: last, writes } : null
+  }
+  /** The same, where nothing is tried after it: what it made, or what the person is told of why it did not. */
+  const madeOrSaid = async () => {
+    const page = await made()
+    if (page) return page
+    const lacks = factsAskedFor(last, [], { asked: true, wrote })
+    if (lacks) return { reply: lacks.say, own: lacks }
+    endOnMakerRefusal(last, [], { asked: true, direct: true })
+    if (last.status !== 'completed' && infographicStop(last.error)) throw stopped(last.error)
+    return null
   }
   // (a picture or a PDF only the agent can read: it asks for the infographic with what it read there)
   if (infographic && !(files?.parts.length > 1)) {
@@ -506,12 +518,8 @@ async function drafted({ first, model, manifest, tool, shareId, board, message, 
       throw stopped(last.error)
     // an infographic is never lost to programs that do not run: after the second the server asks for it itself
     if (!call && last.status !== 'completed' && (infographic || NEW_PAGE.test(code)) && programFailure(last.error) && ++slips === 2) {
-      const page = await made()
+      const page = await madeOrSaid()
       if (page) return page
-      const lacks = factsAskedFor(last, [], { asked: true, wrote })
-      if (lacks) return { reply: lacks.say, own: lacks }
-      endOnMakerRefusal(last, [], { asked: true, direct: true })
-      if (last.status !== 'completed' && infographicStop(last.error)) throw stopped(last.error)
     }
     const look = last.status === 'completed' && looked < looks && onlyRead(last)
     if (look) looked += 1
@@ -526,6 +534,11 @@ async function drafted({ first, model, manifest, tool, shareId, board, message, 
       { role: 'assistant', content: `exec ${JSON.stringify({ intent, code: code.slice(0, 8000), ...echo() })}` },
       { role: 'user', content: promptText('exec.chat.fix', { why: `${why}${again()}`, shareId: String(shareId) }) },
     ]
+  }
+  // "nothing to change" is never the answer to an infographic asked for on an empty slate, in one message or in two
+  if (!call && instead && !design && infographicsHere() && (named || withoutTopic(history?.at(-1)?.message))) {
+    const page = await madeOrSaid()
+    if (page) return page
   }
   if (last?.status === 'completed') throw new ChatUnavailable('It made no change to this slate.', 'no_change')
   const problems = planProblems(last?.error)

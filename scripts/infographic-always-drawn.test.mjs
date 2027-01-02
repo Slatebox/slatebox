@@ -262,3 +262,33 @@ test('"ok" is a yes to the question whether to use them, and "no" to it draws th
     assert.ok(made.picker.content.facts.every((one) => (one.approved === true) === approved), words)
   }
 })
+
+// "I found nothing to change on this slate for that" was the answer to these on an empty slate.
+const CHANGES_NOTHING = "await slatebox.slates.get({ shareId: 'share1' })\nreturn 'done'"
+for (const words of ['global warming infographic', 'Infographic: global warming', 'global warming infographic please']) test(`"${words}" on an empty slate is drawn by the server, with no program`, async () => {
+  program = CHANGES_NOTHING
+  const made = await say(tab(), words)
+  assert.ok(!made.reply, made.reply)
+  assert.ok(!made.asked.includes('program'), made.asked.join(' '))
+  assert.ok(marks(made).length >= 1)
+})
+test('"Make an infographic", then "global warming": drawn even where the agent\'s programs change nothing', async () => {
+  program = CHANGES_NOTHING
+  const made = await say(tab(), 'global warming', { history: [{ message: 'Make an infographic', reply: 'What is it about?' }] })
+  assert.ok(!made.reply, made.reply)
+  assert.ok(made.asked.includes('plan_infographic') && marks(made).length >= 1)
+})
+test('the same where the first answer was a drawing to fill in, which still waits', async () => {
+  program = `return await slatebox.slates.applyOperations({ shareId: 'share1', expectedRevision: (await slatebox.slates.get({ shareId: 'share1' })).revision, plan: { message: 'Draw it', operations: [{ kind: 'add_nodes', count: 1, ids: ['n1'], shape: 'rectangle', texts: ['What it is about'] }] } })`
+  const at = tab(), blank = await say(at, 'a drawing to fill in')
+  assert.ok(!blank.reply, blank.reply)
+  program = CHANGES_NOTHING
+  const made = await say(at, 'global warming', { revise: blank.id, history: [{ message: 'Make an infographic', reply: 'I drew this to fill in.' }] })
+  assert.ok(!made.reply, made.reply)
+  assert.ok(marks(made).length >= 1, made.asked.join(' '))
+})
+test('a drawing of another kind that changes nothing is not made an infographic', async () => {
+  program = CHANGES_NOTHING
+  await assert.rejects(say(tab(), 'draw our onboarding steps'), /nothing to change/)
+  assert.ok(!asked.includes('plan_infographic'), asked.join(' '))
+})

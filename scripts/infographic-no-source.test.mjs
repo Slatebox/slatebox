@@ -1,7 +1,7 @@
 // A page whose numbers have no source yet is drawn all the same, and every such number says so: a chip beside or under
 // it, in every kind of section, every look and every frame, in the lines of a poster and in the headline. A chip is easy
 // to read and covers nothing. Once the person says yes, the chips are gone.
-import { answerToNoSource, noSourceSaid, withoutUnsourced } from '../web/app/server/infographics/no-source.mjs'
+import { asksInfographic, namesInfographic, withoutTopic, answerToNoSource, noSourceSaid, withoutUnsourced } from '../web/app/server/infographics/no-source.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { compile } from '../web/app/imports/api/common/infographics/compile.mjs'
@@ -233,4 +233,12 @@ test('no source yet: another wish typed then is not taken for an answer', () => 
   for (const words of ['draw a poster', 'make the poster with my data', 'make a new infographic', 'make it with our numbers', 'remove the infographic', 'delete the page', 'get rid of this poster'])
     assert.equal(answerToNoSource(words), null, words)
   for (const [words, answer] of [['remove the numbers', 'out'], ['just draw the infographic', 'go'], ['continue with the page', 'go']]) assert.equal(answerToNoSource(words), answer, words)
+})
+
+test('on an empty slate the name beside a topic is an ask, a question or a no with it is not', () => {
+  for (const words of ['global warming infographic', 'Infographic global warming', 'infographics: why bees matter', 'coffee info graphic please', 'an infographic', 'Make an infographic', 'infografía del calentamiento global', 'Infografik Erderwärmung']) assert.ok(namesInfographic(words), words)
+  for (const words of ['infographic', 'global warming infographic?', 'no infographic, a flowchart of our onboarding', 'global warming', 'the infographic looks good', 'change the infographic to blue']) assert.ok(!namesInfographic(words), words)
+  assert.ok(!asksInfographic('global warming infographic'), 'on a slate with notes the agent reads it, as before')
+  for (const words of ['Make an infographic', 'create an infographic please', 'Haz una infografía', 'Mach eine Infografik', 'an infographic']) assert.ok(withoutTopic(words), words)
+  for (const words of ['Make an infographic about bees', 'global warming infographic', 'make a flowchart', '', 'Haz una infografía sobre abejas']) assert.ok(!withoutTopic(words), words)
 })

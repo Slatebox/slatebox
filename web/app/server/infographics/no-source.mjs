@@ -20,6 +20,17 @@ const ITS_CHANGE = /^\W*(?:cambia|corrige|edita|borra|elimina|quita|mueve|change
 /** Whether a message asks for a new infographic, in any of the languages it may be asked in. */
 export const asksInfographic = (message) => infographicAsk(message) || (INFOGRAPHIC_WORD.test(String(message ?? '')) && !ITS_CHANGE.test(String(message ?? '')))
 
+const ITS_NAME = /\binfo-?\s?graphics?\b/i
+const NO_ASK = /\?\s*$|^\W*(?:what|how|why|when|which|who|is|are|can|could|does|do you|tell me|explain what|qu[eé]|c[oó]mo|por qu[eé]|qu['’]|comment|pourquoi|was|wie|warum|o que|como)\b|(?<![\p{L}])(?:no|not|never|without|don['’]?t|instead|rather|delete|remove|sin|ning[uú]n|sans|pas|kein\w*|nicht|statt|ohne|n[aã]o|sem)(?![\p{L}])/iu
+/** On an empty slate its name beside a topic is an ask as well ("global warming infographic"): there is nothing else there it could be about. */
+export function namesInfographic(message) {
+  const words = String(message ?? '').trim()
+  if (asksInfographic(words)) return true
+  return words.length <= 300 && ITS_NAME.test(words) && /\p{L}{2}/u.test(words.replace(ITS_NAME, '').replace(/\b(?:an?|the|my|please)\b/gi, '')) && !NO_ASK.test(words) && !/\b(?:the|this|that|your|its|my)\s+info-?\s?graphic/i.test(words) && !/^\W*(?:change|edit|fix|update|move|make (?:the|this|that|my)|recolou?r|resize|shorten)\b/i.test(words)
+}
+/** An ask that says no topic yet ("Make an infographic"): what is said next is what it is about. */
+export const withoutTopic = (message) => namesInfographic(`${message} about it`) && !/\p{L}/u.test(plain(message).replace(/infogr\p{L}*|info graphics?|\b(?:please|make|create|draw|design|me|an?|new|one|i want|i need|i would like|haz|hazme|crea|una?|por favor|fais|fais-moi|cree|creez|faites|une?|erstelle?|mach|mir|eine?|bitte|faca|crie|uma?)\b/gu, ''))
+
 const any = (...words) => new RegExp(`(?<![\\p{L}\\p{N}])(?:${words.join('|')})(?![\\p{L}\\p{N}])`, 'gu')
 // Written without accents and capitals, as plain() gives the words back.
 const OUT = any(
@@ -110,7 +121,7 @@ export function answerToNoSource(message) {
 }
 
 /** The newest message that asked for an infographic, or null. history: [{ message, reply }], the newest last. */
-export const lastInfographicAsk = (history) => (history ?? []).findLast((turn) => asksInfographic(turn?.message))?.message ?? null
+export const lastInfographicAsk = (history) => (history ?? []).findLast((turn) => namesInfographic(turn?.message))?.message ?? null
 
 /**
  * The infographic a talk was about when the numbers of it were asked about: the message that asked for it, where nothing
@@ -121,7 +132,7 @@ export function infographicBefore(history = []) {
     const words = String(turn?.message ?? '')
     // (what a file said is not in the talk: the agent goes on with that one)
     if (turn?.files) return null
-    if (asksInfographic(words)) return words
+    if (namesInfographic(words)) return words
     if (!answerToNoSource(words)) return null
   }
   return null
