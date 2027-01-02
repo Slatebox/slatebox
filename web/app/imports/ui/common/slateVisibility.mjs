@@ -16,3 +16,8 @@ export function slateVisibility(options, { projectSharedByLink = false, openTo =
   if (projectSharedByLink || openTo === 'link') return 'projectLink'
   return openTo === 'shared' || openTo === 'admins' ? openTo : 'private'
 }
+
+/** The header's: null while the server has not said who opens a private slate (openTo undefined). It never says "Private" on a guess. */
+export function headerVisibility(options, openTo) {
+  return openTo === undefined && !options?.isPublic && !options?.isUnlisted ? null : slateVisibility(options, { openTo })
+}

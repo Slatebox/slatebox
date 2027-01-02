@@ -4,7 +4,7 @@ import './meteor-stubs.mjs'
 import { meteor } from './meteor-stubs.mjs'
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
-import { SLATE_VISIBILITY_WORDS, slateVisibility } from '../web/app/imports/ui/common/slateVisibility.mjs'
+import { SLATE_VISIBILITY_WORDS, headerVisibility, slateVisibility } from '../web/app/imports/ui/common/slateVisibility.mjs'
 
 await import('../web/app/server/methods/slates.js')
 const { db } = meteor
@@ -53,6 +53,31 @@ test('the owner reads "Private" only while nobody else opens the slate', async (
   for (const id of ['drafted', 'wide', 'named']) assert.equal(await word('nora', id), 'Shared', id)
   assert.equal(await word('nora', 'bylink'), 'Shared by link')
   assert.equal(await word('mate', 'mates'), 'You and team admins')
+})
+
+// Moving an own slate into a team's project changes its project and not its team: that team's admins edit it from then on.
+test('a slate in another team\'s project is open to that team\'s admins, and its owner reads so', async () => {
+  await db.projects.insertMany([drive('ofTeam1', 'mate', { orgId: 'team1' }), drive('ofOwn1', 'solo', { orgId: 'own1' })])
+  await db.slates.insertMany([
+    slate('moved', 'mate', { projectId: 'ofTeam1' }), slate('fromElsewhere', 'mate', { orgId: 'team9', projectId: 'ofTeam1' }), slate('alonePlaced', 'solo', { projectId: 'ofOwn1' }),
+  ])
+  for (const id of ['moved', 'fromElsewhere']) {
+    assert.equal(await word('mate', id), 'You and team admins', id)
+    assert.equal((await meteor.call('slates.open', { userId: 'nora' }, { shareId: `share-${id}` })).accessLevel, 'EDIT', `${id}: as the door says`)
+  }
+  assert.equal(await word('solo', 'alonePlaced'), 'Private', 'nobody else runs that team')
+  // an admin who is in that team only by a class is not let in by the project, and is not counted
+  await db.users.updateOne({ _id: 'nora' }, { $set: { orgId: 'team9', isOrgOwner: false, teams: [{ orgId: 'team1', role: 'coteacher' }] } })
+  assert.equal(await word('mate', 'moved'), 'Private')
+  assert.equal(await meteor.call('slates.open', { userId: 'nora' }, { shareId: 'share-moved' }).then((answer) => answer?.accessLevel ?? null, () => null), null, 'as the door says')
+})
+
+test('the header says nothing of a private slate until the server has', () => {
+  assert.equal(headerVisibility({ isPrivate: true }, undefined), null)
+  assert.equal(headerVisibility({ isPrivate: true }, null), 'private')
+  assert.equal(headerVisibility({ isPrivate: true }, 'shared'), 'shared')
+  assert.equal(headerVisibility({ isPublic: true }, undefined), 'public')
+  assert.equal(headerVisibility({ isUnlisted: true }, undefined), 'unlisted')
 })
 
 test('the same words are on the cards of My slates and of a project; the person invited never reads "Private"', async () => {

@@ -1,8 +1,10 @@
 /* eslint-disable no-underscore-dangle */
 // The word a private slate carries (its card, its header: ui/common/slateVisibility.mjs): "Private" only while nobody but
 // its owner can open it. It follows the rule every door asks (methods/slate-role.mjs, projects/project-access.mjs) from the
-// owner's side: people named on it, its project's link, people and team, and the team's admins. Only a word leaves here,
+// owner's side: people named on it, its project's link, people and team, and the admins of its team and of its
+// project's. Only a word leaves here,
 // never who they are, and it opens nothing. No Meteor; who-opens-meteor.js has the real collections.
+import { seesTeamWide } from '../../imports/api/common/classroom.mjs'
 import { slateVisibility } from '../methods/slate-role.mjs'
 import { isMemberOf, MEMBERSHIP_FIELDS, withMembers } from '../teams/memberships.mjs'
 import { GRANT_FIELDS, standingGrants } from './named-access.mjs'
@@ -40,6 +42,7 @@ export function createWhoOpens({ slateAccess, projects, projectAccess, users, ad
     }
 
     // its project's link, people and team
+    const driveTeam = new Map() // slate id → the team its project is in, which may be another than the slate's own
     const placed = own.filter((slate) => slate.projectId)
     if (placed.length) {
       const folders = await rowsOf(projects, { _id: { $in: idsOf(placed.map((s) => s.projectId)) } }, { rootId: 1 })
@@ -57,6 +60,7 @@ export function createWhoOpens({ slateAccess, projects, projectAccess, users, ad
       for (const slate of placed) {
         const drive = drives.find((row) => row._id === rootOf.get(slate.projectId))
         if (!drive) continue
+        if (drive.orgId) driveTeam.set(slate._id, drive.orgId)
         const rows = grants.filter((row) => row.projectId === drive._id && gives(row.role))
         /* eslint-disable no-await-in-loop */
         if (rows.some((row) => row.kind === 'link') || await publicView(slate, drive)) { out.set(slate._id, 'link'); continue }
@@ -67,15 +71,15 @@ export function createWhoOpens({ slateAccess, projects, projectAccess, users, ad
       }
     }
 
-    // the team's admins
-    const left = own.filter((slate) => out.get(slate._id) === null && slate.orgId)
-    for (const orgId of idsOf(left.map((s) => s.orgId))) {
+    // the admins of its team, and of its project's (there not one who is only a class's person in that team: projects/project-access.mjs)
+    const left = own.filter((slate) => out.get(slate._id) === null)
+    for (const orgId of idsOf(left.flatMap((s) => [s.orgId, driveTeam.get(s._id)]))) {
       const admins = idsOf(await adminsOf(orgId)).filter((id) => id !== viewerId) // eslint-disable-line no-await-in-loop
       if (!admins.length) continue
       const accounts = await rowsOf(users, { _id: { $in: admins } }, MEMBERSHIP_FIELDS) // eslint-disable-line no-await-in-loop
       for (const admin of accounts.filter((one) => isMemberOf(one, orgId))) {
-        const wanted = left.filter((slate) => slate.orgId === orgId && out.get(slate._id) === null)
-        if (!wanted.length) break
+        const wanted = left.filter((slate) => out.get(slate._id) === null && (slate.orgId === orgId || (driveTeam.get(slate._id) === orgId && seesTeamWide(admin, orgId))))
+        if (!wanted.length) continue
         for (const id of await adminReach(admin._id, wanted)) out.set(id, 'admins') // eslint-disable-line no-await-in-loop
       }
     }
