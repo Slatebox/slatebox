@@ -15,6 +15,7 @@ import { answerOfChange, claimNotes, componentGate, eraPalette, gatesOf, heldQue
 import { previewRootKey, previewSlate, previewSlateOf } from '../../../../api/common/learn/course-preview.mjs'
 import { BUILDER_WORDS } from '../../../../api/common/learn/course-builder-ui.mjs'
 import { mountPresentation } from '../../presentations/liveDeckStack.mjs'
+import { keysRoomAfter, keysRoomAt, roomOverStop } from '../../../../api/common/learn/course-start.mjs'
 import CourseBar from '../CourseBar'
 import CheckBar, { HIDDEN } from '../CheckBar'
 import { answerLayout, answerStage, fitStations } from '../../../../api/common/learn/answer-view.mjs'
@@ -33,6 +34,9 @@ const NO_SAVE = () => {}
  */
 // below MUI's sm breakpoint (a phone): the player's Back and Next fill the stage's foot
 export const PHONE_NOTE = '@media (max-width:599.98px)'
+
+/** What a stop keeps of a low stage, however tall the keyboard's row over it (as CourseSlatePlayer.jsx). */
+const KEEPS_FOR_STOP = 200
 
 export default function CoursePreviewPlayer({ preview, onTry, onLeave }) {
   const course = preview.course
@@ -57,6 +61,9 @@ export default function CoursePreviewPlayer({ preview, onTry, onLeave }) {
   const specs = useRef(new Map())
   const boardsOf = useRef(new WeakMap())
   const kits = useRef(null)
+  // the room the keyboard's row takes over a stop ({ stepId, room }), and whether the row is open now
+  const keysRoomRef = useRef(null)
+  const [keysOpen, setKeysOpen] = useState(false)
   const tryRef = useRef(onTry)
   tryRef.current = onTry
 
@@ -172,6 +179,8 @@ export default function CoursePreviewPlayer({ preview, onTry, onLeave }) {
           onExplore: ({ view }) => barRef.current.explore(view),
           paletteOf: (step) => eraPalette(script, step),
           isMet: (step) => isMet(step),
+          // answered by keyboard, the question stands below the row of answers, as in the course
+          topFor: (step) => roomOverStop(step?.id, { keys: keysRoomRef.current }),
           heldFor: (step) => {
             const model = specs.current.get(step?.gate?.component)?.model
             if (!model) return null
@@ -238,6 +247,21 @@ export default function CoursePreviewPlayer({ preview, onTry, onLeave }) {
   }, [wayKey, mounted])
 
   useEffect(() => { presenter.current?.setTop?.(barHeight) }, [barHeight, mounted])
+  // the room of the keyboard's row over this stop, and the stop's own again once it is answered (CourseSlatePlayer.jsx)
+  const onKeysRoom = useCallback((h) => {
+    setKeysOpen(h > 0)
+    const stepId = tour.steps[barRef.current.index]?.id
+    if (!h || !stepId) return
+    const was = keysRoomRef.current, over = (hostRef.current?.clientHeight || 0) - barHeightRef.current - KEEPS_FOR_STOP
+    keysRoomRef.current = keysRoomAt(was, stepId, Math.min(h + 12, Math.max(0, over)))
+    if (keysRoomRef.current.room - (was?.stepId === stepId ? was.room : 0) > 4) presenter.current?.resize?.()
+  }, [tour])
+  const given = taking.attempt?.state === 'submitted' || Boolean(taking.wrong)
+  useEffect(() => {
+    const was = keysRoomRef.current
+    keysRoomRef.current = keysRoomAfter(was, stop?.id, { open: keysOpen, given })
+    if (keysRoomRef.current !== was) presenter.current?.settle?.()
+  }, [given, keysOpen, stop?.id])
   useEffect(() => {
     const host = hostRef.current
     if (!host || typeof ResizeObserver === 'undefined') return undefined
@@ -258,8 +282,8 @@ export default function CoursePreviewPlayer({ preview, onTry, onLeave }) {
     <Box data-course-preview={preview.draftId} data-course-mode="learn" sx={{ position: 'absolute', inset: 0, bgcolor: palette.bg, overflow: 'hidden' }}>
       <div ref={hostRef} data-course-stage="" style={{ position: 'absolute', inset: 0, overflow: 'clip' }} />
       <CourseBar bar={bar.bar} type={undefined} onGo={bar.go} onClose={bar.close} onHeight={setBarHeight} closeLabel="Leave the preview" contained />
-      {strip && <CheckBar check={taking} top={barHeight + 12} palette={palette} foot met={met} />}
-      {!strip && spec?.model && taking.taking && <BoardKeys check={taking} top={barHeight + 12} palette={palette} />}
+      {strip && <CheckBar check={taking} top={barHeight + 12} palette={palette} foot met={met} onKeys={onKeysRoom} />}
+      {!strip && spec?.model && taking.taking && <BoardKeys check={taking} top={barHeight + 12} palette={palette} onKeys={onKeysRoom} />}
       <Box role="status" aria-live="polite" sx={HIDDEN} data-answer-chose="">{taking.chose}</Box>
       {said && (
         <Box role="status" data-course-said="" sx={{ position: 'absolute', top: barHeight + 12, left: 12, right: 12, mx: 'auto', width: 'fit-content', maxWidth: 'calc(100% - 24px)', zIndex: 6, px: 1.5, py: 0.75, borderRadius: 1.5, fontSize: 14, bgcolor: palette.bg2, color: palette.ink, border: `1px solid ${palette.accent}` }}>

@@ -224,6 +224,11 @@ test('the presenter leaves the arrow keys to a keyboard row (a toolbar, a slider
 test('an ungraded board (a spectrum, a ranking) has no strip, so its keyboard row stands alone', () => {
   // (in the player: scripts/learn-course-keys-question.spec.mjs answers these boards from that row in a browser)
   assert.match(ui('builder/CoursePreviewPlayer.jsx'), /\{!strip && spec\?\.model && taking\.taking && <BoardKeys /)
+  // and there too the question stands below the row: told its height by both, kept for the stop, given back once answered
+  const preview = ui('builder/CoursePreviewPlayer.jsx')
+  assert.equal(preview.match(/onKeys=\{onKeysRoom\}/g)?.length, 2)
+  assert.match(preview, /topFor: \(step\) => roomOverStop\(step\?\.id, \{ keys: keysRoomRef\.current \}\)/)
+  assert.match(preview, /keysRoomAfter\(was, stop\?\.id, \{ open: keysOpen, given \}\)/)
   const keys = ui('BoardKeys.jsx')
   assert.match(keys, /round2KeyMode\(check\.board\) \? <Round2Keys check=\{check\} \/> : <CheckKeys check=\{check\} \/>/)
   // the spectrum and the ranking are ungraded on both live courses: without it they had no way in by keyboard
