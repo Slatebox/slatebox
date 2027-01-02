@@ -4,7 +4,8 @@
  * second time the person got no page at all. Here the id is read where it can only mean one fact, and its number is left out where
  * it cannot; and numbers with no section to show them get one, from the fact sheet and nothing else. No Meteor here.
  */
-import { contentFrom } from './content.mjs'
+import { parseNumber, showsValue } from '../../imports/api/common/infographics/model.mjs'
+import { contentFrom, factRefs } from './content.mjs'
 import { withoutUnsourced } from './no-source.mjs'
 
 // every { fact: id } in a plan, changed by read(id)
@@ -32,6 +33,27 @@ export function mendRefs(raw, facts) {
   const content = contentFrom(next, facts)
   const none = [...out].map((id) => ({ id, text: '', display: '\uFFFF', status: 'unsourced' }))
   return { raw: { ...next, sections: withoutUnsourced({ ...content, facts: [...facts.map((fact) => ({ ...fact, approved: true })), ...none] }).content.sections }, read, out: [...out] }
+}
+
+const DRAWN_TO_SCALE = new Set(['bar', 'ring', 'segmented', 'funnel'])
+// the one number a text prints, or null where it prints none or more than one ("1 in 4", "2006 to 2018")
+const onlyNumber = (display) => ((String(display).match(/\d+(?:[.,]\d+)*/g) ?? []).length === 1 ? parseNumber(display) : null)
+/**
+ * The facts of a plan as the page can print them. What is printed is what counts: a value beside it that says something else
+ * ("37.4 billion tonnes", 37.4) is the one that is printed, and a bar whose fact has no value is as long as its number says. What was
+ * worked out from a number with no source has none either. No plan asked for again could mend these: they are not the plan's.
+ */
+export function mendFacts(content) {
+  const scaled = new Set(factRefs(content.sections.filter(({ kind }) => DRAWN_TO_SCALE.has(kind))).map(({ fact }) => fact))
+  return { ...content, facts: content.facts.map((given) => {
+    const computed = given.source?.kind === 'computed'
+    let fact = given
+    if (computed && (given.status !== 'computed' || !showsValue(given))) fact = { ...given, source: { kind: 'none' }, status: 'unsourced' }
+    else if (computed) return given
+    if (showsValue(fact) && (fact.value !== undefined || !scaled.has(fact.id))) return fact
+    const { value: _said, ...rest } = fact, shown = onlyNumber(fact.display)
+    return shown === null ? rest : { ...rest, value: shown }
+  }) }
 }
 
 const PER_SECTION = 4, MOST = 8

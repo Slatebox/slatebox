@@ -73,6 +73,7 @@ test('numbers are read from displays without rewriting them', () => {
   assert.equal(parseNumber('5 minutes'), 5)
   assert.equal(parseNumber('3 million'), 3000000)
   assert.equal(parseNumber('two-thirds'), null)
+  for (const [text, number] of [['1,55 °C', 1.55], ['36,8 Gt', 36.8], ['3,7 mm/Jahr', 3.7], ['-0,5 %', -0.5], ['0.20 m', 0.2], ['0,20 m', 0.2], ['$4.2 m', 4200000], ['4.2m', 4200000], ['12,500', 12500], ['1,234,567', 1234567], ['8 million', 8000000]]) assert.equal(parseNumber(text), number, text)
 })
 
 /** What fn answers, and that it answered within ms. The old readings took seconds to minutes on the same texts. */

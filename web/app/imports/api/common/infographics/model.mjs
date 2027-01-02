@@ -111,15 +111,16 @@ const DISPLAY_MAX = 80
 
 /**
  * The number a display string shows ("62%" → 62, "$4.2M" → 4200000, "-23%" → -23, "1,200" →
- * 1200, "2.4" → 2.4), or null. Only reads; the display itself is never rewritten. A display is at most 80 letters
+ * 1200, "2.4" → 2.4, "1,55 °C" → 1.55, "0.20 m" → 0.2), or null. Only reads; the display itself is never rewritten. A display is at most 80 letters
  * (schema.mjs), so only the first 80 are read: the pattern's time grows far faster than the text.
  */
 export function parseNumber(display) {
   const text = String(display ?? '').slice(0, DISPLAY_MAX).replace(/[−–]/g, '-')
-  const m = /(?:(-)\s*(?:[$€£¥]\s*)?)?(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?|\.\d+)\s*(bn|mn|million|billion|thousand|[kKmMbB])?\b/.exec(text)
+  const m = /(?:(-)\s*(?:[$€£¥]\s*)?)?(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+,\d{1,2}(?!\d)|\d+(?:\.\d+)?|\.\d+)(\s*)(bn|mn|million|billion|thousand|[kKmMbB])?\b/.exec(text)
   if (!m) return null
-  let value = Number(m[2].replace(/,/g, ''))
-  if (m[3]) value *= SCALE[m[3]] ?? 1
+  let value = Number(m[2].replace(/,(?=\d{1,2}$)/, '.').replace(/,/g, ''))
+  // ("0.20 m" is a length, "$4.2 m" is money)
+  if (m[4] && !(m[4] === 'm' && m[3] && !/[$€£¥]/.test(text))) value *= SCALE[m[4]] ?? 1
   return m[1] ? -value : value
 }
 
@@ -220,7 +221,7 @@ export function checkContent(content) {
     // The number drawn must be the number printed.
     if (Number.isFinite(fact.value) && typeof fact.display === 'string') {
       const shown = parseNumber(fact.display)
-      if (shown != null && !closeEnough(shown, fact.value, fact.display)) errors.push({ path: `facts[${i}].value`, message: `the display "${fact.display}" shows ${shown}, but the value is ${fact.value}` })
+      if (!showsValue(fact)) errors.push({ path: `facts[${i}].value`, message: `the display "${fact.display}" shows ${shown}, but the value is ${fact.value}` })
     }
   })
   const seenSections = new Set()
@@ -244,6 +245,12 @@ export function checkContent(content) {
     }
   })
   return { ok: errors.length === 0, errors, unsourced }
+}
+
+/** Whether what a fact prints is its value (or it prints no number, or has no value). */
+export function showsValue({ display, value }) {
+  const shown = Number.isFinite(value) ? parseNumber(display) : null
+  return shown == null || closeEnough(shown, value, display)
 }
 
 /** A display's number may be rounded or scaled (12% of a 0.12 share; 4.2M of 4,213,000). */
@@ -564,13 +571,14 @@ export function recompute(content) {
       if (fact.status !== 'computed') continue
       const result = computeFact(fact, facts)
       if (result.error || Math.abs(result.value - (fact.value ?? NaN)) <= roundingOf(fact.value ?? 0) + 1e-9) continue
-      const written = /\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?/.exec(String(fact.display))
-      const digits = (written?.[0].split('.')[1] || '').length
+      const written = /\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+,\d{1,2}(?!\d)|\d+(?:\.\d+)?/.exec(String(fact.display))
+      const comma = /,\d{1,2}$/.test(written?.[0] ?? ''), plain = written?.[0].replace(comma ? ',' : /,/g, comma ? '.' : '')
+      const digits = (plain?.split('.')[1] || '').length
       // "$11k" is 11 written for 11,000: the new number is written at the same scale.
-      const raw = written ? Number(written[0].replace(/,/g, '')) : null
+      const raw = written ? Number(plain) : null
       const parsed = parseNumber(fact.display)
       const scale = raw && parsed ? Math.abs(parsed / raw) : 1
-      const shown = (Math.abs(result.value) / scale).toFixed(digits)
+      const shown = (Math.abs(result.value) / scale).toFixed(digits).replace('.', comma ? ',' : '.')
       fact.value = result.value
       fact.display = written ? String(fact.display).replace(written[0], shown).replace(/-(?=[$€£¥]?\s*\d)/, result.value < 0 ? '-' : '') : String(result.value)
       if (result.value < 0 && !/-/.test(fact.display)) fact.display = `-${fact.display}`
