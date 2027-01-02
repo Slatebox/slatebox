@@ -17,6 +17,7 @@ const ui = (path) => JSON.stringify(fileURLToPath(new URL(`../../web/app/imports
 const ENTRY = `
 import { openFilm } from ${ui('video/make.mjs')}
 import { saysItself } from ${ui('presentationBake.mjs')}
+import { wordsIn } from ${ui('presentationDim.mjs')}
 let film = null
 /** For each step of the film: which one it is, and what it is about at each quarter of a second it stands. */
 window.stands = async (row, shape) => {
@@ -67,6 +68,27 @@ window.words = async (row, shape) => {
     for (const [id, at] of cut) over.push('step ' + film.from[k] + ': ' + id + ' ' + at)
   }
   return { looked, over }
+}
+/** Every word a step in 3D shows as it lands and before it goes, its own or not, on a floor or on a card at the back: [{ step, missing, notes: [{ id, text, type, left, top, right, bottom }] }], in shares of the picture, the words without the air of the box round them (type: how high the letters are, of its width). */
+window.said = async (row, shape) => {
+  film?.close()
+  film = await openFilm({ deck: row.deck, slateJSON: row.slateJSON, name: 't', told: row.showNarrative !== false && !saysItself(row.deck) ? row.viewpoints?.map(({ narrative }) => narrative) : null }, shape, { closing: false })
+  const { steps } = film.plan.timetable, { nodes } = typeof row.slateJSON === 'string' ? JSON.parse(row.slateJSON) : row.slateJSON, by = new Map(nodes.map(({ options }) => [String(options.id), options])), written = [...by.keys()].filter((id) => /[\\p{L}\\p{N}]/u.test(by.get(id).text ?? '')), out = []
+  for (const [k, { to }] of steps.entries()) {
+    if (!row.deck.steps[film.from[k]].lift) continue
+    // (in 3D the words are on the canvas: what is seen of them is all the step does not hide)
+    const seen = new Map(), end = (steps[k + 1]?.from ?? film.plan.closes) - 0.05, hidden = new Set((row.deck.steps[film.from[k]].hide ?? []).map(String))
+    for (const second of [to + 0.05, end]) {
+      if (second < to) continue
+      await film.ready(second)
+      for (const one of film.stands(second, null, written.filter((id) => !hidden.has(id)))) {
+        const options = by.get(one.id), { text, fontSize, width, height } = options, ink = wordsIn(options, { x: 0, y: 0, width, height }), share = ink.width / width, x = one.left + ((one.right - one.left) * (ink.x + ink.width / 2)) / width, y = one.top + ((one.bottom - one.top) * (ink.y + ink.height / 2)) / height, across = ((one.right - one.left) * share) / 2, down = ((one.bottom - one.top) * share) / 2
+        seen.set(one.id, [...(seen.get(one.id) ?? []), { id: one.id, text, gone: Boolean(one.gone), type: (fontSize * (one.right - one.left)) / width, left: x - across, top: y - down, right: x + across, bottom: y + down }])
+      }
+    }
+    out.push({ step: film.from[k], lit: row.deck.steps[film.from[k]].lit ?? 'all', own: row.deck.steps[film.from[k]].own ?? [], missing: film.missing[film.from[k]] ?? [], notes: [...seen.values()].flat() })
+  }
+  return out
 }
 /** Where any notes stand at a second, whether its step names them or not. */
 window.where = (second, of) => film.stands(second, null, of)

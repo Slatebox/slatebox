@@ -96,6 +96,24 @@ test('the camera does not go far back to keep a floor whole: what stands on it i
   }
 })
 
+// (words on the floor things stand on, on a card behind them, and on the map round them: an edge took them out of the picture, and nobody was told)
+const WRITTEN = { 'zero-trust-explained': { 7: ['Governance', 'Automation and Orchestration', 'Visibility and Analytics', 'Data'] }, 'lapsus-how-a-breach-happens': { 7: ['Approve?'] }, 'lantern-field-saturday': { 7: ['Gate A', 'Gate B', 'Gate C'] }, 'the-short-road-is-the-slow-one': { 3: ['86 km'] }, 'nist-csf-2-in-10-minutes': { 11: ['1', '2', '3', '4'] } }
+test('words the step shows beside what it names are in a tall and a square picture too, large enough for a phone, or whoever makes the video is told', { skip, timeout: 400000 }, async (t) => {
+  const lost = [], known = new Set()
+  let looked = 0
+  for (const entry of [...LIBRARY_TALKS, ...CATALOG_DECKS]) {
+    const row = drawn(entry), said = async (shape) => new Map((await tab.evaluate(([row, shape]) => window.said(row, shape), [row, shape])).map((one) => [one.step, one])), wide = await said('wide')
+    for (const shape of ['tall', 'square']) for (const [step, { own, lit, missing, notes }] of await said(shape)) {
+      const named = missing.join(' '), meant = new Set(wide.get(step).notes.filter(({ id }) => lit === 'all' || lit.map(String).includes(id)).map(({ id }) => id).filter((id) => !own.map(String).includes(id) && wide.get(step).notes.every((one) => one.id !== id || isIn(one))))
+      const must = WRITTEN[entry.slug]?.[step] ?? []
+      if (shape === 'tall') for (const text of must) { const some = notes.filter((one) => one.text === text); known.add(text); if (!some.length || !some.every((one) => isIn(one) && !one.gone && one.type >= 0.026)) lost.push(`${entry.slug}, tall, step ${step}: ${text} is not there, or too small`) }
+      for (const one of notes) if (meant.has(one.id)) { looked += 1; if ((one.gone || !isIn(one)) && !named.includes(one.text.replace(/\s+/g, ' ').trim().slice(0, 30))) lost.push(`${entry.slug}, ${shape}, step ${step}: nobody is told that ${one.text} is not whole there`) }
+    }
+  }
+  t.diagnostic(`${looked} looked at`)
+  assert.deepEqual([...new Set(lost)], []); assert.ok(looked > 200, `${looked}`); assert.equal(known.size, 13)
+})
+
 const firstLight = JSON.parse(readFileSync(new URL('../docs/examples/first-light/first-light.json', import.meta.url), 'utf8'))
 for (const shape of ['wide', 'tall', 'phone', 'square']) test(`no edge cuts the words a step has of its own, ${shape}: every presentation, and First light with its timetable`, { skip, timeout: 400000 }, async (t) => {
   const over = []

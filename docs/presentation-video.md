@@ -57,7 +57,8 @@ lays out itself end above it. A flat step with a tall layout of its own (`phone.
   more, and the film ends as the camera gets there, so that it can play round and round. The mark is then small, in a corner.
 - In a tall or a square video the dialog says how many steps have words too small to read on a phone. It names the steps in 3D where
   something is cut, and every such thing by its words (`missing` of a film, `calledBy` in `plan.mjs`): words of a note outside the
-  picture (`missedAt` in `sceneFrame.mjs`: gone, or more than a quarter of them), and things the step is about that are not whole.
+  picture (`missedAt` in `sceneFrame.mjs`: gone, or more than a quarter of them), and things the step is about that are not whole. Words beside what the step names are named as
+  well when an edge takes them: those written on what it is about, and those it lights that are in its wide picture.
 
 ## How large a file is
 
@@ -102,6 +103,11 @@ Nobody else does it, so the two show the same.
   whole only where what stands on it keeps 85 % of its size for it (`FLOOR_BACK` in `liftStage.mjs`), and else it runs off the picture (`thingsOf`). `scripts/film-whole.test.mjs`
   goes through every presentation Slatebox has, in all three shapes, a quarter of a second at a time: what is whole in the wide one as
   it lands is whole all the while in every shape.
+- **Words the step shows beside what it names.** Half a word is worse than none, so a word the edge would cut is taken out of the
+  picture, by where the word itself stands and not the box round it. Before that the camera tries to keep it: a floor with words on it
+  is whole from as far back as half the size (`WORDS_BACK` in `liftStage.mjs`), and for a word at the edge the camera goes back by 15 %
+  at most, each only while every word that could be read on a phone still can (`READS`), and where no other word is lost for it.
+  A neighbor's word in the dark is no reason for such a step back. In a scene set by hand nothing of this moves the camera.
 - **On a phone, full screen**, a video is framed as Present frames it on a phone, and not by this: there more may run off the sides.
 - Words at the foot of a square picture that would stand on something move the picture up, where there is room over it.
 

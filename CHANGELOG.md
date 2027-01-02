@@ -88,6 +88,9 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - Two notes can be joined by keyboard: choose Line, go to the other note with Tab and press Enter. Escape gives the line up.
 - A selected note says so, the field its words are typed in has a name, and lines are no longer read out as drawings without one.
 - The Add menu reads out the names people see, such as Sticky Note.
+- **Words on a floor or a map stay in a tall and a square video.** In 3D a word near the edge, such as the name of a gate on a map, was
+  taken out of the picture and nobody was told. Now the camera steps back for it while everything can still be read on a phone, and
+  the dialog names what is left out.
 
 ### Fixed
 

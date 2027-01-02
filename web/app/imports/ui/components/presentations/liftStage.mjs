@@ -48,6 +48,8 @@ const BARS = 70
 const SIDE = 0.35
 /** In a video the camera goes back for a whole floor only while what stands on it keeps this much of its size. */
 const FLOOR_BACK = 0.85
+/** But for words written on that floor it goes back as far as this, while every word can be read that could be before: so high, of the picture's width, on a phone in the hand. */
+const WORDS_BACK = Object.freeze([1, 0.95, 0.9, 0.85, 0.8, 0.75, 0.7, 0.65, 0.6, 0.55, 0.5]), READS = 0.026
 /** After the picture was made coarser: so many frames this slow, and the talk goes on flat. */
 const STUTTER = { frames: 24, ms: 34 }
 
@@ -246,11 +248,17 @@ export function mountLift(stage) {
       plan.shot = () => {
         if (!hands) angle.tilt = Math.min(angle.tilt, LEAN_MOST)
         // no words half under the caption, the bar or the badge, and nothing in full light cut by the foot of the screen (clearOf)
-        const others = own || step.camera?.whole || !held.length ? [] : besideStep({ about: held, levels, nodes: parts.nodes, boxes: notes.boxes, skip: [...words, ...cast.hidden, ...cast.flat] })
+        const beside = own || step.camera?.whole || !held.length ? [] : besideStep({ about: held, levels, nodes: parts.nodes, boxes: notes.boxes, skip: [...words, ...cast.hidden, ...cast.flat] })
         const screen = size(), shape = shapeOf()
+        // (the foot of a video's picture is no more a place for half a word than its sides, however dim that is)
+        const others = shape?.narrow ? beside.map((one) => ({ ...one, lit: true })) : beside
+        const typeAt = (shot, id) => { const words = textAt(shot, screen, id), { width } = textIn(parts.nodes.get(id), notes.boxes.get(id)); return { words, type: ((Number(parts.nodes.get(id).fontSize) || 16) * (words.right - words.left)) / Math.max(1, width) } }
         const covers = others.length ? [...coversOf(index), { left: 0, top: screen.h, right: screen.w, bottom: Infinity, edge: true }] : []
         let shot = null
-        const { fit: { frame }, aside } = clearOf({
+        // (in a video it goes by the words themselves, as high as they stand: the box round them may be wider, and a part of a wheel is missed when it goes)
+        const byWords = Boolean(shape?.narrow) && !setBy
+        // (floors: 'usual', or kept whole with what is written on them: 'near', or from as far back as its words can be read)
+        const answer = (floors, back = 1) => clearOf({
           others, covers, grows: !upright && !setBy && !shape?.narrow,
           fit(taken) {
             if (setBy) { const at = shot = setIn(); return { far: at.frame.height, frame: at.frame, at: ({ id, box }) => topIn({ ...angle, ...at }, screen, textIn(parts.nodes.get(id), boxOf(id, box)), fromTo(id).high) } }
@@ -260,40 +268,59 @@ export function mountLift(stage) {
             // (each of them as it will stand, off the words; and what is whole from where the camera stood stays whole)
             const clear = (at) => clearOfWords({ screen, angle, words: over, rects, frame: at }), all = (at, more = []) => [...things, ...more].every((one) => wholeAt(boxAt({ ...angle, frame: clear(at) }, screen, one), screen))
             // (the engine's own fit may leave a thing a little out: then from a little further back, where that is enough)
-            const backs = chosen ? [1, 0.95, 0.9, 0.85, 0.8].map((near) => (near < 1 ? placed(set, { near }, angle) : set)) : []
+            const backs = chosen ? WORDS_BACK.slice(0, floors === 'far' ? undefined : 5).map((near) => (near < 1 ? placed(set, { near }, angle) : set)) : []
             /** The picture that keeps `more` whole beside the things, and which of them all are whole as the camera first stands. null: not from a place near enough. */
             const keeping = (more) => {
               const as = backs.find((at) => all(at, more)) ?? (more.length ? null : set)
               if (!as || !chosen) return as && { at: as, kept: [] }
-              const kept = [...things, ...plates].filter((one) => wholeAt(boxAt({ ...angle, frame: clear(as) }, screen, one), screen)).filter((one) => things.includes(one) || more.includes(one)), cost = costIn(screen, over, texts, angle, undefined, kept)
+              const kept = [...things, ...plates].filter((one) => wholeAt(boxAt({ ...angle, frame: clear(as) }, screen, one), screen)).filter((one) => floors !== 'usual' || things.includes(one) || more.includes(one)), cost = costIn(screen, over, texts, angle, undefined, kept)
               return { at: clear(closerFrame({ screen, frame: as, angle, about: takenIn({ screen, room, stood, fits }), cost: (one) => cost({ ...one, frame: clear(one.frame) }) })), kept }
             }
             // (a floor is kept whole only where that costs the picture little: held against the picture without it, which comes closer)
-            const alone = keeping([]), ground = plates.length ? keeping(plates) : null, { at, kept } = ground && (sole || ground.at.height * FLOOR_BACK <= alone.at.height) ? ground : alone
+            const alone = keeping([]), ground = plates.length ? keeping(plates) : null, { at: near, kept } = ground && (sole || floors !== 'usual' || ground.at.height * FLOOR_BACK <= alone.at.height) ? ground : alone, at = back < 1 ? clear(placed(near, { near: back }, angle)) : near
             // (words that lie on a thing that is whole are whole too, however near it is to the edge)
             const whole = chosen ? kept.filter((one) => wholeAt(boxAt({ ...angle, frame: at }, screen, one), screen)).map((one) => one.box) : []
-            return { far: stood.height, frame: at, at: ({ id, box }) => (whole.some((b) => liesOn(boxOf(id, box), b)) ? NOWHERE : rectIn({ ...angle, frame: at }, screen, boxOf(id, box), highIn(cast, id, box) + (apart(id)?.[2] ?? 0))) }
+            return { far: stood.height, frame: at, at: ({ id, box }) => (whole.some((b) => liesOn(boxOf(id, box), b)) ? NOWHERE : byWords ? textAt({ ...angle, frame: at }, screen, id) : rectIn({ ...angle, frame: at }, screen, boxOf(id, box), highIn(cast, id, box) + (apart(id)?.[2] ?? 0))) }
           },
         })
+        let best = answer('usual')
+        // (words written on what it is about, or that the step lights and its wide picture has: not a neighbor's in the dark)
+        const wide = frames.at(-1), about = [...things, ...plates], carried = (id, by = plates) => by.some((one) => one.id !== id && liesOn(boxOf(id), one.box)), has = (id) => carried(id, about) || ((all || step.lit.map(String).includes(id)) && liesOn(notes.boxes.get(id), wide))
+        if (shape?.narrow && !setBy && best.aside.length) {
+          const first = best, typed = (at, id) => typeAt({ ...angle, frame: at.fit.frame }, id).type, isSeen = (at, id) => !lostAt(at.fit.at(others.find((one) => one.id === id)), screen)
+          /** Which of these words another picture saves: none where it loses one this has, or where one that could be read no longer can. (What was out of the picture, and is at its edge now, is nothing lost.) */
+          const saves = (next, counts) => {
+            const lost = new Set(next.aside), ids = [...texts, ...others.map(({ id }) => id)].filter((id) => !lost.has(id))
+            return next.aside.some((id) => !best.aside.includes(id) && isSeen(best, id)) || !ids.every((id) => typed(next, id) >= READS * screen.w || typed(first, id) < READS * screen.w) ? [] : best.aside.filter((id) => counts(id) && !lost.has(id))
+          }
+          // (a floor with words of its own is no mere floor)
+          let floors = 'usual'
+          if (plates.length) for (const [which, counts] of [['near', () => true], ['far', (id) => carried(id)]]) { const next = answer(which); if (saves(next, counts).length) { best = next; floors = which } }
+          // (and a word the edge just takes is worth a small step back: the smallest that saves as many)
+          const backs = WORDS_BACK.filter((back) => back < 1 && back >= FLOOR_BACK), most = saves(answer(floors, backs.at(-1)), has)
+          if (most.length) best = backs.map((back) => answer(floors, back)).find((next) => { const some = saves(next, has); return most.every((id) => some.includes(id)) })
+        }
+        const { fit: { frame }, aside } = best
         // (in a video's tall or square picture its words often have to stand on what the step shows)
         plan.busy = Boolean(shape?.narrow) && busyBehind(words.filter((id) => isClear(parts.nodes.get(id))).map((id) => readIn(id, rest, screen)).filter(Boolean),
           every.filter((id) => notes.boxes.get(id) && !cast.hidden.includes(id) && !cast.flat.includes(id) && !words.includes(id)).map((id) => boxAt({ ...angle, ...shot, frame }, screen, bodyOf(id))))
         const gone = new Set(aside), left = (ids) => ids?.filter((id) => !gone.has(id))
         // (words somebody misses in this shape: whole in the wide picture of a scene set by hand, or of what the step is about)
         plan.out = !shape?.narrow ? [] : (shot?.whole ?? texts).filter((id) => {
-          const words = textAt({ ...angle, ...shot, frame }, screen, id), { width } = textIn(parts.nodes.get(id), notes.boxes.get(id)), type = ((Number(parts.nodes.get(id).fontSize) || 16) * (words.right - words.left)) / Math.max(1, width)
+          const { words, type } = typeAt({ ...angle, ...shot, frame }, id)
           return missedAt(words, screen, type, gone.has(id))
         })
         // (and what it is about that is cut there, whatever is on it: in a scene set by hand, what less is seen of than in its wide picture)
         if (shape?.narrow) {
           const isCut = (one) => { const r = boxAt({ ...angle, ...shot, frame }, screen, one); return !gone.has(one.id) && !wholeAt(r, screen) && (!setBy || shareIn(r, { left: 0, top: 0, right: screen.w, bottom: screen.h }) < Math.min(0.99, one.seen)) }
-          plan.out = [...new Set([...plan.out, ...(setBy ? shot.meant : sole ? plates : things).filter(isCut).map(({ id }) => id)])]
+          // (and words that stepped aside for its edge, or are past it)
+          plan.out = [...new Set([...plan.out, ...others.map(({ id }) => id).filter((id) => { const { words, type } = typeAt({ ...angle, ...shot, frame }, id); return (gone.has(id) || words.right <= 0 || words.left >= screen.w || words.bottom <= 0 || words.top >= screen.h) && type >= READS * screen.w && has(id) }), ...(setBy ? shot.meant : sole ? plates : things).filter(isCut).map(({ id }) => id)])]
         }
         plan.cast = gone.size ? { ...cast, hidden: [...cast.hidden, ...gone], ...(cast.lit && { lit: left(cast.lit) }), ...(cast.low && { low: left(cast.low) }) } : cast
         /** Where what the step is about stands on the screen, the camera gone on by `sway` (the engine's: degrees round, degrees up, nearer): [{ id, box, left, top, right, bottom }]. null: as the camera is this moment, on its way to it. */
         plan.stands = (sway, of = held.filter((id) => !gone.has(id))) => {
           const [round, lean, nearer] = sway ?? [0, 0, 0], now = sway ? null : hands?.now(), seen = now ?? { ...angle, ...shot, turn: angle.turn + round, tilt: Math.max(0, angle.tilt + lean) }
-          return of.map((id) => { const body = bodyOf(id); return { id, box: notes.boxes.get(id), ...boxAt(now ? seen : { ...seen, frame: placed(frame, { near: Math.exp(nearer) }, seen) }, screen, body) } })
+          return of.map((id) => { const body = bodyOf(id); return { id, box: notes.boxes.get(id), ...(gone.has(id) && { gone: true }), ...boxAt(now ? seen : { ...seen, frame: placed(frame, { near: Math.exp(nearer) }, seen) }, screen, body) } })
         }
         return { ...angle, ...(shot && { lens: shot.lens }), rise: 1, look: plan.look, shadow: plan.shadow, frame, ...(hands && lift.light && { light: lift.light }), ...(hands && plan.space && { space: plan.space }) }
       }
