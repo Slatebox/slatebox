@@ -38,8 +38,13 @@ export function mendRefs(raw, facts) {
 }
 
 const DRAWN_TO_SCALE = new Set(['bar', 'ring', 'segmented', 'funnel'])
-// the one number a text prints, or null where it prints none or more than one ("1 in 4", "2006 to 2018")
-const onlyNumber = (display) => ((String(display).match(/\d+(?:[.,]\d+)*/g) ?? []).length === 1 ? parseNumber(display) : null)
+// the one number a text prints, or null where it prints none or more than one ("1 in 4", "2006 to 2018"), or one that can be read two ways
+// ("1.234 km") or in a word not known here ("3 lakh")
+const ONE_NUMBER = /\d+(?:[.,]\d+|[ \u00a0\u202f'’]\d{3}(?!\d))*/g
+const TWO_WAYS = /(?<![\d.,])\d{1,3}\.\d{3}(?![.,]?\d)|\d\s*(?:lakh|crore|[万萬亿億만억조兆千百])/iu
+const onlyNumber = (display) => ((String(display).match(ONE_NUMBER) ?? []).length === 1 && !TWO_WAYS.test(display) ? parseNumber(display) : null)
+// a value that is the number read times ten thousand, a million...: the word that says so was not understood, and neither is sure
+const wordMissed = (value, shown) => { const tens = Math.log10(Math.abs(value / shown)); return Number.isFinite(tens) && tens > 1.99 && Math.abs(tens - Math.round(tens)) < 0.02 }
 /**
  * The facts of a plan as the page can print them. What is printed is what counts: a value beside it that says something else
  * ("37.4 billion tonnes", 37.4) is the one that is printed, and a bar whose fact has no value is as long as its number says. What was
@@ -54,7 +59,7 @@ export function mendFacts(content) {
     else if (computed) return given
     if (showsValue(fact) && (fact.value !== undefined || !scaled.has(fact.id))) return fact
     const { value: _said, ...rest } = fact, shown = onlyNumber(fact.display)
-    return shown === null ? rest : { ...rest, value: shown }
+    return shown === null || wordMissed(_said, shown) ? rest : { ...rest, value: shown }
   }) }
 }
 

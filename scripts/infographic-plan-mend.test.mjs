@@ -1,7 +1,7 @@
 // A plan is not lost for one id (server/infographics/plan-mend.mjs). The ids are real ones an agent wrote.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { checkContent, recompute } from '../web/app/imports/api/common/infographics/model.mjs'
+import { checkContent, recompute, parseNumber } from '../web/app/imports/api/common/infographics/model.mjs'
 import { mendFacts, mendRefs, plainPlan } from '../web/app/server/infographics/plan-mend.mjs'
 import { settlePlan } from '../web/app/server/infographics/pipeline.mjs'
 
@@ -92,4 +92,23 @@ test('the foot of a page never says that numbers without a source have one', () 
   assert.deepEqual(foot('Linked sources are printed below this poster.', sourced), { sources: true })
   assert.deepEqual(foot('Warming is measured against 1850.', sourced), { sources: true, note: 'Warming is measured against 1850.' })
   assert.deepEqual(foot('For internal use only', facts, 'global warming, and write "For internal use only" at the foot'), { sources: true, note: 'For internal use only' })
+})
+
+// What is printed and how long its bar is say the same, however the number is written: never the misread number in the place of the value.
+const barsOf = (rows) => settle(plan({ id: 'b', kind: 'bar', data: { items: rows.map((_, i) => item(`L${i}`, `f${i + 1}`)) } }), rows.map(([display, value], i) => ({ ...fact(`f${i + 1}`, display, `Fact ${i}`), ...(value !== undefined && { value }) })))
+for (const rows of [[['1.200.000', 1200000], ['950.000', 950000]], [['1.234 km', 1234], ['980 km', 980]], [['37,4 Milliarden Tonnen', 37.4e9], ['950 Millionen Tonnen', 950e6]], [['8.000 millones', 8e9], ['37,4 mil millones', 37.4e9]], [['37,4 milliards', 37.4e9], ['950 millions', 950e6]], [['1,5 bilhão', 1.5e9], ['300 milhões', 300e6]], [['12 000 km', 12000], ['980 km', 980]], [['$1.2 trillion', 1.2e12], ['$900 billion', 900e9]], [['3.7x', 3.7], ['1,5x', 1.5]], [['1,234 t', 1.234], ['2,5 t', 2.5]]])
+  test(`each bar is as long as its number says (${rows.map(([display]) => display).join(', ')})`, () => {
+    const { content, problems } = barsOf(rows)
+    assert.deepEqual(problems, [])
+    assert.deepEqual(content.facts.map(({ value }) => value), rows.map(([, value]) => value))
+  })
+test('a value and its number that are far apart by a word nobody here knows: no bar is drawn of either', () => {
+  for (const rows of [[['1.2万', 12000], ['980', 980]], [['1.2万', undefined], ['980', undefined]], [['12 lakh', 1200000], ['500,000', 500000]], [['1.234 km', undefined], ['980 km', undefined]]]) {
+    const { content, problems } = barsOf(rows)
+    assert.ok(problems.length && content.facts[0].value === undefined, rows[0][0])
+  }
+})
+
+test('a number is read as it is meant, in everyday English as in the other languages', () => {
+  for (const [display, value] of Object.entries({'62%':62,'$4.2M':4.2e6,'-23%':-23,'1,200':1200,'2.4':2.4,'1,55 °C':1.55,'0.20 m':0.2,'1.200.000':1.2e6,'1,234,567':1234567,'$1,200.50':1200.5,'1.200,50 €':1200.5,'420 ppm':420,'20 cm':20,'3 bn':3e9,'5k':5000,'5K':5000,'12 M€':12e6,'37.4 Gt':37.4,'3 in 4':3,'1 in 4':1,'2006 to 2018':2006,'24/7':24,'10 minutes':10,'8 months':8,'5 meals':5,'7 billion people':7e9,'3 breaks':3,'4 beds':4,'2 kilos':2,'6 kids':6,'100 m':100,'1,5 Mio.':1.5e6,'2 Mrd. €':2e9,'1 200 km':1200,'1’200 CHF':1200,'12 mil euros':12000,'0,5 %':0.5,'+12%':12,'€ 3,50':3.5,'5 millimeters':5,'40 mills':40,'3 millennia':3,'9 trillionths':9,'2 tons':2,'2 tn':2e12,'1 000 000':1e6,'15 Tsd.':15000,'99.9%':99.9,'2 x 4':2,'10,000 steps':10000,'150 minutes a week':150,'1.5 °C':1.5,'50 mb':50,'50 MB':50,'16 GB':16,'3 mg':3,'5 b':5e9})) assert.ok(Math.abs((parseNumber(display) ?? NaN) - value) < 1e-6, `${display}: ${parseNumber(display)}`)
 })

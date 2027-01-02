@@ -105,22 +105,33 @@ function readContent(content) {
 
 // ─── numbers and computed facts ──────────────────────────────────────
 
-const SCALE = { k: 1e3, K: 1e3, m: 1e6, M: 1e6, b: 1e9, B: 1e9, bn: 1e9, mn: 1e6, million: 1e6, billion: 1e9, thousand: 1e3 }
+const SCALE = { k: 1e3, m: 1e6, b: 1e9, bn: 1e9, mn: 1e6, million: 1e6, billion: 1e9, billions: 1e9, thousand: 1e3, tsd: 1e3, tausend: 1e3, mil: 1e3, mille: 1e3,
+  mio: 1e6, millions: 1e6, millionen: 1e6, millones: 1e6, 'millón': 1e6, 'milhão': 1e6, 'milhões': 1e6, mrd: 1e9, milliarde: 1e9, milliarden: 1e9, milliard: 1e9, milliards: 1e9, 'bilhão': 1e9, 'bilhões': 1e9,
+  tn: 1e12, trillion: 1e12, trillions: 1e12, billionen: 1e12, 'billón': 1e12, billones: 1e12, 'trilhão': 1e12, 'trilhões': 1e12 }
+// "1,200.5", "1.200.000", "1.200,5", "1 200" (fr), "1,55", "2.4", ".5"
+const DIGITS = "\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?(?![.,]?\\d)|\\d{1,3}(?:\\.\\d{3})+,\\d+|\\d{1,3}(?:\\.\\d{3}){2,}(?!\\d)|\\d{1,3}(?:[ \\u00a0\\u202f'’]\\d{3})+(?:[.,]\\d+)?(?!\\d)|\\d+,\\d{1,2}(?!,?\\d)|\\d+(?:\\.\\d+)?|\\.\\d+"
+const NUMBER = new RegExp(`(?:(-)\\s*(?:[$€£¥]\\s*)?)?(${DIGITS})(\\s*)(?:(mil (?:millones|milh[õo]es))(?![\\p{L}\\p{N}_])|(${Object.keys(SCALE).sort((a, b) => b.length - a.length).join('|')})(?![\\p{L}\\p{N}_]))?`, 'iu')
+// its decimals after the last point or comma, and what stands between thousands left out
+const plainDigits = (digits) => {
+  if (/^\d+,\d{1,2}$/.test(digits) || /\.\d{3}.*,\d+$|[ \u00a0\u202f'’]\d{3},\d+$/.test(digits)) return digits.replace(/[.\s'’]/g, '').replace(',', '.')
+  return digits.replace(/^\d{1,3}(?:\.\d{3}){2,}$/, (all) => all.replace(/\./g, '')).replace(/[,\s'’]/g, '')
+}
 
 const DISPLAY_MAX = 80
 
 /**
  * The number a display string shows ("62%" → 62, "$4.2M" → 4200000, "-23%" → -23, "1,200" →
- * 1200, "2.4" → 2.4, "1,55 °C" → 1.55, "0.20 m" → 0.2), or null. Only reads; the display itself is never rewritten. A display is at most 80 letters
+ * 1200, "2.4" → 2.4, "1,55 °C" → 1.55, "0.20 m" → 0.2, "1.200.000" → 1200000, "37,4 Milliarden" → 37.4e9), or null. Only reads; the display itself is never rewritten. A display is at most 80 letters
  * (schema.mjs), so only the first 80 are read: the pattern's time grows far faster than the text.
  */
 export function parseNumber(display) {
   const text = String(display ?? '').slice(0, DISPLAY_MAX).replace(/[−–]/g, '-')
-  const m = /(?:(-)\s*(?:[$€£¥]\s*)?)?(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+,\d{1,2}(?!\d)|\d+(?:\.\d+)?|\.\d+)(\s*)(bn|mn|million|billion|thousand|[kKmMbB])?\b/.exec(text)
+  const m = NUMBER.exec(text)
   if (!m) return null
-  let value = Number(m[2].replace(/,(?=\d{1,2}$)/, '.').replace(/,/g, ''))
+  let value = Number(plainDigits(m[2]))
   // ("0.20 m" is a length, "$4.2 m" is money)
-  if (m[4] && !(m[4] === 'm' && m[3] && !/[$€£¥]/.test(text))) value *= SCALE[m[4]] ?? 1
+  if (m[4]) value *= 1e9
+  else if (m[5] && !(m[5] === 'm' && m[3] && !/[$€£¥]/.test(text))) value *= SCALE[m[5].toLowerCase()]
   return m[1] ? -value : value
 }
 
@@ -250,7 +261,14 @@ export function checkContent(content) {
 /** Whether what a fact prints is its value (or it prints no number, or has no value). */
 export function showsValue({ display, value }) {
   const shown = Number.isFinite(value) ? parseNumber(display) : null
-  return shown == null || closeEnough(shown, value, display)
+  return shown == null || closeEnough(shown, value, display) || otherReading(display, shown, value) !== 1
+}
+
+/** "1.234 km" is 1,234 in one language and 1.234 in another, and so is "1,234 t": how many times the number read the value is, where that is why they differ. Else 1. */
+function otherReading(display, shown, value) {
+  const way = /(?<![\d.,])\d{1,3}([.,])\d{3}(?![.,]?\d)/.exec(String(display))?.[1]
+  const times = way === '.' ? 1000 : way === ',' ? 0.001 : 1
+  return shown && Math.abs(shown * times - value) <= Math.abs(value) * 1e-9 ? times : 1
 }
 
 /** A display's number may be rounded or scaled (12% of a 0.12 share; 4.2M of 4,213,000). */
@@ -571,13 +589,13 @@ export function recompute(content) {
       if (fact.status !== 'computed') continue
       const result = computeFact(fact, facts)
       if (result.error || Math.abs(result.value - (fact.value ?? NaN)) <= roundingOf(fact.value ?? 0) + 1e-9) continue
-      const written = /\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+,\d{1,2}(?!\d)|\d+(?:\.\d+)?/.exec(String(fact.display))
-      const comma = /,\d{1,2}$/.test(written?.[0] ?? ''), plain = written?.[0].replace(comma ? ',' : /,/g, comma ? '.' : '')
+      const written = new RegExp(DIGITS).exec(String(fact.display)), plain = written && plainDigits(written[0])
+      const comma = Boolean(plain?.includes('.')) && /,\d+$/.test(written[0])
       const digits = (plain?.split('.')[1] || '').length
       // "$11k" is 11 written for 11,000: the new number is written at the same scale.
       const raw = written ? Number(plain) : null
       const parsed = parseNumber(fact.display)
-      const scale = raw && parsed ? Math.abs(parsed / raw) : 1
+      const scale = raw && parsed ? Math.abs(parsed / raw) * otherReading(fact.display, parsed, fact.value) : 1
       const shown = (Math.abs(result.value) / scale).toFixed(digits).replace('.', comma ? ',' : '.')
       fact.value = result.value
       fact.display = written ? String(fact.display).replace(written[0], shown).replace(/-(?=[$€£¥]?\s*\d)/, result.value < 0 ? '-' : '') : String(result.value)
