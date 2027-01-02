@@ -2,7 +2,7 @@
  * What a person sees first. The page of readable sections comes before the agent's own poster, which is one more look; the
  * picture at its head is of the topic, or there is none; and no sentence on it speaks of the drawing. No Meteor here.
  */
-import { autoHero, sectionsOf } from '../../imports/api/common/infographics/compile.mjs'
+import { autoHero, conceptOf, sectionsOf } from '../../imports/api/common/infographics/compile.mjs'
 import { factMap } from '../../imports/api/common/infographics/model.mjs'
 import { illustratedPlan } from '../../imports/api/common/infographics/plate.mjs'
 
@@ -44,11 +44,13 @@ export function withScene(content, topic) {
   const scene = (asked.length <= 200 ? sceneOf(asked) : null) ?? sceneOf(content.title) ?? NO_SCENE
   const hero = content.sections.find(({ kind }) => kind === 'hero')
   if (hero) return hero.data?.svg || hero.data?.mode === 'raster' ? content : { ...content, sections: content.sections.map((one) => (one === hero ? { ...one, data: { ...one.data, sceneId: scene } } : one)) }
-  // the page would be given one by its title: only where that one does not fit is it told so
-  const own = autoHero(content, new Set(content.sections.map(({ id }) => id)))
-  if (!own || own.data.sceneId === scene) return content
+  // (steps that are drawn are the picture themselves)
+  if (content.sections.some(({ kind, data }) => kind === 'process' && data?.steps?.some((step) => step?.svg))) return content
+  // the page would be given one by its title: only where that one does not fit, or there is none, is it told so
+  const ids = new Set(content.sections.map(({ id }) => id)), own = autoHero(content, ids)
+  if ((own?.data.sceneId ?? NO_SCENE) === scene) return content
   const [title, ...rest] = content.sections
-  const { auto: _auto, ...section } = own, chosen = { ...section, data: { ...section.data, sceneId: scene } }
+  const chosen = { id: ids.has('hero') ? 'auto-hero' : 'hero', kind: 'hero', data: { mode: 'vector', concept: conceptOf(content).slice(0, 200) || 'The topic', sceneId: scene } }
   return { ...content, sections: title?.kind === 'title' ? [title, chosen, ...rest] : [chosen, ...content.sections] }
 }
 
@@ -76,6 +78,11 @@ export function withoutPosterWords(content, topic) {
   const { title, sections, variants, facts, ...rest } = content
   return { title, ...read(rest), sections: sections.map((one) => (one.kind === 'hero' ? one : read(one))), variants, facts }
 }
+
+// (an infographic is no drawing by its name, and "draw me an infographic" asks for a page)
+const ASKS_DRAWING = /(?<!\p{L})(?:posters?|pósters?|pôster(?:es)?|plakate?|affiches?|cartel(?:es)?|cartaz(?:es)?|diagram(?:as?|ms?|mes?)?|drawings?|illustrat(?:ed?|ions?|ionen)|ilustra\p{L}+|illustr(?:ée?s?|er|iert\p{L}*)|zeichnung(?:en)?|dibujos?|desenhos?|dessins?)(?!\p{L})/iu
+/** Whether the person asked for a drawing of its own in words; for "an infographic about coffee" nobody draws one. */
+export const asksDrawing = (words) => ASKS_DRAWING.test(String(words ?? '').normalize('NFC'))
 
 const CLEAN = ['bands', 'grid']
 /** The looks in the order a person meets them: two pages of sections, then the agent's poster where it made one that can be drawn. */

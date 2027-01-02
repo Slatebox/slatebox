@@ -30,7 +30,7 @@ import { HERO_WORDS, heroAllowed, heroNotesOn, heroOperations, heroPrompt, heroO
 import { boxOf } from './hero-place.mjs'
 import { fitOperations, leftOutWords, PLAN_OPERATIONS } from './fit.mjs'
 import { PLAN_REFUSALS } from './refusals.mjs'
-import { posterLast, withoutPosterWords, withScene } from './first-look.mjs'
+import { asksDrawing, posterLast, withoutPosterWords, withScene } from './first-look.mjs'
 import { mendFacts, mendFoot, mendRefs, plainPlan } from './plan-mend.mjs'
 
 /** A refusal the actions turn into an API problem: status, code and a plain sentence. */
@@ -151,7 +151,7 @@ export function planAdvice(content, { topic = '', facts = [], small = false } = 
   // a comparison cell that only repeats a header says nothing (edges B26: phase names in every cell on thin input)
   const echoes = headerCells(content)
   if (echoes.length) advice.push(`${echoes.length} comparison ${echoes.length === 1 ? 'cell only repeats' : 'cells only repeat'} a row or column name (${echoes.slice(0, 3).map((c) => `${c.row} / ${c.column}: "${c.text}"`).join(', ')}): put in each cell what its fact says about that column for that row, or leave the row out.`)
-  // a plan asked for short, without a drawing (smallPlan), is not told to add one
+  // a plan asked for without a drawing was told so at the start (smallPlan, PAGE_PLAN): nobody waits for a second one
   if (!small && !sections.some(s => s?.data?.pieces) && data.length < 2 && (facts || []).length >= 4)
     advice.push('The page shows one data section. Add another that shows more of the facts, or a complementary chart if they need a scale.')
   return advice
@@ -204,7 +204,14 @@ export const INCOMPLETE_MESSAGE = PLAN_REFUSALS.plan_incomplete
 // What a plan with little room for its answer is told (budget.mjs plan: small), after the facts.
 export const SMALL_PLAN = 'Keep this plan short: at most 5 sections, short notes, and no artwork (leave out pieces and labels).'
 /** The plan's request, asked for short. */
-export const smallPlan = (request) => ({ ...request, prompts: request.prompts.map((turn, i) => (i ? turn : { ...turn, content: [...turn.content, { type: 'text', text: SMALL_PLAN }] })) })
+export const smallPlan = (request) => withWords(request, SMALL_PLAN)
+
+// A drawing is most of a plan's length, and it is not what a person sees first (first-look.mjs): it is asked for where somebody
+// asks for one in words.
+export const PAGE_PLAN = 'Make this a page of sections and no poster: leave pieces, labels, paper and svg out of every section. Show the facts in two to four sections of different kinds, each number once, with a chart where numbers compare. Never mention a poster or a drawing.'
+const withWords = (request, text) => ({ ...request, prompts: request.prompts.map((turn, i) => (i ? turn : { ...turn, content: [...turn.content, { type: 'text', text }] })) })
+/** The plan's request without a drawing. */
+export const pagePlan = (request) => withWords(request, PAGE_PLAN)
 
 // The repair of a plan whose own answer does not fit beside it: the answer goes back without its drawing.
 const hasDrawing = (args) => (args?.sections || []).some((s) => s?.data?.pieces)
@@ -247,10 +254,11 @@ async function askPlan(deps, principal, request) {
  */
 async function planContent(deps, principal, { brief, facts: sheet, config, budget }) {
   // inside a budget, the plan reads as many of the facts, in order, as what is left covers (budget.mjs plan)
-  const build = (some, { small = false } = {}) => (small ? smallPlan : (r) => r)(planRequest({ brief, facts: some, config }))
+  const drawing = asksDrawing(brief)
+  const build = (some, { small = false } = {}) => (small ? smallPlan : drawing ? (r) => r : pagePlan)(planRequest({ brief, facts: some, config }))
   const planned = budget ? await budget.plan(build, sheet) || overBudget(budget) : { request: build(sheet), facts: sheet }
   const { request, facts, small = false } = planned
-  const options = { topic: brief, checkContent: deps.checkContent, maxSections: config.maxSections, small }
+  const options = { topic: brief, checkContent: deps.checkContent, maxSections: config.maxSections, small: small || !drawing }
   let { args, cut } = await askPlan(deps, principal, request)
   let settled = settlePlan(args, facts, options)
   const problems = cut ? [CUT_OFF_PROBLEM] : [...settled.problems, ...settled.advice]

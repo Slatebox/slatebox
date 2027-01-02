@@ -1,11 +1,11 @@
 // What a person sees first: a page of readable sections, with a picture of its topic or none, and no word about a drawing.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { compileVariants } from '../web/app/imports/api/common/infographics/compile.mjs'
+import { compile, compileVariants } from '../web/app/imports/api/common/infographics/compile.mjs'
 import { checkContent } from '../web/app/imports/api/common/infographics/model.mjs'
 import { factsRequest, TOPIC_ONLY } from '../web/app/server/infographics/facts.mjs'
-import { settlePlan } from '../web/app/server/infographics/pipeline.mjs'
-import { NO_SCENE, sceneOf } from '../web/app/server/infographics/first-look.mjs'
+import { PAGE_PLAN, planInfographic, settlePlan } from '../web/app/server/infographics/pipeline.mjs'
+import { asksDrawing, NO_SCENE, sceneOf } from '../web/app/server/infographics/first-look.mjs'
 
 const facts = [
   { id: 'f1', text: 'Warming since 1850', display: '1.1 °C', value: 1.1, unit: '°C', source: { kind: 'none' }, status: 'unsourced' },
@@ -99,4 +99,38 @@ test('asked with a topic and nothing to read, the agent is told to give the numb
   assert.equal(words([]), false)
   assert.match(TOPIC_ONLY, /source none/)
   assert.match(TOPIC_ONLY, /Never a number about their own team/)
+})
+
+test('a page whose title names no scene has the one of the topic', () => {
+  const { content } = settled(plan({ title: 'Running hotter', hero: null }))
+  assert.equal(hero(content).data.sceneId, 'water-weather')
+  assert.match(JSON.stringify(drawn(content)[0].operations), /Water and weather/)
+})
+
+test('a drawing is asked for where the person asks for one in words, and nowhere else', async () => {
+  for (const words of ['global warming infographic', 'Make an infographic', 'draw me an infographic about coffee', 'Mach eine Infografik über Kaffee', 'Haz una infografía sobre el café', 'postal codes infographic']) assert.equal(asksDrawing(words), false, words)
+  for (const words of ['a poster about coffee', 'an illustrated infographic about coffee', 'infographic with a drawing of the heart', 'una infografía con un dibujo', 'eine Infografik mit Zeichnung', 'ein Plakat über Kaffee', 'a diagram of the water cycle']) assert.equal(asksDrawing(words), true, words)
+})
+
+test('the one plan for a topic says no drawing, and the one for a poster does not', async () => {
+  const asked = async (brief, given) => {
+    const plans = [], sheet = { facts: facts.map(({ id, text, display, value, unit }) => ({ id, text, display, value, ...(unit && { unit }), source: 'none' })) }
+    const ask = async (_who, request) => {
+      if (request.function_call.name === 'record_facts') return { json: sheet }
+      plans.push(JSON.stringify(request.prompts))
+      return { json: given }
+    }
+    const made = await planInfographic({ principal: { userId: 'u1' }, deps: { ask, checkContent, compile, compileVariants } }, { brief })
+    return { plans, made }
+  }
+  const page = plan({ hero: null })
+  const short = await asked('infographic about global warming', page)
+  assert.equal(short.plans.length, 1)
+  assert.ok(short.plans[0].includes(PAGE_PLAN))
+  assert.equal(short.made.variants.length, 3)
+  assert.equal(new Set(short.made.variants.map(({ styleId, layout }) => `${styleId} ${layout}`)).size, 3)
+  const poster = await asked('a poster about global warming', plan())
+  assert.equal(poster.plans.length, 1)
+  assert.ok(!poster.plans[0].includes(PAGE_PLAN))
+  assert.deepEqual(poster.made.variants.map(({ previewOps }) => isPoster({ operations: previewOps })), [false, false, true])
 })
