@@ -13,7 +13,7 @@ export function langOf(text) {
   if (other && !LANGS.includes(other)) return null
   // (an address is no word of any language: "info@studio.com" is not the Portuguese "com")
   // (nor is the "Make a business card: " the page puts before "Visitenkarte" theirs: make/message.mjs)
-  const all = plain(String(text ?? '').replace(OURS, '').replace(/\S*[@.](?=[\p{L}\d])\S*/gu, ' ')).match(/\p{L}+/gu) ?? [], count = (lang) => { const list = new Set(LANG_WORDS[lang].split(' ').map(plain)); return all.filter((word) => list.has(word)).length }
+  const all = plain(String(text ?? '').replace(OURS, '').replace(/(?<!\S)\S*[@.](?=[\p{L}\d])\S*/gu, ' ')).match(/\p{L}+/gu) ?? [], count = (lang) => { const list = new Set(LANG_WORDS[lang].split(' ').map(plain)); return all.filter((word) => list.has(word)).length }
   const best = LANGS.map((lang) => [lang, count(lang) + (lang === other ? 3 : 0)]).sort((a, b) => b[1] - a[1])[0]
   return best[1] > 0 ? best[0] : 'en'
 }
