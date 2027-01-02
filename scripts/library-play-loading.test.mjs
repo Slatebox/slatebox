@@ -127,7 +127,7 @@ test('/library/<slug>/play: the mark from the first paint while the item is read
   await act(async () => { read.settle({ item: { kind: 'course', slug: 'gpt-from-scratch' } }) })
   for (let i = 0; i < 20 && !host.querySelector('[data-course-stub]'); i += 1) await flush()
   assert.ok(host.querySelector('[data-course-stub]'), 'the course player took over (it keeps the mark up until its first stop is drawn)')
-  assert.equal(loaderIn(host), null, 'the page\'s own mark is gone once its player is in')
+  none(loaderIn(host), 'the page\'s own mark is gone once its player is in')
   await done()
   // the players' chunks are fetched with the read, not after it
   const page = source('pages/LibraryPlay.jsx')
@@ -207,7 +207,7 @@ test('the live slate (item page, full view): the mark while it draws, gone once 
   await act(async () => { drawn.settle() })
   for (let i = 0; i < 20 && box.getAttribute('data-state') !== 'ready'; i += 1) await flush()
   assert.equal(box.getAttribute('data-state'), 'ready')
-  assert.equal(loaderIn(host), null, 'gone once drawn')
+  none(loaderIn(host), 'gone once drawn')
   await done()
 })
 

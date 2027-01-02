@@ -1,6 +1,7 @@
 import './pay-sheet-render-hooks.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { none } from './dom-assert.mjs'
 import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
 import 'slateboxjs/workshops/behaviour'
@@ -103,7 +104,7 @@ for (const foot of [true, false]) test(`why it is right${foot ? ', in a course' 
     for (const n of [1, 2, 3]) {
       await at.answer(wrongAnswer(c))
       assert.equal(at.taking().attempt.correct, false, `${c.id}: wrong, try ${n}`)
-      assert.equal(q('[data-check-again]'), null, `${c.id}: a move answers it again, no Try again`)
+      none(q('[data-check-again]'), `${c.id}: a move answers it again, no Try again`)
       assert.equal(reasonShown(), n < 3 ? null : words, `${c.id}: wrong try ${n}`)
     }
     await at.answer(rightAnswer(c.model, c.keys))
@@ -158,7 +159,7 @@ test('an estimate with its truth on the board is answered once, and says so in s
   const at = await strip(c)
   await at.answer(wrongAnswer(c))
   assert.equal(at.taking().once, true)
-  assert.equal(q('[data-check-again]'), null)
+  none(q('[data-check-again]'))
   assert.match(q('[data-check-wrong-said]').textContent, /^Answered: here’s the truth\.$/)
   assert.equal(await at.answer(rightAnswer(c.model, c.keys)), false, 'a second guess is refused')
   assert.equal(at.sent.length, 1)
@@ -187,7 +188,7 @@ test('answered by keys: a marker is moved on a slider that says where it is, a c
   for (const [c, chip, place, other] of [[line, '[data-round2-key-chip]', '[data-round2-key-slider]', '[data-check-key-chip]'], [columns, '[data-check-key-chip]', '[data-check-key-lane]', '[data-round2-key-chip]']]) {
     const at = await strip(c)
     assert.ok(q(chip), `${c.id}: its own row`)
-    assert.equal(q(other), null)
+    none(q(other))
     q(chip).focus()
     await rest()
     await press('Enter')

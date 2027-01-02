@@ -3,6 +3,7 @@
 import './pay-sheet-render-hooks.mjs'
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
+import { none } from './dom-assert.mjs'
 import { createRequire, registerHooks } from 'node:module'
 import { growthSummary } from '../web/app/server/growth/funnel-core.mjs'
 import campaignActivity from '../web/app/server/growth/campaigns.mjs'
@@ -115,7 +116,7 @@ test('compare a small campaign, keep the source and metric on range changes, and
   await reply(3, older)
   assert.match(text(), /fb-old-server/)
   assert.ok($('[data-growth-card="Campaigns"] table'))
-  assert.equal($('[data-campaign-results]'), null)
+  none($('[data-campaign-results]'))
   await click('Refresh')
   owner = 'different-operator'
   await reply(4, report(26, 'fb-wrong-user'))
@@ -152,7 +153,7 @@ test('ten campaigns, then all of them: the ten are the most opened, and every co
   await reply(requests.length - 1, made(10))
   await select('Compare campaigns by', 'Signups')
   assert.deepEqual(shown(), lines(0, 9))
-  assert.equal(button('Show all 10'), undefined, 'ten need no button')
+  none(button('Show all 10'), 'ten need no button')
 
   await click('Refresh')
   await reply(requests.length - 1, made(31))
@@ -191,5 +192,5 @@ test('ten campaigns, then all of them: the ten are the most opened, and every co
   await click('Refresh')
   await reply(requests.length - 1, older)
   assert.match(text(), /Showing the 10 most opened campaigns of 31\./)
-  assert.equal(button('Show all 10'), undefined)
+  none(button('Show all 10'))
 })

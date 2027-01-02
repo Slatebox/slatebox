@@ -3,7 +3,7 @@
 import './pay-sheet-render-hooks.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { absent } from './dom-assert.mjs'
+import { absent, none } from './dom-assert.mjs'
 import { createRequire, registerHooks } from 'node:module'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -285,7 +285,7 @@ for (const [where, View, given] of panels) {
     answers['canvasConversation.preview'] = speaks('OK, still on the page: “555-0133”.')
     await act(async () => { button('Leave it on').click() })
     await settle(() => /still on the page/.test(words()))
-    assert.deepEqual(revised.at(-1), ['Leave it on: “555-0133”', 'first']); assert.equal(button('Take it off'), undefined, 'answered')
+    assert.deepEqual(revised.at(-1), ['Leave it on: “555-0133”', 'first']); none(button('Take it off'), 'answered')
     answers['canvasConversation.preview'] = speaks(`It is blue now. ${ask}`)
     await say('is it blue?')
     await settle(() => button('Take it off'))
@@ -461,7 +461,7 @@ for (const [where, View, given] of panels) {
     await settle(() => named('canvasConversation.keep').length === 1 && !button('Keep changes'))
     await at.reload(async () => 'here')
     await act(async () => { await new Promise((resolve) => { setTimeout(resolve, 60) }) })
-    assert.equal(button('Keep changes'), undefined, 'and once kept it waits no more')
+    none(button('Keep changes'), 'and once kept it waits no more')
   })
 
   test(`${where}: signing out with a change that waits leaves none of it in the tab, whatever is drawn again meanwhile`, async (t) => {
@@ -526,7 +526,7 @@ for (const [where, View, given] of panels) {
     await settle(() => !button('Keep changes') && button('Bring it back'))
     if (back) await say(back); else await press('Bring it back')
     await settle(() => button('Keep changes'))
-    assert.equal(button('Bring it back'), undefined)
+    none(button('Bring it back'))
     assert.equal(document.querySelectorAll('[data-preview-card]').length, 1)
     await say('keep it')
     await settle(() => named('canvasConversation.keep').length === 1)

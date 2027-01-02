@@ -2,6 +2,7 @@
 // a slate with boards, with the server's answers stood in for (first-drawing.test.mjs has the server's half).
 import './pay-sheet-render-hooks.mjs'
 import assert from 'node:assert/strict'
+import { none } from './dom-assert.mjs'
 import test from 'node:test'
 import { createRequire, registerHooks } from 'node:module'
 import { existsSync, readFileSync, statSync } from 'node:fs'
@@ -651,7 +652,7 @@ for (const [how, end] of [['waits', () => ({ waits: {} })], ['is refused', () =>
     await at.hears()
     await settle(() => button('Keep changes'))
     saidOnce()
-    assert.equal(button(LANDED_WORDS.undo), undefined)
+    none(button(LANDED_WORDS.undo))
     assert.equal(named('nativeCanvas.preview').length, 1, 'made once')
     assert.equal(at.recorded.length, 0)
     await later(4300)

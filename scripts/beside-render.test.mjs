@@ -158,7 +158,7 @@ test('a part that loads later: named, asked for again when the connection comes 
   assert.ok(button(floats, 'Close'))
   assert.equal(stands.parentElement.tagName, 'SECTION')
   assert.match(stands.textContent, /^Slate style did not load\./)
-  assert.equal(button(stands, 'Close'), undefined)
+  none(button(stands, 'Close'))
   assert.equal(page.at.querySelectorAll('[data-part-stopped]').length, 2)
   assert.equal(page.noted.length, 3)
   online = true

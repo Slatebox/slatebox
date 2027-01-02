@@ -5,7 +5,7 @@
 import './pay-sheet-render-hooks.mjs'
 import assert from 'node:assert/strict'
 import test, { after } from 'node:test'
-import { same } from './dom-assert.mjs'
+import { none, same } from './dom-assert.mjs'
 import { createRequire, registerHooks } from 'node:module'
 import { pathToFileURL } from 'node:url'
 
@@ -473,7 +473,7 @@ test('a picture moved out of the middle goes back with one press, and nothing el
     assert.equal(center?.textContent, 'Center')
     await click(center); await wait(20)
     assert.deepEqual(log.steps[1].lift, { move: 'rise', turn: 20, tilt: 40, near: 1.5, set: true })
-    assert.equal(find('[data-scene-center]'), null, 'in the middle there is nothing to put back')
+    none(find('[data-scene-center]'), 'in the middle there is nothing to put back')
     await act(async () => { log.edits.undo() }); await wait(20)
     assert.deepEqual([log.steps[1].lift.x, log.steps[1].lift.y], [0.4, -0.2])
   } finally { await done() }

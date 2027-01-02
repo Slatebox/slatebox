@@ -2,6 +2,7 @@
 // to sign in, a Keep that can never work. The real panels under jsdom (as drawing-keep-render.test.mjs); the server is a stand-in.
 import './pay-sheet-render-hooks.mjs'
 import assert from 'node:assert/strict'
+import { none } from './dom-assert.mjs'
 import test from 'node:test'
 import { createRequire, registerHooks } from 'node:module'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
@@ -115,7 +116,7 @@ for (const [where, View, given] of panels) {
     assert.equal(asked()[0][2], FLYER)
     assert.equal(asked()[0][5]?.choose, true, 'there may be some to choose from')
     assert.deepEqual(asked()[0][6], { teamId: 'team-of-ada' }, 'the team the page shows goes with it')
-    assert.equal(button('Keep changes'), undefined)
+    none(button('Keep changes'))
     await settle(() => !box().disabled)
     assert.equal(box().value, FLYER, 'their words are back in the box')
     assert.ok(button('Try again'))
@@ -139,7 +140,7 @@ for (const [where, View, given] of panels) {
     await settle(() => button('Keep changes'))
     await press(button('Keep changes'))
     await settle(() => document.body.textContent.includes(KEEP_WHY.stale) && !box().disabled)
-    assert.equal(button('Keep changes'), undefined)
+    none(button('Keep changes'))
     assert.match(document.querySelector('[data-told]').textContent, /^Your slate changed after this preview/, 'read aloud too, and no longer that it can be kept')
     const asked = calls.filter(([name]) => name === 'canvasConversation.preview').length
     await press(button('Make it again'))

@@ -4,6 +4,7 @@
 import './pay-sheet-render-hooks.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { none } from './dom-assert.mjs'
 import { createRequire, registerHooks } from 'node:module'
 import { pathToFileURL } from 'node:url'
 
@@ -165,7 +166,7 @@ test('/new: a file let go anywhere on the page is taken, and never opened by the
   await act(async () => { page.find('h1').dispatchEvent(drop) })
   await tick()
   assert.equal(drop.defaultPrevented, true)
-  assert.equal(page.find('[data-drop-here]'), null)
+  none(page.find('[data-drop-here]'))
   assert.equal(page.find('[data-attached]').dataset.attached, 'ready')
   // on the box itself it is taken once
   await act(async () => { page.find('textarea').dispatchEvent(event('drop')) })

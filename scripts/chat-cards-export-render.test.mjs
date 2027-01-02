@@ -8,6 +8,7 @@
 import './pay-sheet-render-hooks.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { none } from './dom-assert.mjs'
 import { readFileSync } from 'node:fs'
 import { createRequire, registerHooks } from 'node:module'
 import { existsSync, statSync } from 'node:fs'
@@ -195,7 +196,7 @@ test('"export to Canva" when Canva is not connected: the Connect card, which onl
   assert.deepEqual(calls.map((c) => c.name), ['places.saveTo', 'integrations.connectLink'])
   assert.deepEqual(calls[1].args, { cardId: 'canva', shareId: 'shareX' })
   assert.match(chat.host.textContent, /Connect Canva/)
-  assert.equal(chat.q('[data-place-approve]'), null, 'nothing to send before it is connected')
+  none(chat.q('[data-place-approve]'), 'nothing to send before it is connected')
   await chat.done()
 })
 
@@ -305,7 +306,7 @@ test('"a PowerPoint I can edit": the same card on Editable notes; Download calls
   assert.deepEqual(calls.map((c) => [c.name, c.args]), [['slates.editablePowerPoint', { shareId: 'shareX' }]])
   assert.deepEqual([...chat.q('[data-download-notes]').children].map((el) => el.textContent), ['Lines are not attached to their notes.', 'Fonts you don\'t have are swapped.', 'One picture was left out.'])
   await click(chat.q('[data-download-kind="plain"]'))
-  assert.equal(chat.q('[data-download-notes]'), null)
+  none(chat.q('[data-download-notes]'))
   calls.length = 0
   await click(chat.q('[data-download-go]'))
   assert.deepEqual(calls.map((c) => c.name), ['exports.presentation'])
@@ -321,13 +322,13 @@ test('an SVG for design tools: the card says which file has the photos inside; w
     given.wait.signal.addEventListener('abort', () => no(Object.assign(new Error('canceled'), { canceled: true })))
   })
   await click(chat.q('[data-download-go]'))
-  assert.equal(chat.q('[data-photos-cancel]'), null, 'nothing to say while they come quickly')
+  none(chat.q('[data-photos-cancel]'), 'nothing to say while they come quickly')
   await act(async () => how.wait.onWait({ got: 2, of: 9 }))
   assert.equal(chat.q('[data-photos-coming] [role="status"]').textContent, 'Still fetching photos: 2 of 9.')
   await click(chat.q('[data-photos-cancel]'))
   assert.equal(chat.q('[data-download-said]').textContent, 'Canceled.')
-  assert.equal(chat.q('[data-photos-coming]'), null)
-  assert.equal(chat.q('[role="alert"]'), null, 'not an error')
+  none(chat.q('[data-photos-coming]'))
+  none(chat.q('[role="alert"]'), 'not an error')
   assert.equal(chat.q('[data-download-go]').disabled, false)
   const { SVG_ITEMS } = await import('../web/app/imports/ui/components/slate/ExportCards.jsx')
   assert.deepEqual([SVG_ITEMS.web.secondary, SVG_ITEMS.design.secondary], ['Fonts are in the file, photos are links', 'Photos are in the file. The one to open in other tools'], 'as Export says it')
@@ -347,7 +348,7 @@ test('"SVG for Figma" shows For design tools with Copy for design tools; a PNG h
   assert.equal(svg.q('[data-download-kind="editable"]').getAttribute('aria-pressed'), 'true')
   assert.equal(svg.q('[data-download-copy-design]').textContent, 'Copy for design tools')
   await click(svg.q('[data-download-kind="plain"]'))
-  assert.equal(svg.q('[data-download-copy-design]'), null)
+  none(svg.q('[data-download-copy-design]'))
   await svg.done()
   const png = await mount(card('export the selected notes as a PNG with a clear background'))
   assert.deepEqual([...png.host.querySelectorAll('[data-download-png]')].map((el) => [el.getAttribute('data-download-png'), el.checked]), [['clear', true], ['selected', true]])
@@ -358,7 +359,7 @@ test('"SVG for Figma" shows For design tools with Copy for design tools; a PNG h
   const fixed = await mount(card('give me an editable pdf'))
   assert.match(fixed.q('[data-download-unmet]').textContent, /^A PDF cannot be edited\. For a file you can edit, pick PowerPoint/)
   await click(fixed.q('[data-download-format="pptx"]'))
-  assert.equal(fixed.q('[data-download-unmet]'), null)
+  none(fixed.q('[data-download-unmet]'))
   assert.equal(fixed.q('[data-download-kind="editable"]').getAttribute('aria-pressed'), 'true', 'what was asked for is chosen there')
   await fixed.done()
   const some = await mount(card('export the selection as a pdf'))
@@ -380,11 +381,11 @@ test('a guest is asked to save their work for a file the server makes; once they
       answers = { 'exports.slate': refuse }
       calls.length = 0
       const chat = await mount(card(`download as ${format}`))
-      assert.equal(chat.q('[data-guest-save]'), null)
+      none(chat.q('[data-guest-save]'))
       await click(chat.q('[data-download-go]'))
       assert.deepEqual(calls.map((c) => c.name), ['exports.slate'])
       assert.match(chat.q('[data-guest-save]').textContent, /^Save your work to download this\. Your slate comes with you\.Save your work$/)
-      assert.equal(chat.q('[role="alert"]'), null, 'no refusal in red beside it')
+      none(chat.q('[role="alert"]'), 'no refusal in red beside it')
       await click(chat.q('[data-guest-save-action]'))
       const asked = getDefaultStore().get(registrationDetails)
       assert.deepEqual([asked.registrationOpen, asked.returnAfterSave], [true, true])
@@ -393,14 +394,14 @@ test('a guest is asked to save their work for a file the server makes; once they
       assert.equal(calls.length, 1, 'still a guest: nothing runs')
       await saves(false)
       assert.deepEqual(calls.map((c) => c.args.format), [format, format], 'saved: the same file, once')
-      assert.equal(chat.q('[data-guest-save]'), null)
+      none(chat.q('[data-guest-save]'))
       assert.match(chat.q('[data-download-done]').textContent, new RegExp(`^Downloaded q1\\.${format}\\.`))
       // a different file starts over
       answers = { 'exports.slate': refuse }
       await click(chat.q('[data-download-go]'))
       assert.ok(chat.q('[data-guest-save]'))
       await click(chat.q('[data-download-format="pdf"]'))
-      assert.equal(chat.q('[data-guest-save]'), null)
+      none(chat.q('[data-guest-save]'))
       await chat.done()
       await saves(true)
     }
@@ -418,7 +419,7 @@ test('a guest is asked to save their work for a file the server makes; once they
       calls.length = 0
       await saves(false)
       assert.equal(calls.length, again ? 1 : 0, again ? 'asked again: it runs' : 'they went on as a guest: nothing runs')
-      assert.equal(wentOn.q('[data-guest-save]'), null, 'the card is ready for a press')
+      none(wentOn.q('[data-guest-save]'), 'the card is ready for a press')
       await dialog({ registrationOpen: false })
       await saves(true)
     }

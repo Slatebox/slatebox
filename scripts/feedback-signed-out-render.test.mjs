@@ -6,6 +6,7 @@
 import './pay-sheet-render-hooks.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { none } from './dom-assert.mjs'
 import { existsSync, statSync } from 'node:fs'
 import { createRequire, registerHooks } from 'node:module'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -75,7 +76,7 @@ async function signedOut(t, given = CLOUD) {
   await act(async () => { root.render(h(Provider, { store: createStore() }, h(FeedbackButton), h(FeedbackDialog))) })
   const button = $('[data-feedback-button]')
   assert.equal(button.tagName, 'BUTTON', 'a button, not a link off the page')
-  assert.equal($('[data-feedback-dialog]'), null)
+  none($('[data-feedback-dialog]'))
   await click(button)
   assert.ok($('[data-feedback-dialog]'), 'the dialog opens')
 }
@@ -148,7 +149,7 @@ test('a double click sends once, as one guest', async (t) => {
 test('a server that takes no guests says so and links the contact form: no form that could only fail', async (t) => {
   await signedOut(t, { ...CLOUD, cloud: false, guests: false })
   assert.equal($('[data-feedback-no-guests]').textContent, FEEDBACK_NO_GUESTS.text)
-  assert.equal($('[data-feedback-text]'), null)
+  none($('[data-feedback-text]'))
   assert.equal($('[data-feedback-dialog] a[href]').getAttribute('href'), 'https://slatebox.com/contact/')
 })
 

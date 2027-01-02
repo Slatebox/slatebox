@@ -3,6 +3,7 @@
 //   node --test scripts/new-shell-early.test.mjs
 import './pay-sheet-render-hooks.mjs'
 import assert from 'node:assert/strict'
+import { same } from './dom-assert.mjs'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -71,7 +72,7 @@ test('a press on a choice is taken at once: shown as pressed, said, and the page
   assert.deepEqual(page.pressed(), [ASKS], 'the last press counts')
   assert.equal(page.text('[data-new-line]'), pickedLine(makeOf(ASKS)))
   assert.equal(page.input.placeholder, makeOf(ASKS).ask)
-  assert.equal(page.doc.activeElement, page.input)
+  same(page.doc.activeElement, page.input)
   page.press(`[data-new-make="${ASKS}"]`)
   assert.deepEqual([page.pressed(), page.text('[data-new-line]'), readShell(shellBox(page.doc), page.doc).make], [[], '', null], 'pressed again it is let go')
   // a new tab is still a new tab

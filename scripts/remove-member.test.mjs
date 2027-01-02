@@ -282,7 +282,7 @@ test('the dialog: a count that could not be read says so, keeps Remove off, and 
     await d.settle(() => d.button('Try again').click())
     assert.match(d.words(), /Their 2 slates in Design/)
     assert.equal(d.remove().disabled, false)
-    assert.equal(d.button('Try again'), undefined)
+    none(d.button('Try again'))
   })
 })
 

@@ -1,6 +1,7 @@
 import './pay-sheet-render-hooks.mjs'
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
+import { none } from './dom-assert.mjs'
 import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
 
@@ -112,7 +113,7 @@ test('Admin › Messages: preview as members see it, a confirm step with the cou
   assert.deepEqual(sends[0][1].audience, { kind: 'team', id: 'org-acme' })
   assert.match($('[data-priority-done]')?.textContent || '', /Sent to 3 people \(Team Acme\)/)
   assert.equal($('[data-priority-read="0/3"]')?.textContent, '0 of 3 people read')
-  assert.equal($('[data-priority-confirm]'), null)
+  none($('[data-priority-confirm]'))
   assert.equal($('[data-priority-title]').value, '', 'the form is cleared for the next one')
 })
 
@@ -134,6 +135,6 @@ test('Admin › Messages: a confirm step that finds nobody cannot send; a change
   await wait(10)
   assert.equal($('[data-priority-send]').disabled, true)
   await type('[data-priority-text]', 'Hello again')
-  assert.equal($('[data-priority-confirm]'), null, 'changed words need a new confirm')
+  none($('[data-priority-confirm]'), 'changed words need a new confirm')
   assert.equal(calls.filter(([, a]) => a?.confirm).length, 0)
 })

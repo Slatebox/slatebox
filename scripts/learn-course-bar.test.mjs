@@ -4,6 +4,7 @@
 // the presenter's onStep lights the bar, a reached segment moves the presenter, an unreached one is not a button,
 // and Close saves the place before it leaves.
 import assert from 'node:assert/strict'
+import { none as noElement } from './dom-assert.mjs'
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -322,7 +323,7 @@ test('in a page: the presenter\'s steps light the bar, a reached segment moves i
     await act(async () => { presenter.goTo(at('q-start-rank')) })
     assert.equal(seg('q-start-rank').getAttribute('data-state'), 'current')
     assert.equal(seg('q-start-spectrum').getAttribute('data-state'), 'done')
-    assert.equal(q('[data-bar-era]'), null, 'the opening era reads as the course')
+    noElement(q('[data-bar-era]'), 'the opening era reads as the course')
     assert.equal(q('[data-bar-stop]').textContent, ' · ' + tour.steps[at('q-start-rank')].title)
 
     // the poll is unanswered: nothing after it is a button; back to the opening chapter is

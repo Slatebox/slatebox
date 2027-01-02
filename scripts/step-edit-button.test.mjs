@@ -1,6 +1,7 @@
 // "Edit step" in the presenter's bar: the words, time and place of the step on screen, and taking it out, beside how it plays
 // (2D | 3D), in a talk with a style and in one without. The presenter in jsdom.
 import assert from 'node:assert/strict'
+import { none } from './dom-assert.mjs'
 import { afterEach, test } from 'node:test'
 import { act, automatic, button, publishButton, closeAll, layoutOfNodes, nodes, present, press, settle, until } from './lib/presenter-page.mjs'
 
@@ -65,7 +66,7 @@ test('with 3D off the button is there all the same', async () => {
   globalThis.Meteor.settings.public.solids = { on: false }
   const talk = await open()
   await talk.at(1)
-  assert.equal(document.querySelector('[data-present-3d]'), null)
+  none(document.querySelector('[data-present-3d]'))
   assert.ok(await until(() => button('Edit step 1'), 'the button'))
 })
 
@@ -81,7 +82,7 @@ test('a talk without a style has it too; before its first step there is none to 
 test('who only watches has no button', async () => {
   const talk = await open(styled, { canAuthor: false })
   await talk.at(1)
-  assert.equal(pen(), null)
+  none(pen())
 })
 
 test('deleting asks first; then the step is gone and the talk stands on the one in its place', async () => {
@@ -92,7 +93,7 @@ test('deleting asks first; then the step is gone and the talk stands on the one 
   assert.ok(document.querySelector('[data-step-delete]'))
   assert.equal(talk.sent.length, 0)
   await press(button('Keep it'))
-  assert.equal(document.querySelector('[data-step-delete]'), null)
+  none(document.querySelector('[data-step-delete]'))
   assert.equal(talk.now().viewpoints.length, steps.length)
   await press(button('Delete'))
   await press(button('Delete step'))
@@ -228,7 +229,7 @@ test('a step that is deleted has an Undo beside the words that say so, and is ba
   await until(() => talk.sent.length === 2, 'and the server knows')
   assert.deepEqual(talk.now().viewpoints, was)
   assert.deepEqual(talk.sent[1].steps, { put: talk.sent[0].steps.take.id })
-  assert.equal(document.querySelector('[data-steps-undo]'), null)
+  none(document.querySelector('[data-steps-undo]'))
 })
 
 // (a number is 40 wide and high)

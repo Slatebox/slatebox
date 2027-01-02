@@ -3,6 +3,7 @@
 // Run: node --import ./scripts/one-engine.mjs --test scripts/keep-on-phone-render.test.mjs
 import './pay-sheet-render-hooks.mjs'
 import assert from 'node:assert/strict'
+import { none } from './dom-assert.mjs'
 import test from 'node:test'
 import { createRequire, registerHooks } from 'node:module'
 import { pathToFileURL } from 'node:url'
@@ -180,7 +181,7 @@ test('on a phone, boards an agent would delete: named in the bar, and no Show me
 
 test('on a phone: one bar with who and how much, the canvas’s own Keep all out of the way, and the view stays where it is', async (t) => {
   const { engine, element, bar, said } = await onPhone(t, [])
-  assert.equal(bar(), null, 'nothing waits')
+  none(bar(), 'nothing waits')
   const view = () => { const { x, y, width, height } = engine.canvas.viewbox(); return [x, y, width, height] }
   const was = view()
   let fitted = 0
@@ -266,7 +267,7 @@ test('never two bars: it waits while Ask Slatebox is open, in 3D, and beside the
   for (const part of [h(SolidSuggestions, { shareId: 'share', onList() {}, decide: {} }), h(PreviewBar, { reason: 'Proposed', actions: null })]) {
     const host = win.document.body.appendChild(win.document.createElement('div')), root = createRoot(host)
     await act(async () => root.render(part))
-    assert.equal(bar(), null)
+    none(bar())
     await act(async () => root.unmount()); host.remove()
     assert.ok(bar())
   }
@@ -314,13 +315,13 @@ test('what is selected has its tools beside the bar, never over Keep all; where 
   assert.equal(bar().getAttribute('data-placed'), 'no')
   assert.deepEqual(heard, [1, 0])
   await publish([]); await settle()
-  assert.equal(bar(), null)
+  none(bar())
 })
 
 test('no bar before the changes are drawn: nobody keeps what the canvas does not show', async (t) => {
   const { element, bar } = await onPhone(t, waits(), { draws: false })
   assert.ok(!element.querySelector('[data-suggestion-all]'), 'nothing is drawn')
-  assert.equal(bar(), null)
+  none(bar())
 })
 
 test('a wide screen keeps the buttons on the canvas, and who may not edit gets no bar', async (t) => {
@@ -328,7 +329,7 @@ test('a wide screen keeps the buttons on the canvas, and who may not edit gets n
   narrow = false
   t.after(() => { narrow = true })
   const { element, bar } = await onPhone(t)
-  assert.equal(bar(), null)
+  none(bar())
   assert.equal(element.hasAttribute('data-keep-bar'), false)
   assert.ok(element.querySelector('[data-suggestion-all]'))
 })

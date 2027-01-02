@@ -5,6 +5,7 @@
 import './pay-sheet-render-hooks.mjs'
 import { misnamed } from './lib/spoken-names.mjs'
 import assert from 'node:assert/strict'
+import { none as noElement } from './dom-assert.mjs'
 import { readFileSync } from 'node:fs'
 import test, { after } from 'node:test'
 import { createRequire, registerHooks } from 'node:module'
@@ -130,7 +131,7 @@ test('beside it: the camera and the light; over it, once, the offer for the whol
   assert.deepEqual(asked, [{ want: 'on', whole: true }, 'steps'])
   await some.done()
   const all = await options(steps(null, {}), false)
-  assert.equal(all.find('[data-present-whole-options]'), null, 'none where there is no other step to choose')
+  noElement(all.find('[data-present-whole-options]'), 'none where there is no other step to choose')
   await all.done()
 })
 

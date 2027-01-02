@@ -9,7 +9,7 @@ import test from 'node:test'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { meteor } from './meteor-stubs.mjs'
 import { React } from './jsx-render.mjs'
-import { absent } from './dom-assert.mjs'
+import { absent, none as noElement } from './dom-assert.mjs'
 
 const STAND_INS = {
   './presentations/prepareSlateSurface': 'exports.default = async () => globalThis.__surface; exports.retakeStage = async (slate, set) => { const slateJSON = globalThis.__stageCopy(slate); set((prev) => ({ ...prev, slateJSON })) }; exports.stageFollowsHidden = () => () => {}',
@@ -279,7 +279,7 @@ test('with a room open a design still plays by its pages, and the join card come
         assert.ok(steps().every(({ lit, hide }) => !lit.some((id) => hide.includes(id))) && steps().slice(1).every(({ hide }) => card.every((id) => hide.map(String).includes(id))) && [...names.keys()].every((id) => steps()[0].hide.includes(id)), 'and nothing of the one beside the other')
         await page.at(0); assert.equal(counter(), null, 'no page yet')
         for (const [i] of wide.entries()) { await page.press('[aria-label="Next"]'); assert.equal(counter(), wide.length > 1 ? `${i + 1} / ${wide.length}` : null) }
-        assert.equal(page.find('[aria-label="Next"]'), null, 'and that was the last')
+        noElement(page.find('[aria-label="Next"]'), 'and that was the last')
       } finally { await page.close() }
     }
   } finally { globalThis.__realPlayer = null }

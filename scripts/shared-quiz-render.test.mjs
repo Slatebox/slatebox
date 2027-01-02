@@ -5,6 +5,7 @@
 import './pay-sheet-render-hooks.mjs'
 import test, { beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
+import { none } from './dom-assert.mjs'
 import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
 import { buildQuizBoard } from '../web/app/imports/api/common/learn/quiz.mjs'
@@ -70,13 +71,13 @@ test('opened signed out: the questions are read and turned, and nothing is asked
   await open(true)
   assert.deepEqual(calls, [])
   assert.equal($('[data-check-said]')?.textContent ?? '', '')
-  assert.equal($('[data-check-wait]'), null, 'no attempt is being opened')
+  none($('[data-check-wait]'), 'no attempt is being opened')
   assert.equal(taken.check.view(workshop).title, PROMPTS[0], 'the board is headed by the question')
   assert.equal($('[data-check-next]').disabled, false)
   await click($('[data-check-next]'))
   assert.equal(taken.check.view(workshop).title, PROMPTS[1])
   assert.equal($('[data-check-prev]').disabled, false)
-  assert.equal($('[data-check-submit]'), null)
+  none($('[data-check-submit]'))
   assert.deepEqual(calls, [])
 })
 
@@ -86,7 +87,7 @@ test('one press makes one guest, and their attempt starts at the question they a
   assert.equal($('[data-check-visitor]').textContent, VISITOR_WORDS.guest)
   await click($('[data-check-visitor]'))
   assert.deepEqual(calls, ['users.createGuestFromLink', 'learn.startAttempt'])
-  assert.equal($('[data-check-visitor]'), null)
+  none($('[data-check-visitor]'))
   assert.ok($('[data-check-submit]'))
   assert.equal(taken.index, 1)
 })
@@ -105,7 +106,7 @@ test('a stored sign-in that is out of date: the attempt asked for meanwhile is r
   await settle()
   assert.equal($('[data-check-said]')?.textContent ?? '', '')
   assert.equal($('[data-check-visitor]').textContent, VISITOR_WORDS.guest)
-  assert.equal($('[data-check-submit]'), null)
+  none($('[data-check-submit]'))
 })
 
 test('a chip dropped before that goes back, and the strip says what to press', async () => {

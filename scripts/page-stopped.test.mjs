@@ -8,7 +8,7 @@ import { pathToFileURL } from 'node:url'
 import { gzipSync } from 'node:zlib'
 import { SSR_STYLE } from '../web/app/server/seo/library-crawl.mjs'
 import { authShellHtml } from '../web/app/server/first-load/auth-shell.mjs'
-import { same } from './dom-assert.mjs'
+import { none, same } from './dom-assert.mjs'
 import { BUNDLE_LOADER, bundleTag } from '../web/app/server/first-load/bundle-after-paint.mjs'
 import { DRAW_FILES } from '../web/app/server/first-load/draw-files.mjs'
 import { drawShellHtml } from '../web/app/server/first-load/draw-shell.mjs'
@@ -41,7 +41,7 @@ const words = (card) => [...card.querySelectorAll('h1, p')].map((one) => one.tex
 
 test('the app went: a card in the splash\'s place, with what happened, what is true of the slate, and Reload', () => {
   const { doc, page, card } = open()
-  assert.equal(card(), null, 'nothing while nothing broke')
+  none(card(), 'nothing while nothing broke')
   page.up()
   page.stopped()
   assert.deepEqual(words(card()), ['This page stopped working', 'Something in Slatebox broke. Reload the page to carry on.',
@@ -125,7 +125,7 @@ test('the app\'s file is lost once: asked for again by itself after a second, an
   const { page, doc, card, scripts, fails, waits, pass } = timed()
   const [first] = scripts()
   fails()
-  assert.equal(card(), null)
+  none(card())
   assert.equal(doc.getElementById('sb-boot-line').textContent, 'Opening your slate…', 'the splash, as it was')
   assert.equal(scripts()[0], first, 'after a pause')
   assert.equal(waits(1000), 1)
@@ -134,14 +134,14 @@ test('the app\'s file is lost once: asked for again by itself after a second, an
   assert.equal(more.length, 0, 'one script for the app, as before')
   assert.ok(again !== first, 'a script that was asked for never runs again: a new one')
   assert.deepEqual([again.src, again.integrity, again.crossOrigin, again.parentNode], [first.src, 'sha512-S1', 'anonymous', doc.body])
-  assert.equal(card(), null)
+  none(card())
   page.up()
   pass(90000)
-  assert.equal(card(), null)
+  none(card())
   // the app runs: whatever fails now is not its start
   fails(again)
   assert.equal(waits(1000), 0)
-  assert.equal(card(), null)
+  none(card())
 })
 
 test('lost twice: the card, and no third time; an app that starts in the pause is not asked for again', () => {
@@ -155,7 +155,7 @@ test('lost twice: the card, and no third time; an app that starts in the pause i
   assert.equal(waits(1000), 0, 'never a loop')
   assert.equal(scripts()[0], last)
   page.up()
-  assert.equal(card(), null, 'the app came after all')
+  none(card(), 'the app came after all')
 })
 
 test('not asked for again where that cannot help: offline (said at once), one of several files; /draw says it itself', () => {
@@ -164,7 +164,7 @@ test('not asked for again where that cannot help: offline (said at once), one of
     if (draw) win.sbDrawStarts = true
     fails()
     assert.equal(waits(1000), 0, JSON.stringify([path, opts]))
-    if (draw) assert.equal(card(), null, 'its own words, and the drawing, stay in sight')
+    if (draw) none(card(), 'its own words, and the drawing, stay in sight')
     else assert.deepEqual(words(card()), LOST)
   }
   // an extension's or a chat's script is not the app
@@ -174,7 +174,7 @@ test('not asked for again where that cannot help: offline (said at once), one of
   doc.body.append(other)
   fails(other)
   assert.equal(waits(1000), 0)
-  assert.equal(card(), null)
+  none(card())
 })
 
 test('the app\'s file neither comes nor fails: the card after a minute and a half, gone when the app starts after all', () => {
@@ -184,7 +184,7 @@ test('the app\'s file neither comes nor fails: the card after a minute and a hal
   assert.deepEqual(words(card()), LOST)
   assert.equal(scripts()[0], first, 'not asked for again: both would run')
   page.up()
-  assert.equal(card(), null)
+  none(card())
   // whoever was typing in the page the server sent types on, once the app is here
   const typing = timed('/new', { before: '<input id="say">' })
   typing.doc.getElementById('say').focus()
@@ -203,7 +203,7 @@ test('the app\'s file neither comes nor fails: the card after a minute and a hal
   const draw = timed('/draw')
   draw.win.sbDrawStarts = true
   draw.pass(90000)
-  assert.equal(draw.card(), null)
+  none(draw.card())
 })
 
 test('the sign-in form keeps what was typed while the app\'s file is asked for again, and is told only when that is lost too', () => {
@@ -223,7 +223,7 @@ test('the sign-in form keeps what was typed while the app\'s file is asked for a
   assert.equal(again.hidden, false)
   assert.match(late.textContent, /did not finish loading/)
   assert.equal(email.value, 'ana@example.com')
-  assert.equal(card(), null, 'the form says it, not the card')
+  none(card(), 'the form says it, not the card')
 })
 
 test('/draw: a lost or missing app is always said, by its own script or, when the app was let go before that came, by the page', () => {
@@ -279,7 +279,7 @@ test('the app broke before it started', () => {
   for (const other of ['https://app.slatebox.com/canvas/a1b2c3', '', 'chrome-extension://abc/content.js', '/imports/ui/pages/Canvas.jsx']) two.broke(new two.win.Error('x'), other)
   assert.equal(timers.length, 0)
   two.broke(new two.win.TypeError('x'), 'https://app.slatebox.com/3aed.js?meteor_js_resource=true')
-  assert.equal(two.card(), null, 'one error may be nothing: the app has ten seconds to start')
+  none(two.card(), 'one error may be nothing: the app has ten seconds to start')
   assert.equal(timers[0][1], 10000)
   timers[0][0]()
   assert.deepEqual(words(two.card()), ['This page stopped working', 'Something in Slatebox broke. Reload the page to carry on.'], 'it came, and broke: not the connection, and no slate was open')
@@ -297,7 +297,7 @@ test('the sign-in form the server painted says it itself; put aside, the card do
   const { win, doc, page, card } = open('/login', { before: authShellHtml('login', {}) })
   assert.ok(doc.getElementById('sb-auth'))
   page.stopped()
-  assert.equal(card(), null)
+  none(card())
   let lost = 0
   win.sbAuth.lost = () => { lost += 1 }
   page.stopped(true)

@@ -2,6 +2,7 @@
 import './pay-sheet-render-hooks.mjs'
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
+import { none } from './dom-assert.mjs'
 import { createRequire } from 'node:module'
 
 const app = createRequire(new URL('../web/app/package.json', import.meta.url))
@@ -45,7 +46,7 @@ test('a stacked day announces the total and opens the selected day by keyboard o
   ]
   const props = { title: 'Daily signups', unit: 'accounts', points }
   await show(Timeline, props)
-  assert.equal(button('View users'), undefined, 'other timelines have no directory action')
+  none(button('View users'), 'other timelines have no directory action')
   await show(Timeline, { ...props, onInspect: point => opened.push(point) })
   const current = () => $('[role="slider"]').getAttribute('aria-valuetext')
   assert.match(current(), /31 accounts/)
@@ -69,7 +70,7 @@ test('the directory clears old rows, drops late and cross-account replies, and f
   await reply(0, row('River'))
   assert.match($('li').textContent, /River/)
   await click('All (2)')
-  assert.equal($('li'), null)
+  none($('li'))
   await click('Show all dates')
   assert.equal(calls[2].options.day, '')
   assert.equal(calls[2].options.kind, 'all')
@@ -79,11 +80,11 @@ test('the directory clears old rows, drops late and cross-account replies, and f
   assert.doesNotMatch(document.body.textContent, /River|Late/)
   await click('Search')
   await reply(3, null)
-  assert.equal($('li'), null)
+  none($('li'))
   assert.match($('[role="alert"]').textContent, /admin access/)
   await click('Retry')
   owner = 'different-person'
   await reply(4, row('Wrong'))
-  assert.equal($('li'), null)
+  none($('li'))
   assert.ok(calls.every(({ method }) => method === 'users.search'))
 })
