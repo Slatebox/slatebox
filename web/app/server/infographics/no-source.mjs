@@ -6,7 +6,7 @@ import { infographicAsk } from '../../imports/api/common/start-goals.mjs'
 import { plain, spokenTo } from '../../imports/api/common/design/lang.mjs'
 import { needsOk, saysUnsourced } from '../../imports/api/common/infographics/components/parts.mjs'
 import { labelFacts } from '../../imports/api/common/infographics/model.mjs'
-import { UNSOURCED_CELL, factRefs } from './content.mjs'
+import { UNSOURCED_CELL, factRefs, factsOnPage } from './content.mjs'
 import { needsApproval } from './facts.mjs'
 
 /** The ids of the numbers on a page that wait for a source, or for the person's yes. */
@@ -16,8 +16,8 @@ const onPage = (content, sections = content?.sections ?? []) => {
   const used = new Set(factRefs(sections).map(({ fact }) => fact)), titles = [content?.title, ...sections.filter(({ kind }) => kind === 'title').map(({ data }) => data?.title)]
   return (fact) => used.has(fact.id) || (needsOk(fact) && titles.some((text) => saysUnsourced(text, new Map([[fact.id, fact]]))))
 }
-/** How many of them a person can see: the agent may hold one more that nothing on the page shows. */
-export const unsourcedShown = (content) => needsApproval((content?.facts ?? []).filter(onPage(content))).length
+/** How many of them a person can see, drawn or in its words: the agent may hold one more that nothing on the page shows. */
+export const unsourcedShown = (content) => needsApproval(content ? factsOnPage({ ...content, keyMessage: '' }, content.facts ?? []) : []).length
 
 // ---------- what an answer to it means ----------
 

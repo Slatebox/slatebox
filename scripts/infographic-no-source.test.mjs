@@ -229,6 +229,9 @@ test('no source yet: only numbers that stand on the page are counted for the per
   assert.deepEqual(unsourcedIds(page), ['a', 'b', 'c'])
   assert.equal(unsourcedShown({ ...page, facts: page.facts.map((one) => ({ ...one, approved: true })) }), 0)
   assert.equal(unsourcedShown(undefined), 0)
+  // a number in the words of the page is marked there, so it is counted
+  for (const data of [{ items: [{ label: 'x', note: 'Net zero by 2050', value: { fact: 'a' } }] }, { items: [{ label: 'By 2050', value: { fact: 'a' } }] }]) assert.equal(unsourcedShown({ ...page, sections: [{ id: 's', kind: 'stat', data }] }), 2)
+  assert.equal(unsourcedShown({ ...page, subtitle: 'Net zero by 2050' }), 3)
 })
 
 test('no source yet: taken out, such a number is gone from every line of the page, and the rest stays', () => {

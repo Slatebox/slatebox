@@ -65,7 +65,9 @@ test('ring: a percentage is its own share, whatever total is named beside it', (
   assert.equal(ringShare({ value: ref }, facts({ ...a, value: 1, display: '1%' })), 0.01)
   const apples = { id: 'a', value: 30, unit: '', display: '30' }
   assert.equal(ringShare({ value: ref, of: { fact: 'b' } }, facts(apples, { id: 'b', value: 120, unit: '', display: '120' })), 0.25)
-  assert.equal(ringShare({ value: ref, of: ref }, facts(apples)), null, '30 of itself is no share: the check says so')
+  for (const [value, display, share] of [[1, '100%', 1], [0.75, '~75%', 0.75], [0.755, 'about 75.5%', 0.755], [0.375, '37,5 %', 0.375], [75, '75 percent', 0.75], [75, '75 Prozent', 0.75], [75, '75 por ciento', 0.75], [75, '75 pour cent', 0.75], [75, '75% of adults', 0.75]])
+    assert.equal(ringShare({ value: ref, of: ref }, facts({ id: 'a', value, unit: '', display })), share, display)
+  assert.equal(ringShare({ value: ref, of: { fact: 'b' } }, facts({ id: 'a', value: 3, unit: '', display: '3 (75%)' }, { id: 'b', value: 4, unit: '', display: '4' })), 0.75, 'a number with its percentage behind it is out of its total')
 })
 
 test('ring: the arc sweeps exactly share x 360 degrees from twelve o\'clock, inside the ring', () => {
