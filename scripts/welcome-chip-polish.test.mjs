@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { DRAFT_BURST, takeCanvasDraftSlot } from '../web/app/server/methods/canvas-draft-slot.mjs'
+import { usersOf } from './fakes/user-doc.mjs'
 import { DRAFT_WAIT_GAVE_WAY, DRAFT_WAIT_TRIES, draftWaitWords, keptReply } from '../web/app/imports/api/common/chat-words.mjs'
 import { ECOSYSTEM_ASKS } from '../web/app/imports/api/common/welcome-ecosystem.mjs'
 import { nativeCanvasDraft } from '../web/app/imports/api/common/native-canvas-conversation.mjs'
@@ -14,38 +15,6 @@ import { chatPrompts } from '../web/app/server/methods/ai/exec-chat.mjs'
 
 const read = path => readFileSync(new URL(`../web/app/${path}`, import.meta.url), 'utf8')
 
-// One user document, with the few Mongo operators the draft lock uses.
-function usersOf(doc) {
-  const get = (o, path) => path.split('.').reduce((v, k) => (v == null ? undefined : v[k]), o)
-  const set = (o, path, value) => {
-    const keys = path.split('.')
-    let at = o
-    for (const k of keys.slice(0, -1)) at = at[k] ??= {}
-    at[keys.at(-1)] = value
-  }
-  const ops = {
-    $exists: (v, want) => (v !== undefined) === want, $lte: (v, n) => v !== undefined && v <= n,
-    $lt: (v, n) => v !== undefined && v < n, $gt: (v, n) => v !== undefined && v > n,
-  }
-  const matches = (o, filter) => Object.entries(filter).every(([key, want]) => {
-    if (key === '$and') return want.every(f => matches(o, f))
-    if (key === '$or') return want.some(f => matches(o, f))
-    const v = get(o, key)
-    if (want && typeof want === 'object') return Object.entries(want).every(([op, arg]) => ops[op](v, arg))
-    return v === want
-  })
-  return {
-    doc,
-    async updateAsync(filter, update) {
-      if (!matches(doc, filter)) return 0
-      for (const [k, v] of Object.entries(update.$set || {})) set(doc, k, structuredClone(v))
-      for (const [k, v] of Object.entries(update.$inc || {})) set(doc, k, (get(doc, k) || 0) + v)
-      return 1
-    },
-    async findOneAsync(filter) { return matches(doc, filter) ? structuredClone(doc) : null },
-  }
-}
-
 test('three drafts in a row are taken; a fourth inside the minute waits, then the next window opens', async () => {
   assert.deepEqual({ ...DRAFT_BURST }, { count: 3, windowMs: 60000 })
   const users = usersOf({ _id: 'ana' })
@@ -54,13 +23,13 @@ test('three drafts in a row are taken; a fourth inside the minute waits, then th
   assert.deepEqual(await takeCanvasDraftSlot(users, 'ana', t + 8000), { ok: true }, 'the second chip draws')
   assert.deepEqual(await takeCanvasDraftSlot(users, 'ana', t + 20000), { ok: true }, 'the third chip draws')
   assert.deepEqual(await takeCanvasDraftSlot(users, 'ana', t + 40000), { ok: false, retryAfterMs: 20000 })
-  // workshops.draft reads the same lock: it waits out the burst's minute too
+  // a board's draft (workshops.draft) is one of the same three
   assert.equal(users.doc.workshopDraftAvailableAt, t + 60000)
   assert.deepEqual(await takeCanvasDraftSlot(users, 'ana', t + 60000), { ok: true })
   assert.deepEqual(users.doc.workshopDraftBurst, { since: t + 60000, count: 1 })
 })
 
-test('a board draft (workshops.draft) holding the lock is waited out, counted from its own time', async () => {
+test('a wait set before the three were counted (workshopDraftAvailableAt alone) is waited out, counted from its own time', async () => {
   const t = 5_000_000
   const users = usersOf({ _id: 'ana', workshopDraftAvailableAt: t + 45000 })
   assert.deepEqual(await takeCanvasDraftSlot(users, 'ana', t), { ok: false, retryAfterMs: 45000 })

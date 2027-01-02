@@ -131,7 +131,7 @@ export const RECORDED = Object.freeze([
   { id: 'part-turned-off', prompt: 'recipe-card-builder', answers: [], off: { message: 'Drafting boards is turned off on this server.' }, expect: { outcome: 'starter', requests: 0 } },
 
   // ---- refusals a person can act on: said plainly, nothing drawn ----
-  { id: 'one-draft-a-minute', prompt: 'owner-printable-pieces', answers: [], locked: true, expect: { outcome: 'error', requests: 0, said: 'Please wait a minute before requesting another draft.' } },
+  { id: 'three-drafts-a-minute', prompt: 'owner-printable-pieces', answers: [], locked: true, expect: { outcome: 'error', requests: 0, said: 'One moment: I can start the next drawing in 1 second.' } },
   { id: 'agent-allowance-used', prompt: 'owner-printable-pieces', answers: [], refuse: { error: 'ai-today', reason: "You've used today's agent allowance. It renews tomorrow.", details: { pay: true } }, expect: { outcome: 'error', requests: 0, said: "You've used today's agent allowance. It renews tomorrow." } },
 ])
 

@@ -26,6 +26,7 @@ import { previewProblems, qualityProblems } from './checks.mjs'
 import { PROMPTS } from './prompts.mjs'
 import { GOOD, GOOD_GRID, RECORDED, gridDraftOf } from './recorded.mjs'
 import { completion, startReplay } from './replay.mjs'
+import { usersOf } from '../../fakes/user-doc.mjs'
 
 const byId = Object.fromEntries(PROMPTS.map((p) => [p.id, p.prompt]))
 // A composed page to print is a grid sheet (owner's choice, 2026-11-25), never lanes.
@@ -117,6 +118,37 @@ test('every prompt makes a valid smart component with no agent at all: the start
     assert.deepEqual(componentQuality(workshop, { message: prompt }), [], id)
     assert.doesNotMatch(JSON.stringify(workshop.cards), /"Piece [A-D]"/, id)
   }
+})
+
+test('a board described again within the minute is drafted again: three a minute, one after the other or all at once, then how long to wait', async () => {
+  const good = { name: 'draft_workshop', args: GOOD }, users = usersOf({ _id: 'ada' })
+  for (let i = 0; i < 3; i++) assert.ifError((await replay.draft('A board for the jobs of our garden day', 'component', [good], { users })).error)
+  const fourth = await replay.draft('A board for the jobs of our garden day', 'component', [good], { users })
+  assert.deepEqual([fourth.error?.error, fourth.sent.length], ['busy', 0])
+  assert.ok(fourth.error.details.retryAfterMs > 50000 && fourth.error.details.retryAfterMs <= 60000)
+  assert.match(fourth.error.reason, /^One moment: I can start the next drawing in \d+ seconds\.$/)
+  const together = usersOf({ _id: 'ada' })
+  const four = await Promise.all([1, 2, 3, 4].map(() => replay.draft('A board for the jobs of our garden day', 'component', [good, good, good], { users: together })))
+  assert.deepEqual(four.filter(({ error }) => error?.error === 'busy').length, 1)
+})
+
+test('one short word on an empty builder slate is a board: at once where the starter boards know it, else the agent is asked, in its own language', async () => {
+  for (const word of ['Aufgaben', 'Compras', '買い物の計画']) {
+    const { preview, error, sent } = await replay.turn(word, [{ name: 'draft_workshop', args: { ...GOOD, title: word } }])
+    assert.ifError(error)
+    assert.deepEqual([sent.length, sent[0].messages.at(-1).content, preview.provider, preview.canvas.workshop.title], [1, word, 'ai', word])
+  }
+  for (const word of ['retro', 'crm', 'Kanban', 'hiring']) {
+    const { preview, error, sent } = await replay.turn(word)
+    assert.ifError(error)
+    assert.deepEqual([sent.length, preview.provider], [0, 'direct'], word)
+    assert.match(preview.said, /These are examples: put your own in their place\./, word)
+  }
+  // (said to somebody, or a command of the app's own: no board, and no request spent on one)
+  for (const other of ['hello', 'help me', 'thanks', 'yes', 'the third one', 'undo', 'Save', 'save it', 'share', 'publish', 'delete', 'delete this', 'wait', 'nein', 'oui', 'não', 'Good morning', 'guten Tag', 'buenos días', 'bom dia',
+    'bonjour', 'not sure', 'idk', 'I don’t know', 'try again', 'speichern', 'what now']) assert.equal(builderDescription(builderSlate, other), false, other)
+  for (const board of ['help desk', 'test plan', 'deliveries', 'wait list', 'shared expenses', 'start dates']) assert.equal(builderDescription(builderSlate, board), true, board)
+  assert.equal(builderDescription({ ...builderSlate, nodes: [{ options: { id: 'a', text: 'A note' } }] }, 'Aufgaben'), false, 'beside notes a word stays what it was')
 })
 
 test('every prompt keeps a good draft from the agent as it was drafted', async () => {

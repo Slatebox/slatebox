@@ -38,6 +38,8 @@ import { readMoveLog, timeInLane, waitedLine } from '../workshop-move-log.mjs'
 import { MAIN_BOARD, boardIdPattern, slateAsBoard } from '../../imports/api/common/slate-boards.mjs'
 import { GUEST_AGENT_REASON } from '../../imports/api/common/guest-save.mjs'
 import { aiRefusalDetails } from '../metering/refusal-pay.mjs'
+import { takeCanvasDraftSlot } from './canvas-draft-slot.mjs'
+import { draftWaitWords } from '../../imports/api/common/chat-words.mjs'
 import { WORDS_SAID, MESSAGE_MAX, fitsWords } from '../../imports/api/common/words-limit.mjs'
 
 // Anyone signed in may draft with AI. Who pays (own key, included amount (Pro credits) or balance) is the
@@ -210,8 +212,9 @@ async function draftWorkshop(brief, format = 'lanes', currentDraft, forYou = nul
   // 'grid': a printable page described on a builder slate (builder-grid.mjs), a grid sheet held to its own quality gate
   // (workshop-grid-draft.mjs)
   if (!['lanes', 'map', 'release-plan', 'component', 'grid'].includes(format)) throw new Meteor.Error('invalid-format', 'Choose a workshop format.')
-  // ("a retro" says enough when a file says the rest)
-  if (typeof brief !== 'string' || brief.trim().length < (files?.parts.length ? 1 : 10) || !fitsWords(brief, MESSAGE_MAX)) {
+  // ("a retro" says enough when a file says the rest, and "Aufgaben" on a builder slate, where the board is all there is to make)
+  const short = files?.parts.length || (!forYou && ['component', 'grid'].includes(format))
+  if (typeof brief !== 'string' || brief.trim().length < (short ? 1 : 10) || !fitsWords(brief, MESSAGE_MAX)) {
     throw new Meteor.Error('invalid-brief', `Describe the decision in 10 to ${WORDS_SAID} characters.`)
   }
   if (forYou && (!['component', 'grid'].includes(format) || currentDraft !== undefined)) throw new Meteor.Error('invalid-format', 'Choose a workshop format.')
@@ -229,25 +232,16 @@ async function draftWorkshop(brief, format = 'lanes', currentDraft, forYou = nul
     } catch { throw new Meteor.Error('invalid-workshop', 'Review the current workshop rules before asking for a revision.') }
   }
 
-  // A part an administrator turned off says so in their words before the one-draft-a-minute lock.
+  // A part an administrator turned off says so in their words before one of the minute's drafts is taken.
   const off = await surfaceOffFor({ feature: 'workshop', userId: user._id })
   if (off) throw new Meteor.Error('draft-unavailable', off.message)
 
-  // A conditional write covers simultaneous requests from multiple tabs or app replicas. A start page tile drafts its
+  // Up to three drafts a minute, a person's own in Ask Slatebox among them, counted in one write for every tab and app
+  // replica (canvas-draft-slot.mjs). A start page tile drafts its
   // boards one after another inside one build, which holds its own one-at-a-time lock (server/start/meteor.js) and is
-  // one metered action, so its drafts skip the one-draft-a-minute wait.
-  const now = Date.now()
-  const acquired = forYou?.tile ? true : await Meteor.users.updateAsync({
-    _id: user._id, $or: [
-      { workshopDraftAvailableAt: { $exists: false } },
-      { workshopDraftAvailableAt: { $lte: now } },
-    ],
-  }, { $set: { workshopDraftAvailableAt: now + 60000 } })
-  if (!acquired) {
-    // (how long, so that a conversation can count it down and ask again by itself, as it does for a drawing: canvas-draft-slot.mjs)
-    const until = Number((await Meteor.users.findOneAsync({ _id: user._id }, { fields: { workshopDraftAvailableAt: 1 } }))?.workshopDraftAvailableAt) || 0
-    throw new Meteor.Error('busy', 'Please wait a minute before requesting another draft.', { retryAfterMs: Math.min(60000, Math.max(1000, until - now)) })
-  }
+  // one metered action, so its drafts skip that wait.
+  const slot = forYou?.tile ? { ok: true } : await takeCanvasDraftSlot(Meteor.users, user._id)
+  if (!slot.ok) throw new Meteor.Error('busy', draftWaitWords(slot.retryAfterMs), { retryAfterMs: slot.retryAfterMs })
 
   // the instructions, tools and retries are prompts an administrator can edit (ai-control/prompts/workshop.mjs)
   const special = base ? {
@@ -357,7 +351,7 @@ function personalInstructions(instructions, forYou) {
 
 /**
  * For you (server/personal): one idea drafted for the person it was suggested to, through the same drafting as
- * workshops.draft (its switch, its one-draft-a-minute lock, its quality gate and retry), metered under
+ * workshops.draft (its switch, its three drafts a minute, its quality gate and retry), metered under
  * 'personal.build', its own key: the personalization allowance pays for a few a day (metering/allowance.mjs), and past
  * it the meter applies as for any board draft. Ordinary drafts stay on 'workshop'. Server only.
  * → the drafted board (parseComponentDraft or parseGridDraft)
@@ -372,7 +366,7 @@ export function draftForYou({ userId, brief, format, personal }) {
 /**
  * smartComponents.draft (server/library/component-draft.mjs): a smart component or printable page drafted from the words of
  * the person's agent, through the same drafting as the board builder's workshops.draft (its switch, its
- * one-draft-a-minute lock, its quality gate and retry), metered under 'workshop' like it. It runs outside any Meteor
+ * three drafts a minute, its quality gate and retry), metered under 'workshop' like it. It runs outside any Meteor
  * method (a token's call), so it names its person. Server only. → the drafted board
  */
 export function draftForAgent({ userId, brief, format }) {

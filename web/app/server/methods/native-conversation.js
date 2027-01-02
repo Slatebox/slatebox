@@ -5,7 +5,7 @@ import {createHash} from 'node:crypto'
 import {resolvePresentationSlate} from './creative-slates'
 import {sharedSaveConditions} from './native-slate-save.mjs'
 import {CREDIT_REFUSALS,existingDrawingRequest,nativeCanvasDraft,nativeRequestKind} from '../../imports/api/common/native-canvas-conversation.mjs'
-import {builderBoard,builderBrief,builderDescription,builderSaid} from '../../imports/api/common/builder-freeform.mjs'
+import {builderBoard,builderBrief,builderDescription,builderSaid,starterKnows} from '../../imports/api/common/builder-freeform.mjs'
 import {asAsked,askedBoard,boardAsWritten,boardBrief,namedBoard} from '../../imports/api/common/named-board.mjs'
 import {gridDescription} from '../../imports/api/common/builder-grid.mjs'
 import {noteRequest,noteRequestProblem} from '../../imports/api/common/note-requests.mjs'
@@ -309,9 +309,10 @@ Meteor.methods(onSlates({
       catch(e) {throw asMeteorError(e)}
     }
     // Drafted from the words when an agent may draft for this person; a refusal the pay sheet answers, or the
-    // one-draft-a-minute lock, is said as it is. Null for any other failure, or with no agent.
+    // wait past three drafts a minute, is said as it is. Null for any other failure, or with no agent.
     const fromWords=async()=>{
-      if(!ai || message.trim().length<10) return null
+      // (a word the starter boards know makes its board at once; any other is the agent's, however short, in its own language)
+      if(!ai || !attached && message.trim().length<10 && starterKnows(message)) return null
       try {return await draftOf(builderBrief(message),grid ? 'grid' : 'component')}
       catch(e) {
         if(e?.error==='busy' || e?.details?.pay || CREDIT_REFUSALS.includes(e?.error) || /^file-/.test(e?.error)) throw e

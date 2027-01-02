@@ -85,9 +85,10 @@ test('the freeform starter board spreads its cards: a retro\'s answers in their 
   const retro = validateWorkshop(componentStarter('a sprint retro for the platform team', { now: NOW }))
   const inLane = (board, label) => board.cards.filter((card) => card.laneId === board.lanes.find((lane) => lane.label === label).id).map((card) => card.label)
   assert.deepEqual(retro.lanes.map((lane) => lane.label), ['Went well', 'To improve', 'Action items'])
-  assert.deepEqual(inLane(retro, 'Went well'), ['Fast code reviews', 'Great pairing', 'Smooth release'])
-  assert.deepEqual(inLane(retro, 'To improve'), ['Flaky tests', 'Unclear priorities', 'Too many meetings'])
-  assert.deepEqual(inLane(retro, 'Action items'), ['Fix the flaky tests first'])
+  // (a team's own results are marked as examples, 2027-01-02)
+  assert.deepEqual(inLane(retro, 'Went well'), ['Example: Fast code reviews', 'Example: Great pairing', 'Example: Smooth release'])
+  assert.deepEqual(inLane(retro, 'To improve'), ['Example: Flaky tests', 'Example: Unclear priorities', 'Example: Too many meetings'])
+  assert.deepEqual(inLane(retro, 'Action items'), ['Example: Fix the flaky tests first'])
   assert.deepEqual(componentQuality(retro, { message: 'a sprint retro for the platform team' }), [])
   for (const said of ['a board to triage bugs for the mobile team', 'a seating chart for the wedding', 'flashcards for Spanish vocabulary', 'a board for our weekly chores', 'a reading list for the book club']) {
     const board = validateWorkshop(componentStarter(said, { now: NOW }))

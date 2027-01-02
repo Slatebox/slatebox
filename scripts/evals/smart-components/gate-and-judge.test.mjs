@@ -199,7 +199,7 @@ test('the guest starter: a description that matches no shape gets domain cards, 
   assert.ok(labels('vocabulary flashcards for spanish class').includes('gracias · thank you'))
   assert.ok(labels('french flashcards').includes('merci · thank you'))
   assert.deepEqual(lanes('track my investment portfolio rebalancing'), ['Holdings', 'Over target', 'Under target', 'Rebalanced'])
-  assert.ok(labels('track my investment portfolio rebalancing').includes('Bond index fund'))
+  assert.ok(labels('track my investment portfolio rebalancing').includes('Example: Bond index fund'), 'somebody’s money: marked as an example')
   // More domains, by their nouns.
   assert.ok(labels('pieces of a haiku, five seven five, drag the words into lines').includes('Old pond'), 'a haiku is words, not printable pieces')
   assert.ok(labels('🍕🍔🌮 lunch order board for the office, max 6 per order run').includes('Pad thai'))

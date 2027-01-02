@@ -1,6 +1,6 @@
 // The Meteor side of smartComponents.draft and smartComponents.refine (server/library/component-draft.mjs): the board builder's drafting,
 // for a person's agent (workshops.js draftForAgent), and the library's builder slate (deps.library). Its
-// refusals (the one-draft-a-minute wait, the meter, the administrator's switch) keep their own codes, with the
+// refusals (the wait past three drafts a minute, the meter, the administrator's switch) keep their own codes, with the
 // status For you gives them (server/personal/meteor.js refusing).
 import { boardEditsBetween } from './board-edits.mjs'
 import { chatForAgent, draftForAgent } from '../methods/workshops'

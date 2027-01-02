@@ -11,6 +11,7 @@ import "slateboxjs/workshops/rules";
 import { catalogAddRequest, catalogPreset } from "slateboxjs/catalog";
 import { catalogSamples as samples } from "slateboxjs/workshops/samples";
 import { RULE_CONTROL_EDITS, ruleControls } from "slateboxjs/workshops/controls";
+import { builderBoard, builderSaid } from "../web/app/imports/api/common/builder-freeform.mjs";
 import { makeExecWorld } from "./exec-test-world.mjs";
 import { principalFromUser } from "../web/app/server/actions/principal.mjs";
 import { API_TOKEN_SCOPES } from "../web/app/server/api-token-core.mjs";
@@ -91,6 +92,26 @@ test("each first-turn shape is a plain chat message read on the slate, with no A
   assert.deepEqual([branch.title, branch.line, branch.shapes.length], ["This is your copy of Retro.", "Change anything: say it, or drag the controls on the board.", 0]);
   assert.deepEqual(buildBarWords({ library: { mode: "build", parent: { title: "Retro", category: "meetings" } }, title: "", status: "submitted" }),
     { heading: "Building a smart component", title: "Untitled", from: "Branched from Retro (Meetings)", category: "Meetings (from Retro)", state: "Submitted for review" });
+});
+
+test("a starter board's cards say that they are examples, and none is a made-up person, company or number", () => {
+  for (const word of ["retro", "kanban", "crm", "budget", "hiring", "okr", "seating chart for the gala", "volunteer shifts", "classroom jobs", "a tournament bracket", "bug triage"]) {
+    const { workshop } = builderBoard(null, word);
+    assert.ok(workshop.cards.length >= 5, word);
+    for (const { label } of workshop.cards) {
+      assert.match(label, /^Example: \S/, word);
+      // two capitals in a row of words is a name ("Sam Lee", "Acme Corp"); a percentage is a fact of theirs
+      assert.doesNotMatch(label.slice(9), /\p{Lu}\p{L}+ \p{Lu}\p{L}+|\d+ ?%/u, word);
+    }
+    assert.match(builderSaid(workshop, { drafted: false }), /These are examples: put your own in their place\./, word);
+  }
+  for (const word of ["hiring", "crm", "seating chart for the gala", "volunteer shifts", "classroom jobs"])
+    for (const { label } of builderBoard(null, word).workshop.cards) assert.doesNotMatch(label.slice(9), /^\p{Lu}/u, `${word}: a kind, not a name`);
+  // what they listed themselves is theirs, and pieces to build with are the pieces
+  assert.ok(builderBoard(null, "jobs for the garden day: weeding, watering, pruning").workshop.cards.every(({ label }) => !label.startsWith("Example")));
+  const pieces = builderBoard(null, "fraction tiles for my class").workshop;
+  assert.ok(pieces.cards.every(({ label }) => !label.startsWith("Example")));
+  assert.doesNotMatch(builderSaid(pieces, { drafted: false }), /examples/);
 });
 
 test("the save sheet: a name and one line; a category to submit; a branch never sends one (the server fills in its parent's)", () => {

@@ -76,9 +76,9 @@ export async function startReplay(appRoot = new URL('../../../web/app/', import.
     userId: () => state.user?._id ?? null,
     startup: () => {},
     users: {
-      findOneAsync: async () => state.user,
-      // the one-draft-a-minute lock: acquired unless a case says it is held
-      updateAsync: async () => (state.locked ? 0 : 1),
+      // one of the minute's three drafts (canvas-draft-slot.mjs): taken unless a case says they are used, or counted on `users` (fakes/user-doc.mjs)
+      findOneAsync: async (...given) => (state.users ? state.users.findOneAsync(...given) : state.user),
+      updateAsync: async (...given) => (state.users ? state.users.updateAsync(...given) : state.locked ? 0 : 1),
     },
   }
   const stubs = {
@@ -122,6 +122,7 @@ export async function startReplay(appRoot = new URL('../../../web/app/', import.
       state.warnings = []
       state.connection = {}
       state.locked = locked
+      state.users = null
       state.noAI = noAI
       state.off = off
       state.refuse = refuse
@@ -135,10 +136,10 @@ export async function startReplay(appRoot = new URL('../../../web/app/', import.
       }
     },
     /** One workshops.draft call by a signed-in person (any format), the model answering with `answers` in order. */
-    async draft(brief, format, answers = []) {
+    async draft(brief, format, answers = [], { users = null } = {}) {
       queue = [...answers]
       sent.length = 0
-      Object.assign(state, { audits: [], warnings: [], connection: {}, locked: false, noAI: false, off: null, refuse: null })
+      Object.assign(state, { audits: [], warnings: [], connection: {}, locked: false, noAI: false, off: null, refuse: null, users })
       state.user = { _id: 'ada', isAnonymous: false, profile: {} }
       try {
         return { result: await Meteor.callAsync('workshops.draft', brief, format), sent: [...sent], left: queue.length }

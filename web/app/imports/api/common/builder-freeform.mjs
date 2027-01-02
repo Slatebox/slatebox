@@ -10,6 +10,7 @@ import { validateWorkshop } from 'slateboxjs/workshops/model'
 import { nativeRequestKind } from './native-canvas-conversation.mjs'
 import { noteRequest, noteRequestProblem } from './note-requests.mjs'
 import { bracketBlanks, unbracketText } from './draft-placeholders.mjs'
+import { answersOnly } from './short-answers.mjs'
 import { MESSAGE_MAX, fitsWords } from './words-limit.mjs'
 
 // A grid sheet's builder (builder-grid.mjs): plugged in where it loads, so a page that reads this module for
@@ -29,11 +30,40 @@ export function builderDescription(board, message) {
   const text = words(message)
   if (!text || !fitsWords(text, MESSAGE_MAX) || /[→\n]|->/.test(String(message))) return false
   // A question is asked of the library ("what can I build?"), not built.
-  if (/\?$/.test(text)) return false
+  if (/\?$/.test(text) || answersOnly(text) || toSomebody(text)) return false
   if (nativeRequestKind(text) !== 'draw' || noteRequest(text) || noteRequestProblem(text)) return false
   // Three words, or, in a script written without spaces (Japanese, Chinese, Korean, Thai), six characters:
   // "試験勉強の計画ボード：未着手、学習中、復習、完了" is a description, not a word or two.
-  return text.split(' ').length >= 3 || (UNSPACED.test(text) && [...text.replace(/\s/g, '')].length >= 6)
+  return text.split(' ').length >= 3 || (UNSPACED.test(text) && [...text.replace(/\s/g, '')].length >= 6) || namesBoard(board, text)
+}
+
+// Said to somebody or to the app, not the name of a board: a question, a greeting, a yes or a no, a command of the app's own. Whole
+// words only: "help desk", "test plan" and "delivery" are boards.
+const QUESTION = /^(?:what|why|how|who|where|when)\b/i
+const TO_SOMEBODY = new Set(`hi hey hello thanks thank cheers bye goodbye good|morning good|afternoon good|evening good|night good|day good|job well|done nice great cool perfect awesome
+  yes yeah yep nope okay sure maybe not|sure not|yet idk dunno i|don't|know don't|know no|idea nothing anything something whatever correct wrong exactly
+  hallo moin servus guten|tag guten|morgen guten|abend danke danke|schön vielen|dank bitte nein doch genau vielleicht weiß|nicht keine|ahnung
+  bonjour bonsoir salut merci merci|beaucoup s'il|te oui non d'accord peut-être bonne|nuit
+  hola buenos|días buenos|dias buenas|tardes buenas|noches gracias muchas|gracias por|favor vale claro quizás quizas no|sé
+  olá ola bom|dia boa|tarde boa|noite obrigado obrigada sim não nao talvez
+  ciao buongiorno buonasera grazie
+  help undo redo stop cancel start test testing save share publish delete remove wait send close open exit quit done next back continue finish retry reset clear
+  copy paste print export import download upload duplicate rename edit refresh reload skip repeat zoom|in zoom|out log|in log|out sign|in sign|out try|again start|over start|again go|back go|on
+  speichern teilen löschen warten abbrechen enregistrer partager supprimer annuler attendre guardar compartir borrar eliminar esperar cancelar salvar compartilhar apagar excluir`
+  .split(/\s+/).map((one) => one.replaceAll('|', ' ')))
+// ("save it", "help me", "delete this": the same with a word for what stands there)
+const AFTER = / (?:it|me|us|this|that|all|now|please|again|there|everything|you|slate|board)$/
+/**
+ * One word or two on a builder slate with nothing on it ("crm", "Aufgaben", "sales pipeline"): the board they want. Beside
+ * anything else on the slate, or as an answer or a greeting, they are not.
+ */
+function namesBoard(board, text) {
+  return !board.nodes?.length && /^\p{L}[\p{L}\p{M}\p{N}'’&-]{2,}(?: [\p{L}\p{M}\p{N}'’&-]{2,})?$/u.test(text) && !QUESTION.test(text)
+}
+
+function toSomebody(text) {
+  const said = text.normalize('NFC').toLowerCase().replace(/’/g, "'")
+  return TO_SOMEBODY.has(said) || TO_SOMEBODY.has(said.replace(AFTER, ''))
 }
 
 const UNSPACED = /[\u0E00-\u0E7F\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF]/
@@ -353,31 +383,34 @@ export function statedLimit(message) {
 // word the description uses for its pieces), the lane limits by lane index, whether cards move through the lanes in
 // order (a one-step rule) or go where they fit, cards held to some lanes (`allowed`: label → lane indexes), and what a
 // list in the description is (`list`): the cards (default), the working lanes after the kit's first lane
-// ('categories'), or every lane in order ('flow').
+// ('categories'), or every lane in order ('flow'). `theirs`: its cards stand for what only the person has (people, customers,
+// tasks, money, results, how far they are with a thing), so each is a kind, never a made-up name or number, and says that it is an
+// example: true for EXAMPLE, else the mark in the kit's own language.
 const lang = (text, table) => table[Object.keys(table).find((key) => key !== 'default' && new RegExp(key).test(text))] ?? table.default
+const EXAMPLE = 'Example: ', MARKED = /^(?:Example|Ejemplo|例): /, KANA = /[\u3040-\u30FF\u4E00-\u9FFF]/
 const KITS = [
   { test: /\bretros?\b|\bretrospectives?\b|\bwent well\b|\bto improve\b|\blessons learned\b|\bpost-?mortems?\b/, lanes: ['Went well', 'To improve', 'Action items'], limits: { 2: 3 }, ordered: false,
-    cards: () => ['Fast code reviews', 'Flaky tests', 'Unclear priorities', 'Great pairing', 'Smooth release', 'Too many meetings', 'Fix the flaky tests first'],
+    theirs: true, cards: () => ['Fast code reviews', 'Flaky tests', 'Unclear priorities', 'Great pairing', 'Smooth release', 'Too many meetings', 'Fix the flaky tests first'],
     // a retro's lanes are its answers, not a queue: each card starts in the lane it belongs to (audit 2026-12-06)
     at: { 'Fast code reviews': 0, 'Great pairing': 0, 'Smooth release': 0, 'Flaky tests': 1, 'Unclear priorities': 1, 'Too many meetings': 1, 'Fix the flaky tests first': 2 } },
   { test: /\bevent ?storming\b|\bdomain events?\b/, lanes: ['Event pile', 'Timeline', 'Hot spots'], limits: {}, ordered: false,
     cards: () => ['Cart updated', 'Coupon applied', 'Order placed', 'Payment authorized', 'Payment declined', 'Order shipped', 'Refund issued'] },
   { test: /\bonboard(?:ing)?\b|\bnew (?:hires?|starters?|employees?)\b|\bfirst (?:day|week)\b/, lanes: ['To do', 'This week', 'Done'], limits: { 1: 4 }, ordered: true,
-    cards: () => ['Laptop and accounts set up', 'Meet your onboarding buddy', 'Security training', 'Read the team handbook', 'Ship a first small change', '30-day check-in'] },
+    theirs: true, cards: () => ['Laptop and accounts set up', 'Meet your onboarding buddy', 'Security training', 'Read the team handbook', 'Ship a first small change', '30-day check-in'] },
   { test: /\bpitch(?:es)?\b|\bslide decks?\b|\bslides\b|\binvestor (?:decks?|updates?|meetings?)\b/, lanes: ['Slide ideas', 'Draft order', 'Final deck'], limits: { 1: 10 }, ordered: true,
     cards: () => ['The problem', 'Our solution', 'Market size', 'Business model', 'Traction so far', 'The team', 'The ask'] },
   { test: /\bseat(?:s|ing)?\b|(?<!\b(?:help|service|front|stand-?up|standing)\s)\bdesks?\b/, lanes: ['Unassigned', 'Table one', 'Table two'], limits: { 1: 4, 2: 4 }, ordered: false,
-    cards: () => ['Ava', 'Ben', 'Chloe', 'Diego', 'Emma', 'Farah', 'Gus', 'Hana'] },
+    theirs: true, cards: () => ['grandparents', 'college friends', 'neighbors', 'colleagues from work', 'cousins', 'family with small children', 'best friend', 'plus-one'] },
   { test: /\blesson(?:s|\s+plans?)?\b(?!\s+learn)|\bclass periods?\b|\bcurricul(?:um|a)\b/, lanes: ['Activity bank', 'Warm-up', 'Main activity', 'Practice', 'Exit ticket'], limits: { 1: 5, 2: 5, 3: 5, 4: 5 }, ordered: false, list: 'categories',
     cards: () => ['Think-pair-share', 'Mini whiteboard quiz', 'Reading circle', 'Vocabulary match', 'Worked example', 'Gallery walk', 'One-minute summary'] },
   { test: /\bmarried\b|\bweddings?\b/, lanes: ['Not started', 'Someone owns it', 'Stuck', 'Done'], limits: { 1: 4 }, ordered: false,
-    cards: () => ['Book the caterer', 'Finalize the guest list', 'Order flowers', 'Book the band', 'Send invitations', 'Choose the cake', 'Venue walkthrough'] },
+    theirs: true, cards: () => ['Book the caterer', 'Finalize the guest list', 'Order flowers', 'Book the band', 'Send invitations', 'Choose the cake', 'Venue walkthrough'] },
   { test: /\bhir(?:e|ing)\b|\bcandidates?\b|\binterview(?:s|ing)?\b|\brecruit(?:s|ing|ment)?\b/, lanes: ['Applied', 'Interviewing', 'Offer'], limits: { 1: 4, 2: 2 }, ordered: true,
-    cards: () => ['Sam Lee', 'Priya Shah', 'Marco Ruiz', 'Jo Kim', 'Alex Chen', 'Nia Okafor'] },
+    theirs: true, cards: () => ['senior designer', 'support lead', 'backend engineer', 'office manager', 'data analyst', 'summer intern'] },
   { test: /\bhaikus?\b|\bpoems?\b|\bpoetry\b|\bverses?\b/, lanes: ['Word bank', 'Line one', 'Line two', 'Line three'], limits: { 1: 4, 2: 5, 3: 4 }, ordered: false,
     cards: () => ['Old pond', 'A frog leaps', 'Splash of water', 'Autumn moon', 'Silent', 'Cherry blossoms', 'Evening wind', 'Falling'] },
   { test: /\bworkouts?\b|\bexercises?\b|\bgym\b|\bfitness\b|\btraining plans?\b|\bruns?\b.*\bweek/, lanes: ['Exercise bank', 'Today', 'Done'], limits: { 1: 5 }, ordered: true,
-    cards: () => ['Squats', 'Push-ups', 'Plank', 'Walking lunges', 'Deadlifts', 'Jump rope', 'Cool-down stretch'] },
+    theirs: true, cards: () => ['Squats', 'Push-ups', 'Plank', 'Walking lunges', 'Deadlifts', 'Jump rope', 'Cool-down stretch'] },
   { test: /\bband\b(?!\s+(?:workouts?|exercises?|stretch\w*))|\bset ?lists?\b|\bgigs?\b|\bsongs?\b|\bconcerts?\b/, lanes: ['Song bank', 'First set', 'Second set', 'Encore'], limits: { 3: 2 }, ordered: false,
     cards: () => ['Johnny B. Goode', 'Brown Eyed Girl', 'Proud Mary', 'Superstition', 'Stand by Me', 'Twist and Shout', 'Mustang Sally', 'Sweet Caroline'] },
   { test: /\bflash ?cards?\b|\bvocab(?:ulary)?\b|\bwords? (?:lists?|cards?)\b|\bvocabulario\b|\bvokabeln\b/, lanes: ['New words', 'Learning', 'Review', 'Known'], limits: { 1: 5 }, ordered: true,
@@ -390,9 +423,9 @@ const KITS = [
       default: ['Ubiquitous', 'Ephemeral', 'Candid', 'Meticulous', 'Resilient', 'Ambiguous', 'Benevolent', 'Concise'],
     }) },
   { test: /\binvest(?:ing|ments?)?\b|\bportfolio (?:rebalanc\w*|allocations?|tracker)\b|\bstocks?\b|\brebalanc\w*|\betfs?\b|\bindex funds?\b/, lanes: ['Holdings', 'Over target', 'Under target', 'Rebalanced'], limits: {}, ordered: false,
-    cards: () => ['US total market fund', 'International stocks', 'Bond index fund', 'Real estate (REIT)', 'Emerging markets', 'Cash reserve', 'Tech sector ETF'] },
+    theirs: true, cards: () => ['US total market fund', 'International stocks', 'Bond index fund', 'Real estate (REIT)', 'Emerging markets', 'Cash reserve', 'Tech sector ETF'] },
   { test: /\bbudget(?:s|ing)?\b|\bexpenses?\b|\bspending\b|\bbills\b|\bfinances?\b/, lanes: ['Unplanned', 'This month', 'Paid'], limits: {}, ordered: true,
-    cards: () => ['Rent', 'Groceries', 'Electricity', 'Phone plan', 'Car insurance', 'Savings transfer', 'Eating out', 'Gym membership'] },
+    theirs: true, cards: () => ['Rent', 'Groceries', 'Electricity', 'Phone plan', 'Car insurance', 'Savings transfer', 'Eating out', 'Gym membership'] },
   { test: /\bgarden(?:s|ing)?\b|\bhorta\b|\bplanting\b|\bseeds?\b|\bsementes\b|\bvegetables?\b/, lanes: ['Seeds', 'Seedlings', 'In the bed', 'Harvested'], limits: {}, ordered: true, list: 'flow',
     cards: ({ text }) => (/horta|sementes|canteiro|colheita/.test(text) ? ['Tomate', 'Manjericão', 'Alface', 'Cenoura', 'Abobrinha', 'Pimentão'] : ['Tomatoes', 'Basil', 'Lettuce', 'Carrots', 'Zucchini', 'Bell peppers']) },
   { test: /\bhoards?\b|\btreasures?\b|\bloot\b|\binventory\b/, lanes: ['Unsorted', 'Shiniest', 'Bedroom pile', 'Cursed vault'], limits: { 2: 5 }, ordered: false,
@@ -410,36 +443,36 @@ const KITS = [
     cards: () => ['Tacos', 'Pasta bake', 'Vegetable stir-fry', 'Soup and bread', 'Salmon and rice', 'Pizza night'] },
   { test: /\bfractions?\b|\bmanipulatives?\b|\bhalves\b|\bthirds\b|\bquarters\b/, lanes: ['Tile bank', 'Build a whole', 'Checked'], limits: { 1: 4 }, ordered: true,
     cards: () => ['One half', 'One third', 'One quarter', 'One sixth', 'One eighth', 'Whole bar'] },
-  { test: /\bchores?\b/, lanes: ['Chore jar', 'Maya', 'Leo', 'Ava', 'Done'], limits: { 1: 2, 2: 2, 3: 2 }, ordered: false,
-    cards: () => ['Feed the cat', 'Empty the dishwasher', 'Water the plants', 'Take out recycling', 'Make the beds', 'Fold laundry', 'Sweep the porch'] },
+  { test: /\bchores?\b/, lanes: ['Chore jar', 'Older kid', 'Younger kid', 'Grown-up', 'Done'], limits: { 1: 2, 2: 2, 3: 2 }, ordered: false,
+    theirs: true, cards: () => ['Feed the cat', 'Empty the dishwasher', 'Water the plants', 'Take out recycling', 'Make the beds', 'Fold laundry', 'Sweep the porch'] },
   { test: /\bclassroom jobs\b|\bjobs?\b.*\b(?:kids?|students?|class)\b|\bline leaders?\b/, lanes: ['Bench', 'Line leader', 'Door holder', 'Plant waterer', 'Librarian'], limits: { 1: 1, 2: 1, 3: 1, 4: 1 }, ordered: false,
-    cards: () => ['Mia', 'Jamal', 'Sofia', 'Ethan', 'Priya', 'Noah', 'Lucia'] },
+    theirs: true, cards: () => ['early bird', 'quiet reader', 'tidy helper', 'new student', 'plant lover', 'careful walker', 'class artist'] },
   { test: /\bvolunteer(?:s|ing)?\b|\bshifts?\b|\brosters?\b|\bsign-?ups?\b/, lanes: ['Available', 'Morning shift', 'Afternoon shift'], limits: { 1: 4, 2: 4 }, ordered: false,
-    cards: () => ['Rosa', 'Malik', 'Jen', 'Tomás', 'Aisha', 'Pedro', 'Lena', 'Sam'] },
+    theirs: true, cards: () => ['retired teacher', 'high school student', 'trained first aider', 'driver with a van', 'weekend regular', 'newcomer', 'good cook', 'parent of a player'] },
   { test: /\bcard sort(?:ing)?\b|\bhelp (?:center|centre)\b|\barticles\b|\btopics\b/, lanes: ['Unsorted topics', 'Account', 'Billing', 'Troubleshooting'], limits: {}, ordered: false,
     cards: () => ['Reset your password', 'Update payment method', 'Download invoices', 'Fix sync errors', 'Invite teammates', 'Cancel a subscription', 'Change your email'] },
   { test: /\blaunch(?:ing)?\b.*\b(?:features?|products?|marketing)\b|\b(?:feature|product) launch(?:es)?\b/, lanes: ['To do', 'In progress', 'Blocked', 'Done'], limits: { 1: 3 }, ordered: false,
-    cards: () => ['Launch blog post', 'Demo video', 'Sales deck', 'Support docs', 'Fix release bugs', 'Pricing page update', 'Press email'] },
+    theirs: true, cards: () => ['Launch blog post', 'Demo video', 'Sales deck', 'Support docs', 'Fix release bugs', 'Pricing page update', 'Press email'] },
   { test: /\bbugs?\b|\btriage\b|\bissues?\b|\btickets?\b|\bsupport queues?\b|\bhelp ?desk\b/, lanes: ['New', 'Triaged', 'Fixed'], limits: { 1: 5 }, ordered: true, list: 'categories',
-    cards: () => ['Sign-in fails on Safari', 'Crash when saving offline', 'Typo on the pricing page', 'Slow search results', 'Export drops images'] },
+    theirs: true, cards: () => ['Sign-in fails on Safari', 'Crash when saving offline', 'Typo on the pricing page', 'Slow search results', 'Export drops images'] },
   { test: /\bsales\b|\bleads?\b|\bdeals?\b|\bcrm\b|\bprospects?\b/, lanes: ['Lead', 'Contacted', 'Proposal sent', 'Won'], limits: { 2: 5 }, ordered: true,
-    cards: () => ['Acme Corp', 'Northwind Traders', 'Globex', 'Blue Harbor Cafe', 'Summit Dental', 'Riverside Gym'] },
+    theirs: true, cards: () => ['clinic chain', 'online shop', 'neighborhood café', 'fitness studio', 'law firm', 'building company'] },
   { test: /\bbrackets?\b|\btournaments?\b/, lanes: ['First round', 'Semifinals', 'Final'], limits: { 1: 4, 2: 2 }, ordered: true,
-    cards: () => ['Falcons', 'Tigers', 'Sharks', 'Wolves', 'Comets', 'Rockets', 'Bears', 'Hawks'] },
+    theirs: true, cards: () => ['last year’s winners', 'home team', 'visiting team', 'newcomers', 'youth squad', 'veterans', 'team from the office', 'wild card entry'] },
   { test: /\bboard games?\b|\bcard games?\b|(?<!\b(?:pitch|slide|sales|investor)\s)\bdecks?\b|\bhand limits?\b/, lanes: ['Deck', 'Hand', 'Played', 'Discard'], limits: { 1: 5 }, ordered: true,
     cards: () => ['Draw two', 'Skip a turn', 'Swap hands', 'Wild card', 'Double move', 'Reverse order', 'Steal a point'] },
   { test: /\bconferences?\b|\btalks\b|\bagendas?\b|\bspeakers?\b/, lanes: ['Talk pool', 'Morning', 'Afternoon', 'Evening'], limits: { 1: 3, 2: 3, 3: 3 }, ordered: false, list: 'categories',
-    cards: () => ['Keynote: the year ahead', 'Scaling design systems', 'Hands-on accessibility', 'Live demo: data pipelines', 'Panel on remote teams', 'Lightning talks', 'Closing fireside chat'] },
+    theirs: true, cards: () => ['Keynote: the year ahead', 'Scaling design systems', 'Hands-on accessibility', 'Live demo: data pipelines', 'Panel on remote teams', 'Lightning talks', 'Closing fireside chat'] },
   { test: /\bhabits?\b/, lanes: ['Not yet', 'Done today', 'Skipped'], limits: {}, ordered: false,
-    cards: () => ['Drink water', 'Read 20 minutes', 'Walk outside', 'Stretch', 'Journal', 'No screens after ten'] },
+    theirs: true, cards: () => ['Drink water', 'Read 20 minutes', 'Walk outside', 'Stretch', 'Journal', 'No screens after ten'] },
   { test: /\bumzug\w*|\bmoving (?:house|home|day|boxes)\b|\bmove (?:out|in|house)\b|\bmovers?\b|\brelocat(?:e|es|ed|ing|ion)\b/, lanes: ['To pack', 'Labeled', 'In the van', 'Unpacked'], limits: {}, ordered: true, list: 'flow',
     cards: ({ text }) => (/umzug|kisten|auspacken/.test(text) ? ['Küche', 'Bücher', 'Winterkleidung', 'Badezimmer', 'Spielzeug', 'Werkzeug'] : ['Kitchen dishes', 'Books', 'Winter clothes', 'Bathroom supplies', 'Toys', 'Tools']) },
   { test: /\bpack(?:ing)?\b|\bcamping\b|\btrips?\b|\btravel(?:s|ing|ling)?\b/, lanes: ['To pack', 'Packed', 'In the car'], limits: {}, ordered: true,
     cards: () => ['Tent', 'Sleeping bag', 'Headlamp', 'Water filter', 'First aid kit', 'Rain jacket'] },
   { test: /\bread(?:ing)? lists?\b|\bbooks?\b/, lanes: ['Want to read', 'Reading now', 'Finished'], limits: { 1: 2 }, ordered: true,
-    cards: () => ['Project Hail Mary', 'The Overstory', 'Educated', 'Dune', 'Atomic Habits', 'The Hobbit'] },
+    theirs: true, cards: () => ['Project Hail Mary', 'The Overstory', 'Educated', 'Dune', 'Atomic Habits', 'The Hobbit'] },
   { test: /\bpart(?:y|ies)\b|\bbirthdays?\b|\bevents?\b(?!\s+storm)/, lanes: ['Ideas', 'Booked', 'Done'], limits: { 1: 4 }, ordered: true,
-    cards: () => ['Venue', 'Guest list', 'Invitations', 'Food and drinks', 'Music', 'Decorations', 'Cake'] },
+    theirs: true, cards: () => ['Venue', 'Guest list', 'Invitations', 'Food and drinks', 'Music', 'Decorations', 'Cake'] },
   { test: /\bcomics?\b/, lanes: ['Characters and bubbles', 'Panel layout', 'Ready to print'], limits: { 1: 6 }, ordered: true,
     cards: () => ['Captain Comet', 'Robot sidekick', 'Speech bubble', 'Thought bubble', 'Shout bubble: Bam!', 'City skyline backdrop', 'Narration box'] },
   { test: /\bstor(?:y|ies|yboards?)\b|\bscenes?\b|\bpanels?\b|\bads?\b|\bvideos?\b/, lanes: ['Scene pool', 'Sequence', 'Final cut'], limits: { 1: 6 }, ordered: true, list: 'categories',
@@ -449,13 +482,13 @@ const KITS = [
   { test: /\bscience fairs?\b|\bhypothes[ie]s\b|\bexperiments?\b/, lanes: ['Step cards', 'In order', 'Checked'], limits: { 1: 5 }, ordered: true,
     cards: () => ['Ask a question', 'Form a hypothesis', 'Run the experiment', 'Record results', 'Draw a conclusion'] },
   { test: /試験|勉強|\bstudy(?:ing)?\b|\bexams?\b|\bfinals\b|\brevision\b/, lanes: ['Not started', 'Studying', 'Review', 'Done'], limits: { 1: 3 }, ordered: true, list: 'flow',
-    cards: ({ text }) => (/[぀-ヿ一-鿿]/.test(text) ? ['数学', '英語', '歴史', '理科', '国語', '地理'] : ['Algebra review', 'Biology chapter 4', 'Essay outline', 'Chemistry practice test', 'History timeline', 'Spanish vocabulary']) },
+    theirs: ({ text }) => (KANA.test(text) ? '例: ' : EXAMPLE), cards: ({ text }) => (KANA.test(text) ? ['数学', '英語', '歴史', '理科', '国語', '地理'] : ['Algebra review', 'Biology chapter 4', 'Essay outline', 'Chemistry practice test', 'History timeline', 'Spanish vocabulary']) },
   { test: /\btareas?\b|\bdeberes\b/, lanes: ['Pendientes', 'En progreso', 'Terminadas'], limits: { 1: 3 }, ordered: true, list: 'flow',
-    cards: () => ['Leer el capítulo 3', 'Ejercicios de matemáticas', 'Proyecto de ciencias', 'Redacción en inglés', 'Mapa de geografía', 'Estudiar vocabulario'] },
+    theirs: 'Ejemplo: ', cards: () => ['Leer el capítulo 3', 'Ejercicios de matemáticas', 'Proyecto de ciencias', 'Redacción en inglés', 'Mapa de geografía', 'Estudiar vocabulario'] },
   { test: /\brooms?\b|\bfloor plans?\b|\bhouse\b|\bapartments?\b/, lanes: ['Unplaced rooms', 'Ground floor', 'Upstairs'], limits: { 1: 4, 2: 4 }, ordered: false,
     cards: () => ['Kitchen', 'Living room', 'Bedroom', 'Bathroom', 'Office', 'Hallway'] },
   { test: /\bpodcasts?\b|\bblogs?\b|\bnewsletters?\b|\bcontent calendars?\b|\bsocial posts?\b/, lanes: ['Ideas', 'Drafting', 'Scheduled', 'Published'], limits: { 1: 3 }, ordered: true,
-    cards: () => ['Guest interview: a founder story', 'Listener questions', 'Behind the scenes', 'Top five tools', 'Myth-busting episode', 'Year in review'] },
+    theirs: true, cards: () => ['Guest interview: a founder story', 'Listener questions', 'Behind the scenes', 'Top five tools', 'Myth-busting episode', 'Year in review'] },
   { test: /\b(?:laptops?|phones?|cars?|apartments?|cameras?|headphones)\b/, lanes: ['Considering', 'Shortlist', 'Chosen'], limits: { 1: 3, 2: 1 }, ordered: true,
     cards: ({ text }) => lang(text, {
       laptop: ['MacBook Air 13', 'Dell XPS 13', 'ThinkPad X1 Carbon', 'Framework Laptop 13', 'Surface Laptop', 'ASUS Zenbook 14'],
@@ -481,8 +514,8 @@ const KITS = [
       ? ['Side panel (2)', 'Shelf board (4)', 'Back panel', 'Wood screws', 'Shelf pins', 'Wood glue', 'Sandpaper']
       : [`Square ${noun}`, 'Long bar', 'L-shaped corner', 'Edge strip', 'Center plate', 'Connector peg']) },
   { test: /\bkanban\b|\btasks?\b|\bsprints?\b|\bprojects?\b|\blaunch(?:es|ing)?\b|\bwork\b|\bteams?\b|\bokrs?\b|\bmondays?\b|\bweekly\b/, lanes: ['Backlog', 'In progress', 'In review', 'Done'], limits: { 1: 3, 2: 2 }, ordered: true,
-    cards: ({ text }) => (/\bokrs?\b|objectives?|key results?/.test(text)
-      ? ['Grow weekly active users 20%', 'Cut support response to 4 hours', 'Launch the mobile app', 'Hire two engineers', 'Raise NPS to 50', 'Reduce churn below 3%']
+    theirs: true, cards: ({ text }) => (/\bokrs?\b|objectives?|key results?/.test(text)
+      ? ['More people come back every week', 'Support answers sooner', 'The mobile app is out', 'The team has the people it needs', 'Customers recommend us more', 'Fewer customers leave']
       : ['Write the brief', 'Design review', 'Fix open bugs', 'Update the docs', 'Prepare the demo', 'Share release notes']) },
 ]
 
@@ -493,6 +526,9 @@ const LIST_SPLIT = /\s*(?:,|;|\/|、|，|・|\band\b|\bor\b|\by\b|\be\b|\bet\b|\
 const LANE_WORDS = /\b(?:lanes?|columns?|sections?|slots?|categories|buckets|piles|groups|into|onto)\b/i
 // A list item that states a limit, not a place or a piece ("three talks per slot", "trois choix maximum par section").
 const LIMIT_ITEM = /\b(?:per|each|max(?:imum)?|at most|par|por|pro)\b/i
+
+/** Whether the starter boards know what these words name: such a word alone needs no agent ("retro", "crm"). */
+export const starterKnows = (message) => { const text = words(message).toLowerCase(); return KITS.some((kit) => kit.test.test(text)) }
 
 /** The items a description lists ("…: kitchen, two bedrooms, bath, living room"), 2 to 12 short ones, or []. */
 export function listedItems(message) {
@@ -652,7 +688,7 @@ export function componentStarter(message, { now = new Date(), by = 'Slatebox' } 
   }
   if (!cards.length) cards = TRIAGE
   if (cards.length < 3) cards = [...cards, ...TRIAGE.filter((label) => !cards.includes(label))].slice(0, Math.max(4, cards.length))
-  cards = cards.slice(0, 12)
+  if (cards.length > 12) cards = cards.slice(0, 12)
   const laneIds = uniqueIds(lanes, 'lane')
   const cardIds = uniqueIds(cards, noun || 'piece')
   const set = { by, at: new Date(now).toISOString(), via: 'preset' }
@@ -662,6 +698,8 @@ export function componentStarter(message, { now = new Date(), by = 'Slatebox' } 
     .map(([index, max]) => ({ id: `${laneIds[index]}-holds`.slice(0, 60), kind: 'capacity', where: laneIds[index], max: Math.min(24, max), on: true, severity: 'refuse', set }))
   if (ordered && lanes.length >= 3) rules.push({ id: 'one-step', kind: 'path', from: 'any', noSkip: true, on: true, severity: 'refuse', set })
   const allowed = kit && !flow.length && !stages && !placesListed ? kit.allowed ?? {} : {}
+  const theirs = typeof kit?.theirs === 'function' ? kit.theirs({ noun, text }) : kit?.theirs
+  const mark = theirs && cards === kitCards ? (theirs === true ? EXAMPLE : theirs) : ''
   const laneOf = startingLanes({ kit, lanes, cards, kitLanes, kitCards, allowed, ordered })
   // A board cards are sorted on, with no limit: once sorted, a card moves between the sorted lanes, never back to wait.
   if (!rules.length && !ordered && lanes.length >= 3) {
@@ -671,7 +709,7 @@ export function componentStarter(message, { now = new Date(), by = 'Slatebox' } 
     version: 1,
     title: builderTitle(message),
     lanes: lanes.map((label, index) => ({ id: laneIds[index], label: label.slice(0, 80) })),
-    cards: cards.map((label, index) => ({ id: cardIds[index], label: label.slice(0, 80), laneId: laneIds[laneOf[index]],
+    cards: cards.map((label, index) => ({ id: cardIds[index], label: (mark + label).slice(0, 80), laneId: laneIds[laneOf[index]],
       ...(allowed[label] && { allowedLaneIds: allowed[label].filter((i) => i < lanes.length).map((i) => laneIds[i]) }) })),
     behaviour: { version: 1, rev: 1, rules: rules.length ? rules : [{ id: 'one-step', kind: 'path', from: 'any', noSkip: true, on: true, severity: 'refuse', set }] },
   }
@@ -711,7 +749,8 @@ export function builderSaid(workshop, { drafted, guest = false, message = '' }) 
   const list = lanes.length > 1 ? lanes.slice(0, -1).join(', ') + ' and ' + lanes.at(-1) : lanes[0]
   const pieces = workshop.cards.length
   const made = `“${workshop.title}” from your description: ${list}, with ${pieces} ${pieces === 1 ? 'piece' : 'pieces'} to drag.`
+  const examples = !drafted && workshop.cards.some((card) => MARKED.test(card.label)) ? ' These are examples: put your own in their place.' : ''
   if (drafted) return `Drafted ${made} Change anything by saying it, or drag the controls on the board.`
-  if (guest) return `Started ${made} This is a starter from your words: sign in and the agent drafts the whole component for you.`
-  return `Started ${made} Rename the lanes and pieces, or change the rules, by saying it.`
+  if (guest) return `Started ${made}${examples} This is a starter from your words: sign in and the agent drafts the whole component for you.`
+  return `Started ${made}${examples} Rename the lanes and pieces, or change the rules, by saying it.`
 }

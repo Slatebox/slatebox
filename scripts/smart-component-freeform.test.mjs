@@ -34,9 +34,14 @@ test("on a builder slate with no board yet, a description is the component to bu
   assert.equal(builderDescription(builder({ creative: { model: { kind: "workshop" } } }), OWNER), false);
   // Every first-turn shape is read as the board it names, never as a description.
   for (const shape of BUILD_SHAPES) assert.equal(builderDescription(builder(), shape.message), false, shape.label);
-  // A catalogue board, typed steps, notes asked for by name, a question and a word or two keep their own paths.
-  for (const other of ["Add a retro", "Intake → Review → Ship", "add two notes", "add a note called Print it", "What can I build here?", "Pieces", "Make this interactive: Intake → Review"])
+  // A catalogue board, typed steps, notes asked for by name and a question keep their own paths.
+  for (const other of ["Add a retro", "Intake → Review → Ship", "add two notes", "add a note called Print it", "What can I build here?", "Make this interactive: Intake → Review"])
     assert.equal(builderDescription(builder(), other), false, other);
+  // Restated (2027-01-02): a word or two on an empty builder slate became a loose note, which nobody can save as a component. They name the board.
+  for (const short of ["Pieces", "crm", "Aufgaben", "sales pipeline"]) {
+    assert.equal(builderDescription(builder(), short), true, short);
+    assert.equal(builderDescription(builder({ nodes: [{ options: { id: "a" } }] }), short), false, `${short}, beside notes`);
+  }
 });
 
 test("the page sends a description on a builder slate to the board path, and the server reads it the same way", () => {

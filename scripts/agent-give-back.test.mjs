@@ -8,6 +8,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import test, { afterEach } from 'node:test'
 import { meterWorld, NOW } from './fixtures/meter-world.mjs'
 import { chargeProviderCall, installMeter, runAIAction } from '../web/app/server/metering/context.mjs'
+import { draftWaitWords } from '../web/app/imports/api/common/chat-words.mjs'
 import { DEFAULT_METERING, dayKey } from '../web/app/server/metering/policy.mjs'
 import { AGENT_FIELD, DEFAULT_AGENT_ALLOWANCE } from '../web/app/server/metering/agent-allowance.mjs'
 
@@ -66,8 +67,8 @@ afterEach(() => installMeter(null))
 
 const service = createInfographicsService({ storePicture: (...a) => storing(...a) })
 const principal = { userId: 'u1' }
-// a person's next draft waits a minute (workshops.js); here the minute has passed
-const minutePassed = () => Meteor.users.updateAsync({ _id: 'u1' }, { $unset: { workshopDraftAvailableAt: true } })
+// a person has three drafts a minute (canvas-draft-slot.mjs); here the minute has passed
+const minutePassed = () => Meteor.users.updateAsync({ _id: 'u1' }, { $unset: { workshopDraftAvailableAt: true, workshopDraftBurst: true } })
 const draft = async () => { await minutePassed(); return meteor.call('workshops.draft', { userId: 'u1' }, BRIEF, 'lanes') }
 const turn = { shareId: 'abc', revision: 3, message: 'Move the town hall to the shortlist', history: [] }
 const BRIEF = 'Choose a venue for the spring party with the team'
@@ -90,7 +91,7 @@ test('a board asked for within the minute says how long is left, so the conversa
   const now = Date.now()
   await Meteor.users.updateAsync({ _id: 'u1' }, { $set: { workshopDraftAvailableAt: now + 42000 } })
   await assert.rejects(meteor.call('workshops.draft', { userId: 'u1' }, BRIEF, 'lanes'), ({ error, reason, details }) => {
-    assert.deepEqual([error, reason], ['busy', 'Please wait a minute before requesting another draft.'])
+    assert.deepEqual([error, reason], ['busy', draftWaitWords(details.retryAfterMs)])
     assert.ok(details.retryAfterMs > 40000 && details.retryAfterMs <= 42000, String(details.retryAfterMs))
     return true
   })
