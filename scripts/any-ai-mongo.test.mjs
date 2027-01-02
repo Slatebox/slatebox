@@ -88,8 +88,6 @@ function migrationIo(db) {
     ensureIndex: (collection, spec, options) => db.collection(collection).createIndex(spec, options || {}),
     indexes: async (collection) => db.collection(collection).indexes().catch(() => []),
     dropIndex: (collection, name) => db.collection(collection).dropIndex(name),
-    hasSettings: async (id) => Boolean(await markers.findOne({ _id: id })),
-    insertSettings: (doc) => markers.insertOne(doc),
   }
 }
 

@@ -1337,8 +1337,6 @@ Meteor.startup(async () => {
     ensureIndex: (collection, spec, options) => ({
       meterEvents: MeterEvents, walletLedger: WalletLedger, providerKeys: ProviderKeys, huddleCalls: HuddleCalls, aiAudit: AIAudit,
     })[collection].rawCollection().createIndex(spec, options || {}),
-    hasSettings: async id => Boolean(await SystemSettings.findOneAsync({ _id: id }, { fields: { _id: 1 } })),
-    insertSettings: doc => SystemSettings.rawCollection().insertOne(doc),
   }).catch(error => console.error('pricing migration M1 failed', error.message))
   // named AI connections: several of one type per owner (migrations.mjs PROVIDER_KEY_INDEXES)
   await runM2({

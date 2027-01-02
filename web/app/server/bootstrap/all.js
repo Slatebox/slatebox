@@ -54,7 +54,8 @@ try {
 
 await seedGuides({ guides: VideoHelpGuides, settings: SystemSettings, type: CONSTANTS.systemSettings.videoMetaData })
 
-// The included amounts for AI and calls (Slatebox Pro, or free before its date) live in SystemSettings 'metering' (server/metering, migration M1).
+// The included amounts for AI and calls (Slatebox Pro, or free before its date): the defaults, the deploy settings, and over
+// both what an administrator changed, in SystemSettings 'metering' (server/metering/policy.mjs resolveMetering).
 
 // temporary for all slates
 // let c = 0;

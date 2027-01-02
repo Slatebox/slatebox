@@ -1,10 +1,8 @@
-// M1 (startup, idempotent): indexes for the meter, wallets, keys and calls, and the
-// metering settings document. M2 (startup, idempotent): providerKeys holds named AI connections
+// M1 (startup, idempotent): indexes for the meter, wallets, keys and calls. M2 (startup, idempotent): providerKeys holds named AI connections
 // beside the older unnamed keys, so its one-key-per-provider index becomes two. M3 (owner-run):
 // removes the old plan and subscription fields. M4 (startup, idempotent): Slatebox Pro's indexes.
 // M5 (startup, idempotent): the server's provider keys (kind 'key', ai-control/keys.mjs): one
 // document per key, at most one active per provider, each key once.
-import { DEFAULT_METERING } from './policy.mjs'
 
 export const M1_MARKER = 'migration:pricing-1'
 export const M2_MARKER = 'migration:any-ai-1'
@@ -40,12 +38,13 @@ export const M1_INDEXES = Object.freeze([
   ['aiAudit', { userId: 1, created: 1 }],
 ])
 
-// io: { hasMarker, setMarker, ensureIndex(collection, spec, options), hasSettings, insertSettings }
+// The meter's numbers are not written here: a stored number wins over the deploy settings (policy.mjs resolveMetering),
+// so storing the defaults on a new server switched off its settings.metering (agentAllowance, proRequiredFrom, the credit
+// size and the rest). Only what an administrator changes is stored; what a server has stored already stays.
+// io: { hasMarker, setMarker, ensureIndex(collection, spec, options) }
 export async function runM1(io) {
   if (await io.hasMarker(M1_MARKER)) return false
   for (const [collection, spec, options] of M1_INDEXES) await io.ensureIndex(collection, spec, options)
-  // an operator's own numbers are never replaced
-  if (!await io.hasSettings('metering')) await io.insertSettings({ _id: 'metering', ...structuredClone(DEFAULT_METERING) })
   await io.setMarker(M1_MARKER)
   return true
 }

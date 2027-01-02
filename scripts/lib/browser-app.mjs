@@ -69,7 +69,7 @@ export const SETUPS = Object.freeze({
   // Slatebox Cloud with nothing free.
   'cloud-key': {
     build: 'cloud-build', helpers: ['model'], settings: (at, given) => merge(cloudHere(at, given), { metering: { agentAllowance: NO_FREE_REQUESTS } }),
-    // the first start stores its own amounts, and stored ones win; the app reads them again within a few seconds
+    // stored amounts win over the settings; the app reads them again within a few seconds
     after: [{ in: 'systemSettings', _id: 'metering', set: { 'free.proRequiredFrom': 'now', ...Object.fromEntries(Object.entries(NO_FREE_REQUESTS).map(([key, value]) => [`agentAllowance.${key}`, value])) } }], settle: 16000,
   },
   'own-server': { host: 'roscoe.test', helpers: ['cloud'], settings: ownServer, spec: (at) => ({ SLATEBOX_HOST: 'roscoe.test', SLATEBOX_CLOUD: `http://127.0.0.1:${at.cloud}`, SLATEBOX_PHASE: 'selfhost' }), promote: 'promote-own' },

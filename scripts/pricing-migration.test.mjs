@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { M1_INDEXES, runM1, cleanup, PLAN_FIELDS } from '../web/app/server/metering/migrations.mjs'
-import { DEFAULT_METERING } from '../web/app/server/metering/policy.mjs'
+import { M1_INDEXES, M1_MARKER, runM1, cleanup, PLAN_FIELDS } from '../web/app/server/metering/migrations.mjs'
+import { resolveMetering } from '../web/app/server/metering/policy.mjs'
 
 function m1io() {
   const indexes = [], settings = new Map(), markers = new Set()
@@ -15,22 +15,44 @@ function m1io() {
   }
 }
 
-test('M1 creates the indexes and the metering settings once', async () => {
+test('M1 creates the indexes once', async () => {
   const io = m1io()
   assert.equal(await runM1(io), true)
   assert.equal(await runM1(io), false)
   assert.equal(io.indexes.length, M1_INDEXES.length)
-  assert.deepEqual(io.settings.get('metering'), { _id: 'metering', ...DEFAULT_METERING })
   const find = (c, key) => io.indexes.find(([col, spec]) => col === c && Object.keys(spec).join() === key)
   assert.equal(find('meterEvents', 'ref')[2].unique, true)
   assert.equal(find('walletLedger', 'idempotencyKey')[2].unique, true)
   assert.equal(find('providerKeys', 'ownerType,ownerId,provider')[2].unique, true)
   assert.deepEqual(find('huddleCalls', 'starterId')[2], { unique: true, partialFilterExpression: { state: 'open', metered: true } })
   assert.ok(find('aiAudit', 'userId,created'))
-  // an operator's own numbers are kept
-  const kept = m1io(); kept.settings.set('metering', { _id: 'metering', marginPercent: 7 })
-  await runM1(kept)
-  assert.equal(kept.settings.get('metering').marginPercent, 7)
+})
+
+// Restated: M1 stored every default number on a new server, and a stored number wins over the deploy settings, so
+// settings.metering's agentAllowance and proRequiredFrom did nothing there (deployed memberPerDay 0, in force 15).
+test('a new server obeys its deploy settings; numbers a server has stored already are never changed', async () => {
+  const deploy = { agentAllowance: { memberPerDay: 0, guestPerDay: 1 }, proRequiredFrom: 'now', creditCostMicrosPerMonth: 5_000_000 }
+  const inForce = (io) => resolveMetering({ stored: io.settings.get('metering') || {}, deploy })
+  const fresh = m1io()
+  await runM1(fresh)
+  const { agentAllowance, free } = inForce(fresh)
+  assert.deepEqual([agentAllowance.memberPerDay, agentAllowance.guestPerDay], [0, 1])
+  assert.equal(free.proRequiredFrom, resolveMetering({ deploy }).free.proRequiredFrom)
+  assert.notEqual(free.proRequiredFrom, resolveMetering({}).free.proRequiredFrom)
+  assert.equal(free.creditCostMicrosPerMonth, 5_000_000)
+  // a server from before, with or without the migration's mark: what it holds stays, and stays in force
+  for (const marked of [false, true]) {
+    const old = m1io()
+    if (marked) old.markers.add(M1_MARKER)
+    const { ownKeys, ...before } = resolveMetering({}) // (the numbers its first start stored)
+    old.settings.set('metering', structuredClone({ _id: 'metering', ...before, marginPercent: 7 }))
+    const was = structuredClone(old.settings.get('metering'))
+    await runM1(old)
+    assert.deepEqual(old.settings.get('metering'), was)
+    assert.equal(inForce(old).agentAllowance.memberPerDay, before.agentAllowance.memberPerDay)
+    assert.equal(inForce(old).free.proRequiredFrom, before.free.proRequiredFrom)
+    assert.equal(inForce(old).marginPercent, 7)
+  }
 })
 
 function m3io() {
