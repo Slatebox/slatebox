@@ -20,6 +20,107 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Added
+
+- **Boards in the library have a Play button.** A launch plan, a retro, an org chart and the other smart components play right on their page, the whole board
+  first and then lane by lane, with no account and no copy. Boards you published play too. A board on which people answer, vote, write or do a task has none.
+- **Italian names of designs are made at once, in Italian.** "Invito di compleanno", "volantino", "locandina", "biglietto da visita" or "menù" alone is a
+  finished page with marked places for what only you know, as in English, Spanish, Portuguese, French and German.
+- **"Surprise me" is an answer.** Asked what a presentation, a course or an infographic is about, "I don't know, just show me something" offers three
+  topics to press, in six languages, and it is never printed on a design. "The second one" or "yes" chooses from them.
+- **"Powerpoint about bees" is a presentation about bees.** What follows "about" is the topic, whatever it is, and "make a presentation" alone is
+  asked what it is about. Anything less plain goes to the agent just as you typed it.
+- Outline: the whole slate as a list beside it, in reading order, with what each note leads to and the lanes and cards of its boards.
+  Go through it with the arrow keys; Enter shows the note on the slate. It is in the slate menu, under Import and export, and the
+  first stop of the Tab key on a slate.
+- Each note on the slate carries what it leads to as its description (`aria-description`). Exported files are as before.
+
+### Changed
+
+- **A presentation by its name is a presentation.** "Pitch deck for my bakery" or "I need a presentation for my class about volcanoes"
+  draws the points and then makes the presentation of them, in German, Spanish, Portuguese, French and Italian as well. It works without
+  an account too, within the day's free presentations.
+- **A design is made at once.** "Birthday invitation", "business card" or "make me a flyer" gives you the page, with samples in a lighter
+  color where only you know what goes there. The reply names them, and your next line puts the real ones in. "No date yet" makes the page too.
+- **In your language.** "Visitenkarte", "cartaz", "affiche", "Präsentation über Vulkane" or "organigrama" are read like their English words,
+  the page comes in German, Spanish, Portuguese or French, and a question about what a presentation is about comes in that language too.
+
+### Fixed
+
+- Security fixes: update as soon as you can.
+- **The number you are told is the number you see.** When an infographic has numbers without a source, the reply counts only
+  those marked on the page.
+- **A course badge is earned only by answers you gave yourself.** When an agent took the check, the card says so and your own try is open.
+- **Save your work, with an address that already has an account, leads to the slate you made.** After signing in, the start page opened and the slate was only in My slates.
+- **Trying your course in the builder on a phone shows what a learner's phone shows.** It drew the computer's layout, with the explanation after an answer too small to read.
+- **A sign-in link that can't be sent says so.** On a server whose mail didn't work, "Email me a sign-in link" did nothing and said nothing.
+- **On an install where guests have no agent, a guest who types a request on the start page is told so.** The slate opened empty and nothing answered. Sign in right
+  there, and the words are back in the box afterwards.
+- **Presenting one lane of a board lights that lane alone.** The sums and counts of the lanes beside it stayed lit, and with them their whole panels.
+- **A plan, an org chart or a timeline leaves Slatebox as it looks on the canvas.** Launch, go-live and hiring plans, org charts and other trees, impact and
+  effort grids, pipelines, budgets, timelines and printable pages came out as plain lists of cards in a PNG, SVG, PDF, PowerPoint or presentation file,
+  in a slate an agent shows in a conversation and in a link's picture. They have their dates, bars, arrows and branches now. In a draw.io or Excalidraw
+  file the arrows and branches are lines you can edit. A slate whose first board was removed has its other boards in its files again.
+- **A board can be read on any background.** A board's name and question, and a plan's dates and sums, can be read on a slate with a dark background, a
+  gradient or a picture: on the canvas, in its files and pictures, and in every style of a presentation and its video, in light mode and in dark.
+- **A presentation's step that shows a whole board shows its name too**, on a low, wide screen as well.
+- **A large change arrives whole.** A change that comes in several parts, or two kept at once, counts as there only when all of it is drawn on your page.
+- **Two new tabs, one visitor.** If you had never been to Slatebox and opened it in two tabs at once, one of the two slates could stop saving and say
+  "Slate not found". Both tabs are the same guest now, and both slates are yours.
+- **A pasted Mermaid diagram is drawn as it is.** Paste Mermaid into "What should we make?" or into Ask Slatebox, with or without its code
+  fence, and it is drawn at once: its notes, its lines and the words on them. No agent is asked and nothing is counted. Before, it was read
+  as typed steps and came out as a broken note for every piece of a line. Words beside it ("make this nicer:") go to the agent afterwards,
+  about the drawing that stands. Where it can't be read, Slatebox says which line it stopped at, and the agent tries. A question about a
+  diagram ("what does this do?") is answered, with nothing drawn. A heading above it ("## Late parcels") is its title: a new slate is named
+  after it, unless the diagram brings a title of its own. draw.io, Excalidraw, tldraw and PlantUML text goes to its importer in the same way
+  (that takes an account), and an agent that hands Mermaid to `create_slate` gets that diagram.
+- **Administrators: no half-empty row in the overview.** On a server that records no agent use, that card fills its row.
+- **Words stay below their icons in architecture drawings.** Where Slatebox gave a drawing of web apps and services more room, or a note was added to it
+  before you kept it, some words slipped up onto their icon. And a note with the icon credits that you deleted stays deleted with your next drawing.
+- **A flyer and a board, asked for in one go.** Ask for "a flyer and a board with the jobs until then" on a slate you have open: the board comes by itself
+  beside the flyer once you use it, and Undo takes each back on its own. Where the board can't be made, the reply says so.
+- **Clear the example cards right away.** When Slatebox makes a board with example cards, the offer to clear or keep them is there as the board comes, no
+  longer only after a reload.
+- **A board asked for soon after another request starts by itself.** Asked for within a minute, it was refused with "Please wait a minute". Ask Slatebox
+  counts the seconds down now and makes it when they are over.
+- **A picture joins the change you are looking at.** Paste a picture while a change waits for Keep and say "Put it on the slate":
+  sometimes the answer was only that it could not be changed. The picture now lands beside what waits, and so does a note you ask for in
+  words, and what waits stays where you saw it. When a change is full, Slatebox says so: keep that one first, then ask again.
+- **Ask for something else while ready-made designs wait.** With finished designs shown to choose from, "Draw three boxes: Welcome, This week, Bake
+  sale" or "make a retro for our sprint" is made at once. The designs go on waiting and the answer says so; press one when you are ready.
+- **Ready-made designs are there when new ones are paused.** When the agent makes no more designs for you today, the reply gives the reason and still
+  shows finished ones in your words. They cost nothing.
+- **Stop means nothing was used.** Stop what you asked for in Ask Slatebox before its answer comes, a drawing, a board, a change or a question, and it
+  does not count as one of your requests and takes nothing from your balance. What you have already been shown counts as before.
+  Stop also ends the work at once, so Try again, or your next words, begin right away, in the conversation that opens a new slate too.
+- **A draw.io diagram looks like itself in Slatebox.** Words came in at one size and in one weight, frames and tables as plain boxes, and
+  every line went its own way. Now each shape keeps its place, size, colors, corners and border, words keep their size, weight and
+  color, line by line, and lines keep their color, width, dashes, arrowheads and the sides they leave from. A line with a free end is
+  drawn, and one that joins no shapes is drawn with the pen. The message after the import names what changed, such as shapes of
+  draw.io's own, bends and links on lines. A draw.io file saved from Slatebox keeps lines with a free end too, and comes back as it was.
+- **A tldraw drawing looks like itself in Slatebox.** Drawings, highlights and loose arrows were left out, words came in at one size, and
+  clouds, pentagons, ovals and arrows as other shapes. Now each shape keeps its outline, place, size, turn, color, fill, border and
+  opacity, words keep their size, font, weight and side, lists keep their numbers, and what was grouped stays grouped. Drawings and
+  highlights come in as pen strokes, and an arrow that ends on nothing stays where it was. The message after the import names what
+  changed, such as hatched fills, bent arrows and what a frame cuts off. A file from the first version of tldraw is named as that.
+- **Nothing made up when today's free amount is used up, or the agent gives no answer.** The start page used to put a ready-made board with
+  sample cards on the slate then. Now only a board you plainly ask for comes, with the columns you named (or To do, Doing and Done in your
+  language) and no card, and Slatebox says it is empty. What is built later takes its place, unless you have worked on it. When the agent gives
+  no answer to anything else, the plan is your own words, or "Try again" sends them once more.
+- **When a guest's free amount for today is used up, Slatebox says so in the language they wrote in** (English, German, Spanish, French
+  and Portuguese). After saving their work, what they asked for goes again by itself, once, also when the page was loaded again in between;
+  so does "Build it".
+- Opening a slate, and Undo, no longer announce every note to a screen reader. Undo and Redo are said once, to the one who pressed them.
+- Enter acts on the note that has the keyboard's focus, not on the one selected before. The focus is no longer lost when a note is
+  deleted or an undo draws the slate again, also when a colleague does it, and Tab goes on from where the note was.
+- After Duplicate or Paste by keyboard the focus goes to the copy, so Enter writes in the copy.
+- Two notes can be joined by keyboard: choose Line, go to the other note with Tab and press Enter. Escape gives the line up.
+- A selected note says so, the field its words are typed in has a name, and lines are no longer read out as drawings without one.
+- The Add menu reads out the names people see, such as Sticky Note.
+- **Words on a floor or a map stay in a tall and a square video.** In 3D a word near the edge, such as the name of a gate on a map, was
+  taken out of the picture and nobody was told. Now the camera steps back for it while everything can still be read on a phone, and
+  the dialog names what is left out.
+
 ## [2.106.0] - 2027-01-02
 
 ### Highlights
@@ -34,19 +135,9 @@ shipped early. The next release is 2.0.0, which is above both lines.
   a poster, a drawing or a diagram in words and the agent draws one as another look.
 - **Ask Slatebox waits with Slatebox's own mark** instead of three dots, and says what it is doing and about how long it takes. An
   infographic tells its step while it is drawn.
-- **A presentation by its name is a presentation.** "Pitch deck for my bakery" or "I need a presentation for my class about volcanoes"
-  draws the points and then makes the presentation of them, in German, Spanish, Portuguese, French and Italian as well. It works without
-  an account too, within the day's free presentations.
-- **A design is made at once.** "Birthday invitation", "business card" or "make me a flyer" gives you the page, with samples in a lighter
-  color where only you know what goes there. The reply names them, and your next line puts the real ones in. "No date yet" makes the page too.
-- **In your language.** "Visitenkarte", "cartaz", "affiche", "Präsentation über Vulkane" or "organigrama" are read like their English words,
-  the page comes in German, Spanish, Portuguese or French, and a question about what a presentation is about comes in that language too.
 
 #### Fixed
 
-- **The number you are told is the number you see.** When an infographic has numbers without a source, the reply counts only
-  those marked on the page.
-- Security fixes: update as soon as you can.
 - A topic and the word are enough: "global warming infographic" on an empty slate is drawn, where it could end in "I found nothing to change".
 - One number that could not be matched to its source, or one written with a decimal comma, no longer costs the whole infographic.
 - A bar is as long as its number says, however the number is written (1.200.000, 37,4 Milliarden, $1.2 trillion). Where that is not sure,
@@ -91,16 +182,6 @@ shipped early. The next release is 2.0.0, which is above both lines.
 #### Fixed
 
 - Long typed text in the chat and a long pasted diagram are read faster.
-- Opening a slate, and Undo, no longer announce every note to a screen reader. Undo and Redo are said once, to the one who pressed them.
-- Enter acts on the note that has the keyboard's focus, not on the one selected before. The focus is no longer lost when a note is
-  deleted or an undo draws the slate again, also when a colleague does it, and Tab goes on from where the note was.
-- After Duplicate or Paste by keyboard the focus goes to the copy, so Enter writes in the copy.
-- Two notes can be joined by keyboard: choose Line, go to the other note with Tab and press Enter. Escape gives the line up.
-- A selected note says so, the field its words are typed in has a name, and lines are no longer read out as drawings without one.
-- The Add menu reads out the names people see, such as Sticky Note.
-- **Words on a floor or a map stay in a tall and a square video.** In 3D a word near the edge, such as the name of a gate on a map, was
-  taken out of the picture and nobody was told. Now the camera steps back for it while everything can still be read on a phone, and
-  the dialog names what is left out.
 
 ### Fixed
 
