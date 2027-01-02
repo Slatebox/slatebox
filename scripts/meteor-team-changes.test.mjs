@@ -75,6 +75,8 @@ test('organizations.get answers with the team as its feed sends it', async () =>
 
 // ---------- the trash ----------
 
+// Restated with the trash's answers: whoever has no role on a slate hears what opening it says to them, that it is not there
+// (slate-access.mjs). Of a team's slates that is everybody who is out of the team.
 test('leaving a team hands its slates in your trash to the team\'s owner, with the days each has left', async () => {
   await db.slates.insertMany([
     { _id: 'inB', shareId: 'inB', userId: 'lee', orgId: 'B', nodes: [], options: { name: 'Other team' } },
@@ -88,7 +90,7 @@ test('leaving a team hands its slates in your trash to the team\'s owner, with t
   assert.equal(row.purgeAt.getTime(), before.purgeAt.getTime())
   assert.deepEqual((await trash.list(asPerson('own'))).slates.map((s) => [s.shareId, s.yours]), [['mineShare', true]])
   assert.deepEqual((await trash.list(asPerson('lee'))).slates.map((s) => s.shareId).sort(), ['inB', 'solo'])
-  await assert.rejects(trash.restore(asPerson('lee'), 'mineShare'), { status: 403 })
+  await assert.rejects(trash.restore(asPerson('lee'), 'mineShare'), { status: 404, code: 'not_found' })
   await trash.restore(asPerson('own'), 'mineShare')
   assert.equal((await db.slates.findOne({ _id: 'mine' })).userId, 'own')
 })
@@ -105,8 +107,8 @@ test('a team\'s slate in the trash is its owner\'s to restore, list and delete f
     assert.equal((await trash.lookup(asPerson('lee'), 'mineShare')).mayRestore, false)
     assert.equal((await trash.list(asPerson('lee'))).total, 0)
     assert.equal((await trash.purgeAll(asPerson('lee'))).purged, 0)
-    await assert.rejects(trash.restore(asPerson('lee'), 'mineShare'), { status: 403 })
-    await assert.rejects(trash.purge(asPerson('lee'), 'mineShare'), { status: 403 })
+    await assert.rejects(trash.restore(asPerson('lee'), 'mineShare'), { status: 404, code: 'not_found' })
+    await assert.rejects(trash.purge(asPerson('lee'), 'mineShare'), { status: 404, code: 'not_found' })
   }
   // in the team, whichever team is their current one
   await db.users.updateOne({ _id: 'lee' }, { $set: { orgId: 'B', teams: [team('A'), team('B')] } })
@@ -130,11 +132,12 @@ test('a team\'s owner restores a slate whose owner is out of the team, and it is
     const seen = await trash.list(asPerson('own'))
     assert.deepEqual([seen.slates.map((s) => [s.shareId, s.yours]), seen.total], [[['mineShare', true]], 1])
     assert.equal((await trash.lookup(asPerson('pat'), 'mineShare')).mayRestore, false)
-    await assert.rejects(trash.restore(asPerson('pat'), 'mineShare'), { status: 403 })
-    await assert.rejects(trash.restore(asPerson('lee'), 'mineShare'), { status: 403 })
+    await assert.rejects(trash.restore(asPerson('pat'), 'mineShare'), { status: 404, code: 'not_found' })
+    await assert.rejects(trash.restore(asPerson('lee'), 'mineShare'), { status: 404, code: 'not_found' })
   }
   await assert.rejects(trash.restore(asPerson('own'), 'patsShare'), { status: 404 })
-  await assert.rejects(trash.restore(asPerson('own'), 'pats'), { status: 403 })
+  await assert.rejects(trash.restore(asPerson('own'), 'pats'), { status: 404, code: 'not_found' })
+  assert.ok((await trash.lookup(asPerson('pat'), 'pats')).mayRestore, 'it is there, and Pat\'s')
   await trash.restore(asPerson('own'), 'mineShare')
   const back = await db.slates.findOne({ _id: 'mine' })
   assert.deepEqual([back.userId, back.formerOwnerId, back.orgId], ['own', 'lee', 'A'])

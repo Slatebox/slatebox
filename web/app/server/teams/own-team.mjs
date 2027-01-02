@@ -6,15 +6,16 @@
 // or an address opened later (mcp/slate-view.mjs, actions/export-files.mjs, common/relay-seats-meteor.js).
 //
 //   of the token's team                                   it goes on
-//   of another team its person is in                      not there; its owner, and somebody named on it, hear where to go
+//   of another team its person is in                      the call names nothing by it (instead); its owner, and somebody
+//                                                         named on it, hear where to go
 //   a public slate of such a team                         read as somebody signed out reads it, and nothing else
 //   of no team, or of a team its person is not in         as the slate and project rules say
 //
 // A token made in no team keeps to no team: what is in a team its person joined later is another team's. The page, a job
 // and what Slatebox runs for its person's own click keep to nothing. The phone app is the person's own and neither does it.
 // Meteor-free: own-team-meteor.js has the real collections. Tests: scripts/own-team*.test.mjs
+import { createHash } from 'node:crypto'
 import { problem } from '../actions/errors.mjs'
-import { SAME_ANSWER_MS, sameTime } from '../actions/same-time.mjs'
 import { auditContext } from '../audit/recorder.mjs'
 import { classroomRefusal } from '../../imports/api/common/classroom.mjs'
 import { slateVisibility } from '../methods/slate-role.mjs'
@@ -24,8 +25,6 @@ const text = (value) => (typeof value === 'string' && value ? value : null)
 
 export const OTHER_TEAM_SLATE = 'This slate is in another of your teams. Connect in that team to work with it.'
 export const OTHER_TEAM = 'This is in another of your teams. Connect in that team to work with it.'
-const NOT_THERE = [404, 'not_found', 'Slate not found or unavailable.']
-const NOT_FOUND = [404, 'not_found', 'Not found.']
 
 /** Whether a principal is a token of somebody's (a personal one, a connected app): what Slatebox runs itself has an id with a kind (chat:…, session:…). */
 export const isToken = (principal) => principal?.kind === 'agent' && Boolean(principal.tokenId) && !String(principal.tokenId).includes(':')
@@ -88,6 +87,19 @@ export const NAMED_THINGS = Object.freeze({
   postId: { in: 'classroomPosts', only: /^classroom\./ },
   sessionId: { in: 'liveSessions', only: /^live\./ },
 })
+/** The fields of this input that name a thing for this action. */
+export const namedFields = (action, input) => Object.entries(NAMED_THINGS)
+  .filter(([field, things]) => text(input?.[field]) && !(things.only && !things.only.test(action.id)) && !things.except?.test(action.id)).map(([field]) => field)
+
+const LETTERS = [/[0-9]/, /[a-f]/, /[g-z]/, /[A-F]/, /[G-Z]/].map((kind) => [kind, [...'0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ'].filter((c) => kind.test(c))])
+/** An id of the same form as this one, always the same for it. What is before an early _ says which kind of id it is, and stays. */
+export function otherId(id, turn = 0) {
+  const kind = /^[^_]{1,6}_(?=.)/.exec(id)?.[0] ?? '', rest = [...id.slice(kind.length)]
+  let bytes = Buffer.alloc(0)
+  for (let i = 0; bytes.length < rest.length; i += 1) bytes = Buffer.concat([bytes, createHash('sha256').update(`${turn}:${i}:${id}`).digest()])
+  return kind + rest.map((c, i) => { const all = LETTERS.find(([of]) => of.test(c))?.[1]; return all ? all[bytes[i] % all.length] : c }).join('')
+}
+
 // What anyone may do with something published to everyone, from whichever team it came.
 const OPEN_ITEM = /^(library\.(get|fork)|packages\.get|learn\.(enroll|course|courseStep|respond|tally)|courses\.(view|recall|recallAnswer|rate|report)|presentations\.library\.getSound)$/
 // The fields of a list's rows that name a thing (keep), and what a row of one list calls it.
@@ -100,7 +112,7 @@ const FIELDS = { _id: 1, userId: 1, ownerId: 1, authorId: 1, grantedBy: 1, orgId
  * collection(name) → a raw MongoDB collection (findOne, find).
  * ownPhone(row) → whether a token's row is the phone app's.
  */
-export function createOwnTeam({ collection, ownPhone = () => false, sameMs = SAME_ANSWER_MS }) {
+export function createOwnTeam({ collection, ownPhone = () => false }) {
   const account = (userId) => collection('users').findOne({ _id: userId }, { projection: ACTING_FIELDS })
   const one = (name, query) => collection(name).findOne(query, { projection: FIELDS })
 
@@ -154,9 +166,10 @@ export function createOwnTeam({ collection, ownPhone = () => false, sameMs = SAM
     return { team: teamOf(row) }
   }
 
+  const ownRow = (row, userId) => [row.userId, row.ownerId, row.authorId, row.grantedBy].includes(userId)
   // owned by the person, or shared with them by name
   async function theirs(row, userId, slate) {
-    if ([row.userId, row.ownerId, row.authorId, row.grantedBy].includes(userId)) return true
+    if (ownRow(row, userId)) return true
     return Boolean(slate && await collection('slateAccess').findOne({ slateId: row._id, userId, endedAt: null, slateAccessPermissionId: { $ne: 'NONE' } }, { projection: { _id: 1 } }))
   }
 
@@ -210,34 +223,35 @@ export function createOwnTeam({ collection, ownPhone = () => false, sameMs = SAM
       return { principal: { ...caller, teamId: now, ...(waits && { waits }) }, account: person }
     },
     /**
-     * What a call names, before the action reads it. Refused where it is in another team: its owner and somebody named on it
-     * hear that, everybody else reads that it is not there, after the same time. → true where the call is to go on as
-     * somebody signed out (a public slate, in a read that is open to them).
+     * What a call names, before the action reads it. A thing in another team is refused to its owner and to somebody named on it,
+     * who hear where to go. For everybody else the call goes on with an id that names nothing in its place, and says what it
+     * says then. → { visits, instead, own }: visits: the call goes on as somebody signed out (a public slate, in a read that is open
+     * to them); instead: { field: id } to go on with; own: the fields that name something of the caller's own.
      */
     async named(principal, action, input, person = null) {
-      const team = keptTeam(principal)
-      if (team === undefined || !principal.userId) return false
-      const began = performance.now()
-      const refuse = async (...said) => { await sameTime(began, sameMs); throw problem(...said) }
-      let visits = false
+      const team = keptTeam(principal), said = { visits: false, instead: {}, own: [] }
+      if (team === undefined || !principal.userId) return said
       let who = person
-      for (const [field, things] of Object.entries(NAMED_THINGS)) {
-        if (!text(input?.[field]) || (things.only && !things.only.test(action.id)) || things.except?.test(action.id)) continue
+      for (const field of namedFields(action, input)) {
+        const things = NAMED_THINGS[field]
         /* eslint-disable no-await-in-loop */
         const found = await thingOf(things, input[field])
         if (!found) continue
         const { row, slate, published } = found
+        if (ownRow(row, principal.userId)) said.own.push(field)
         const orgIds = await teamsOf(row, { slate })
         if (!orgIds.some((id) => id !== team)) continue
         who ??= await account(principal.userId)
         if (!elsewhere(orgIds, who, team)) continue
-        if (slate && !row.trashedAt && slateVisibility(row) === 'public' && action.kind === 'read' && action.principals.includes('visitor')) { visits = true; continue }
+        if (slate && !row.trashedAt && slateVisibility(row) === 'public' && action.kind === 'read' && action.principals.includes('visitor')) { said.visits = true; continue }
         if (published && OPEN_ITEM.test(action.id)) continue
-        if (await theirs(row, principal.userId, slate)) await refuse(403, 'other_team', slate ? OTHER_TEAM_SLATE : OTHER_TEAM)
-        await refuse(...(slate ? NOT_THERE : NOT_FOUND))
+        if (await theirs(row, principal.userId, slate)) throw problem(403, 'other_team', slate ? OTHER_TEAM_SLATE : OTHER_TEAM)
+        let id = otherId(input[field])
+        for (let turn = 1; turn < 5 && await thingOf(things, id); turn += 1) id = otherId(input[field], turn)
+        said.instead[field] = id
         /* eslint-enable no-await-in-loop */
       }
-      return visits
+      return said
     },
     /** A read's answer without the rows of its lists that are another team's. */
     async keep(principal, action, body, person = null) {

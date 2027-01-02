@@ -4,6 +4,7 @@
 // methods
 import { staffReach } from '../roster/staff-reach-meteor'
 import { canEditSlate, canReadComments, slateAdmin } from '../common/slate-access'
+import { sameTime } from '../actions/same-time.mjs'
 import { Random } from 'meteor/random'
 import { Meteor } from 'meteor/meteor'
 import { check, Match } from 'meteor/check'
@@ -231,8 +232,10 @@ method['classroom.notesArrive'] = async function notesArriveHere(sent) {
 // getSlatesForUser answers the server's own callers with the stored slate; a page gets what its person may have of it
 // (makers-words.mjs: the words its maker started from are not a viewer's).
 method[CONSTANTS.methods.slates.open] = async function openSlates(opts) {
+  const began = performance.now()
   const user = await Meteor.userAsync()
   let answer = await getSlatesForUser(opts, user, { inPage: true })
+  if (opts?.shareId && !answer) await sameTime(began)
   // Whoever only reads gets each quiz as everybody starts it, answered already or not, and whoever takes a knowledge check
   // has it without the notes its board keeps back, and changes nothing on it (learn/check-copy.mjs). opts.learn: the course
   // it was opened from.

@@ -1155,9 +1155,7 @@ method[CONSTANTS.methods.openai.operationCompleted] = async ({
   if (!user || !shareId || typeof shareId !== 'string') throw new Meteor.Error('not-authorized')
   check(operationRequestId, Match.Maybe(String))
   const slate = await Slates.findOneAsync({ shareId })
-  if (!slate) throw new Meteor.Error('slate-not-found')
-  const canEdit = await canUserEditSlate(user, slate)
-  if (!canEdit) throw new Meteor.Error('not-authorized')
+  if (!slate || !(await canUserEditSlate(user, slate))) throw new Meteor.Error('not-authorized')
   const pending = pendingSlateOperations.get(operationRequestId)
   if (
     !pending ||

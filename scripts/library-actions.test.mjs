@@ -258,7 +258,10 @@ test("guests use what is published and never publish: fork and branch yes, submi
   await assert.rejects(ddp("guest1", "library.submit", { kind: "component", itemId: draft.itemId }), { error: "sign_in_to_publish" });
   await assert.rejects(ddp("guest1", "library.comment", { itemId: draft.itemId, message: "hi" }), { error: "registration_required" });
   // Someone else's builder slate is not yours to save from.
-  await assert.rejects(run(person("other"), "library.saveDraft", { shareId: branch.shareId, title: "Mine now", summary: "x" }), { status: 403, code: "owner_required" });
+  const save = () => run(person("other"), "library.saveDraft", { shareId: branch.shareId, title: "Mine now", summary: "x" });
+  await assert.rejects(save(), { status: 404, code: "not_found" });
+  world.slate(branch.shareId).options.isPublic = true;
+  await assert.rejects(save(), { status: 403, code: "owner_required" });
 });
 
 test("approving publishes the version its author sent, as the reviewer left it: the number shown, stored and branched from is one", async (t) => {

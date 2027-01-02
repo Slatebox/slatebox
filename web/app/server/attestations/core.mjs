@@ -238,18 +238,18 @@ export function createAttestations(deps) {
   const now = () => (deps.now ? deps.now() : Date.now())
   const verifyUrl = (id) => new URL(`/verify/${id}`, deps.origin()).href
 
-  // inPage: a page asks, so the link of the slate's project counts too.
-  async function readable(principal, shareId, { inPage = false } = {}) {
+  // inPage: a page asks, so the link of the slate's project counts too. words: what is not found, where it was not asked for by the slate.
+  async function readable(principal, shareId, { inPage = false, words = WORDS.noAccess } = {}) {
     if (principal?.kind === 'agent') {
       const { slate, authorized } = await deps.authorizeTokenForSlate(tokenLike(principal), shareId, false)
-      if (!authorized || !slate) throw problem(404, 'not_found', WORDS.noAccess)
+      if (!authorized || !slate) throw problem(404, 'not_found', words)
       // The token reads as its person: the files of older versions when the person may edit the slate.
       const own = await deps.resolveSlateForUser(shareId, principal.userId)
       return { slate, canRead: true, canEdit: own?.canEdit === true }
     }
-    if (!principal?.userId) throw problem(404, 'not_found', WORDS.noAccess)
+    if (!principal?.userId) throw problem(404, 'not_found', words)
     const access = await deps.resolveSlateForUser(shareId, principal.userId, { inPage: inPage === true })
-    if (!access?.canRead || !access.slate) throw problem(404, 'not_found', WORDS.noAccess)
+    if (!access?.canRead || !access.slate) throw problem(404, 'not_found', words)
     return access
   }
 
@@ -713,7 +713,7 @@ export function createAttestations(deps) {
     if (!ID_PATTERN.test(attestationId || '')) throw problem(404, 'not_found', WORDS.notFound)
     const row = await deps.store.byId(attestationId)
     if (!row) throw problem(404, 'not_found', WORDS.notFound)
-    const access = await readable(principal, row.shareId, { inPage })
+    const access = await readable(principal, row.shareId, { inPage, words: WORDS.notFound })
     const { files, waits } = await filesFor(principal, access, row)
     if (waits) throw problem(403, 'notes_hidden', WORDS.notesHidden)
     if (!files) throw problem(403, 'forbidden', WORDS.olderFiles)

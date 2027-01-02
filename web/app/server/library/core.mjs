@@ -899,7 +899,10 @@ export function createLibraryCore(deps) {
   async function builderSlate(principal, shareId) {
     const slate = await slates.findOne({ shareId })
     if (!slate || slate.archivedDate) throw fail(404, 'not_found', 'Slate not found or unavailable.')
-    if (slate.userId !== principal.userId) throw fail(403, 'owner_required', 'Only the slate’s owner can save its board to the library.')
+    if (slate.userId !== principal.userId) {
+      if (!(await resolveSlateForUser(shareId, principal.userId))?.canRead) throw fail(404, 'not_found', 'Slate not found or unavailable.')
+      throw fail(403, 'owner_required', 'Only the slate’s owner can save its board to the library.')
+    }
     if (slate.library?.mode !== 'build') throw fail(409, 'not_a_builder', 'This slate is not building a smart component. Start one with library.branch.')
     return slate
   }

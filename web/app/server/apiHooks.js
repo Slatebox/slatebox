@@ -29,6 +29,7 @@ import { madeWith } from './made-with/meteor'
 import { MADE_WITH_STRIP_PX, MADE_WITH_STRIP_STYLE, madeWithStripHtml, reportStripHtml } from '../imports/api/common/made-with.mjs'
 import { slateReportsHere } from '../imports/api/common/slate-reports/offer.mjs'
 import { mountScimRoutes } from './scim/meteor'
+import { sameTime } from './actions/same-time.mjs'
 // X-Robots-Tag: noindex on app pages that are not content, and a 404 (with a noindex tag) for an address no client
 // route serves, set as the app's page is sent (server/seo/noindex-routes.mjs).
 import './seo/noindex-meteor'
@@ -71,6 +72,7 @@ mountCredentials(app)
 
 if (Meteor.settings.public.env === 'selfhost') {
   app.get('/embed/:shareId', async (request, response) => {
+    const began = performance.now()
     response.set('Cache-Control', 'no-store, no-transform')
     response.set('Referrer-Policy', 'no-referrer')
     response.set('X-Content-Type-Options', 'nosniff')
@@ -79,7 +81,10 @@ if (Meteor.settings.public.env === 'selfhost') {
     // the deck /present/<shareId> plays (publishedDeckOf), never an arbitrary published row
     const slate = await Slates.findOneAsync({ shareId }, { fields: { _id: 1, userId: 1, orgId: 1, shareId: 1, options: 1, projectId: 1 } })
     const presentation = slate ? await deckGivenOut(await publishedDeckOf(slate)) : null
-    if (!presentation?.imageUrl) return response.sendStatus(404)
+    if (!presentation?.imageUrl) {
+      await sameTime(began)
+      return response.sendStatus(404)
+    }
     let image
     try {
       // The board's image is one of this instance's stored files (fileStore.js).

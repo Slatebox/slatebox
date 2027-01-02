@@ -18,6 +18,7 @@
 // time it shows. A reload within CARD_KEEP_MS shows it again; after that, and after Dismiss, Add or Start a project,
 // never again for that slate. Staff accounts (metering staff.mjs isStaff) and our own probes (firstTouch.probe) never
 // get the card, and are never listed as people to add.
+import { sameTime } from '../actions/same-time.mjs'
 import { presenceHash } from '../growth/together-core.mjs'
 import { TOGETHER_COPY } from '../../imports/api/common/together-card.mjs'
 import { everyTeam } from './named-team.mjs'
@@ -152,6 +153,7 @@ export const projectName = (slate) => String(slate?.options?.name || '').trim().
  *   openInvitation({ userId, invitedBy, slateId }) -> { _id, orgId } | null,
  *   teamName(orgId) -> string,
  *   createProject(principal, { name }, orgId) -> { projectId, name }: refused when they are not in that team any more, moveSlate(principal, shareId, projectId),
+ *   opens(principal, shareId) -> whether they may open that slate,
  *   funnel(ownerId, step) (never throws), now() }
  */
 export function createTeamFromSlate({ stores, io }) {
@@ -172,7 +174,10 @@ export function createTeamFromSlate({ stores, io }) {
   }
 
   async function ownerOf(principal, slate) {
-    if (!principal?.userId || principal.userId !== slate.userId) throw new FromSlateProblem(403, 'forbidden', NOT_OWNER)
+    if (!principal?.userId || principal.userId !== slate.userId) {
+      if (io.opens && !(await io.opens(principal, slate.shareId))) throw new FromSlateProblem(404, 'not_found', NOT_FOUND)
+      throw new FromSlateProblem(403, 'forbidden', NOT_OWNER)
+    }
     const owner = await io.account(principal.userId)
     if (!owner || owner.isAnonymous === true) throw new FromSlateProblem(403, 'save_first', SAVE_FIRST)
     return owner
@@ -195,11 +200,14 @@ export function createTeamFromSlate({ stores, io }) {
    * team, invitationId, saved }. Anything else: { view: 'none' }.
    */
   async function card(principal, shareId) {
-    const slate = await load(shareId)
+    const began = performance.now()
+    const slate = isKey(shareId) ? await io.slate(shareId) : null
+    const none = async () => { await sameTime(began); return { view: 'none' } }
+    if (!slate) return none()
     if (!principal?.userId) return { view: 'none' }
     if (principal.userId !== slate.userId) {
       const open = await io.openInvitation({ userId: principal.userId, invitedBy: slate.userId, slateId: String(slate._id) })
-      if (!open) return { view: 'none' }
+      if (!open) return !io.opens || await io.opens(principal, slate.shareId) ? { view: 'none' } : none()
       const [owner, viewer] = await Promise.all([io.account(slate.userId), io.account(principal.userId)])
       if (!owner || !viewer) return { view: 'none' }
       return { view: 'guest', owner: ownerLabel(owner), team: (await io.teamName(open.orgId)) || '', invitationId: open._id, saved: viewer.isAnonymous !== true }

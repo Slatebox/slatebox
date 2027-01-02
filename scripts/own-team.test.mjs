@@ -38,6 +38,7 @@ const run = (principal, id, input = {}, options = {}) => free.run(principal, id,
 const said = (promise) => promise.then((out) => (out?.status ? `${out.status}` : 'yes'), (error) => `${error.status} ${error.code}: ${error.message}`)
 const WHERE = `403 other_team: ${OTHER_TEAM_SLATE}`
 const NOWHERE = '404 not_found: Slate not found or unavailable.'
+const NO_LINK = '404 not_found: There is no link like that of yours to turn off. It may be off already.'
 
 const AWAY = [['inB', WHERE], ['named', WHERE], ['strange', NOWHERE], ['ofAinB', WHERE], ['ofBinA', WHERE], ['inFolder', WHERE]]
 const plan = { message: 'x', operations: [{ kind: 'add_nodes', count: 1, ids: ['n9'], text: 'New', shape: 'rectangle' }] }
@@ -81,12 +82,12 @@ test('things by their ids', async () => {
   await db.shapes.insertMany([['drawing1', 'dee', 'B'], ['drawing2', 'bo', 'B'], ['drawing3', 'dee', 'A'], ['drawing4', 'dee', null]].map(([_id, ownerId, teamId]) => ({ _id, ownerId, teamId, kind: 'drawing', visibility: 'private', name: _id, removedAt: null, usedAt: 1, createdAt: 1 })))
   await db.learnCertificates.insertOne({ _id: 'certOfTeamB0000000000000', orgId: 'B', learner: { userId: 'dee' }, issuedBy: 'bo' })
   for (const [id, input, answer] of [
-    ['projects.get', { projectId: 'driveB' }, elsewhere], ['projects.get', { projectId: 'folderB' }, elsewhere], ['projects.get', { projectId: 'driveBo' }, '404 not_found: Not found.'],
+    ['projects.get', { projectId: 'driveB' }, elsewhere], ['projects.get', { projectId: 'folderB' }, elsewhere], ['projects.get', { projectId: 'driveBo' }, '404 not_found: Project not found or unavailable.'],
     ['projects.slates', { projectId: 'driveB' }, elsewhere], ['projects.create', { name: 'New', parentId: 'driveB' }, elsewhere], ['projects.delete', { projectId: 'driveB' }, elsewhere],
     ['projects.moveSlate', { shareId: 'inA', projectId: 'driveB' }, elsewhere], ['slates.copy', { shareId: 'inA', projectId: 'driveB' }, elsewhere], ['slates.create', { brief: 'x', projectId: 'driveB' }, elsewhere],
     ['library.get', { itemId: 'item' }, elsewhere], ['library.withdraw', { itemId: 'item' }, elsewhere], ['library.fork', { itemId: 'none', targetShareId: 'inB' }, WHERE],
-    ['links.turnOff', { linkId: 'link1' }, elsewhere], ['links.turnOff', { linkId: 'inB' }, WHERE], ['links.turnOff', { linkId: 'strange' }, NOWHERE], ['links.turnOff', { linkId: 'p_deck1' }, elsewhere],
-    ['drawings.update', { id: 'lib:drawing1', title: 'Else' }, NO_DRAWING], ['drawings.remove', { id: 'lib:drawing1' }, NO_DRAWING], ['drawings.remove', { id: 'lib:drawing2' }, NO_DRAWING], ['rooms.end', { roomId: 'room0001' }, '404 not_found: Not found.'], ['learn.getCertificate', { certificateId: 'certOfTeamB0000000000000' }, '404 not_found: Not found.'],
+    ['links.turnOff', { linkId: 'link1' }, elsewhere], ['links.turnOff', { linkId: 'inB' }, WHERE], ['links.turnOff', { linkId: 'strange' }, NO_LINK], ['links.turnOff', { linkId: 'nowhere' }, NO_LINK], ['links.turnOff', { linkId: 'p_deck1' }, elsewhere],
+    ['drawings.update', { id: 'lib:drawing1', title: 'Else' }, NO_DRAWING], ['drawings.remove', { id: 'lib:drawing1' }, NO_DRAWING], ['drawings.remove', { id: 'lib:drawing2' }, NO_DRAWING], ['rooms.end', { roomId: 'room0001' }, '404 room_not_found: That room is not here.'], ['learn.getCertificate', { certificateId: 'certOfTeamB0000000000000' }, '404 not_found: There is no certificate with this id.'],
   ]) {
     const got = await said(run(token(), id, input, { confirm: true }))
     assert.equal(got, answer, `${id} ${JSON.stringify(input)}`)
@@ -137,7 +138,7 @@ test('what is asked beside a call has the same answer: a large body, a change th
     const input = { shareId, expectedRevision: 1, plan }
     assert.equal(await said(free.mayStart(token(), 'slates.applyOperations', { shareId })), answer, `mayStart ${shareId}`)
     assert.equal(await said(free.reaches(token(), 'slates.applyOperations', input)), answer, `reaches ${shareId}`)
-    assert.equal(await said(free.peek(token(), 'links.turnOff', { linkId: shareId })), answer, `peek ${shareId}`)
+    assert.equal(await said(free.peek(token(), 'links.turnOff', { linkId: shareId })), answer === NOWHERE ? NO_LINK : answer, `peek ${shareId}`)
     assert.equal(await readerOf(deps)(token(), shareId), null, `picture ${shareId}`)
   }
   assert.equal(await said(free.mayStart(token(), 'slates.applyOperations', { shareId: 'inA' })), 'yes')

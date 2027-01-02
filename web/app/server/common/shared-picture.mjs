@@ -14,6 +14,7 @@ import { firstStepSvg } from '../library/deck-link-picture.mjs'
 import { titleAlone } from '../library/link-card.mjs'
 import { drawnBefore, pageUnder, pictureForLink, slatePictureSvg, withoutComments } from '../library/slate-og.mjs'
 import { loadFaces, pictureDrawer, pictureKeeper } from '../learn/course-og.mjs'
+import { sameTime } from '../actions/same-time.mjs'
 import { PUBLIC_SLATE as PUBLIC, publicSlate, slateShareText } from './share-image.mjs'
 import { slateOfDeck } from './slate-of-deck.mjs'
 import { STORED_FILE_CSP } from './stored-file-headers.mjs'
@@ -113,8 +114,10 @@ export function mountSharedPictures(app, { pictures, addressOf = () => 'unknown'
     const say = (status, words) => { res.setHeader('Cache-Control', 'no-store'); return res.status(status).type('text/plain').send(words) }
     res.setHeader('X-Content-Type-Options', 'nosniff')
     if (!allowed(addressOf(req), 5, 240)) return say(429, 'Too many requests. Try again in a minute.')
+    const began = performance.now()
     try {
       const found = await pictures.slate(req.params[0])
+      if (!found) await sameTime(began)
       if (!found) return say(404, 'There is nothing public at that address.')
       // kept by nobody between: whether the slate is still public is asked each time
       res.setHeader('Cache-Control', 'private, no-cache, no-transform')

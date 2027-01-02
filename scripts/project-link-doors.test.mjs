@@ -50,7 +50,7 @@ const SILENT = {
   'web/app/server/first-load/link-only-slate.mjs': [1, NOBODY],
   'web/app/server/ideas/meteor.js': [1, AGENT],
   'web/app/server/learn/slate-source-read.js': [1, OWN],
-  'web/app/server/library/core.mjs': [4, OWN],
+  'web/app/server/library/core.mjs': [5, OWN],
   'web/app/server/link-protection/meteor.js': [1, OWNER],
   'web/app/server/metering/refusal-notice.mjs': [1, AGENT],
   'web/app/server/chat-files/meteor.js': [1, AGENT],

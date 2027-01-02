@@ -22,6 +22,8 @@ export const linkProtection = createLinkProtection({
   secrets: SlateLinkSecrets.rawCollection(),
   unlocks: SlateLinkUnlocks.rawCollection(),
   projectRoleOf: (board, user, { token = false } = {}) => slateProjectRoleOf(board, user, { token }),
+  // (asked for here: whoever says who opens a slate asks this file for its link)
+  mayOpen: async (principal, shareId) => (await import('../teams/opens-meteor')).opensPlace(principal, { shareId }),
   withTransaction: (action) =>
     MongoInternals.defaultRemoteCollectionDriver().mongo.client.withSession((session) => session.withTransaction(() => action(session))),
 })

@@ -68,8 +68,9 @@ test('the least time is a whole one, whatever part of a millisecond is left', as
   }))
   assert.deepEqual(short, [])
   const late = performance.now()
-  await sameTime(late - SAME_ANSWER_MS)
-  assert.ok(performance.now() - late < SAME_ANSWER_MS, 'nothing is waited for when the time is over')
+  await sameTime(late - SAME_ANSWER_MS - 20)
+  const more = performance.now() - late
+  assert.ok(more >= SAME_ANSWER_MS - 20, `past the first step, the next whole one is waited for: ${more} ms`)
 })
 
 test('a visitor with no token is asked for one', async () => {

@@ -97,6 +97,7 @@ export const teamFromSlate = createTeamFromSlate({
       const { projectsCore } = await import('../projects/meteor')
       return projectsCore.moveSlate(principal, shareId, projectId)
     },
+    opens: async (principal, shareId) => (await import('./opens-meteor')).opensPlace(principal, { shareId }),
     funnel: (ownerId, step) => growthStep(ownerId, step),
   },
 })

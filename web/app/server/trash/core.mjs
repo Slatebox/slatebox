@@ -236,8 +236,11 @@ export function createTrash({
 
   const notInTrash = () => problem(404, 'not_found', 'There is no slate with that id in the trash.')
   async function mustManage(principal, row) {
-    if (!await mayManage(principal, row))
+    if (!await mayManage(principal, row)) {
+      const role = row.projectId && projectRoleOf ? await projectRoleOf({ _id: row._id, userId: row.userId, orgId: row.orgId, projectId: row.projectId }, { _id: principal.userId }, { token: principal.kind === 'agent' }) : null
+      if (!role) throw notInTrash()
       throw problem(403, 'forbidden', 'Only the slate\'s owner, or the owner of its project, can restore it or delete it for good.')
+    }
     return row
   }
 

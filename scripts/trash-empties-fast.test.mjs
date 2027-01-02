@@ -230,9 +230,19 @@ test('Delete on one slate that a restore took first: not "purged", and the slate
 test('Delete on one slate that becomes someone else\'s in that moment: refused, and it is whole in their trash', async () => {
   const w = await world(3)
   const bin = between(w, () => w.trash.updateOne({ _id: 's001' }, { $set: { userId: 'ben' } }))
-  await assert.rejects(bin.purge(ana, 's001-share'), (error) => error.status === 403 && error.code === 'forbidden')
+  // ana has no role on it any more: she is told what link protection and projects tell such a person, that there is no slate like that
+  await assert.rejects(bin.purge(ana, 's001-share'), (error) => error.status === 404 && error.code === 'not_found')
   assert.deepEqual((await w.bin.list({ userId: 'ben', kind: 'person' })).slates.map((s) => s.shareId), ['s001-share'])
   assert.ok(await w.parts('comments').findOne({ slateId: 's001' }))
+})
+
+test('a slate in the trash of a project: who may look at it but not delete it is told so, and who is not in the project that it is not there', async () => {
+  for (const [role, status, code] of [['viewer', 403, 'forbidden'], ['editor', 403, 'forbidden'], [null, 404, 'not_found']]) {
+    const w = await world(1, { projectRoleOf: async () => role })
+    await w.trash.updateOne({ _id: 's000' }, { $set: { userId: 'ben', projectId: 'p1' } })
+    for (const ask of ['purge', 'restore']) await assert.rejects(w.bin[ask](ana, 's000-share'), { status, code }, `${role} ${ask}`)
+    assert.ok(await w.trash.findOne({ _id: 's000' }))
+  }
 })
 
 test('Delete on one slate that only moved to another project in that moment: it is deleted, as asked', async () => {

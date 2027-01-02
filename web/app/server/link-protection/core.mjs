@@ -34,7 +34,7 @@ const HOUR = 3600000
 export const unlockId = (grantId, userId) =>
   createHash('sha256').update(JSON.stringify(['link-unlock', grantId, userId])).digest('hex')
 
-export function createLinkProtection({ slates, grants, secrets, unlocks, projectRoleOf = null, withTransaction, now = Date.now }) {
+export function createLinkProtection({ slates, grants, secrets, unlocks, projectRoleOf = null, mayOpen = async () => true, withTransaction, now = Date.now }) {
   // The slate's one active unlisted link, or null; several old links: refused, as the invite API does.
   async function unlistedLinkOf(board, session) {
     const rows = await grants.find({ ...generalGrantSelector(board._id), type: 'unlisted' }, { session }).limit(2).toArray()
@@ -58,8 +58,10 @@ export function createLinkProtection({ slates, grants, secrets, unlocks, project
     const change = readProtectInput({ password, expiresAt }, now())
     const board = await slates.findOne({ shareId }, { projection: { _id: 1, userId: 1, orgId: 1, projectId: 1, options: 1 } })
     if (!board) throw problem(404, 'not_found', 'Slate not found or unavailable.')
-    if (!await mayShare(principal, board))
+    if (!await mayShare(principal, board)) {
+      if (!await mayOpen(principal, shareId)) throw problem(404, 'not_found', 'Slate not found or unavailable.')
       throw problem(403, 'forbidden', 'Only the slate\'s owner, or the owner or a manager of its project, can protect its link.')
+    }
     // Hashing is slow on purpose: do it before the transaction.
     const secret = change.password ? await hashLinkPassword(change.password) : null
     let result

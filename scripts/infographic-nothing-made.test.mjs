@@ -1719,7 +1719,7 @@ test('an agent\'s infographic whose person is taken out of the team while it is 
     const s = await start(PAYERS[who])
     const person = { _id: 'u1', orgId: 'A', teams: [{ orgId: 'A' }, { orgId: 'B' }] }
     const rows = { users: () => person, slateApiTokens: () => ({ _id: 'tok', userId: 'u1', orgId: 'A' }) }
-    s.deps.ownTeam = createOwnTeam({ sameMs: 0, collection: (name) => ({ findOne: async (query) => (name === 'slates' ? s.slates.findOne(query) : rows[name]?.() ?? null) }) })
+    s.deps.ownTeam = createOwnTeam({ collection: (name) => ({ findOne: async (query) => (name === 'slates' ? s.slates.findOne(query) : rows[name]?.() ?? null) }) })
     s.deps.saveCore = { ...s.deps.saveCore, create: asked(s.deps.saveCore.create), save: asked(s.deps.saveCore.save) }
     s.deps.suggestions = { ...s.deps.suggestions, suggest: asked(s.deps.suggestions.suggest) }
     answers = { ...GOOD, plan_infographic: () => { person.orgId = 'B'; if (!stays) person.teams = [{ orgId: 'B' }]; return PLAN } }

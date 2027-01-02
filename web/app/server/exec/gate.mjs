@@ -15,6 +15,7 @@ import { randomUUID } from 'node:crypto'
 import { problem, ActionError, toActionError } from '../actions/errors.mjs'
 import { boardAwayAgreed } from '../../imports/api/common/board-away.mjs'
 import { requestFingerprint } from '../actions/registry.mjs'
+import { SAME_ANSWER_MS, asCall } from '../actions/same-time.mjs'
 import { ONLY_THEIRS, withinAddresses } from '../common/only-addresses.mjs'
 import { opensAnother } from './addresses.mjs'
 import { deriveKey, newConfirmationId as defaultConfirmationId, sha256 } from './keys.mjs'
@@ -105,12 +106,13 @@ export function createGate({
   registry,
   manifest,
   limits = EXEC_LIMITS,
-  readSlate, // (shareId) -> stored slate or null; called only after the caller may read it
+  readSlate, // (shareId) -> stored slate or null; called only after the caller may read it (registry.opens)
   audienceOf, // async (slate) -> 'private' | 'invite' | 'public'
   isReplay = async () => false, // (subject, key) -> true when that key already saved
   store, // createExecStore(...)
   now = Date.now,
   newConfirmationId = defaultConfirmationId,
+  sameMs = SAME_ANSWER_MS, // the clock of a call (actions/same-time.mjs)
 }) {
   const methods = new Map(manifest.methods.map((method) => [method.name, method]))
   const byAction = new Map(manifest.methods.map((method) => [method.id, method]))
@@ -119,6 +121,19 @@ export function createGate({
   const rankOf = async (shareId) => {
     const slate = await readSlate(shareId)
     return slate ? AUDIENCE_RANK[await audienceOf(slate)] ?? AUDIENCE_RANK.public : null
+  }
+
+  // The audience of the slate a call named, for what the run has read, or null: only one the caller may read counts, and once
+  // the run has read a private one nothing goes lower.
+  const readRankOf = async (ctx, shareId) => {
+    if (typeof shareId !== 'string' || !shareId || ctx.minReadRank === AUDIENCE_RANK.private) return null
+    try {
+      if (typeof registry.opens === 'function' && !(await registry.opens(ctx.principal, shareId))) return null
+      return await rankOf(shareId)
+    } catch {
+      // the call is over, and its answer stands: what can't be asked now (a token ended meanwhile) counts as a private one
+      return AUDIENCE_RANK.private
+    }
   }
 
   // One call at a time per run. A call's checks (caps, text rewrites, what the run has read)
@@ -275,8 +290,13 @@ export function createGate({
 
   // One call. Returns {ok, status, body | failure, meta, record, effects}; the caller applies
   // the effects to the run (in memory for a sealed run, in its record for a local run).
-  async function step(ctx, { seq, method: name, input }) {
+  async function step(ctx, request) {
     const started = now()
+    const outcome = await asCall(() => oneStep(ctx, request), sameMs, { whole: true })
+    outcome.record.ms = Math.max(0, Math.round(now() - started))
+    return outcome
+  }
+  async function oneStep(ctx, { seq, method: name, input }) {
     const method = methods.get(name)
     const effects = { operations: 0, notesCreated: 0, rewritten: null, readRank: null, confirmedUsed: null, held: null }
     const finish = (outcome) => ({
@@ -292,7 +312,6 @@ export function createGate({
         ...(outcome.held && { held: true }),
         ...(outcome.meta?.replayed && { replayed: true }),
         ...(outcome.runKey && { runKey: outcome.runKey }),
-        ms: Math.max(0, Math.round(now() - started)),
       },
     })
     const refuse = (failure, extra = {}) => finish({ ok: false, status: failure.status, failure, ...extra })
@@ -380,7 +399,7 @@ export function createGate({
       const failure = error instanceof ActionError ? error : toActionError(error)
       // A refusal from inside an open slate (a selector that matched nothing, a conflict) can
       // still tell the script something about it.
-      if (typeof given.shareId === 'string' && !NOT_OPENED.has(failure.status)) effects.readRank = await rankOf(given.shareId)
+      if (!NOT_OPENED.has(failure.status)) effects.readRank = await readRankOf(ctx, given.shareId)
       return refuse(failure, { mode, meta: error?.meta, runKey })
     }
     const body = result.body
@@ -398,7 +417,7 @@ export function createGate({
     }
     // Every call that names a slate reads it: a read returns its content, and a write (saved or
     // previewed) answers with the notes its selectors matched, so either can carry content out.
-    if (typeof given.shareId === 'string') effects.readRank = await rankOf(given.shareId)
+    effects.readRank = await readRankOf(ctx, given.shareId)
     return finish({ ok: true, status: result.status, body, meta: result.meta, mode, runKey, given, method: name })
   }
 
@@ -594,7 +613,8 @@ export function createGate({
   // and, if they agree, sends the same request again with the Slatebox-Confirm header set to
   // that id (and the same Idempotency-Key). A person's own calls (the app, DDP) are not agents
   // and go straight through, as before.
-  async function directCall(principal, actionId, input, { idempotencyKey, confirm } = {}) {
+  const directCall = (principal, actionId, input, options = {}) => asCall(() => oneDirect(principal, actionId, input, options), sameMs, { whole: true })
+  async function oneDirect(principal, actionId, input, { idempotencyKey, confirm }) {
     const action = registry.get(actionId)
     const save = action?.kind === 'write' && (input?.mode === undefined || input.mode === 'save')
     // Only the calls a script could make are held here; exec.run gates its own script's calls.

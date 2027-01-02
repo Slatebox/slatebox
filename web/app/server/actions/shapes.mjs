@@ -8,6 +8,7 @@
 import { askedForIcon, refusalCode } from '../classroom/outside-search.mjs'
 import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
+import { otherId } from '../teams/own-team.mjs'
 import { loadSlate } from './slate-access.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
 import { namedTeamOf } from '../teams/named-team.mjs'
@@ -137,6 +138,9 @@ export const shapesList = defineAction({
   },
 })
 
+// The slate a search says it is for.
+const slateNamed = async (principal, shareId, deps) => (!shareId || !deps.opensPlace || await deps.opensPlace(principal, { shareId }) ? shareId ?? null : otherId(shareId))
+
 export const shapesSearchIcons = defineAction({
   id: 'shapes.searchIcons',
   title: 'Icons',
@@ -195,7 +199,7 @@ export const shapesSearchIcons = defineAction({
   async handler(principal, input, { deps }) {
     const who = await shapePrincipal(principal, deps)
     // (in the app's own conversation the server knows the slate and what the person wrote: exec/conversation.mjs)
-    const { shareId = input.shareId ?? null, words = null } = principal.asked ?? {}
+    const { shareId = await slateNamed(principal, input.shareId, deps), words = null } = principal.asked ?? {}
     const { icons, hasMore, credit, builtInOnly } = await service(deps).icons.search(who, { q: input.q, limit: input.limit ?? 12, shareId, unasked: true, typed: askedForIcon(words, input.q) })
     if (builtInOnly && !icons.length) throw problem(403, refusalCode(builtInOnly), builtInOnly)
     return { icons, hasMore, credit }

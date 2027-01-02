@@ -6,6 +6,7 @@
 // namespace of their own, not slates.*: the exec description keeps every slates.* line whole and has no room left.
 import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
+import { sameTime } from './same-time.mjs'
 import { trailAnswer, parentAllowed, validShareId } from '../common/slate-trail.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
 import { slateTarget } from '../audit/action-specs.mjs'
@@ -85,10 +86,12 @@ export const slatesSetParent = defineAction({
   async handler(principal, input, { deps, inPage }) {
     const parent = input.parent ?? null
     if (!validShareId(input.shareId) || (parent !== null && !validShareId(parent))) throw problem(400, 'invalid-argument', 'A slate is named by its share id.')
-    const look = lookOf(deps, principal, inPage === true)
+    const look = lookOf(deps, principal, inPage === true), began = performance.now()
     const here = await look(input.shareId)
     if (!here?.edit) throw problem(here?.readable ? 403 : 404, here?.readable ? 'edit_role_required' : 'not_found', here?.readable ? 'Only people who can edit this slate can set its parent.' : 'Slate not found or unavailable.')
-    if (!(await parentAllowed(look, input.shareId, parent))) throw problem(400, 'invalid-argument', 'That slate cannot be the parent: it is this slate, one below it, or not shared with you.')
+    const allowed = await parentAllowed(look, input.shareId, parent)
+    if (!allowed) await sameTime(began)
+    if (!allowed) throw problem(400, 'invalid-argument', 'That slate cannot be the parent: it is this slate, one below it, or not shared with you.')
     await deps.slateTrail.setParent(input.shareId, parent)
     return { ok: true, shareId: input.shareId, parent }
   },

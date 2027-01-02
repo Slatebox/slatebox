@@ -106,7 +106,8 @@ test('Delete on one slate answers what is true of it: restored, someone else\'s,
   }
   await assert.rejects(between(() => bin.restore(ana, 's0-share')).purge(ana, 's0-share'), { status: 404, code: 'not_found' })
   assert.ok(await db.collection('slates').findOne({ _id: 's0' }))
-  await assert.rejects(between(() => db.collection('slateTrash').updateOne({ _id: 's1' }, { $set: { userId: 'ben' } })).purge(ana, 's1-share'), { status: 403, code: 'forbidden' })
+  // ana has no role on it any more: she is told what link protection and projects tell such a person, that there is no slate like that
+  await assert.rejects(between(() => db.collection('slateTrash').updateOne({ _id: 's1' }, { $set: { userId: 'ben' } })).purge(ana, 's1-share'), { status: 404, code: 'not_found' })
   assert.deepEqual((await bin.list({ userId: 'ben', kind: 'person' })).slates.map((one) => one.shareId), ['s1-share'])
   await db.collection('slateTrash').updateOne({ _id: 's2' }, { $set: { purgingAt: new Date(), purgingBy: 'a server that stopped' } })
   await assert.rejects(bin.purge(ana, 's2-share'), { status: 409, code: 'being_deleted' })

@@ -435,7 +435,7 @@ export function createProjectsCore({
 
   async function update(principal, projectId, patch = {}) {
     const who = await caller(principal)
-    const project = await loadProject(projectId)
+    const { project } = await withRole(who, projectId, 'open')
     const drive = isDrive(project)
     const set = {}
     if (patch.name !== undefined) set.name = cleanName(patch.name, drive ? 'project' : 'folder')
@@ -456,7 +456,10 @@ export function createProjectsCore({
     if (moving) {
       if (!patch.parentId) throw invalid('A folder stays in its project: give it a parent folder or the project.')
       const parent = await loadProject(patch.parentId)
-      if (parent.rootId !== project.rootId) throw invalid('A folder moves only within its own project.')
+      if (parent.rootId !== project.rootId) {
+        await withRole(who, patch.parentId, 'open')
+        throw invalid('A folder moves only within its own project.')
+      }
       const tree = await driveTree(project.rootId)
       if (descendantsOf(tree, project._id).includes(parent._id)) throw invalid('A folder cannot go inside itself.')
       const depth = (parent.depth || 0) + 1

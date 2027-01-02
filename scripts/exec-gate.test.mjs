@@ -172,6 +172,49 @@ test("saving to a slate more people can see than the slates the script read is h
   assert.equal((await gate.call(context(), { seq: 1, method: "slates.applyOperations", input: add("open") })).ok, true);
 });
 
+test("what a script has read: the slates it may read, whatever came of the call", async (t) => {
+  const { world, gate, context } = await setup(t);
+  world.slates.push({ ...structuredClone(world.slate("demo")), _id: "slate-s", shareId: "ofAnother", userId: "somebodyElse", orgId: "elsewhere" });
+  const nothingMatches = (shareId) => ({ method: "slates.applyOperations", input: { shareId, expectedRevision: revisionOf("demo"), mode: "preview", plan: { message: "Probe", operations: [{ kind: "update_nodes", target: { text: "Nobody wrote this" }, changes: { width: 210 } }] } } });
+  const firsts = {
+    "a wrong field": (shareId) => ({ method: "slates.get", input: { shareId, bogus: 1 } }),
+    "a wrong mode": (shareId) => ({ method: "slates.applyOperations", input: { ...add(shareId), mode: "nothing" } }),
+    "a read": (shareId) => ({ method: "slates.get", input: { shareId } }),
+    "no note like that": nothingMatches,
+  };
+  for (const [name, first] of Object.entries(firsts)) {
+    const seen = {};
+    for (const id of ["ofAnother", "nothingHere", "demo"]) {
+      const ctx = context(), began = performance.now();
+      const one = await gate.call(ctx, { seq: 1, ...first(id) }), took = performance.now() - began;
+      const read = ctx.minReadRank, { ms: _ms, runKey: _key, ...record } = ctx.calls[0], { counters, refusals, held, turnedAway } = ctx, left = JSON.stringify({ counters, refusals, held, turnedAway });
+      const two = await gate.call(ctx, { seq: 2, method: "slates.applyOperations", input: { ...add("open"), expectedRevision: revisionOf("open") } });
+      seen[id] = { one: one.ok ? "ok" : one.error, read, record, left, two: two.ok ? "saved" : two.error.details?.reasons ?? two.error };
+      if (id !== "demo") assert.ok(took >= 150, `${name}, ${id}: ${took} ms`);
+    }
+    assert.deepEqual(JSON.parse(JSON.stringify(seen.ofAnother).replaceAll("ofAnother", "nothingHere")), JSON.parse(JSON.stringify(seen.nothingHere)), name);
+    assert.equal(seen.nothingHere.read, null, name);
+    assert.equal(seen.nothingHere.two, "saved", name);
+    assert.equal(seen.demo.read, 0, name);
+    assert.deepEqual(seen.demo.two, [{ rule: "widens_audience", shareId: "open" }], name);
+  }
+});
+
+test("a call that is over keeps its answer, whatever can be asked after it", async (t) => {
+  const { world, gate, context } = await setup(t);
+  const ctx = context(), { registry } = world;
+  // the token ends while the call runs: the call's own answer and its record stand
+  const saved = await gate.call(ctx, { seq: 1, method: "slates.applyOperations", input: { ...add("open"), shareId: "open" } });
+  assert.equal(saved.ok, true);
+  const kept = registry.opens;
+  registry.opens = async () => { throw problem(401, "unauthorized", "A valid Slatebox API token is required."); };
+  t.after(() => { registry.opens = kept; });
+  const again = await gate.call(ctx, { seq: 2, method: "slates.applyOperations", input: add("open") });
+  assert.equal(again.ok, true);
+  assert.equal(ctx.calls.length, 2);
+  assert.equal(ctx.minReadRank, 0, "what can't be asked counts as private");
+});
+
 test("granting access and withdrawing an invitation are held", async (t) => {
   const { world, gate, context } = await setup(t);
   const ctx = context();

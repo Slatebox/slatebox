@@ -5,6 +5,7 @@
 // private slate; to a token that may open the slate it says why (403 not_embeddable).
 import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
+import { sameTime } from './same-time.mjs'
 import { tokenLike } from './principal.mjs'
 import { embedTarget } from '../oembed/core.mjs'
 
@@ -73,6 +74,7 @@ export default defineAction({
     const { oembed } = deps
     const target = embedTarget(input.url, oembed.origin())
     if (!target) throw notFound()
+    const began = performance.now()
     const { embed, shareId, reason, accessLevel, link } = await oembed.resolve(target)
     if (embed) return oembed.answer(embed, input)
     // The link opens for anyone who has it, so why it does not embed tells nothing new.
@@ -82,6 +84,7 @@ export default defineAction({
       const { authorized } = await deps.authorizeTokenForSlate(tokenLike(principal), shareId, false)
       if (authorized) throw notEmbeddable(reason, { shareId, kind: target.kind, link })
     }
+    await sameTime(began)
     throw notFound()
   },
 })

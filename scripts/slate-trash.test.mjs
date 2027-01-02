@@ -113,7 +113,8 @@ test('permission denied: someone else, a project editor, a token without slates:
   for (const action of ['trash.restore', 'trash.purge']) {
     // Restated (2026-12-21): only a person deletes for good, so the rule of who may is asked of people there
     const as = action === 'trash.purge' ? w.person : w.agent
-    await assert.rejects(w.registry.run(as('eve'), action, { shareId: 'share2' }), (error) => error.status === 403 && error.code === 'forbidden', action)
+    // Restated with the trash's answers: whoever has no role on a slate hears what opening it says to them, that it is not there.
+    await assert.rejects(w.registry.run(as('eve'), action, { shareId: 'share2' }), (error) => error.status === 404 && error.code === 'not_found', action)
     await assert.rejects(w.registry.run(as('cy'), action, { shareId: 'share2' }), (error) => error.status === 403 && error.code === 'forbidden', action)
     await assert.rejects(w.registry.run(w.agent('ben', ['slates:read', 'slates:write']), action, { shareId: 'share2' }), (error) => error.code === (action === 'trash.purge' ? 'person_required' : 'insufficient_scope'), action)
   }
@@ -538,7 +539,7 @@ test('a guest cannot delete someone else\'s slate, even one it may edit by its l
   assert.deepEqual(w.trashed, ['guestOwn1'])
   // nor restore another's slate from the trash
   await w.registry.run(w.member('member-b'), 'slates.delete', { shareId: 'memberOne' })
-  await assert.rejects(w.registry.run(ana, 'trash.restore', { shareId: 'memberOne' }), { status: 403 })
+  await assert.rejects(w.registry.run(ana, 'trash.restore', { shareId: 'memberOne' }), { status: 404, code: 'not_found' })
   assert.deepEqual((await w.registry.run(ana, 'trash.list', {})).body.slates.map((s) => s.shareId), ['guestOwn1'])
 })
 
@@ -566,8 +567,8 @@ test('a slate in the trash whose owner left the team: a team\'s owner manages it
     const [holder, other] = classes ? ['maya', 'lead'] : ['lead', 'maya']
     assert.deepEqual([await seen(holder), await seen(other)], [[['maya1', true]], []], classes ? 'a student\'s work stays theirs' : 'the team keeps its work')
     assert.equal(await bin.count(as(other)), 0)
-    await assert.rejects(bin.restore(as(other), 'maya1'), { code: 'forbidden' })
-    await assert.rejects(bin.purge(as(other), 'maya1'), { code: 'forbidden' })
+    await assert.rejects(bin.restore(as(other), 'maya1'), { code: 'not_found' })
+    await assert.rejects(bin.purge(as(other), 'maya1'), { code: 'not_found' })
     await bin.restore(as(holder), 'maya1')
     assert.equal((await slates.findOne({ _id: 'm1' })).userId, holder)
   }
@@ -593,7 +594,7 @@ test('someone leaves a team: what they deleted goes to whoever takes over their 
     members.delete('maya')
     const [holder, other] = classes ? ['maya', 'lead'] : ['lead', 'maya']
     assert.equal(await bin.count(as(other)), 0)
-    await assert.rejects(bin.restore(as(other), 'maya1'), { code: 'forbidden' })
+    await assert.rejects(bin.restore(as(other), 'maya1'), { code: 'not_found' })
     await bin.restore(as(holder), 'maya1')
     assert.equal((await slates.findOne({ _id: 'm1' })).userId, holder)
   }
