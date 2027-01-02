@@ -94,7 +94,9 @@ const AROUND = any(
 const NO_SOURCE = any('(?:have|has|with|without) (?:no|a|any)? ?sources?', 'no tienen? fuente', 'sin fuente', 'ne ont pas de source', 'sans source', 'ohne quelle', 'keine quelle', 'nao tem fonte', 'sem fonte')
 // Another page than the one they were told about ("draw a poster", "the poster with my data"), or the page itself off the slate.
 const ANOTHER = any('(?:an?|another|new|una?|une|eine?|uma?) (?:\\p{L}+ )?(?:infogra\\p{L}*|page|poster|pagina|seite)', '(?:my|our) (?:page|poster)', '(?:make|draw|create|do|show)(?= )[^.;!]{0,60} (?:my|our) (?:data|facts|numbers|figures)', '(?:for|on) (?:my|our|a|the) (?:page|poster)',
-  '(?:delete|remove|drop|erase|cut|take out|get rid of|throw away) (?:the|this|that|whole) (?:whole )?(?:infographic|page|poster)')
+  '(?:delete|remove|drop|erase|cut|take out|get rid of|throw away) (?:the|this|that|whole) (?:whole )?(?:infographic|page|poster)',
+  'take (?:the|this|that) (?:whole )?(?:infographic|page|poster) (?:out|off|away)',
+  "(?:borr|elimin|quit|supprim|enlev|retir|effac|losch|entfern|remov|apag|tir)\\p{L}* (?:(?:la|el|esta|este|le|cette|die|das|diese|dieses|a|o|essa|esse) |l')(?:infogra\\p{L}*|pagina|page|poster|affiche|seite|plakat|cartaz)", 'nimm (?:die|das|diese|dieses) (?:infografik|seite|poster|plakat) (?:raus|weg|heraus|runter)')
 const gone = (words, ...patterns) => patterns.reduce((left, pattern) => left.replace(pattern, ' '), words)
 
 /**

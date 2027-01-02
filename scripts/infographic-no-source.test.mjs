@@ -230,9 +230,11 @@ test('no source yet: taken out, such a number is gone from every line of the pag
 })
 
 test('no source yet: another wish typed then is not taken for an answer', () => {
-  for (const words of ['draw a poster', 'make the poster with my data', 'make a new infographic', 'make it with our numbers', 'remove the infographic', 'delete the page', 'get rid of this poster'])
+  for (const words of ['draw a poster', 'make the poster with my data', 'make a new infographic', 'make it with our numbers', 'remove the infographic', 'delete the page', 'get rid of this poster',
+    // the page itself off the slate, in each language: never the numbers taken out instead
+    'take the page out', 'borra la infografía', 'quita la página', 'elimina el póster', "supprime l'infographie", 'enlève la page', 'lösche die Infografik', 'entferne die Seite', 'nimm das Plakat weg', 'remova o infográfico', 'apague a página'])
     assert.equal(answerToNoSource(words), null, words)
-  for (const [words, answer] of [['remove the numbers', 'out'], ['just draw the infographic', 'go'], ['continue with the page', 'go']]) assert.equal(answerToNoSource(words), answer, words)
+  for (const [words, answer] of [['remove the numbers', 'out'], ['quita los números', 'out'], ['enlève les chiffres', 'out'], ['nimm die Zahlen raus', 'out'], ['remova os números', 'out'], ['just draw the infographic', 'go'], ['continue with the page', 'go']]) assert.equal(answerToNoSource(words), answer, words)
 })
 
 test('on an empty slate the name beside a topic is an ask, a question or a no with it is not', () => {
