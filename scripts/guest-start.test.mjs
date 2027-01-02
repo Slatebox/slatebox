@@ -21,6 +21,7 @@ const read = (path) => readFileSync(new URL('../web/app/' + path, import.meta.ur
 const STUB = 'guest-start-stub:'
 const STUBS = {
   'meteor/meteor': 'export const Meteor = new Proxy({}, { get: (_, key) => globalThis.__guestStart.Meteor[key] })',
+  'meteor/accounts-base': 'export const Accounts = { _storedLoginToken: () => globalThis.__guestStart.stored?.() ?? null }',
   'meteor/random': 'export const Random = { secret: () => globalThis.__guestStart.secret() }',
   'meteor/tracker': 'export const Tracker = { autorun: (fn) => globalThis.__guestStart.autorun(fn) }',
   '../router': 'export const useNavigate = () => globalThis.__guestStart.navigate; export const useSearchParams = () => [new URLSearchParams("empty=1")]',

@@ -1,8 +1,10 @@
 import { Meteor } from 'meteor/meteor'
+import { Accounts } from 'meteor/accounts-base'
 import { Random } from 'meteor/random'
 import { Tracker } from 'meteor/tracker'
 import CONSTANTS from '../common/constants'
 import { guestFrom } from '../common/guest-from.mjs'
+import { oneGuest } from '../common/one-guest.mjs'
 import { freshConnection, startWait } from './startWait'
 
 // A sign-in already under way (a saved session resuming, a password or passkey sign-in) finishes
@@ -71,12 +73,21 @@ const createAnonymousUser = async ({ referralCode, creativeEditLink, onStalled, 
   const signInSettled = () => startWait('resume', settled, { onStalled })
   if (await signInSettled()) return undefined
   try {
+    const signIn = (token) => startWait('login', () => login(token), { onStalled, recover: signedIn })
     // The server makes the guest and hands back a session token: a guest has no password.
-    // (a guest who joins by an edit link is admitted on this connection, so it is not made afresh for them)
-    const { token } = creativeEditLink
-      ? await startWait('create', () => Meteor.callAsync('creativeSlates.createGuest', creativeEditLink), { onStalled, recover: null, limitMs: 30000 })
-      : await startGuest({ referralCode, onStalled, from })
-    await startWait('login', () => login(token), { onStalled, recover: signedIn })
+    if (creativeEditLink) {
+      // (a guest who joins by an edit link is admitted on this connection, so it is not made afresh for them)
+      const { token } = await startWait('create', () => Meteor.callAsync('creativeSlates.createGuest', creativeEditLink), { onStalled, recover: null, limitMs: 30000 })
+      await signIn(token)
+    } else {
+      await oneGuest({
+        locks: window.navigator.locks,
+        stored: () => { try { return Accounts._storedLoginToken() || null } catch { return null } }, // eslint-disable-line no-underscore-dangle
+        // (this tab may have taken it over by itself meanwhile)
+        adopt: async (token) => (Meteor.userId() ? undefined : signIn(token)),
+        make: async () => signIn((await startGuest({ referralCode, onStalled, from })).token),
+      })
+    }
     forgetGuestKey()
     return undefined
   } catch (err) {
