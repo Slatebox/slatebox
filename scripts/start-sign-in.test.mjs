@@ -11,7 +11,8 @@ import { newShellHtml } from '../web/app/server/first-load/new-shell.mjs'
 import { MARK, asStartPage, SIGN_IN_WORDS, START_TOP, forgetForAnother, forgetSignInWords, keepSignInWords, signInHref, signInWords, signInWordsHere, theirToo } from '../web/app/imports/api/common/start-top.mjs'
 import { loginDestination, recalledLoginReturn, rememberLoginReturn, rememberedAt, signupPath, withTypedWords } from '../web/app/imports/api/common/login-return.mjs'
 import { NEW_ACCOUNT_PLACE, signupReturn } from '../web/app/imports/ui/pages/signup-return.mjs'
-import { creationRoute } from '../web/app/imports/api/common/first-slate-route.mjs'
+import { creationRoute, markStartSave } from '../web/app/imports/api/common/first-slate-route.mjs'
+import { savingFromStart } from '../web/app/imports/api/client/start-arrival.mjs'
 import { forgetAtSessionEnd, forgetWordsHere } from '../web/app/imports/api/common/clear-browser-storage.mjs'
 import { readShell, samePlace, shellBox } from '../web/app/imports/ui/pages/shellHandover.mjs'
 
@@ -81,7 +82,7 @@ test('signing in leads back to the start page when words wait there, and only fr
   assert.deepEqual([recalledLoginReturn(storage, 2000, {}), Number.isNaN(rememberedAt(storage))], ['/', true])
   const login = read('imports/ui/pages/Login.jsx')
   assert.match(login, /const \[waiting\] = React\.useState\(\(\) => signInWordsHere\(globalThis\.localStorage, globalThis\.sessionStorage\)\)/)
-  assert.match(login, /const asked = asStartPage\(loginDestination\(query\)\)/)
+  assert.match(login, /const asked = !waiting && savingFromStart\(\) \? loginDestination\(query\) : asStartPage\(loginDestination\(query\)\)/)
   assert.match(login, /const query = React\.useMemo\(\(\) => withTypedWords\(search, waiting\), \[search, waiting\]\)/)
 })
 
@@ -144,6 +145,11 @@ test('signed in with words waiting: the start page opens, also where designs are
   assert.equal(creationRoute({ member: false, stored: '{"job":"ship"}', typed: true }), 'first')
   // a new account too, where a guest already has a slate: what they typed is first, and the mark of the save goes with it; without words, their slate as ever
   assert.deepEqual([to({ startSave: true }), to({ startSave: true, typed: true })], ['saved', 'first'])
+  // Save your work with an address that has an account: the sign-in page leaves that road to /new, unless words wait; nobody else is led to /new by it
+  const store = new Map(), tab = { getItem: (key) => store.get(key) ?? null, setItem: (key, value) => store.set(key, value) }
+  assert.equal(savingFromStart({ sessionStorage: tab }), false)
+  markStartSave(tab)
+  assert.equal(savingFromStart({ sessionStorage: tab }), true)
   const signUp = read('imports/ui/pages/SignUp.jsx')
   assert.match(signUp, /if \(!back\) \{ try \{ markStartSave/)
   assert.match(read('imports/api/client/startWait.js'), /forgetShellWords = [^\n]*if \(signInWords\(window\.localStorage, window\.sessionStorage\)\) forgetStartSave\(window\.sessionStorage\); forgetSignInWords/)
