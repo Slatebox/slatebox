@@ -45,7 +45,8 @@ export default defineKind('timeline', {
     if (timelineAcross(data, box.w, ctx)) {
       const n = events.length
       const step = box.w / n
-      const whenH = Math.ceil(when.size * 1.3 + 14)
+      // (a year with no source says so in its own line, which may be two in a narrow step: the line of dots begins under the tallest)
+      const whenH = Math.max(Math.ceil(when.size * 1.3 + 14), ...events.map((event) => textPart(ctx, { slot: 'when', index: 0, role: 'kicker', text: event.when, style: when, color: ctx.ink, x: 0, y: 0, w: step - 8 }).h))
       const railY = box.y + whenH + 6 + (dot - rail) / 2
       const dots = []
       let height = 0
@@ -87,7 +88,7 @@ export default defineKind('timeline', {
     const tx = box.x + dot + 20 * ctx.scale
     const w = box.w - (tx - box.x)
     const rowOf = (event) => {
-      const whenH = Math.ceil(when.size * 1.3 + 14)
+      const whenH = textPart(ctx, { slot: 'when', index: 0, role: 'kicker', text: event.when, style: when, color: ctx.ink, x: 0, y: 0, w }).h
       const drawn = event.value ? textPart(ctx, { slot: 'value', index: 0, role: 'stat', text: displayOf(ctx, event.value), style: value, color: ctx.ink, x: 0, y: 0, w }) : null
       const v = drawn ? drawn.h - STACK + flagFor(ctx, event.value, drawn, { x: 0, w, style: value }).below : 0
       const l = textPart(ctx, { slot: 'label', index: 0, role: 'label', text: event.label, style: label, color: ctx.ink, x: 0, y: 0, w }).h - STACK

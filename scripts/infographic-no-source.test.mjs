@@ -204,6 +204,23 @@ test('no source yet: a year on a time line that has no source says so', () => {
   }
 })
 
+test('no source yet: on a time line across the page such a year stands clear of its dot, also in two lines', () => {
+  const years = ['2041', '2030', '2040', '2060', '2070']
+  let across = 0
+  for (const n of [3, 4, 5]) for (const frame of FRAME_IDS) for (const layout of LAYOUTS) for (const styleId of THEME_IDS) {
+    // (only a full page is set small enough for a line across)
+    const full = page(['stat', 'bar', 'comparison', 'rings', 'callout'])
+    const content = { ...full, facts: [...full.facts, ...years.map((year, i) => none(`y${i}`, Number(year), year))], sections: [{ id: 'line', kind: 'timeline', data: { orientation: 'horizontal', events: years.slice(0, n).map((when) => ({ when, label: 'It gets warmer' })) } }, ...full.sections] }
+    const made = compile(content, { styleId, layout, frame }), notes = made.operations.filter((op) => op.kind === 'add_nodes')
+    const of = (slot) => notes.filter((op) => op.style?.part?.section === 'line' && op.style.part.slot === slot), dots = of('dot'), whens = of('when')
+    if (dots.length !== n || new Set(dots.map((op) => Math.round(op.y))).size > 1) continue
+    across++
+    const top = Math.min(...dots.map((op) => op.y))
+    for (const op of whens) assert.ok(op.y + op.height <= top + 1, `${n} events, ${frame}, ${layout}, ${styleId}: "${op.text}" ends at ${op.y + op.height}, its dot begins at ${top}`)
+  }
+  assert.ok(across > 20, `only ${across} pages with a line across`)
+})
+
 test('no source yet: taken out, such a number is gone from every line of the page, and the rest stays', () => {
   const { content, left, empty } = withoutUnsourced(inWords), words = JSON.stringify(content.sections)
   assert.ok(!/2050|420/.test(words), words)
