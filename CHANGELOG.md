@@ -20,6 +20,20 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Changed
+
+- **An infographic is always drawn.** When you ask for one on a topic and give no sources, you get the page right away instead of a
+  question. Each number without a source wears a small "No source yet" mark, and the reply says how many there are. Say "use them as they
+  are" and the marks come off, "take them out" and the page is laid out without them, or give a source. These answers take a second and
+  cost nothing.
+- **Ask Slatebox waits with Slatebox's own mark** instead of three dots, and says what it is doing and about how long it takes. An
+  infographic tells its step while it is drawn.
+
+### Fixed
+
+- A topic and the word are enough: "global warming infographic" on an empty slate is drawn, where it could end in "I found nothing to change".
+- One number that could not be matched to its source, or one written with a decimal comma, no longer costs the whole infographic.
+
 ## [2.105.1] - 2027-01-02
 
 ### Highlights
