@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs'
 import buildFallbackPresentation from '../web/app/imports/ui/components/presentations/buildFallbackPresentation.mjs'
 import { deckBehindSlate, needsPlan, planKey, PLAN_VERSION, refineGlow } from '../web/app/imports/ui/components/presentations/presentationPlan.mjs'
 import { planArrival, startView, stepOf } from '../web/app/imports/ui/components/presentations/presentationSteps.mjs'
-import { fitFrame, inSvgPixels, unionFrame, wholeSlateFrame } from '../web/app/imports/ui/components/presentations/presentationFraming.mjs'
+import { fitFrame, inSvgPixels, unionFrame, wholeBoards, wholeSlateFrame } from '../web/app/imports/ui/components/presentations/presentationFraming.mjs'
 import {
   PLAN_FUNCTIONS, PLAN_OUTPUT_TOKENS, PLAN_RACING_LIMIT_MS, PLAN_TIME_LIMIT_MS, PLAN_TOO_SLOW, planWithAI, presentationPrompts, sanitizeLayout,
 } from '../web/app/server/methods/presentationRequest.mjs'
@@ -369,4 +369,12 @@ test('Present opens the presenter\'s latest deck (the refined one), not the publ
   assert.match(presenter, /Audience for version \{currentVersion\}: \{offer\.audience\}</)
   assert.match(presenter, /disabled=\{planning \|\| \(currentPublished && !offer\.again\) \|\| !presentationId\}/)
   assert.match(presenter, /\{offer\.label\}/)
+})
+
+test('a step shows a board whole when all of its columns are in it, each board of the slate for itself', () => {
+  const columns = ['column-a', 'column-b', 'b2:column-a', 'b2:column-c']
+  assert.deepEqual(wholeBoards(columns, [...columns, 'card-1']), ['main', 'b2'])
+  assert.deepEqual(wholeBoards(columns, ['column-a', 'column-b', 'b2:column-a']), ['main'])
+  assert.deepEqual(wholeBoards(columns, ['column-a', 'b2:column-a', 'b2:column-c']), ['b2'])
+  assert.deepEqual(wholeBoards(columns, ['card-1']), []); assert.deepEqual(wholeBoards([], ['card-1']), [])
 })

@@ -34,7 +34,7 @@ import {
 } from './presentationRuntime.mjs'
 import { coversOver, rectOn, footOver } from './stageCovers.mjs'
 import { keepApart } from './barAndMark.mjs'
-import { cameraTransform, cutByScreen, fitFrame, inSvgPixels, layoutNotes, overviewBox, STYLE_ART, STYLE_WORN, unionFrame, wholeSlateFrame, WORN_OVERVIEW } from './presentationFraming.mjs'
+import { cameraTransform, cutByScreen, fitFrame, inSvgPixels, layoutNotes, overviewBox, STYLE_ART, STYLE_WORN, unionFrame, wholeBoards, wholeSlateFrame, WORN_OVERVIEW } from './presentationFraming.mjs'
 import { clearFrame, isPhoneScreen, repeatsStep } from './presentationCamera.mjs'
 import { SWIPE_HELD, isOverviewAt, startView, stepOf, swipeMove, viewAfter } from './presentationSteps.mjs'
 import { currentPresentation, isMobileOrTouchDevice } from '../../jotai/atoms'
@@ -50,7 +50,7 @@ import { DRAWING_LEFT_OUT, slateDrawingOf } from './slateDrawing.mjs'
 import { contrast } from '../../common/canvasTheme.mjs'
 import { CAPTION_BY_CLOSE, LOGO, NAME_GIVES_WAY, NARROW_BAR, ONE_ROW, PHONE_QUERY, barGlass, besidePanelSx, captionPlaceSx, phoneBarSx } from './presenterBar.mjs'
 import { layoutBoxes, litWithGround, slateNoteBoxes } from './presentationDim.mjs'
-import { darkBackground, plainColor } from '../../../api/common/svg-values.mjs'
+import { plainColor } from '../../../api/common/svg-values.mjs'
 import { solidsHere } from '../../../api/common/solids/flag.mjs'
 import { wholeSteps } from './smallTalk.mjs'
 
@@ -285,6 +285,21 @@ const BasePresent = forwardRef(
       sound.onMove({ kind: 'slide', ms, at: performance.now(), size, side: Math.max(-1, Math.min(1, x / Math.max(1, width))), full: true })
     }
 
+    // What the boards of these scopes (null: all) write beside their columns, a name above them, a plan's dates, as boxes in the drawing's
+    // own pixels, however the camera is turned now (getCTM ends at the drawing): no note holds them, and a step that shows a board whole
+    // shows them too.
+    function boardWords(scopes = null) {
+      const boxes = []
+      slateSvg()?.querySelectorAll('[data-board-scope]').forEach((board) => {
+        if (scopes && !scopes.includes(board.getAttribute('data-board-scope'))) return
+        board.querySelectorAll('text').forEach((words) => {
+          const box = words.textContent.trim() && words.getBBox?.(), to = box?.width && words.getCTM()
+          if (to) boxes.push({ x: to.a * box.x + to.e, y: to.d * box.y + to.f, width: box.width * to.a, height: box.height * to.d })
+        })
+      })
+      return boxes
+    }
+
     // What is drawn, in the slate's units: every note and every part drawn with one (a lane's
     // column, caption and picture are drawn, not notes of the layout), measured in the SVG. The
     // whole slate is framed by this, so nothing drawn is cut off; a worn style's decoration stays
@@ -304,6 +319,7 @@ const BasePresent = forwardRef(
         const next = inSvgPixels(onScreen, svgBox, svgWidth)
         parts.push({ box: next, art: element.hasAttribute(STYLE_ART) })
       })
+      parts.push(...boardWords().map((box) => ({ box, art: false })))
       return overviewBox(parts, { dressed: svg.hasAttribute(STYLE_WORN) })
     }
 
@@ -458,7 +474,9 @@ const BasePresent = forwardRef(
       // An overview (the opening, the close) is the whole slate: everything drawn, columns included.
       const overview = isOverviewAt(targetView, curPresentation.viewpoints)
       const drawn = overview && notesFrame ? drawnBox() : null
-      const frame = drawn ? unionFrame(notesFrame, drawn.box) : notesFrame
+      const columns = [...layoutNotes(curPresentation.presentationData).keys()].filter((id) => /(?:^|:)column-/.test(id))
+      const names = drawn || !notesFrame || !columns.length ? [] : boardWords(wholeBoards(columns, frameNodeIds))
+      const frame = drawn ? unionFrame(notesFrame, drawn.box) : names.length ? unionFrame(notesFrame, ...names) : notesFrame
       if (!frame) return false
       const hasNarrative = Boolean(curPresentation.showNarrative && point.narrative)
       const was = framed.current
@@ -1265,8 +1283,8 @@ const BasePresent = forwardRef(
             ...(asked?.stage && { background: asked.ground }),
           }}
           data-presentation-style={dress?.id}
-          // (a light one: the dark canvas's colors, which a frame gives a drawing in dark mode, are for a dark one. canvasTheme.mjs shownStyle)
-          data-board-ground={dress && !darkBackground(dress.ground) ? dress.ground : undefined}
+          // (what the drawing stands on, in both of the app's modes: canvasTheme.mjs shownStyle)
+          data-board-ground={dress?.ground}
         >
           {isLive ? (
             <div style={asked?.stage ? { position: 'absolute', ...asked.stage, borderRadius: 12, overflow: 'clip', boxShadow: '0 1px 6px rgba(0,0,0,.18)' } : { display: 'contents' }}>

@@ -93,7 +93,7 @@ const fits = (nodes) => nodes.length <= PLAYER_NOTES && !nodes.some((node) => no
 
 /** The slate as every file draws it: a design's place that still waits for a photo without its words, and without the lines that end on what is left out, which have words of their own. */
 function asDrawn(slate, hidden) {
-  const shown = withoutPlaceWords(drawnSlate(slate, hidden)), stay = new Set((shown.nodes || []).map((node) => node?.options?.id))
+  const shown = withoutPlaceWords(drawnSlate(slate, hidden, { ground: 'all' })), stay = new Set((shown.nodes || []).map((node) => node?.options?.id))
   return withoutTheseNotes(shown, new Set((slate.nodes || []).map((node) => node?.options?.id).filter((id) => !stay.has(id))))
 }
 
@@ -116,7 +116,7 @@ export async function versionContent({ slate: given, row: kept = null }) {
   // (a presentation planned while the board was answered says the words of those notes itself)
   const { row, left: shorter } = unansweredDeck(asShown(decksWithoutHidden([stepsWithout(kept, comments)], untried, { ever: true })[0]), slate)
   const drawn = asDrawn(slate, heldNotes(slate))
-  if (quizNotDrawn(stored, untried, drawn, () => drawnSlate(stored))) throw problem(409, 'quiz_not_drawn', QUIZ_NOT_DRAWN)
+  if (quizNotDrawn(stored, untried, drawn, () => drawnSlate(stored, undefined, { ground: 'all' }))) throw problem(409, 'quiz_not_drawn', QUIZ_NOT_DRAWN)
   // The copy has every note and line of the slate, or there is no link: a visitor's own copy would lack the others without a
   // word, and a step of the presentation would show nothing.
   const nodes = (drawn.nodes || []).filter((node) => node?.options?.id != null)

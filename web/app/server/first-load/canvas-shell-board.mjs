@@ -25,6 +25,7 @@
 import 'slateboxjs/workshops/behaviour'
 import { publicSlate } from '../common/share-image.mjs'
 import { waitingIn } from '../../imports/api/common/hidden-copy.mjs'
+import { groundOf, inkOnGround, isStandardInk } from '../../imports/ui/common/boardGround.mjs'
 import { waitingNotes } from '../../imports/api/common/waiting-notes.mjs'
 import { displayText } from '../common/note-words.mjs'
 import { safeColor, slateViewModel } from '../mcp/slate-view.mjs'
@@ -247,6 +248,9 @@ function inkOf(value) {
   return safeColor(value) || safeColor(fallback) || '#1f3d33'
 }
 
+// The same where it can be read on the slate's own background color, all that this view shows of it (boardGround.mjs).
+const titleInk = (value, containerStyle) => (isStandardInk(value) && inkOnGround(inkOf(value), groundOf(containerStyle, 'color'))?.ink) || inkOf(value)
+
 // The notes moved so the framed area's top-left corner (ox, oy) is 0, 0.
 const shifted = (notes, ox, oy) => notes.map((note) => ({ ...note, x: round(note.x - ox), y: round(note.y - oy) }))
 
@@ -283,7 +287,7 @@ function phoneBoardOf(input, limits) {
     const name = title && plainWords(title.text, 120).replace(/\s+/g, ' ').trim()
     const titleSize = Math.min(60, Math.max(8, finite(title?.size, 18)))
     const label = name ? { x: origin.x + finite(title.x, 0), y: origin.y + finite(title.y, 0) - titleSize, text: name,
-      fontSize: round(titleSize * limits.textBias), color: inkOf(title.color) } : null
+      fontSize: round(titleSize * limits.textBias), color: titleInk(title.color, input.options.containerStyle) } : null
     let minX = region.x
     let minY = region.y
     let maxX = region.x + region.width

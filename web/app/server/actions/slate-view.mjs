@@ -3,20 +3,29 @@ import { problem } from './errors.mjs'
 import { loadSlate } from './slate-access.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
 import { withoutStyleOriginal } from '../slate-read.mjs'
-import { withoutWaitingNotes } from '../../imports/api/common/waiting-notes.mjs'
+import { waitingNotes, withoutWaitingNotes } from '../../imports/api/common/waiting-notes.mjs'
 import { waitingWords } from '../../imports/api/common/waiting-words.mjs'
+import { picturedSlate } from '../common/drawn-document.mjs'
+import { slateBoards } from '../../imports/api/common/slate-boards.mjs'
 import { slatePreview } from '../../imports/api/common/slate-preview.mjs'
 import { withoutPlaceWords } from '../../imports/api/common/design/empty-place.mjs'
 import { VIEWER_URI, VIEW_PATH, slateViewModel } from '../mcp/slate-view.mjs'
 
 /**
- * The slate as the canvas draws it for a reader: a workshop's lanes and cards as notes, never the pre-style copy, and no
+ * The slate as the canvas draws it for a reader: a workshop's lanes and cards as notes, a plan or a tree as its own drawing
+ * (common/drawn-document.mjs), never the pre-style copy, and no
  * note that a board shows only once it is answered. hidden: the ids to leave out, when not only the ones that wait now.
  */
-export const drawnSlate = (slate, hidden) =>
-  withoutWaitingNotes(slate?.creative?.model?.kind === 'workshop' ? slatePreview(slate) : withoutStyleOriginal(slate), slate, hidden)
+export function drawnSlate(slate, hidden = waitingNotes(slate), how) {
+  const own = withoutStyleOriginal(slate), boards = slate?.creative?.model?.kind === 'workshop' || slateBoards(slate).length > 0
+  return withoutWaitingNotes(boards ? picturedSlate(own, how) : own, slate, hidden, boards && hidden.size ? slatePreview(own).nodes : undefined)
+}
 /** The same for a file that leaves Slatebox: a design's place that still waits for a photo is there without "Put your photo here". */
 export const slateForFile = (slate) => withoutPlaceWords(drawnSlate(slate))
+/** The same for a file of another diagram tool, which holds notes and lines and no drawings: a tree's branches and a plan's arrows are lines there. */
+export const slateForDiagram = (slate) => withoutPlaceWords(drawnSlate(slate, undefined, { asLines: true, ground: 'none' }))
+/** The same for a view inside a conversation, which shows the slate's background color and neither its gradient nor its photo. */
+export const slateForView = (slate) => drawnSlate(slate, undefined, { ground: 'color' })
 
 // show_slate: the slate drawn inside the conversation (an MCP Apps view, server/mcp/slate-view.mjs).
 // The read check is get_slate's (loadSlate). The view token it mints is read-only, for this slate
@@ -77,7 +86,7 @@ export default defineAction({
     if (!deps.slateViews || !deps.appOrigin) throw problem(503, 'unavailable', 'This server cannot show slates in a conversation.')
     const read = await deps.readSlate(slate, access, { limit: 1, fields: 'text' })
     // (the picture leaves the notes a board hides out for everyone; whoever only reads is told by the read already)
-    const drawn = drawnSlate(slate), warnings = [...(read.warnings || []), ...waitingWords(drawn.waiting)]
+    const drawn = slateForView(slate), warnings = [...(read.warnings || []), ...waitingWords(drawn.waiting)]
     const shown = {
       shareId: read.shareId,
       name: read.name,

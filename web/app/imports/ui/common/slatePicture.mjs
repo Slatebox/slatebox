@@ -19,6 +19,7 @@
 
 import { plainXml } from '../../api/common/plain-xml.mjs'
 import { withNativeInk } from './canvasTheme.mjs'
+import { inkedForExport } from './boardWordsOn.mjs'
 import { createPictures, missingPicturesWords, pictureSizes } from './exportPictures.mjs'
 import { drawnInFull, leavingHiddenOut } from './hiddenNotes.mjs'
 import { withoutOriginals } from '../../api/common/design/cutout-address.mjs'
@@ -137,9 +138,10 @@ export const notesOnly = (opts) => (opts?.frame && !opts.ownLines ? null : opts?
  * some notes only), the lines to any other note are left out the same way. The marks come off again
  * before the browser draws. So are the words of an empty place for a photo. Notes a board still hides are left out (hiddenNotes.mjs), but not when the person
  * picked the notes themselves (`picked`: their ids, or true). `lines: false` leaves
- * the slate's lines out too; `without`: the ids of notes this picture leaves out, with their lines. Returns what `fn` returns.
+ * the slate's lines out too; `without`: the ids of notes this picture leaves out, with their lines. `shown`:
+ * which background the picture shows, for the words a board writes on it (boardGround.mjs inkedForExport); notes a person picked have none. Returns what `fn` returns.
  */
-export function forExport(fn, { slate, picked = false, root = globalThis.document, lines = true, nodes = null, without = null } = {}) {
+export function forExport(fn, { slate, picked = false, root = globalThis.document, lines = true, nodes = null, without = null, shown = { clear: Array.isArray(picked) } } = {}) {
   const marked = []
   const drawnLines = lines ? linesOutside(slate, nodes) : engineOf(slate)?.canvas?.node?.querySelectorAll?.('[data-source-node-id]') ?? []
   for (const el of [...liveOverlays(slate, root), ...drawnLines, ...placeWords(slate)]) {
@@ -148,9 +150,9 @@ export function forExport(fn, { slate, picked = false, root = globalThis.documen
     el.setAttribute(BORROWED, '')
     marked.push(el)
   }
-  const copy = () => {
+  const copy = () => inkedForExport(() => {
     return withNativeInk(fn, root)
-  }
+  }, engineOf(slate), shown)
   const putBack = withoutPageEdges(slate)
   try {
     return drawnInFull(() => (!picked ? leavingHiddenOut(copy, slate, [], without) : Array.isArray(picked) ? leavingHiddenOut(copy, slate, picked) : copy()), root)
@@ -494,11 +496,11 @@ export async function exportModesReady(opts, { load = engineModes } = {}) {
  * (mode 'designTools') the faces are named and never written in: designSvg.mjs, loaded when asked for.
  * picked: opts.nodes are the notes a person picked, not a page's or a step's own list. wait: slatePictures's, for design tools: only there are photos read.
  */
-export async function slateSvg(slate, { wait = null, ...opts } = {}, { doc, fetcher, picked } = {}) {
+export async function slateSvg(slate, { wait = null, ...opts } = {}, { doc, fetcher, picked, behind = false } = {}) {
   await exportModesReady(opts)
   if (opts?.mode === 'designTools') return (await (await import('./designSvg.mjs')).designSvg(slate, { ...opts, wait })).svg
   const engine = engineOf(slate)
-  const drawn = forExport(() => engine.svg(opts), { slate: engine, picked, nodes: notesOnly(opts) })
+  const drawn = forExport(() => engine.svg(opts), { slate: engine, picked, nodes: notesOnly(opts), shown: { clear: opts?.noBackground, behind } })
   const svg = plainXml((typeof drawn === 'string' ? drawn : drawn?.svg) || '')
   if (!svg) return ''
   return embedFonts(withoutOriginals(svg), { doc, fetcher })
@@ -519,16 +521,16 @@ export async function slatePng(slate, options = {}, callback, { pictures, picked
   // (taken apart here: with { wait, ...opts } among the parameters, Meteor's compiler lost the callback after it)
   const { lines = true, wait = null, without = null, ...opts } = options
   pictures ??= slatePictures({ wait })
-  const engine = engineOf(slate)
+  const engine = engineOf(slate), shown = { clear: opts.noBackground, png: !opts.alpha }
   // Where no picture can be drawn here (no page: a test's stand-in engine, a worker), the engine's own.
-  if (typeof document === 'undefined' || typeof engine?.svg !== 'function') return forExport(() => engine.png(opts, callback), { slate: engine, picked, lines, nodes: notesOnly(opts), without })
+  if (typeof document === 'undefined' || typeof engine?.svg !== 'function') return forExport(() => engine.png(opts, callback), { slate: engine, picked, lines, nodes: notesOnly(opts), without, shown })
   await exportModesReady(opts)
   const empty = opts.asBinary ? new Blob() : ''
   let result = empty
   const fewer = {}
   try {
     // A PNG is sized by its viewBox and scale, never by a printed size (Slate.png's rule).
-    const drawn = forExport(() => engine.svg({ ...opts, size: undefined }), { slate: engine, picked, lines, nodes: notesOnly(opts), without })
+    const drawn = forExport(() => engine.svg({ ...opts, size: undefined }), { slate: engine, picked, lines, nodes: notesOnly(opts), without, shown })
     // (a browser draws nothing at all from an SVG with one character XML forbids)
     let svg = plainXml((typeof drawn === 'string' ? drawn : drawn?.svg) || '')
     if (svg) {

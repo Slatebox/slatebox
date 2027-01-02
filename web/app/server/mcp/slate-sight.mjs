@@ -11,6 +11,8 @@ import { slatePicture } from '../common/slate-picture.mjs'
 import { slateSvg } from '../common/slate-export-svg.mjs'
 import { renderSvgToPng } from '../common/render-svg.mjs'
 import { slateForFile } from '../actions/slate-view.mjs'
+import { slateBoards } from '../../imports/api/common/slate-boards.mjs'
+import { KIT_BOARD_KINDS } from '../../imports/api/common/workshop-phone-view.mjs'
 import { withAuditContext } from '../audit/recorder.mjs'
 import { overlapAdvice, SCREENS, sightAdvice, sightOf } from '../common/slate-sight.mjs'
 import { slateLinksIn } from '../actions/agent-surface.mjs'
@@ -100,6 +102,13 @@ export const readerOf = (deps) => async (principal, shareId) => {
   return withOwnGhosts(slate, (await deps.suggestions.list(slate._id)).filter((action) => action.agentId === agentId))
 }
 
+/** Whether a note is one an agent can lay out, by its id: all but those of a board that a kit draws (a plan, a tree, a timeline). */
+function ownNotes(slate) {
+  if (!slateBoards(slate).some(({ model }) => KIT_BOARD_KINDS.includes(model?.workshop?.kind))) return undefined
+  const own = new Set(slate.nodes.map((node) => String(node?.options?.id)))
+  return (id) => own.has(String(id))
+}
+
 /** The part of the slate a laptop shows when it opens whole. */
 function wholeFrame({ bounds, shows }) {
   const { width, height } = SCREENS.laptop
@@ -152,7 +161,7 @@ export function createSlateSight({ read, render = renderSvgToPng, now = () => pe
       const slate = await inTime(read(principal, wanted.shareId), ms)
       if (!slate || (slate.nodes?.length ?? 0) < NOTES || slate.nodes.length > MOST_NOTES || lettersOn(slate) > MOST_LETTERS) return answer(how)
       const picture = await inTime(slatePicture(slateForFile(slate)), until - now())
-      const seen = sightOf(picture, { moved: wanted.only })
+      const seen = sightOf(picture, { moved: wanted.only, own: ownNotes(slate) })
       if (!seen) return answer(how)
       if (wanted.only) return answer(overlapAdvice(seen, wanted.only).join(' '))
       const advice = sightAdvice(seen)

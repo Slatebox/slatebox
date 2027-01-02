@@ -31,7 +31,7 @@ let shown = null
 const Stage = ({ ground }) => {
   const [el, setEl] = React.useState(null)
   useCanvasTheme(() => el, () => '#ffffff', [el])
-  return React.createElement('div', { ref: setEl, style: { width: 1100 } }, React.createElement('div', { style: { background: ground }, 'data-board-ground': ground, dangerouslySetInnerHTML: { __html: window.drawn } }))
+  return React.createElement('div', { ref: setEl, style: { width: 1400 } }, React.createElement('div', { style: { background: ground }, 'data-board-ground': ground, dangerouslySetInnerHTML: { __html: window.drawn } }))
 }
 const settle = async () => { for (let i = 0; i < 3; i += 1) await new Promise((done) => requestAnimationFrame(done)) }
 window.drawBoard = async (slate) => {
@@ -93,12 +93,12 @@ async function measured(within) {
   })
 }
 
-test('every word of every board of the library reads on each light style, in dark mode as in light', { skip, timeout: 170000 }, async () => {
-  assert.ok(boards.length > 20 && LIGHT.length === 4, `${boards.length} boards, ${LIGHT.length} light styles`)
+test('every word of every board of the library reads on each style, in dark mode as in light', { skip, timeout: 170000 }, async () => {
+  assert.ok(boards.length > 20 && grounds.length === 8 && LIGHT.length === 4, `${boards.length} boards, ${grounds.length} styles`)
   const low = new Map(); let count = 0
   for (const { id, slate } of boards) {
     await tab.evaluate((one) => window.drawBoard(one), slate)
-    for (const { style, ground } of LIGHT) {
+    for (const { style, ground } of grounds) {
       for (const mode of ['light', 'dark']) {
         await tab.evaluate(([one, two]) => window.standOn(one, two), [ground, mode])
         const words = await measured('#dialog'); count += words.length
@@ -108,13 +108,11 @@ test('every word of every board of the library reads on each light style, in dar
     }
   }
   console.log(`${count} words measured on ${boards.length} boards`)
-  // (one word in a plan's own purple, 4.3 to 1 on the sand of journey, in light mode too: not this check's fault)
-  low.delete('hiring-plan, Round +$1M · Aug 2')
   assert.deepEqual([...low].map(([word, where]) => `${word}: ${where.join(', ')}`), [])
   assert.deepEqual(harness.errors, [])
 })
 
-test('on a dark style in dark mode a board reads as on the dark canvas, also where its slate was made white again', { skip, timeout: 60000 }, async () => {
+test('on a dark style a board reads in dark mode, also where its slate was made white again', { skip, timeout: 60000 }, async () => {
   const { slate } = boards.find(({ id }) => id === 'launch-plan'), dark = grounds.filter((one) => !LIGHT.includes(one))
   assert.equal(dark.length, 4)
   for (const { style } of dark) {
@@ -133,4 +131,22 @@ test('who follows a presented board in dark mode sees it as in light mode, in th
   }
   assert.ok(seen.dark.length > 10)
   assert.deepEqual(seen.dark, seen.light)
+})
+
+test('a step that shows a board whole shows its name too, below the bar, on a wide and low screen as well', { skip, timeout: 60000 }, async () => {
+  // (a page of its own, which stays a window: one that fills the screen keeps its size)
+  const page = await harness.page()
+  await page.addStyleTag({ content: read('imports/ui/common/main.css') })
+  await page.evaluate(() => { Element.prototype.requestFullscreen = () => Promise.reject(new Error('stays a window')) })
+  try {
+    for (const id of ['retro', 'launch-plan', 'budget']) for (const [width, height] of [[1280, 720], [1440, 600], [390, 844]]) {
+      await page.setViewportSize({ width, height })
+      await page.evaluate(([one, two]) => window.followBoard(one, two), [boards.find((one) => one.id === id).slate, 'light'])
+      const { stage, words } = await page.evaluate(() => { const box = (el) => { const { left, top, right, bottom } = el.getBoundingClientRect(); return [left, top, right, bottom].map(Math.round) }
+        return { stage: box(document.querySelector('[data-presentation-style]')), words: [...document.querySelectorAll('.sb-presentation-camera svg text')].filter((one) => one.textContent.trim()).map((one) => [one.textContent.trim(), ...box(one)]) } })
+      const out = words.filter(([, left, top, right, bottom]) => left < stage[0] || top < stage[1] || right > stage[2] || bottom > stage[3])
+      assert.ok(words.length > 8, id)
+      assert.deepEqual(out, [], `${id} at ${width} by ${height}, stage ${stage}`)
+    }
+  } finally { await page.context().close() }
 })

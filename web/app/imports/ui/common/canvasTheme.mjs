@@ -403,7 +403,7 @@ function setCanvasTokens(el, dark) {
 }
 
 /**
- * The background a slate's drawing is seen on in `el`: that of a presentation's stage in a light style, which lies over the slate's
+ * The background a slate's drawing is seen on in `el`: that of a presentation's stage in a style of its own, which lies over the slate's
  * (BasePresent.jsx data-board-ground), else the slate's own. Whoever paints for a background asks here.
  */
 export function shownStyle(el, getContainerStyle) {

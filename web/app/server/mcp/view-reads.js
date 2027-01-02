@@ -1,6 +1,6 @@
 // What GET /mcp/view answers with (slate-view.mjs createViewHandler), over the server's own rules.
 import { checkCopies } from '../learn/check-copy-meteor.js'
-import { drawnSlate } from '../actions/slate-view.mjs'
+import { slateForView } from '../actions/slate-view.mjs'
 import { slateViewModel } from './slate-view.mjs'
 
 export const mcpViewsOf = (deps) => ({
@@ -10,5 +10,5 @@ export const mcpViewsOf = (deps) => ({
     const { slate, authorized, access } = await deps.authorizeTokenForSlate({ _id: tokenId ?? null, userId, name: null }, shareId, false)
     return authorized ? checkCopies.forReader(slate, access) : null
   },
-  draw: (slate) => slateViewModel(drawnSlate(slate)),
+  draw: (slate) => slateViewModel(slateForView(slate)),
 })

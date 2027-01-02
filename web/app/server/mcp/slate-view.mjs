@@ -17,7 +17,7 @@
 // tool call (and the same checks, holds and audit) an agent makes.
 import { createHash, randomBytes } from 'node:crypto'
 import { associationsOf, labelFontSizeOf, slateLineLayout } from 'slateboxjs/lines'
-import { olderFill, TYPE_LIMITS } from 'slateboxjs/operations'
+import { olderFill, parseArtwork, TYPE_LIMITS } from 'slateboxjs/operations'
 import { isCustomShapeOptions, shapeTextBox } from 'slateboxjs/shapes'
 import { stickyOutlineOf, withStickyOutlines } from '../../imports/api/common/sticky-shape.mjs'
 import { oldPageEdge } from '../../imports/api/common/design/page-edge.mjs'
@@ -396,6 +396,32 @@ export function slateViewModel(slate, options) {
   }
 }
 
+// What a board's kit paints beside its cards (common/board-paint.mjs): a tree's branches, a plan's bars and arrows, its dates.
+const PAINTED = /^(?:[\w-]+:)?layer-(?:art|text)-\d+(?:--\d+)?$/
+const MARK_NUMBERS = ['x', 'y', 'width', 'height', 'rx', 'x1', 'y1', 'x2', 'y2', 'stroke-width', 'stroke-opacity', 'opacity']
+const MARK_TEXTS = { d: /^[MLHVCQAZ\d\s.,+-]+$/, transform: /^translate\([-\d., ]+\)(?: ?rotate\([-\d., ]+\))?$/, 'stroke-dasharray': /^[\d., ]+$/, 'stroke-linecap': /^[a-z]+$/, 'stroke-linejoin': /^[a-z]+$/ }
+const MOST_MARKS = 600, MOST_MARK_LETTERS = 60_000
+/**
+ * That painting as plain lines, boxes and paths a view can draw by itself: { at: where its own 0, 0 is, marks: [{ is, ...its attributes }] }.
+ * Every value is a number, a color or a path of numbers, whatever the note holds; anything else on it is left out. null: nothing to draw.
+ */
+function marksOf(o) {
+  const markup = String(o.svgContent), box = o.artwork?.viewBox
+  if (markup.length > 4 * MOST_MARK_LETTERS || !Array.isArray(box)) return null
+  const marks = []
+  let letters = 0
+  for (const { name, attrs } of parseArtwork(markup)?.children ?? []) {
+    if (!['path', 'line', 'rect'].includes(name) || marks.length >= MOST_MARKS) continue
+    const has = Object.fromEntries(attrs), mark = { is: name, fill: safeColor(has.fill) ?? 'none', stroke: safeColor(has.stroke) ?? 'none' }
+    for (const key of MARK_NUMBERS) if (has[key] !== undefined && Number.isFinite(Number(has[key]))) mark[key] = Number(has[key])
+    for (const [key, plain] of Object.entries(MARK_TEXTS)) if (typeof has[key] === 'string' && plain.test(has[key])) mark[key] = has[key]
+    letters += (mark.d ?? '').length
+    if (letters > MOST_MARK_LETTERS) break
+    marks.push(mark)
+  }
+  return marks.length ? { at: [num(o.x ?? o.xPos, 0) - num(box[0], 0), num(o.y ?? o.yPos, 0) - num(box[1], 0)], marks } : null
+}
+
 /** slateViewModel's work in short steps, for a caller that lets other work in between them: the generator's return is the picture. */
 export function* viewModelSteps(slate, { maxText = MAX_TEXT, measure = MAX_MEASURED, part = 40, outlines = MAX_OUTLINES, own = true, most = MOST_NOTES } = {}) {
   const options = slate?.options || {}
@@ -450,6 +476,8 @@ export function* viewModelSteps(slate, { maxText = MAX_TEXT, measure = MAX_MEASU
       ...(!own && (o.svgContent || o.svgString) && { drawing: true }),
       ...(!own && String(o.text ?? '').length > MAX_TEXT && { longer: true }), // than its text here
       under: Boolean(drawn?.under.has(id)),
+      // (nobody holds or edits it: it is made of the board)
+      ...(!own && PAINTED.test(id) && { painted: (o.svgContent && marksOf(o)) || true }),
       ...(own && ownStyle(o, shape, left)),
       // (its height is meant, on a slate drawn to scale or for a part: its words never make it taller)
       ...(own && sizeMeant(options, o) && { sized: true }),

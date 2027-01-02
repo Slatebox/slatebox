@@ -45,7 +45,7 @@ export async function gridPageSvgs(engine, job, pictures = slatePictures({ pages
   for (const page of job.pages) {
     // The slate's own export (Slate.svg, as the style bar's Copy as SVG uses it), in the page's ink, not a dark canvas's.
     // Its faces written in: the print frame has none of the page's stylesheets (slatePicture.mjs).
-    let svg = forExport(() => engine.svg({ nodes: page.nodes, frame: page.frame, size: { width: page.size.in[0] + 'in', height: page.size.in[1] + 'in' }, noBackground: true }), { slate: engine })
+    let svg = forExport(() => engine.svg({ nodes: page.nodes, frame: page.frame, size: { width: page.size.in[0] + 'in', height: page.size.in[1] + 'in' }, noBackground: true }), { slate: engine, shown: { clear: true } })
     svg = svg.replace(/^<\?xml[^>]*>\s*/, '')
     svg = await embedFonts(svg)
     svg = await withPictures(svg, engine, { frame: page.frame, scale: PRINT_SCALE, pictures })

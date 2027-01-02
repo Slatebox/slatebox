@@ -114,6 +114,16 @@ export function overviewBox(parts, { dressed = false } = {}) {
     worn: own.length > 0 && (dressed || own.length < parts.length),
   }
 }
+
+/** The boards (by their scope, 'main' for the first) a step shows whole: all of their columns are among its notes. columns: the ids of every board's columns. */
+export function wholeBoards(columns, ids) {
+  const shown = new Set(ids), boards = new Map()
+  for (const id of columns) {
+    const at = id.indexOf(':column-'), scope = at < 0 ? 'main' : id.slice(0, at)
+    boards.set(scope, (boards.get(scope) ?? true) && shown.has(id))
+  }
+  return [...boards].filter(([, whole]) => whole).map(([scope]) => scope)
+}
 /** The attribute that marks a style's decoration in a slate's drawing (written by prepareSlateSurface). */
 export const STYLE_ART = 'data-style-art'
 /** The attribute on the drawing itself of a slate that wears a style, decoration or not (prepareSlateSurface). */

@@ -149,6 +149,27 @@ test('no action that takes a slate gives a reader the words a board still keeps 
   for (const id of ['solids.check', 'solids.picture']) for (const who of ['viewer\'s token', 'commenter\'s token']) assert.ok(answered.has(`${id} ${who}`), `${id} did not answer ${who}`)
 })
 
+test('a timeline that keeps a note back is drawn as its canvas has it for every reader, in a conversation and in every file, without that note', async () => {
+  const rules = board.behaviour.rules, years = { version: 1, kind: 'axis', title: 'When', callout: { kicker: 'Place it', text: 'Put each launch on its year' }, axis: { scale: 'linear', min: 2008, max: 2018, unit: 'year', tick: 1, mode: 'place' },
+    lanes: [{ id: 'line', label: 'Line' }, { id: 'tray', label: 'Tray' }], cards: [{ id: 'chip', label: 'chip', laneId: 'tray' }],
+    behaviour: { version: 1, rev: 1, rules: [{ ...rules[0], id: 'q', kind: 'answer', after: undefined, notes: undefined, questions: [{ qid: 'q', type: 'place', keyRef: 'k', explain: 'As quokka said' }] }, ...rules] } }
+  await db.slates.updateMany({ _id: { $in: ['open', 'link', 'named', 'drive'] } }, { $set: { 'creative.model.workshop': JSON.parse(JSON.stringify(years)), revision: 2 } })
+  try {
+    const drew = []
+    for (const who of people) for (const [id, inputs] of [['slates.view', [{}]], ['exports.slate', [{ format: 'svg' }, { format: 'drawio' }, { format: 'excalidraw' }]], ['slates.get', [{ drawn: true }]]]) for (const input of inputs) {
+      await fresh()
+      const { body } = await ask(who, id, input)
+      if (!body) continue
+      const file = id === 'exports.slate' ? Buffer.from((await db.exportFiles.findOne({}))?.bytes?.buffer ?? []).toString('utf8') : null, given = id === 'slates.get' ? body.drawing : file ?? body
+      assert.deepEqual(told(given), [], `${who[0]} ${id} ${JSON.stringify(input)}`)
+      // (an SVG's words are its letters' outlines)
+      if (input.format !== 'svg') assert.match(typeof given === 'string' ? given : JSON.stringify(given), /Put each launch on its/, `${who[0]} ${id}: the board's own question`)
+      drew.push(`${who[0]} ${id}`)
+    }
+    for (const who of ['viewer\'s token', 'commenter\'s token', 'EDITOR\'s token']) for (const id of ['slates.view', 'exports.slate']) assert.ok(drew.includes(`${who} ${id}`), `${who} ${id}: ${drew.length}`)
+  } finally { await seedAgain() }
+})
+
 test('a reader is told how many notes wait, and gets the rest as it was', async () => {
   const { body: whole } = await ask(reader('EDITOR\'s token'), 'slates.get')
   for (const who of ['visitor, public slate', 'viewer\'s token', 'commenter\'s token', 'public slate, a stranger\'s token']) {

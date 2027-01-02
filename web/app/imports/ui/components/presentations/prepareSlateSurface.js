@@ -7,6 +7,7 @@ import {
 import { forExport } from '../../common/slatePicture.mjs'
 import { isDecoration, wornStyle } from './presentationBake.mjs'
 import { STYLE_ART, STYLE_WORN } from './presentationFraming.mjs'
+import { followsTheme } from '../../common/canvasTheme.mjs'
 import { previewFrame } from './previewFrame.mjs'
 import { hiddenNotes, onHiddenChange } from '../../common/hiddenNotes.mjs'
 import { wordless } from '../../../api/common/slate-layout-core.mjs'
@@ -58,8 +59,9 @@ async function surfaceOf(slate) {
   // The surface (and a published presentation's picture) holds the slate's own colours, not the
   // ink lifted for the dark canvas, and none of the live overlays (collaborators' cursors and name tags,
   // the grid): the export's clone is made inside forExport (withNativeInk, slatePicture.mjs). A cut-out in it does not name the photo it was
-  // made from: a published talk's drawing goes to strangers.
-  const draw = async (picked) => await forExport(() => exportPresentationSvg(slate, { skipOptimize: true, drawBorder: true, deferAnimations: true }), { slate, picked })
+  // made from: a published talk's drawing goes to strangers. The words a board writes beside its columns are in their own colors in it: the stage
+  // it stands on sets them (boardWordsOn.mjs).
+  const draw = async (picked) => await forExport(() => exportPresentationSvg(slate, { skipOptimize: true, drawBorder: true, deferAnimations: true }), { slate, picked, shown: { clear: true } })
   const notes = (slate.v2 || slate).nodes?.allNodes || [], hidden = hiddenNotes(slate)
   const waiting = notes.filter((node) => waitsForPhoto(node.options)).map((node) => String(node.options.id))
   const { svg: drawnSvg, orient } = await draw(false), rawSvg = withoutWordsOf(withoutOriginals(drawnSvg), waiting)
@@ -70,7 +72,8 @@ async function surfaceOf(slate) {
   svgElement.style.backgroundColor = 'transparent'
 
   const frame = previewFrame(notes.filter((node) => !hidden.has(node.options?.id)))
-  const preview = frame
+  // (the picture has the slate's own background, unlike the stage: on one that is not white, a board's words take their color from it)
+  const preview = frame || !followsTheme((slate.v2 || slate).options?.containerStyle)
     ? withoutWordsOf(withoutOriginals((await forExport(() => exportPresentationSvg(slate, { skipOptimize: true, drawBorder: true, deferAnimations: true, frame }), { slate })).svg), waiting) || rawSvg
     : rawSvg
 

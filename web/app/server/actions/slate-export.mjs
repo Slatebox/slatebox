@@ -12,7 +12,7 @@ import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
 import { loadSlateForFile } from './slate-access.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
-import { slateForFile } from './slate-view.mjs'
+import { slateForFile, slateForDiagram } from './slate-view.mjs'
 import { waitingInText } from '../../imports/api/common/waiting-notes.mjs'
 import { audit } from '../audit/recorder.mjs'
 import { PICTURE_LIMITS, slatePicture, SVG_LIMITS } from '../common/slate-picture.mjs'
@@ -187,7 +187,7 @@ const savedDate = (slate) => (Number.isFinite(slate?.lastSaved) ? new Date(slate
  */
 export function diagramFile(slate, format, link = {}) {
   // (Mermaid is the slate's own source, which people keep and write back: it holds every note)
-  const drawn = format === 'mermaid' ? slate : slateForFile(slate)
+  const drawn = format === 'mermaid' ? slate : slateForDiagram(slate)
   const out = format === 'mermaid' ? guardedMermaid(slate, () => slateToDiagram(slate, format)) : slateToDiagram(drawn, format)
   const bytes = Buffer.from(out.content, 'utf8')
   return {

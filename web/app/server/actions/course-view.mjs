@@ -12,7 +12,7 @@
 // link may open, or one of the person's own still being checked.
 import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
-import { drawnSlate } from './slate-view.mjs'
+import { slateForView } from './slate-view.mjs'
 import { slateViewModel } from '../mcp/slate-view.mjs'
 import { COURSE_TOOL, COURSE_VIEW_LIMITS, COURSE_VIEWER_URI, courseViewPayload } from '../mcp/course-view.mjs'
 import { courseSlateDoc } from '../learn/course-publish.mjs'
@@ -49,7 +49,7 @@ async function draftSource(principal, { draftId, sectionId }, deps) {
     const slate = slates.get(key)
     if (!slate) return null
     const doc = courseSlateDoc(slate, { ids: { slateId: `view-${key}`, shareId: `view-${key}` }, itemId: draft.draftId, version: 0, now: new Date(0), applyPlan })
-    return slateViewModel(drawnSlate(doc))
+    return slateViewModel(slateForView(doc))
   }
   return {
     source: {
@@ -72,7 +72,7 @@ async function publishedSource(principal, { itemId }, deps) {
     },
     picture: async (key) => {
       const slate = await course.slate(key)
-      return slate ? slateViewModel(drawnSlate(slate)) : null
+      return slate ? slateViewModel(slateForView(slate)) : null
     },
   }
 }

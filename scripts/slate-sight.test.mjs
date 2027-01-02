@@ -64,6 +64,20 @@ test('two labels over each other are named with what to move where, and it helps
   assert.match((await adviceOn(pairs))[0], /; and 2 more\.$/)
 })
 
+test('what a board draws of itself is never told to move, nor sent back or brought forward: the note on it is', async () => {
+  const label = (id, x, text, more = {}) => note(id, x, 0, { width: 200, height: 60, text, ...more })
+  const picture = await slatePicture(slateOf([label('plan:layer-text-1', 0, 'Jan 4'), label('mine', 40, 'Late parcels'), note('far', 2000, 0)]))
+  const own = (id) => !/layer-/.test(id)
+  const [said] = overlapAdvice(sightOf(picture, { own }))
+  assert.match(said, /^Words are hidden under another note: the board under "mine" \(move "mine" to /)
+  // the same two the other way round: a frame of the board's own over a note
+  const under = await slatePicture(slateOf([label('mine', 40, 'Late parcels'), note('plan:layer-art-1', 0, -40, { width: 400, height: 200, text: '' }), note('far', 2000, 0)]))
+  const [hidden] = overlapAdvice(sightOf(under, { own }))
+  assert.match(hidden, /^Words are hidden under another note: "mine" under the board \(/)
+  assert.doesNotMatch(hidden, /order "back"|"plan:/)
+  assert.deepEqual(overlapAdvice(sightOf(picture, { own: () => false })), [])
+})
+
 test('a frame drawn over its notes is sent to the back, not its notes moved out', async () => {
   const frame = note('frame', -40, -60, { text: 'AWS', textYAlign: 'top', width: 1600, height: 720, backgroundColor: '#f8fafc' })
   const does = (nodes, ids, order) => order === 'back' ? [...nodes.filter((n) => ids.includes(n.options.id)), ...nodes.filter((n) => !ids.includes(n.options.id))] : [...nodes.filter((n) => !ids.includes(n.options.id)), ...nodes.filter((n) => ids.includes(n.options.id))]

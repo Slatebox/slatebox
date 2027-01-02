@@ -144,15 +144,15 @@ const seenOf = (n) => around([...(n.filled || !n.lines.length ? [n.box] : []), .
  * neither has room near by. It lands on nothing, and stays on the group it is on. The later one goes unless the other has a
  * much shorter way; of notes just placed (moved: their ids), only they do.
  */
-function parted(a, b, notes, work, moved) {
+function parted(a, b, notes, work, moved, own) {
   let best = null
   for (const [n, other] of [[b, a], [a, b]]) {
-    if (moved?.size && !moved.has(n.id)) continue
-    const own = seenOf(n), from = seenOf(other), on = notes.filter((g) => g !== n && g !== other && g.filled && holds(g.box, own))
-    const ways = [['y', from.y + from.height + APART - own.y], ['x', from.x + from.width + APART - own.x], ['y', from.y - APART - own.height - own.y], ['x', from.x - APART - own.width - own.x]]
+    if (!own(n.id) || (moved?.size && !moved.has(n.id))) continue
+    const place = seenOf(n), from = seenOf(other), on = notes.filter((g) => g !== n && g !== other && g.filled && holds(g.box, place))
+    const ways = [['y', from.y + from.height + APART - place.y], ['x', from.x + from.width + APART - place.x], ['y', from.y - APART - place.height - place.y], ['x', from.x - APART - place.width - place.x]]
     for (const [axis, by] of ways) {
       if (Math.abs(by) > FAR || (best && Math.abs(by) * (best.id === n.id ? 1 : 2) >= Math.abs(best.by)) || (work.left -= notes.length * 4) < 0) continue
-      const to = { ...own, [axis]: own[axis] + by }
+      const to = { ...place, [axis]: place[axis] + by }
       if (on.some((g) => !holds(g.box, to)) || notes.some((g) => g !== n && !on.includes(g) && meets(seenOf(g), to))) continue
       best = { id: n.id, axis, by, at: by > 0 ? Math.ceil(n.node[axis] + by) : Math.floor(n.node[axis] + by) }
     }
@@ -166,7 +166,7 @@ function parted(a, b, notes, work, moved) {
  * behind something larger (an older note too, after a small edit: it stays in its place); null where neither shows both (then
  * one has to move). covered: every hidden pair of the slate.
  */
-function reorders(covered, notes, work, moved) {
+function reorders(covered, notes, work, moved, own) {
   const framed = (under, over) => holds(over.box, seenOf(under)) && !holds(under.box, over.box)
   // whether one drawn over the other leaves it, and the words of both, to be seen
   const leaves = (top, low) => {
@@ -177,12 +177,12 @@ function reorders(covered, notes, work, moved) {
   }
   const backs = new Map()
   const back = (over) => {
-    if (!backs.has(over)) backs.set(over, (!moved?.size || moved.has(over.id)) && covered.some(([a, b]) => b === over && framed(a, b)) && notes.slice(0, notes.indexOf(over)).every((n) => leaves(n, over)))
+    if (!backs.has(over)) backs.set(over, own(over.id) && (!moved?.size || moved.has(over.id)) && covered.some(([a, b]) => b === over && framed(a, b)) && notes.slice(0, notes.indexOf(over)).every((n) => leaves(n, over)))
     return backs.get(over)
   }
   return (under, over) => {
     if (back(over)) return { id: over.id, order: 'back' }
-    return framed(under, over) && notes.slice(notes.indexOf(under)).every((n) => leaves(under, n)) ? { id: under.id, order: 'front' } : null
+    return own(under.id) && framed(under, over) && notes.slice(notes.indexOf(under)).every((n) => leaves(under, n)) ? { id: under.id, order: 'front' } : null
   }
 }
 /** Hidden pairs that one sentence helps: all under the same frame. Null of a pair that stands alone. */
@@ -191,19 +191,25 @@ const together = ({ notes: [, over], move }) => (move?.order ? `${move.order} ${
 /** How large the whole slate shows on a screen: 1 is 100%. */
 const wholeAt = (bounds, screen) => Math.min(1, screen.width / (bounds.width + 2 * MARGIN), screen.height / (bounds.height + 2 * MARGIN))
 
-/** What is measured of a picture (slatePicture), or null of one without words. moved: the ids of the notes just placed on it, where only those should make way. */
-export function sightOf(picture, { moved = null } = {}) {
+/**
+ * What is measured of a picture (slatePicture), or null of one without words. moved: the ids of the notes just placed on it, where only
+ * those should make way. own: whether a note is somebody's to lay out, by its id: what a board draws of itself (its dates, its cards
+ * along them) has the sizes, colors and places the board gives it, so nothing is said of those, only of what lies over them, and none
+ * of them is told to move.
+ */
+export function sightOf(picture, { moved = null, own = () => true } = {}) {
   const work = { left: WORK }
   const notes = (picture?.nodes ?? []).map((node) => measured(node, work))
   const worded = notes.filter((n) => n.lines.length)
   if (!worded.length) return null
   const x = Math.min(...notes.map((n) => n.box.x)), y = Math.min(...notes.map((n) => n.box.y))
   const bounds = { x, y, width: Math.max(...notes.map((n) => n.box.x + n.box.width)) - x, height: Math.max(...notes.map((n) => n.box.y + n.box.height)) - y }
-  const sizes = worded.flatMap((n) => n.lines.map((line) => line.size))
+  const theirs = worded.filter((n) => own(n.id)), sizes = theirs.flatMap((n) => n.lines.map((line) => line.size))
   const shows = Object.fromEntries(Object.entries(SCREENS).map(([name, screen]) => {
     const zoom = wholeAt(bounds, screen)
     return [name, { zoom, smallest: Math.min(...sizes) * zoom, most: middle(sizes) * zoom }]
   }))
+  const mine = new Set(theirs.map((n) => n.id))
   const ground = picture.backdrop?.gradient ? null : picture.background ?? '#ffffff'
   const covered = [], crossing = [], hidden = new Set(), faint = new Set(), through = []
   // later notes are drawn over earlier ones; boxes that lie over each other with every word to be read are meant so (a door on a
@@ -212,10 +218,12 @@ export function sightOf(picture, { moved = null } = {}) {
     if (!n.lines.length) return
     notes.forEach((other, k) => {
       if (k <= at || hidden.has(n) || other.turned || n.turned || work.left < 0 || !meets(n.reach, other.reach)) return
+      if (!own(n.id) && !own(other.id)) return
       work.left -= n.lines.length * (other.lines.length + 1)
       if (other.covers && n.lines.some((line) => meets(line, other.box, 2) && hides(other.outline, line, work))) { hidden.add(n); covered.push([n, other]) }
       else if (other.lines.some((b) => n.lines.some((a) => meets(a, b, 2)))) crossing.push([n, other])
     })
+    if (!mine.has(n.id)) return
     const under = n.filled ? n.node.fill : notes.slice(0, at).findLast((other) => other.filled && holds(other.box, n.box))?.node.fill ?? ground
     if (n.lines.some((line) => { const c = contrast(line.color, under); return c !== null && c < 2.6 })) faint.add(n.id)
   })
@@ -247,16 +255,16 @@ export function sightOf(picture, { moved = null } = {}) {
       const ordered = { ...pair, move: reorder(a, b) }, frame = together(ordered)
       if (frames.has(frame)) return ordered
       if (k++ >= SHOWN) return pair
-      if (!frame) return { ...pair, move: parted(a, b, notes, work, moved) }
+      if (!frame) return { ...pair, move: parted(a, b, notes, work, moved, own) }
       frames.add(frame)
       return ordered
     })
   }
-  const boxes = worded.filter((n) => n.filled)
+  const boxes = theirs.filter((n) => n.filled)
   const fills = new Map()
   for (const n of boxes) fills.set(String(n.node.fill).toLowerCase(), (fills.get(String(n.node.fill).toLowerCase()) ?? 0) + 1)
   const oneColor = boxes.length >= 8 && Math.max(...fills.values()) >= boxes.length * 0.95
-  return { notes: worded.length, bounds, shows, letters: middle(sizes), covered: named(covered, reorders(covered, notes, work, moved)), crossing: named(crossing), faint: [...faint], through, oneColor }
+  return { notes: theirs.length, bounds, shows, letters: middle(sizes), covered: named(covered, reorders(covered, notes, work, moved, own)), crossing: named(crossing), faint: [...faint], through, oneColor }
 }
 
 const PLAIN_ID = /^[A-Za-z0-9_-]{1,40}$/
@@ -264,7 +272,8 @@ const whole = (n) => Math.max(1, Math.round(n))
 const percent = (zoom) => `${Math.max(1, Math.round(zoom * 100))}%`
 const tens = (n) => (Math.round(n / 10) * 10).toLocaleString('en-US')
 
-const name = (id) => (PLAIN_ID.test(id) ? `"${id}"` : 'a note')
+// (what a board paints beside its cards is no note an agent could find)
+const name = (id) => (/^(?:[\w-]+:)?layer-(?:art|text)-\d/.test(id) ? 'the board' : PLAIN_ID.test(id) ? `"${id}"` : 'a note')
 const some = (ids) => ids.slice(0, SHOWN).map(name).join(', ') + (ids.length > SHOWN ? ` and ${ids.length - SHOWN} more` : '')
 
 /**

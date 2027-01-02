@@ -918,7 +918,7 @@ export async function designSvg(slate, { wait = null, ...opts } = {}, { engineMo
       aside.putBack()
       unmark()
     }
-  }, { slate: engine, nodes: notesOnly(opts) })
+  }, { slate: engine, nodes: notesOnly(opts), shown: { clear: opts.noBackground } })
   if (!report?.svg) throw new Error('This slate has nothing to export yet.')
   const made = finishDesignSvg(report.svg, { effects })
   const whole = await withPictures(withoutOriginals(made.svg), engine, { scale: PHOTO_SCALE, pictures })

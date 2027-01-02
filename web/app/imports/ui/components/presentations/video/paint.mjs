@@ -36,7 +36,7 @@ const movedBy = ({ style: { translate, scale } }) => { const [x = 0, y = 0] = tr
  * engine: the slate the presenter shows; → [{ el (the live one), box, image() }]
  */
 async function sheetOf(engine) {
-  const text = await slateSvg(engine, {}), whole = new DOMParser().parseFromString(text, 'image/svg+xml').documentElement, live = engine.canvas.node
+  const text = await slateSvg(engine, {}, { behind: true }), whole = new DOMParser().parseFromString(text, 'image/svg+xml').documentElement, live = engine.canvas.node
   const nameOf = (el) => el.getAttribute('data-node-id') ?? `${el.getAttribute('data-source-node-id')} ${el.getAttribute('data-target-node-id')}`
   const byName = new Map()
   for (const el of live.querySelectorAll('g[data-node-id], [data-source-node-id]')) { const name = nameOf(el); byName.set(name, [...(byName.get(name) ?? []), el]) }

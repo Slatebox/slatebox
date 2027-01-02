@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useColorScheme } from '@mui/material/styles'
 import { resolveMode, themeCanvas } from './canvasTheme.mjs'
+import { boardWordsOn } from './boardWordsOn.mjs'
 
 const MODE_KEY = 'mui-mode'
 const darkQuery = '(prefers-color-scheme: dark)'
@@ -32,7 +33,8 @@ export function useAppMode() {
  * The canvas inside `target` (a ref, or a function that finds the element) follows the app's mode
  * when its slate's background is the default nobody chose (canvasTheme.mjs). `getContainerStyle`
  * returns the slate's containerStyle (or its background colour); it is read whenever the element's
- * own style changes, and again when anything in `deps` does.
+ * own style changes, and again when anything in `deps` does. What a board writes on a background of the
+ * slate's own is kept readable there (boardGround.mjs).
  */
 export default function useCanvasTheme(target, getContainerStyle, deps = []) {
   const mode = useAppMode()
@@ -41,7 +43,9 @@ export default function useCanvasTheme(target, getContainerStyle, deps = []) {
   useEffect(() => {
     const el = typeof target === 'function' ? target() : target?.current
     if (!el) return undefined
-    return themeCanvas(el, { mode, getContainerStyle: () => read.current?.() })
+    const ground = () => read.current?.()
+    const ends = [themeCanvas(el, { mode, getContainerStyle: ground }), boardWordsOn(el, ground)]
+    return () => ends.forEach((end) => end())
   }, [mode, ...deps])
   return mode
 }

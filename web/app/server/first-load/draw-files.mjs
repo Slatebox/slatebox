@@ -63,7 +63,7 @@ export const DRAW_SOURCES = Object.freeze({
   'imports/api/common/vendor-icons/legend.mjs': 'e45b7257cc2f',
   'imports/api/common/vendor-icons/manifest.mjs': 'eb6786f82735',
   'imports/api/common/vendor-icons/services.mjs': 'edce884627fd',
-  'imports/ui/common/canvasTheme.mjs': 'bab86072857a',
+  'imports/ui/common/canvasTheme.mjs': '2aa3e7b92b4f',
 })
 /** A hash of the part of the engine they hold. */
 export const DRAW_ENGINE = '4b9e51282a2c'

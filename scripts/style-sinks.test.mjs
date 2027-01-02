@@ -55,6 +55,9 @@ const SAFE = {
     'web/app/imports/ui/common/canvasTheme.mjs | style | \'color\' | el.dataset.sbInkColor',
     'web/app/imports/ui/common/drillVeil.js | style | background | color || \'#ffffff\'',
   ],
+  'set through CSSOM: a color worked out there (#rrggbb), or the board\'s own standard one, matched whole': [
+    'web/app/imports/ui/common/boardGround.mjs | style | \'fill\' | look && !look.behind ? look.ink : own',
+  ],
   'set through CSSOM, a property from a fixed list that loads nothing: how the drawing sets its words, on an unseen copy they are measured on': [
     'web/app/imports/ui/components/design/pageWords.mjs | style | name | value',
   ],
