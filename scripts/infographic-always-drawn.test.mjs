@@ -303,3 +303,78 @@ test('a drawing of another kind that changes nothing is not made an infographic'
   await assert.rejects(say(tab(), 'draw our onboarding steps'), /nothing to change/)
   assert.ok(!asked.includes('plan_infographic'), asked.join(' '))
 })
+
+// Where the numbers come from, said in words: the next thing people say after a number is marked.
+const EPA = 'https://www.epa.gov/watersense/fix-leak-week', NAME = 'EPA WaterSense, Fix a Leak Week'
+const SAYS_SOURCE = { en: `The numbers come from ${NAME}: ${EPA}`, es: `Los números vienen de ${NAME}: ${EPA}`, fr: `Les chiffres viennent de ${NAME} : ${EPA}`, de: `Die Zahlen stammen von ${NAME}: ${EPA}`, pt: `Os números vêm de ${NAME}: ${EPA}` }
+const GIVEN = { en: /^Here it is with the source you gave: EPA WaterSense/, es: /^Aquí está con la fuente que diste: EPA/, fr: /^La voici avec la source que vous avez donnée : EPA/, de: /^Hier ist sie mit der Quelle, die du genannt hast: EPA/, pt: /^Aqui está com a fonte que você deu: EPA/ }
+const notes = (shown) => (shown.canvas?.nodes ?? []).map(({ options }) => options)
+for (const lang of Object.keys(ASKS)) test(`a source given in words (${lang}): the marks go, and it stands once at the foot, its address the link and not printed`, async () => {
+  page = pageIn(lang)
+  const at = tab(), made = await say(at, ASKS[lang][0]), next = await say(at, SAYS_SOURCE[lang], { revise: made.id })
+  assert.deepEqual(next.asked, [], 'no model')
+  assert.ok(!next.reply, next.reply)
+  assert.equal(marks(next).length, 0)
+  assert.match(next.tell, GIVEN[lang])
+  assert.doesNotMatch(next.tell, /check|verif|prüf|vérif|\d/i)
+  const named = notes(next).filter(({ text }) => String(text).includes(NAME))
+  assert.equal(named.length, 1, JSON.stringify(texts(next)))
+  assert.ok(!texts(next).some((text) => /https?:|epa\.gov/.test(text)), 'the address is printed nowhere')
+  assert.ok(JSON.stringify(named[0]).includes(EPA), 'it is the link of its name')
+  assert.ok(next.picker.content.facts.every(({ status, approved }) => status === 'sourced' && approved !== true))
+  await at.call('keep', next.id)
+  assert.equal(await marksOnSlate(), 0)
+  assert.deepEqual((await recordOnSlate()).facts.map(({ source }) => source), FACTS.map(() => ({ kind: 'url', ref: EPA, title: NAME })))
+})
+test('on the slate: one number gets its source, the others keep their marks, and the count goes down here and in the next answer', async () => {
+  const at = tab(), made = await say(at, ASKS.en[0])
+  await at.call('keep', made.id)
+  const first = await say(at, 'the 420 ppm is from NOAA', { history: [{ message: ASKS.en[0], reply: made.tell }] })
+  assert.deepEqual(first.asked, [])
+  assert.match(first.tell, /^Here it is with the source you gave: NOAA\. 3 numbers still have no source and are marked\.$/)
+  assert.ok(first.labels.some((line) => /Gives a number the source you named: NOAA/.test(line)), first.labels.join(' | '))
+  await at.call('keep', first.id)
+  assert.deepEqual((await recordOnSlate()).facts.map(({ status }) => status), ['unsourced', 'sourced', 'unsourced', 'unsourced'])
+  const next = await say(at, 'They come from the IPCC', { history: [{ message: 'the 420 ppm is from NOAA', reply: first.tell }] })
+  assert.match(next.tell, /^Here it is with the source you gave: IPCC\.$/)
+  await at.call('keep', next.id)
+  assert.deepEqual((await recordOnSlate()).facts.map(({ source }) => source.title), ['IPCC', 'NOAA', 'IPCC', 'IPCC'])
+  assert.equal(await marksOnSlate(), 0)
+})
+const write = (text) => `const slate = await slatebox.slates.get({ shareId: 'share1' })
+const mark = slate.nodes.find((n) => /no source yet/i.test(n.text ?? n.options?.text ?? ''))
+return await slatebox.slates.applyOperations({ shareId: 'share1', expectedRevision: slate.revision, plan: { message: 'Name it', operations: [{ kind: 'update_nodes', target: { ids: [mark.id ?? mark.options.id] }, changes: { text: '${text}' } }] } })`
+test('the agent cannot write a source into a mark, and has a call of its own for it, with only what the person said', async () => {
+  const at = tab(), made = await say(at, ASKS.en[0])
+  await at.call('keep', made.id)
+  const history = [{ message: ASKS.en[0], reply: made.tell }], words = 'put NOAA, State of the Climate as where 420 ppm was taken from, the rest we look up later'
+  program = write('NOAA, State of the Climate')
+  await assert.rejects(say(at, words, { history }))
+  await db.users.updateOne({ _id: 'ana' }, { $unset: { workshopDraftAvailableAt: '', workshopDraftBurst: '' } })
+  program = "return await slatebox.infographics.update({ shareId: 'share1', sources: [{ numbers: ['420 ppm'], name: 'NASA' }] })"
+  await assert.rejects(say(at, words, { history }), 'a source nobody named')
+  await db.users.updateOne({ _id: 'ana' }, { $unset: { workshopDraftAvailableAt: '', workshopDraftBurst: '' } })
+  program = "return await slatebox.infographics.update({ shareId: 'share1', sources: [{ name: '2020' }] })"
+  await assert.rejects(say(at, 'the numbers are from 2020', { history }), 'a year is no source')
+  assert.ok(asked.includes('program'), 'and our own code left it to the agent')
+  assert.ok((await recordOnSlate()).facts.every(({ status }) => status === 'unsourced'))
+  await db.users.updateOne({ _id: 'ana' }, { $unset: { workshopDraftAvailableAt: '', workshopDraftBurst: '' } })
+  program = "return await slatebox.infographics.update({ shareId: 'share1', sources: [{ numbers: ['420 ppm'], name: 'NOAA, State of the Climate' }] })"
+  const next = await say(at, words, { history })
+  assert.deepEqual(next.asked, ['program'])
+  await at.call('keep', next.id)
+  assert.equal((await slate()).nodes.filter(({ options }) => String(options.text ?? '').includes('NOAA, State of the Climate')).length, 1)
+  assert.deepEqual((await recordOnSlate()).facts.map(({ status }) => status), ['unsourced', 'sourced', 'unsourced', 'unsourced'])
+})
+test('while the page still waits the agent gives its number a source there, and the page is not made again', async () => {
+  const at = tab(), made = await say(at, ASKS.en[0]), history = [{ message: ASKS.en[0], reply: made.tell }], plan = (await db.infographicPlans.find({}).toArray())[0]
+  program = `return await slatebox.infographics.create({ shareId: 'share1', planId: '${plan._id}', variant: 'v1', sources: [{ numbers: ['420 ppm'], name: 'NOAA', url: 'https://noaa.gov/co2' }] })`
+  const next = await say(at, 'I took 420 ppm out of a NOAA page, https://noaa.gov/co2, the rest we look up later', { revise: made.id, history })
+  assert.deepEqual(next.asked, ['program'], 'no facts and no plan again')
+  assert.deepEqual(next.picker.content.facts.map(({ status }) => status), ['unsourced', 'sourced', 'unsourced', 'unsourced'])
+  assert.match(next.tell, /3 numbers on it have no source yet/)
+  assert.ok(next.labels.some((line) => /Gives a number the source you named: NOAA/.test(line)), next.labels.join(' | '))
+  await at.call('keep', next.id)
+  assert.deepEqual((await recordOnSlate()).facts.map(({ status }) => status), ['unsourced', 'sourced', 'unsourced', 'unsourced'])
+  assert.deepEqual((await recordOnSlate()).facts[1].source, { kind: 'url', ref: 'https://noaa.gov/co2', title: 'NOAA' })
+})

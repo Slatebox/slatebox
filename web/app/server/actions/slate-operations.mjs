@@ -53,6 +53,7 @@ import { withTheirPrices } from '../../imports/api/common/design/price.mjs'
 import { withWholeLook } from '../../imports/api/common/design-art/look.mjs'
 import { MAIN_BOARD, slateAsBoard } from '../../imports/api/common/slate-boards.mjs'
 import { plansOf } from '../../imports/api/common/infographics/compile.mjs'
+import { hasMarks, wordsInMarks } from '../infographics/given-source.mjs'
 
 // Where update_slate's keys are stored: the fields the engine applier writes on
 // the slate's options (slateboxjs/operations SLATE_KEYS). The line colour also
@@ -742,6 +743,7 @@ export default defineAction({
       if (ctx.mode !== 'preview' && dressed.record && credits) await credits.set(slate._id, dressed.record)
       return result
     }
+    refuseWordsInMarks(slate, input, ctx)
     let result
     // A library component: the board the chat's Add adds, placed beside the slate's notes.
     if (isAddComponentPlan(input.plan)) result = await applyAddComponent(principal, input, ctx)
@@ -765,6 +767,16 @@ export default defineAction({
     return result
   }),
 })
+
+/** A number's mark ("No source yet") is no place for its source: refused with the call that gives the number one (infographics/given-source.mjs). */
+function refuseWordsInMarks(slate, { plan }, { deps }) {
+  if (!hasMarks(slate.nodes) || !Array.isArray(plan?.operations) || !plan.operations.some((op) => typeof op?.changes?.text === 'string')) return
+  let after
+  // (a plan that cannot be applied is refused for its own reason below)
+  try { after = deps.applySlateOperationPlanToJSON(structuredClone({ ...slate, nodes: slate.nodes || [] }), { message: 'Preview', operations: normalizePlan(plan).plan.operations.filter((op) => op?.kind === 'update_nodes') }, { ...noteLeast(), requireMatches: false }).slate } catch { return }
+  if (wordsInMarks(slate.nodes, after.nodes).length)
+    throw problem(409, 'number_mark', 'That note is the mark of a number with no source, not a place for words. Give the number its source: slatebox.infographics.update({ shareId, sources: [{ numbers: ["10,000"], name, url }] }), with the name and address the person gave; leave numbers out for all of them. The mark goes, and the source stands at the foot of the page.')
+}
 
 /**
  * Pause all agents (agents.control): anyone who may edit the slate stops every agent's edits on it. An action that changes

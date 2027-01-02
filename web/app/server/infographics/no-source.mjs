@@ -226,6 +226,16 @@ function toldIn(said, page) {
 /** kind: drawn (n: how many), used, out (n: how many stay, in the headline), little. said: the person's own words; page: the language of the page. */
 export const noSourceSaid = (kind, { said = '', page = '' } = {}, n = 0) => SAID[kind][toldIn(said, page)](n)
 
+const GIVEN = {
+  en: (name, n) => `Here it is with the source you gave: ${name}.${n ? ` ${count(n, 'One number still has no source and is marked.', '{n} numbers still have no source and are marked.')}` : ''}`,
+  es: (name, n) => `Aquí está con la fuente que diste: ${name}.${n ? ` ${count(n, 'Un número sigue sin fuente y está marcado.', '{n} números siguen sin fuente y están marcados.')}` : ''}`,
+  fr: (name, n) => `La voici avec la source que vous avez donnée : ${name}.${n ? ` ${count(n, "Un chiffre n'a toujours pas de source et il est signalé.", "{n} chiffres n'ont toujours pas de source et ils sont signalés.")}` : ''}`,
+  de: (name, n) => `Hier ist sie mit der Quelle, die du genannt hast: ${name}.${n ? ` ${count(n, 'Eine Zahl hat weiter keine Quelle und ist markiert.', '{n} Zahlen haben weiter keine Quelle und sind markiert.')}` : ''}`,
+  pt: (name, n) => `Aqui está com a fonte que você deu: ${name}.${n ? ` ${count(n, 'Um número continua sem fonte e está marcado.', '{n} números continuam sem fonte e estão marcados.')}` : ''}`,
+}
+/** What is said when a number has the source the person gave: its name, and how many (n) still have none. Never that anybody looked. */
+export const sourceGivenSaid = (name, n, { said = '', page = '' } = {}) => GIVEN[toldIn(said, page)](name.replace(/\.$/, ''), n)
+
 /** Whether a reply told of numbers with no source, or asked about them (as it did before they were drawn with their marks). */
 export const toldOfNoSource = (reply) => /\bno sources?\b|\bwithout (?:a |any )?sources?\b|\bno tienen? fuente|\bsin fuentes?\b|\bpas (?:encore )?de source|\bsans source|\bkeine quelle|\bohne quelle|\bnao tem fonte|\bsem fonte/.test(plain(reply))
 

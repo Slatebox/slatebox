@@ -175,6 +175,7 @@ export function describeWrites(board, writes) {
     if (title) pages.push(`Lays out "${title}" again`)
     const approved = String(method).startsWith('infographics.') ? unsourcedYes(input, body) : []
     if (approved.length) pages.push(`Uses ${approved.length === 1 ? 'a number' : `${approved.length} numbers`} with no source: ${approved.join(', ')}`)
+    for (const { numbers, name, url } of (/^infographics\.(?:update|create)$/.test(method) && input?.sources) || []) pages.push(`Gives ${numbers ? (numbers.length === 1 ? 'a number' : `${numbers.length} numbers`) : 'its numbers'} the source you named: ${plainText(name || url)}`)
     const report = body?.report || relaidReport(before, body?.operations)
     for (const id of report.created || []) created.add(id)
     for (const op of body?.operations || []) {
@@ -690,6 +691,8 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
     const bounds = mayOpen ? { addresses: mayOpen, keepsWords: false } : {}
     const said = waiting ? `${waiting.words}\n${message}` : message
     const given = files?.words ? `${said}\n${files.words}` : said
+    // where a source the agent gives a number has to be named (infographics.update): in their words, or in the file they sent now (of one sent before, the words are not here)
+    const theirWords = history.some((turn) => turn?.files) ? null : [given, ...history.map((turn) => turn?.message)].filter(Boolean).join('\n')
     let writes
     let execId
     let provider = 'direct'
@@ -790,7 +793,7 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
         repair: (drawn, design) => { last = true; return design ? tries.toReversed().reduce((best, one) => (one.wrong < best.wrong ? one : best)).drawn : unbracketWrites(drawn, shareId, given) },
         // wallMs: a program that makes or changes an infographic only (exec-chat.mjs INFOGRAPHIC_WALL_MS)
         run: (intent, code, options) =>
-          draft(() => service.run({ principal: { ...principal, asked: { shareId, words: typed, ...(waiting && { before: waiting.words }) } }, surface: 'app', intent, code, mode: 'preview', writableShareIds: [shareId], refuses: NOT_IN_A_PROGRAM, ...bounds, ...(options?.wallMs && { wallMs: options.wallMs }) })),
+          draft(() => service.run({ principal: { ...principal, ...(theirWords && { theirWords }), asked: { shareId, words: typed, ...(waiting && { before: waiting.words }) } }, surface: 'app', intent, code, mode: 'preview', writableShareIds: [shareId], refuses: NOT_IN_A_PROGRAM, ...bounds, ...(options?.wallMs && { wallMs: options.wallMs }) })),
       }).catch((error) => { if (kind && error instanceof ChatUnavailable) error.unusable = true; throw error })
       if (outcome.picture) return { picture: true }
       if (outcome.action) return { action: outcome.action }

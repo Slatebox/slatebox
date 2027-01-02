@@ -5132,6 +5132,15 @@ declare namespace slatebox.infographics {
     frame?: "portrait" | "wide" | "a4" | "story";
     /** Ids of unsourced facts the person said yes to (only ask them, never decide for them). (at most 40 items) */
     approve?: string[];
+    /** With planId. Where numbers come from, only as the person said it. Their mark goes, and the source stands at the foot of the page. (1–12 items) */
+    sources?: Array<{
+      /** As printed ("10,000"), or fact ids. None: every number with no source. (1–40 items) */
+      numbers?: string[];
+      /** Its name in words. (1–160 characters) */
+      name?: string;
+      /** Its http(s) address: the link, never printed. (1–2000 characters) */
+      url?: string;
+    }>;
     /** Place it on this slate (edit access). Leave out to make a new private slate. (1–80 characters) */
     shareId?: string;
     /** The new slate's name (without shareId; else the title). (1–200 characters) */
@@ -5584,6 +5593,15 @@ declare namespace slatebox.infographics {
     instructions?: string;
     /** Ids of unsourced facts the person said yes to (only ask them, never decide for them). (at most 40 items) */
     approve?: string[];
+    /** Where numbers come from, only as the person said it. Their mark goes, and the source stands at the foot of the page. (1–12 items) */
+    sources?: Array<{
+      /** As printed ("10,000"), or fact ids. None: every number with no source. (1–40 items) */
+      numbers?: string[];
+      /** Its name in words. (1–160 characters) */
+      name?: string;
+      /** Its http(s) address: the link, never printed. (1–2000 characters) */
+      url?: string;
+    }>;
     /** preview returns what would change and saves nothing. (default "save") */
     mode?: "save" | "preview";
   }): Promise<({

@@ -14,6 +14,7 @@ import { contentProblems } from '../../infographics/content.mjs'
 import { agentFacts, speaksForPerson, withApprovals, withoutApprovals } from '../../infographics/facts.mjs'
 import { noSourceSaid, unsourcedShown } from '../../infographics/no-source.mjs'
 import { landOnNewSlate, landOnSlate, notesIn } from '../../infographics/land.mjs'
+import { givenSourcesInput, sourcedAs } from './given-sources.mjs'
 import { hasSources, planFor } from './plan.mjs'
 import { TOOLSET, approveInput, configOf, contentInput, costOutput, frameInput, landing, layoutInput, run, sayingUncharged, serviceOf, shownWords, sourcesInput, themeInput } from './shared.mjs'
 
@@ -66,6 +67,7 @@ export default defineAction({
       layout: layoutInput,
       frame: frameInput,
       approve: approveInput,
+      sources: { ...givenSourcesInput, description: `With planId. ${givenSourcesInput.description}` },
       shareId: { ...shareIdInput, description: 'Place it on this slate (edit access). Leave out to make a new private slate.' },
       name: { type: 'string', minLength: 1, maxLength: 200, description: 'The new slate\'s name (without shareId; else the title).' },
       projectId: { type: 'string', minLength: 1, maxLength: 64, pattern: '^[A-Za-z0-9_-]+$', description: 'Make the new slate in this project or folder.' },
@@ -109,6 +111,7 @@ export default defineAction({
     const service = serviceOf(ctx.deps)
     const given = [input.planId !== undefined, input.content !== undefined, hasSources(input)].filter(Boolean).length
     if (given !== 1) throw problem(400, 'invalid_request', 'Give planId, content, or what to make it from (brief, text, urls, noteIds): one of them.')
+    if (input.sources && input.planId === undefined) throw problem(400, 'invalid_request', 'sources goes with planId: a page that is made first. Put an address to read in urls.')
     if (input.shareId !== undefined && input.projectId !== undefined) throw problem(400, 'invalid_request', 'projectId is for a new slate: leave out shareId.')
     if ((input.noteIds?.length || input.fromSlate) && input.shareId === undefined) throw problem(400, 'invalid_request', 'noteIds and fromSlate name notes on the slate given as shareId.')
     const slate = input.shareId !== undefined ? await unpausedSlate(principal, input.shareId, ctx) : null
@@ -117,8 +120,8 @@ export default defineAction({
     if (!slate && (!user || user.isAnonymous)) throw problem(403, 'registration_required', 'Create an account to do this.')
     // an agent's yes to numbers lands only as a suggestion: refused before anything is planned
     const person = speaksForPerson(principal)
-    if (!person && input.approve?.length && !slate)
-      throw problem(403, 'needs_person', 'Only the person says yes to numbers with no source. Place it on a slate (shareId) as a suggestion they keep, or let them make it.')
+    if (!person && (input.approve?.length || input.sources) && !slate)
+      throw problem(403, 'needs_person', 'Only the person says yes to numbers with no source, and where they come from. Place it on a slate (shareId) as a suggestion they keep, or let them make it.')
     // beside what is there and what is suggested there
     const placement = slate ? placementOn(withOwnGhosts(slate, await ctx.deps.suggestions?.list(slate._id) || [])) : null
     const origin = placement?.origin || { x: 0, y: 0 }
@@ -141,6 +144,11 @@ export default defineAction({
       leftOut = typeof kept.leftOut === 'string' ? kept.leftOut : ''
       says = typeof kept.says === 'string' ? kept.says : ''
       frame ??= kept.frame
+      if (input.sources) {
+        ;({ content } = sourcedAs(content, principal, input.sources))
+        // (the same page with its sources is a plan of its own, paid for with the one it came from: another look of it keeps them)
+        planId = await service.plans.putLike(principal.userId, { ...kept, content }, input.planId)
+      }
     } else if (input.content !== undefined) {
       content = input.content
       const problems = contentProblems(content, { checkContent: service.checkContent, maxSections: configOf(service).maxSections })
@@ -177,7 +185,7 @@ export default defineAction({
     // a plan made from a class slate's notes lands on another slate: that one holds their words from then on
     if (slate && ofClassSlate && ofClassSlate.shareId !== slate.shareId && ctx.mode !== 'preview') await ctx.deps.markClassCopy?.(slate._id, ofClassSlate.mark)
     const landed = await landing(service, principal, ctx, { planId, shareId: slate?.shareId ?? null, mark: builtAt }, () => (slate
-      ? landOnSlate(principal, slate, operations, ctx, { message, propose: ctx.mode === 'propose', suggestOnly: !person && Boolean(input.approve?.length) })
+      ? landOnSlate(principal, slate, operations, ctx, { message, propose: ctx.mode === 'propose', suggestOnly: !person && Boolean(input.approve?.length || input.sources) })
       : landOnNewSlate(principal, user, operations, ctx, { name: input.name || content.title, message, projectId: input.projectId, ...(ofClassSlate && { extra: { classCopy: ofClassSlate.mark } }) })))
     const url = landed.body.shareId ? new URL('/canvas/' + landed.body.shareId, ctx.deps.appOrigin()).href : null
     const notes = notesIn(operations)

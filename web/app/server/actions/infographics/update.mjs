@@ -11,6 +11,7 @@ import { refuseOwnDrawing, unpausedSlate } from '../slate-import-core.mjs'
 import { contentProblems } from '../../infographics/content.mjs'
 import { applyPatch, PATCH_PROPERTIES } from '../../infographics/edit.mjs'
 import { agentFacts, speaksForPerson, withApprovals } from '../../infographics/facts.mjs'
+import { givenSourcesInput, sourcedAs } from './given-sources.mjs'
 import { noSourceSaid, unsourcedIds, unsourcedShown } from '../../infographics/no-source.mjs'
 import { patchFromWords } from '../../infographics/pipeline.mjs'
 import { notesIn, suggestOnSlate } from '../../infographics/land.mjs'
@@ -90,6 +91,7 @@ export default defineAction({
       planId: { type: 'string', maxLength: 64, description: 'The plan content came from, if any: it is then used.' },
       instructions: { type: 'string', minLength: 1, maxLength: 2000, description: 'The change in the person\'s words; the agent turns it into a patch.' },
       approve: approveInput,
+      sources: givenSourcesInput,
     },
     required: ['shareId'],
     additionalProperties: false,
@@ -127,7 +129,7 @@ export default defineAction({
     refuseOwnDrawing(slate, 'an infographic')
     const record = recordOf(slate)
     let kept = null
-    if (!record) throw noInfographic(slate, 'This slate has no infographic. Make one with infographics.create.')
+    if (!record) throw noInfographic(slate, input.sources ? 'The slate has no infographic yet. Where theirs still waits for Keep, give its numbers their source there: infographics.create with the planId and variant that made it, and the same sources. Do not make it again from a brief.' : 'This slate has no infographic. Make one with infographics.create.')
     if (input.planId !== undefined) {
       if (input.instructions) throw problem(400, 'invalid_request', 'planId names the plan to lay out, or the one that content came from: give it without instructions.')
       if (!input.content && PATCH_KEYS.some((key) => input[key] !== undefined)) throw problem(400, 'invalid_request', 'planId alone lays out that plan as it is: give a change without it, or the whole page as content.')
@@ -168,6 +170,8 @@ async function reLayOut(principal, input, ctx, { service, slate, record, asked, 
     all = applied.changed.all
     changed = applied.changed.sections
   }
+  const sourced = sourcedAs(next, principal, input.sources)
+  if (sourced.given.length) { next = sourced.content; all = true }
   const problems = change.problemsOf(next)
   // a yes changes the page: the marks of those numbers come off, and its foot says who approved them
   const open = unsourcedIds(next).length
@@ -187,7 +191,7 @@ async function reLayOut(principal, input, ctx, { service, slate, record, asked, 
   const laid = landingOperations(compiled, { ...(record.hero && { hero: record.hero }), ...(record.prompts && { prompts: record.prompts }), ...(record.from && { from: record.from }), builtAt })
   const operations = heroStays(slate, record, [...(gone.length ? [{ kind: 'delete_nodes', target: { ids: gone } }] : []), ...laid.operations])
   const redrawn = all ? ['all'] : ['all', ...changed]
-  const message = summary || 'Laid the infographic out again from its facts'
+  const message = summary || (sourced.given.length ? `Laid the infographic out again with the sources given for its numbers (${sourced.given.join('; ')})`.slice(0, 400) : 'Laid the infographic out again from its facts')
   // a plan that waits is used, and charged, only when it is named: content that looks like one is the caller's own
   const planId = asked?.planId ?? input.planId ?? null
   made.planId = planId

@@ -40731,6 +40731,7 @@
           "layout",
           "frame",
           "approve",
+          "sources",
           "shareId",
           "name",
           "projectId"
@@ -41061,6 +41062,41 @@
               "pattern": "^[A-Za-z0-9_-]{1,64}$"
             },
             "description": "Ids of unsourced facts the person said yes to (only ask them, never decide for them)."
+          },
+          "sources": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 12,
+            "description": "With planId. Where numbers come from, only as the person said it. Their mark goes, and the source stands at the foot of the page.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "numbers": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 40,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "description": "As printed (\"10,000\"), or fact ids. None: every number with no source."
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 160,
+                  "description": "Its name in words."
+                },
+                "url": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 2000,
+                  "description": "Its http(s) address: the link, never printed."
+                }
+              },
+              "additionalProperties": false
+            }
           },
           "shareId": {
             "type": "string",
@@ -41402,7 +41438,8 @@
           "content",
           "planId",
           "instructions",
-          "approve"
+          "approve",
+          "sources"
         ],
         "idempotencyKey": "optional"
       },
@@ -41884,6 +41921,41 @@
               "pattern": "^[A-Za-z0-9_-]{1,64}$"
             },
             "description": "Ids of unsourced facts the person said yes to (only ask them, never decide for them)."
+          },
+          "sources": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 12,
+            "description": "Where numbers come from, only as the person said it. Their mark goes, and the source stands at the foot of the page.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "numbers": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 40,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "description": "As printed (\"10,000\"), or fact ids. None: every number with no source."
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 160,
+                  "description": "Its name in words."
+                },
+                "url": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 2000,
+                  "description": "Its http(s) address: the link, never printed."
+                }
+              },
+              "additionalProperties": false
+            }
           },
           "mode": {
             "type": "string",
