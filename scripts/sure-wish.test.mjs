@@ -60,6 +60,12 @@ test('a sentence that asks about one, or does something with one, goes out as it
   }
 })
 
+test('words that speak of one there is go out as they were typed, in six languages', () => {
+  for (const said of ['my presentation about bees is too long', 'our presentation: please fix it', 'presentation: please fix it', 'presentation: how do I share it', 'presentation: can you fix it', 'my deck about sales was deleted', 'my presentation over there', 'the presentation about bees is too long', 'this presentation about bees is too long', 'our infographic about sales is wrong', 'my course about bees needs a quiz', 'my powerpoint about bees is too long', 'start a talk about pricing with the team',
+    'meine Präsentation über Bienen ist zu lang', 'unsere Präsentation: bitte kürzen', 'die Präsentation über Bienen ist zu lang', 'diese Infografik über Bienen ist falsch', 'mi presentación sobre abejas es muy larga', 'nuestra infografía sobre ventas está mal', 'esta presentación sobre abejas es larga', 'minha apresentação sobre abelhas é longa', 'a apresentação sobre abelhas é longa', 'ma présentation sur les abeilles est trop longue', 'cette infographie sur les abeilles est fausse', 'la mia presentazione sulle api è troppo lunga', 'questa infografica sulle api è sbagliata']) assert.deepEqual([typed(said).asks, typed(said).goes], [null, said])
+  for (const said of ['my presentation', 'our pitch deck', 'create my presentation', 'start a presentation']) assert.ok(typed(said).asks, said)
+})
+
 test('PowerPoint is a presentation where a sure sentence asks for one, in six languages', () => {
   for (const [said, brief, to] of [['powerpoint about bees', 'bees'], ['create a powerpoint about bees', 'bees'], ['ppt on bees', 'bees'], ['Power Point presentation about bees', 'bees'], ['can you make me a PowerPoint about AI?', 'AI'], ['PowerPoint über Bienen', 'Bienen', 'German'], ['powerpoint sobre abejas', 'abejas', 'Spanish'], ['faça um powerpoint sobre abelhas', 'abelhas', 'Portuguese'], ['PowerPoint sur les abeilles', 'les abeilles', 'French'], ['powerpoint sulle api', 'api', 'Italian']]) {
     const { kind, asks, goes } = typed(said), made = makeRequest(goes, { empty: true })

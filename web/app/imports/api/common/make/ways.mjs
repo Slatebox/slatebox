@@ -3,9 +3,9 @@
 // Every other sentence goes to the agent as it was typed. Pure.
 
 //   said: asking for one; more: the same, known only in a sure sentence; to: what the slate is written in, where that is not English;
-//   about: the words its topic follows; near: the other ones; this: not a topic; sure: its names in a sure sentence, where they are more; on: "on" where that is no place; who: only whom it is for
+//   about: the words its topic follows; near: the other ones; this: not a topic; alone: asking only where nothing more is said ("my presentation about bees is too long" speaks of one there is); sure: its names in a sure sentence, where they are more; on: "on" where that is no place; who: only whom it is for
 export const WAYS = [
-  { more: '(?:(?:please|pls|hi|hey|hello)[,!]? )*(?:(?:can|could|would|will) (?:you|we) (?:please )?|(?:i|we)(?: (?:need|want|have|would like)|[\'’]d like) to |let[\'’]?s |let us |help me (?:to )?)?(?:make|create|build|design|write|prepare|generate|draft|draw|do|give|have|start) (?:me |us )?|(?:can|could|may) (?:i|we) (?:have|get) |please |my |our ',
+  { more: '(?:(?:please|pls|hi|hey|hello)[,!]? )*(?:(?:can|could|would|will) (?:you|we) (?:please )?|(?:i|we)(?: (?:need|want|have|would like)|[\'’]d like) to |let[\'’]?s |let us |help me (?:to )?)?(?:make|create|build|design|write|prepare|generate|draft|draw|do|give|have) (?:me |us )?|(?:can|could|may) (?:i|we) (?:have|get) |please ', alone: 'my |our |start ',
     sure: { presentation: 'presentation|pitch deck|slide deck|slide ?show|slides|deck|talk|speech|keynote', infographic: 'infographic|one[- ]pager|fact sheet', course: 'course|lesson|training' }, on: 'over|on(?! (?:the|my|our|this) (?:calendar|board|slate|list|timeline|plan|canvas|back|left|right|wall|table)(?!\\p{L}))', who: 'for (?:kids|children|students|investors|clients|customers|beginners|(?:my|our|the|a) (?:class|team|boss|board|clients?|customers?|students|kids|family|school|company|colleagues|investors))',
     said: '(?:(?:i|we) (?:need|want)|(?:i|we) would like|(?:i|we)[\'’]d like) ', one: '(?:an?|one|some) ', like: 'new|short|quick|simple|small|little|nice|good|great|\\d{1,3}[- ](?:slide|minute|min|page|step)',
     it: 'presentation|pitch deck|slide deck|slide ?show|slides|deck', about: 'about|covering', near: 'on|for|of' },
@@ -22,12 +22,13 @@ export const WAYS = [
 ]
 
 const PLEASE = ' ?,? ?(?:please|pls|bitte|por favor|per favore|s[\'’]il (?:te|vous) pla[iî]t)'
+const ORDER = /^(?:how (?:do|can) (?:i|we)|(?:can|could) you|please|pls|bitte|por favor|per favore|s['’]il (?:te|vous) pla[iî]t)(?!\p{L})/iu
 const THIS = /^(?:this|these|that|those|it|them)(?!\p{L})/iu
-const SURE = WAYS.map(({ lang = 'en', said, more, one, like, it, info, course, sure = { presentation: it, infographic: info, course }, about, on, who, this: these }) => ({
+const SURE = WAYS.map(({ lang = 'en', said, more, one, like, it, info, course, sure = { presentation: it, infographic: info, course }, about, on, who, alone, this: these }) => ({
   lang, these: these ? new RegExp(`^${these}(?!\\p{L})`, 'iu') : THIS,
   kinds: Object.fromEntries(Object.entries(sure).map(([kind, nouns]) => {
-    const asks = `^(?:${said}|${more})?(?:${one})?(?:(?:${like}) ){0,2}(?:${nouns})`
-    return [kind, { bare: new RegExp(`${asks}(?: (?<who>${who}))?(?:${lang === 'de' ? ' (?:erstellen|machen|gestalten)' : PLEASE})?(?:${PLEASE})? ?[.!?]*$`, 'iu'), about: new RegExp(`${asks}(?: (?:${on ? `${about}|${on}` : about}) | ?: ?)(?<topic>\\S.*)$`, 'isu') }]
+    const asks = (lead) => `^(?:${lead})?(?:${one})?(?:(?:${like}) ){0,2}(?:${nouns})`, ask = `${said}|${more}`
+    return [kind, { bare: new RegExp(`${asks(alone ? `${ask}|${alone}|(?:${said}|${more})(?:${alone})` : ask)}(?: (?<who>${who}))?(?:${lang === 'de' ? ' (?:erstellen|machen|gestalten)' : PLEASE})?(?:${PLEASE})? ?[.!?]*$`, 'iu'), about: new RegExp(`${asks(ask)}(?: (?:${on ? `${about}|${on}` : about}) | ?: ?)(?<topic>\\S.*)$`, 'isu') }]
   })),
 }))
 /**
@@ -40,7 +41,8 @@ export function sureWish(text, kind) {
     const bare = words.length <= 160 && kinds[kind]?.bare.exec(words)
     if (bare) return { asks: true, lang, who: bare.groups.who ?? null }
     const topic = kinds[kind]?.about.exec(words)?.groups.topic
-    if (topic) return these.test(topic) ? null : { topic, lang }
+    // ("presentation: please fix it" is no topic either)
+    if (topic) return these.test(topic) || ORDER.test(topic) ? null : { topic, lang }
   }
   return null
 }
