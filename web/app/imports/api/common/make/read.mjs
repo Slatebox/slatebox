@@ -12,6 +12,7 @@ import { datesAsked, sizeAsked } from '../design/request.mjs'
 import { SIZES, boxOf, saidSize, sizeOf } from '../design/sizes.mjs'
 import { DAYS, MONTHS, daysIn } from './days.mjs'
 import { DOOR, MAKE, makeOf } from './list.mjs'
+import { spelledOut } from './topic-first.mjs'
 import { WORDS_MAX } from '../words-limit.mjs'
 
 const escaped = (words) => words.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '[ -]')
@@ -107,7 +108,7 @@ export function tongueOf(text) {
 }
 
 const WEEKDAY = new RegExp(`(?<!\\p{L})(${DAYS.join('|')})(s?)(?!\\p{L})`, 'iu')
-const LEAD = /(?<!\p{L})(?:please|can you|could you|i(?:['’]d like| need| want)|we need|we want|make|create|design|draw|build|write|print|me|us|our|my|an?|the|new|some|for|of|with|on|in|at|to|by|and|about|that|quick|simple|nice|beautiful|wedding|birthday|printed?|x|we(?:['’]re)?|are|is|have|hochzeit|geburtstag|boda|cumpleaños|mariage|anniversaire|für|zur|zum|de|una?|einen?)(?!\p{L})/giu
+const LEAD = /(?<!\p{L})(?:please|can you|could you|i(?:['’]d like| need| want)|we need|we want|make|create|design|draw|build|write|print|me|us|our|my|an?|the|new|some|for|of|with|on|in|at|to|by|and|about|that|quick|short|small|simple|nice|good|great|modern|professional|beautiful|wedding|birthday|printed?|x|we(?:['’]re)?|are|is|have|hochzeit|geburtstag|boda|cumpleaños|mariage|anniversaire|für|zur|zum|de|una?|einen?)(?!\p{L})/giu
 /** Whether they said anything to put on it: what is left once its name, the day, its size and the small words are gone. */
 function saysWho(text, kinds, day) {
   const rest = text.replace(NAMED, (name, ...more) => (kinds.includes(NAMES[Number(Object.entries(more.at(-1)).find(([, value]) => value !== undefined)[0].slice(1))].row) ? ' ' : name)).replace(day?.said ?? ' ', ' ').replace(WEEKDAY, ' ').replace(/\d+(?:[.,]\d+)?\s*(?:x|×|by)\s*\d+(?:[.,]\d+)?\s*(?:in(?:ch(?:es)?)?|cm|mm|px)?/gi, ' ').replace(/(?<!\p{L})(?:our|my) (?:brand|logo|colou?rs)(?!\p{L})/giu, ' ').replace(LEAD, ' ')
@@ -124,7 +125,7 @@ const inUnits = ({ width, height, said }) => {
 }
 
 export function readMake(text, { tag = null, now = new Date() } = {}) {
-  const words = String(text ?? '').slice(0, WORDS_MAX)
+  const words = spelledOut(String(text ?? '').slice(0, WORDS_MAX))
   const tagged = makeOf(tag)
   // ("Launch party for Falcon, Friday 29 January, 16:30" is a party with a day, and no plan of a launch)
   const plain = kindsIn(words), party = !tagged && plain.length === 1 && plain[0].id === 'ship' && /(?<!\p{L})launch party(?!\p{L})/iu.test(words) && dayIn(words, now) ? announced(words, now) : []

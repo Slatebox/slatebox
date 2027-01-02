@@ -1,7 +1,7 @@
 // A sentence that says nothing of the thing asked for: known for one in six languages, and nothing of theirs is taken for it.
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { idleIn, withoutIdle } from '../web/app/imports/api/common/idle-words.mjs'
+import { chosenFrom, idleIn, withoutIdle } from '../web/app/imports/api/common/idle-words.mjs'
 import { firstAsk, paneNext } from '../web/app/imports/api/common/make/pane.mjs'
 
 const IDLE = {
@@ -38,4 +38,26 @@ test('a presentation or a course is never about it: three things are offered in 
   }
   // (and a design needs no answer)
   assert.match(paneNext({ id: 'flyer', make: true, question: '?', need: null, first: null }, 'überrasch mich').send, /flyer/i)
+})
+
+const CHOOSES = {
+  en: [['yes', 'sure', 'either', 'the first one', 'ok', 'any of them', '1', 'yes please'], ['the second one', 'second', '2', 'number two', 'I’d like the second', 'the coffee one'], ['the last', 'the last one', 'third', 'the third please', 'volcanoes'], ['no', 'none of these', 'neither']],
+  de: [['ja', 'gerne', 'egal welches', 'das erste', 'eins davon'], ['das zweite', 'die zweite bitte', 'Nummer 2', 'das mit dem Kaffee'], ['das letzte', 'das dritte bitte', 'Vulkane'], ['nein', 'keins davon', 'keines']],
+  es: [['sí', 'claro', 'cualquiera', 'el primero', 'vale'], ['el segundo', 'la segunda opción', 'el del café'], ['el último', 'el tercero por favor', 'los volcanes'], ['no', 'ninguno de estos']],
+  pt: [['sim', 'pode ser', 'qualquer um', 'o primeiro'], ['o segundo', 'a segunda', 'o do café'], ['o último', 'o terceiro', 'vulcões'], ['não', 'nenhum deles']],
+  fr: [['oui', 'd’accord', 'n’importe lequel', 'le premier', 'l’un ou l’autre'], ['le deuxième', 'la deuxième', 'celui sur le café'], ['le dernier', 'la dernière', 'le troisième', 'volcans'], ['non', 'aucun']],
+  it: [['sì', 'certo', 'uno qualsiasi', 'il primo', 'va bene'], ['il secondo', 'la seconda', 'quello del caffè'], ['l’ultimo', 'il terzo', 'vulcani'], ['no', 'nessuno di questi']],
+}
+
+test('an answer to the three chooses one of them, in six languages, and is never the topic itself', () => {
+  for (const first of ['presentation', 'course', 'infographic']) for (const [lang, [one, two, three, none]] of Object.entries(CHOOSES)) {
+    const goal = { ...firstAsk(first, { on: true }), lang }, { ask } = paneNext(goal, IDLE[lang][0])
+    for (const [at, all] of [one, two, three].entries()) for (const said of [...all, `${all[0][0].toUpperCase()}${all[0].slice(1)}!`]) { const { send } = paneNext(ask, said); assert.ok(send?.endsWith(ask.topics[at]), `${first}, ${said}: ${send}`) }
+    for (const said of none) {
+      const again = paneNext(ask, said)
+      assert.deepEqual([again.send, again.ask?.question, again.ask?.topics], [undefined, goal.question, null], said)
+      assert.match(paneNext(again.ask, 'glaciers').send, /glaciers/); assert.deepEqual(paneNext(again.ask, IDLE[lang][0]), { stop: true })
+    }
+    for (const said of ['glaciers', 'the second world war', 'the first moon landing', 'yes to recycling', 'history of tea', 'the last dinosaurs', 'how bees and volcanoes meet']) { assert.equal(chosenFrom(ask.topics, said), null, said); assert.ok(paneNext(ask, said).send.includes(said), said) }
+  }
 })

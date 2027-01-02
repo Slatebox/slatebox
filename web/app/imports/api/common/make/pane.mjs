@@ -1,6 +1,6 @@
 // "What should we make?" in Ask Slatebox: what a pick there does (a board comes from the library, anything else asks its one
 // question first), and the words the answer goes out as. Pure.
-import { idleIn } from '../idle-words.mjs'
+import { chosenFrom, idleIn } from '../idle-words.mjs'
 import { bareMessage, makeMessage } from './message.mjs'
 import { hasStarters } from './kinds.mjs'
 import { makeOf } from './list.mjs'
@@ -41,13 +41,18 @@ const OFFER = {
 export function paneNext(goal, text) {
   const row = makeOf(goal.id), words = String(text ?? '').trim()
   if (STOP.test(words)) return { stop: true }
+  // (an answer to the three: one of them, or none, and then what it is about is asked as before)
+  const chosen = goal.topics ? chosenFrom(goal.topics, words) : null
+  if (chosen === 'none') return { ask: { ...goal, question: goal.before, topics: null, declined: true } }
+  if (chosen !== null) return { send: paneMessage(goal, goal.topics[chosen]) }
   // (they would rather look through some first: the finished pages of what they named, with this question still open)
   if (lookAsk(words)) return { look: words }
   if (SHOW.test(words)) return { ask: { ...goal, question: hasStarters(row.id) || lookFor(row.id) ? `Here they are. Pick one, or tell me: ${goal.question.charAt(0).toLowerCase()}${goal.question.slice(1)}` : goal.question, showing: true } }
   const idle = idleIn(words) ?? (NOT_YET.test(words) ? 'en' : null)
   if (row.opens === 'topic' && idle && (goal.first || idleIn(words))) {
     const [question, ...topics] = OFFER[goal.lang ?? idle]
-    return goal.topics ? { send: paneMessage(goal, goal.topics[0]) } : { ask: { ...goal, question, topics } }
+    if (goal.declined) return { stop: true }
+    return goal.topics ? { send: paneMessage(goal, goal.topics[0]) } : { ask: { ...goal, question, topics, before: goal.question } }
   }
   // (a design needs no answer: it is made with samples, and what is missing is said beside it)
   if (row.group === 'designs' && row.id !== 'size' && idle) return { send: goal.first ? paneMessage(goal, '') : bareMessage(row) }

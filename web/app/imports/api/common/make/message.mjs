@@ -5,6 +5,7 @@ import { goalMessage, infographicAsk, makeRequest, namedTopic } from '../start-g
 import { plainDesign } from '../design/request.mjs'
 import { startAsk } from '../design/say.mjs'
 import { readMake } from './read.mjs'
+import { spelledOut, topicFirst } from './topic-first.mjs'
 
 // a kind whose own name reads as something else in a sentence, by the name designs are asked for (design/request.mjs)
 const ASKED_AS = { post: 'social post', card: 'greeting card', story: 'Instagram story', logo: 'logo', shirt: 't-shirt design', 'photo-page': 'photo book page', size: 'design' }
@@ -13,8 +14,10 @@ const A_TALK = /^(?:an? |my |our |the )?(?:talk|speech|keynote|lecture|presentat
 /** A kind by its name alone, as a request: "Make an invitation". */
 export const bareMessage = (row) => `Make ${a(ASKED_AS[row.id] ?? row.label)}`
 export function makeMessage(row, text) {
-  const words = String(text ?? '').trim()
+  const typed = String(text ?? '').trim(), words = row?.opens === 'topic' ? spelledOut(typed) : typed
   if (!row || !words) return words
+  const first = topicFirst(words, row.id)
+  if (first) return goalMessage(row.id, first)
   // The page reads "back to school night flyer, September 9" as a flyer; the conversation it is sent to reads fewer sentences.
   // So the words go as they were typed only where it reads the same thing in them, and with the kind's name before them otherwise.
   // A presentation goes as it was typed where the conversation makes one of it. Else its topic does: "a talk about our retro" is about the retro.

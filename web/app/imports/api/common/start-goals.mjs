@@ -11,6 +11,7 @@
 
 import { NEW_PRESENTATION, styleAsked } from './presentation-style-words.mjs'
 import { MESSAGE_MAX, fitsWords } from './words-limit.mjs'
+import { spelledOut } from './make/topic-first.mjs'
 
 /**
  * The first turn's goals, in the order they show. kind:
@@ -201,7 +202,7 @@ const OF_THIS = /^(?:this|the|my|our)\s+(?:slate|board|drawing|diagram|canvas|ma
  *   empty: the slate holds no notes
  */
 export function makeRequest(message, { empty = false } = {}) {
-  const words = tidy(message).replace(/\s+/g, ' ')
+  const words = spelledOut(tidy(message).replace(/\s+/g, ' '))
   if (!words || !fitsWords(words, MESSAGE_MAX) || !empty) return null
   // the style they name goes with the presentation; words that may be the topic's own stay in it
   // ("neon presentation about tides": a look is read before the thing once it is asked for)

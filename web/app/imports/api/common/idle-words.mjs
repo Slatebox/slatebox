@@ -45,3 +45,28 @@ export function withoutIdle(text) {
   }
   return ours.length + rest.length < whole.length && /\p{L}/u.test(rest) && !idleIn(rest) ? `${ours}${rest.trim()}` : whole
 }
+
+// ---- an answer to three things offered: "yes", "the second one", "el último", "das mit dem Kaffee" --------------------------------------
+const YES = /^(?:yes|yeah|yep|yup|sure|ok|okay|fine|sounds good|go ahead|either|any|any (?:one )?(?:of (?:them|these|those))|whichever|all good|please do|do it|one|one of (?:them|these|those)|si|claro|vale|dale|bueno|de acuerdo|cualquiera(?: de (?:ellos|estos))?|uno de (?:ellos|estos)|sim|pode ser|ta bom|beleza|qualquer um(?: deles| destes)?|um deles|oui|daccord|bien sur|volontiers|nimporte lequel|lun ou lautre|lun deux|un de ceux ci|ja|gerne?|klar|passt|egal welche[srn]?|irgendein(?:e|es|s)?|eine?s davon|beliebig|certo|va bene|uno qualsiasi|uno a caso|uno di (?:questi|loro))$/
+const NONE = /^(?:no|nope|none|neither|no thanks|no thank you|not (?:these|those|really)|none of (?:them|these|those)|no gracias|ningun[oa](?: de (?:estos|ellos))?|nao|nao obrigad[oa]|nenhum(?: deles| destes)?|non|non merci|aucun(?: de ceux ci| deux)?|nein|nein danke|keine?[srn]?(?: davon| von (?:diesen|denen))?|no grazie|nessuno(?: di (?:questi|loro))?)$/
+const PLACES = [
+  /^(?:first|1st|1|primer[oa]?|primeir[oa]|premi(?:er|ere)|erste[srn]?|eins|prim[oa])$/,
+  /^(?:second|2nd|2|two|middle|segund[oa]|dos|dois|deuxieme|deux|zweite[srn]?|zwei|mittlere[srn]?|second[oa]|due)$/,
+  /^(?:third|3rd|3|three|last|tercer[oa]?|l?ultim[oa]|tres|terceir[oa]|troisieme|trois|derni(?:er|ere)|dritte[srn]?|drei|letzte[srn]?|terz[oa]|tre)$/,
+]
+const ROUND = new Set('the one ones please option number no topic thanks thank you ill i id will want would like take go with lets let us do make it that this about a an of yes yeah yep sure ok okay then maybe el la lo los las opcion numero tema por favor quiero me gusta de del si claro vale gracias una un uno sobre o a os as opcao quero do da sim um uma obrigado obrigada le les l option numero celui celle sur du des oui je prends veux merci das die der den dem nummer bitte nehme nimm ich thema mit uber von ja gerne danke il gli i opzione prendo vorrei per favore grazie su sul sulla dei delle dello della quello quella con'.split(' '))
+/** Which of the topics offered an answer chooses: its place, 'none' where it wants none of them, or null where it says something of its own. */
+export function chosenFrom(topics, text) {
+  const said = flat(text)
+  if (!said || said.length > 80) return null
+  if (NONE.test(said)) return 'none'
+  const words = said.split(' '), bare = words.filter((word) => !ROUND.has(word))
+  const whole = said.replace(/ (?:please|thanks|thank you|bitte|danke|por favor|gracias|obrigad[oa]|merci|sil (?:te|vous) plait|per favore|grazie)$/, '')
+  if (YES.test(whole)) return 0
+  if (!bare.length) return words.some((word) => YES.test(word)) ? 0 : null
+  const place = PLACES.findIndex((one) => bare.every((word) => one.test(word)))
+  if (place >= 0) return place
+  // ("the coffee one": the words of one of them and of no other)
+  const fits = topics.map((topic) => { const own = flat(topic).split(' '); return bare.every((word) => word.length > 2 && own.some((each) => each === word || each.startsWith(word) || (word.length > 4 && word.startsWith(each) && each.length > 4))) })
+  return fits.filter(Boolean).length === 1 ? fits.indexOf(true) : null
+}
