@@ -13,8 +13,6 @@
 //
 // Pure apart from what deps brings: the tests drive it with injected models (no live provider).
 import { CONFIG_DEFAULTS, DATA_KINDS, DEFAULT_FRAME, FRAME_PRESETS } from '../../imports/api/common/infographics/contract.mjs'
-import { sectionsOf } from '../../imports/api/common/infographics/compile.mjs'
-import { illustratedPlan } from '../../imports/api/common/infographics/plate.mjs'
 import { factMap, recordFromView } from '../../imports/api/common/infographics/model.mjs'
 import { promptRef } from '../ai-control/prompts/index.mjs'
 import { readOwnFacts } from '../own-facts.mjs'
@@ -32,6 +30,7 @@ import { HERO_WORDS, heroAllowed, heroNotesOn, heroOperations, heroPrompt, heroO
 import { boxOf } from './hero-place.mjs'
 import { fitOperations, leftOutWords, PLAN_OPERATIONS } from './fit.mjs'
 import { PLAN_REFUSALS } from './refusals.mjs'
+import { posterLast, withoutPosterWords, withScene } from './first-look.mjs'
 import { mendFacts, mendFoot, mendRefs, plainPlan } from './plan-mend.mjs'
 
 /** A refusal the actions turn into an API problem: status, code and a plain sentence. */
@@ -154,7 +153,7 @@ export function planAdvice(content, { topic = '', facts = [], small = false } = 
   if (echoes.length) advice.push(`${echoes.length} comparison ${echoes.length === 1 ? 'cell only repeats' : 'cells only repeat'} a row or column name (${echoes.slice(0, 3).map((c) => `${c.row} / ${c.column}: "${c.text}"`).join(', ')}): put in each cell what its fact says about that column for that row, or leave the row out.`)
   // a plan asked for short, without a drawing (smallPlan), is not told to add one
   if (!small && !sections.some(s => s?.data?.pieces) && data.length < 2 && (facts || []).length >= 4)
-    advice.push('The page shows one data section. Connect the relevant facts in a continuous illustration with hero.data.pieces, or add a complementary chart if the facts need a scale.')
+    advice.push('The page shows one data section. Add another that shows more of the facts, or a complementary chart if they need a scale.')
   return advice
 }
 
@@ -179,7 +178,7 @@ export function settlePlan(args, facts, { topic, checkContent, maxSections, smal
   // every icon word names an icon the page draws (content.mjs withIcons)
   const { content: drawn } = withIcons(dated)
   // a fact that says two things at once is mended, never the plan refused for it (plan-mend.mjs)
-  const content = mendFoot(mendFacts(drawn), topic)
+  const content = withScene(withoutPosterWords(mendFoot(mendFacts(drawn), topic), topic), topic)
   if (dropped.length) fixed.push(`left out ${dropped.length} comparison ${dropped.length === 1 ? 'claim' : 'claims'} no source backs (${dropped.slice(0, 4).join('; ')})`)
   if (unsaid.length) fixed.push(`left out ${unsaid.length} ${unsaid.length === 1 ? 'sentence' : 'sentences'} about a product no source backs (${unsaid.slice(0, 4).join('; ')})`)
   if (echoed) fixed.push(`printed ${echoed} comparison ${echoed === 1 ? 'cell' : 'cells'} that only repeated a row or column name as a dash`)
@@ -190,17 +189,8 @@ export function settlePlan(args, facts, { topic, checkContent, maxSections, smal
   if (!content.sections.some((s) => DATA_KINDS.includes(s?.kind))) problems.unshift(`The plan has no section that shows the facts: add at least one of ${DATA_KINDS.join(', ')}.`)
   // advice reads the plan as the agent sent it: what code left out (an unsourced claim) is not asked for again
   const advice = planAdvice(raw, { topic, facts, small })
-  if (!problems.length && content.sections.some(s => s.kind === 'hero' && s.data?.pieces)) {
-    if (!illustratedPlan(sectionsOf(content), { facts: factMap(content) })) {
-      advice.push('Return both pieces and labels in the hero. Check local SVG bounds, hex colors, non-overlapping short labels and fact ids. Omit the artwork if it cannot fit.')
-    } else {
-      // Keep the drawing first even when the model lists a chart variant first.
-      const at = content.variants.findIndex(v => v.layout === 'stack')
-      if (at > 0) content.variants.unshift(...content.variants.splice(at, 1))
-      if (at < 0) content.variants[0] = { ...content.variants[0], layout: 'stack' }
-    }
-  }
-  return { content, problems, fixed, advice, unknown }
+  // the page of sections is what a person sees first, the agent's own poster one more look (first-look.mjs)
+  return { content: problems.length ? content : posterLast(content), problems, fixed, advice, unknown }
 }
 
 // A fact sheet cut off at its cap is asked for again with at most this many facts, and told why.
@@ -318,6 +308,12 @@ async function planContent(deps, principal, { brief, facts: sheet, config, budge
   return settled.content
 }
 
+// a look that is the agent's own drawing: the words of its hero stand on it
+const isPoster = (content, compiled) => {
+  const hero = content.sections.find((s) => s.kind === 'hero' && s.data?.pieces)
+  return Boolean(hero) && (compiled?.operations || []).some((op) => op.style?.part?.slot === 'key' && op.style.part.section === hero.id)
+}
+
 /**
  * The check loop for one compiled variant: the bounding boxes, then one look at the rendered page (when the server
  * can render and the vision surface is on), at most config.critiqueRounds rounds of fixes compiled again.
@@ -331,7 +327,8 @@ export async function checkVariant(deps, principal, content, compiled, options, 
   for (let round = 0; round < config.critiqueRounds; round += 1) {
     const boxes = boxCheck(current, { sections: content.sections, minTextSize: config.minTextSize })
     let more = boxes.fixes
-    if (!more.length && !looked && deps.render) {
+    // (none of the fixes a look can ask for changes a poster, so nobody waits for one)
+    if (!more.length && !looked && deps.render && !isPoster(content, current)) {
       looked = true
       const png = await deps.render(current.operations, current.record).catch(() => null)
       const look = png && critiqueRequest({ png, sectionIds, maxTokens: config.critiqueMaxTokens })
@@ -411,9 +408,7 @@ export async function planInfographic(context, input) {
     // (a number that went with a section left out is not on the page: nobody is told of it, or asked about it)
     content = { ...fitted.content, facts: factsOnPage(fitted.content, fitted.content.facts) }
     compiled = deps.compileVariants(content, base)
-    const hero = content.sections.find(s => s.kind === 'hero' && s.data?.pieces)
-    const poster = hero && compiled[0]?.operations?.some(op => op.style?.part?.slot === 'key' && op.style.part.section === hero.id)
-    if (poster && fitted.leftOut.length) {
+    if (isPoster(content, compiled[0]) && fitted.leftOut.length) {
       leftOut = `The other layouts have less room for ${fitted.leftOut.join(', ')}. Check the illustrated version for details.`
       warnings = [...warnings, leftOut]
     } else {
