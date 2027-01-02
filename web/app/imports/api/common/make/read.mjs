@@ -12,7 +12,7 @@ import { datesAsked, sizeAsked } from '../design/request.mjs'
 import { SIZES, boxOf, saidSize, sizeOf } from '../design/sizes.mjs'
 import { DAYS, MONTHS, daysIn } from './days.mjs'
 import { DOOR, MAKE, makeOf } from './list.mjs'
-import { namesNoTopic, spelledOut } from './topic-first.mjs'
+import { namesNoTopic, ordersOther, spelledOut } from './topic-first.mjs'
 import { WORDS_MAX } from '../words-limit.mjs'
 
 const escaped = (words) => words.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '[ -]')
@@ -146,7 +146,7 @@ export function readMake(text, { tag = null, now = new Date() } = {}) {
   return {
     said: words, kinds: kinds.map(({ id }) => id), size: isDesign ? size?.id ?? null : null, page: isDesign ? page : null, day,
     // ("investor pitch deck", "5 minute presentation": what kind of one it is, and not what it is about)
-    who: saysWho(words, itself, day) && !namesNoTopic(words, first?.id),
+    who: (saysWho(words, itself, day) && !namesNoTopic(words, first?.id)) || (first?.opens === 'topic' && ordersOther(words, first.id)),
     ...(first?.id === 'newsletter' && !eventful(words) && ONLY_WHOSE.test(words) && { noStory: true }),
     // a date in letters this does not read (Hebrew, Arabic) is there all the same: nobody is asked for it again
     ...(!day && /[\u0590-\u06ff]/.test(words) && /\d/.test(words) && { dated: true }),

@@ -39,7 +39,7 @@ test('words that do something else with one, or ask about it, go out as they wer
   for (const said of ['upload a powerpoint', 'do you work with powerpoint', 'importar powerpoint', 'exportar a powerpoint', 'can I import a powerpoint', 'how do I export to powerpoint', 'PowerPoint importieren', 'kann ich PowerPoint importieren', 'importer un powerpoint', 'puis-je importer un powerpoint', 'importare powerpoint', 'come importo un powerpoint', 'abrir powerpoint', 'puedo subir un powerpoint', 'posso importar um powerpoint',
     'delete presentation', 'open my presentation', 'how do I share a presentation', 'share the presentation', 'delete flyer', 'print my flyer', 'open the infographic', 'löschen Präsentation', 'borra la presentación', 'supprime la présentation']) assert.equal(typed(said).goes, said)
   // (and a wish with such a word in it stays one)
-  for (const said of ['how to make bread infographic', 'save the date', 'share the road poster', 'open house flyer', 'show and tell flyer', 'print shop flyer', 'presentation on how to delete files']) assert.equal(ordersOther(said, ['presentation', 'infographic', 'flyer', 'poster', 'save the date']), false, said)
+  for (const said of ['save the date', 'share the road poster', 'open house flyer', 'show and tell flyer', 'print shop flyer', 'presentation on how to delete files']) assert.equal(['presentation', 'infographic', 'flyer', 'poster', 'save-the-date'].some((id) => ordersOther(said, id, [id.replaceAll('-', ' ')])), false, said)
 })
 
 test('a poster or a flyer by its topic first is that design, with no question', () => {
@@ -57,4 +57,31 @@ test('with nothing named it is still asked once, and words about one there is ma
   const at = performance.now()
   for (const fill of ['powerpoint ', 'a ', ' ', 'make ', 'bees-', '.']) { const long = fill.repeat(12_000).slice(0, 24_000); spelledOut(long); spelledOut(`${long}x`); topicFirst(`${long} slides`, 'presentation') }
   assert.ok(performance.now() - at < 1500)
+})
+
+// What people type when they ask for one, ask about one, or want something done with one: none of it is what it is about.
+const NOT_ABOUT = {
+  question: ['how do I make a presentation','how to make a presentation','how can I create a presentation','how do you make a slide deck','how do I start a presentation','how do I record a presentation','how do I add music to a presentation','how do I present a presentation','what is a pitch deck','how long should a presentation be','can you help me with a presentation','help me with my presentation','help with presentation','wie mache ich eine Präsentation','wie erstelle ich eine Präsentation','cómo hago una presentación','cómo hacer una presentación','comment faire une présentation','comment créer une présentation','como fazer uma apresentação','como criar uma apresentação','come fare una presentazione','come creo una presentazione','how do I make an infographic','how to make an infographic','cómo hacer una infografía'],
+  wish: ['can I have a presentation','can I get a presentation','could I have a presentation','may I have a presentation','can we do a presentation','let us make a presentation',"let's make a presentation",'I have to make a presentation','I have to give a presentation','I need to make a presentation','I want to make a presentation','I would like to make a presentation','help me make a presentation','start a presentation','start a new presentation','I have a presentation tomorrow','I need a presentation for tomorrow','ich möchte eine Präsentation','ich muss eine Präsentation machen','quiero hacer una presentación','necesito hacer una presentación','je dois faire une présentation','preciso fazer uma apresentação','devo fare una presentazione','Präsentation erstellen','hacer una presentación','crear presentación','créer une présentation','criar apresentação','creare una presentazione','Infografik erstellen','crear infografía'],
+  order: ['Präsentation löschen','Präsentation öffnen','Präsentation teilen','Präsentation exportieren','meine Präsentation öffnen','eliminar presentación','abrir mi presentación','descargar presentación','télécharger la présentation','baixar apresentação','scarica la presentazione'],
+  style: ['presentación corta','presentación empresarial','presentación divertida','apresentação curta','présentation courte','presentazione breve','infografía vertical','infographie simple','presentación profesional','apresentação profissional','présentation professionnelle','presentazione professionale','professionelle Präsentation','moderne Präsentation'],
+  more: ['rehearse a presentation', 'my boss wants a presentation', 'I was asked to make a presentation', 'practice my presentation', 'persuasive presentation', 'five slide presentation', 'product pitch deck', 'how to make bread infographic', 'présentation entreprise', 'educational infographic', 'Moderne Präsentation', 'Infografik teilen', 'presentación elegante', 'design thinking presentation', 'why we sleep presentation', 'presentation for tomorrow', 'presentation for investors', 'could you give me a presentation', 'can I import a powerpoint', 'kann ich PowerPoint importieren'],
+}
+
+test('a sentence that only asks for a presentation or an infographic, or about one, never becomes its topic', () => {
+  for (const [group, all] of Object.entries(NOT_ABOUT)) for (const said of all) {
+    const { asks, goes } = typed(said)
+    if (!asks) assert.equal(goes, said, `${group}: ${said}`)
+    if (group === 'question' || group === 'order') assert.equal(asks, null, `${group}: ${said}`)
+    if (group === 'style') assert.ok(asks, `${group}: ${said}`)
+  }
+})
+
+test('a number, a name and a word that also asks stay with what it is about', () => {
+  for (const [said, goes] of [['World War 2 infographic', 'Make an infographic about World War 2'], ['dark matter infographic', 'Make a dark matter infographic'], ['New York presentation', 'Make a presentation about New York'], ['make me a New York presentation', 'Make a presentation about New York'], ['water cycle infographic', 'Make an infographic about water cycle'], ['recycling infographic', 'Make an infographic about recycling'], ['climate change infographic', 'Make an infographic about climate change'], ['climate change presentation', 'Make a presentation about climate change'], ['5 slide bees presentation', 'Make a presentation about 5 slide bees presentation']]) assert.deepEqual([typed(said).asks, typed(said).goes], [null, goes], said)
+})
+
+test('a course with only its manner said is asked what people should learn', () => {
+  for (const said of ['short course', 'small course', 'professional course', 'modern course', 'make a short course', 'make me a professional course', 'I need a short course', 'short online course', 'beginner course', 'curso corto']) assert.ok(typed(said).asks, said)
+  for (const said of ['first aid course', 'a course about bees', 'short course on sourdough', 'a course about how to edit', 'un curso sobre cómo editar']) assert.equal(typed(said).asks, null, said)
 })

@@ -5,7 +5,7 @@ import { goalMessage, infographicAsk, makeRequest, namedTopic } from '../start-g
 import { plainDesign } from '../design/request.mjs'
 import { startAsk } from '../design/say.mjs'
 import { readMake } from './read.mjs'
-import { ordersOther, spelledOut, topicFirst } from './topic-first.mjs'
+import { isNamed, ordersOther, spelledOut, topicFirst } from './topic-first.mjs'
 
 // a kind whose own name reads as something else in a sentence, by the name designs are asked for (design/request.mjs)
 const ASKED_AS = { post: 'social post', card: 'greeting card', story: 'Instagram story', logo: 'logo', shirt: 't-shirt design', 'photo-page': 'photo book page', size: 'design' }
@@ -17,14 +17,18 @@ export function makeMessage(row, text) {
   const typed = String(text ?? '').trim(), words = row?.opens === 'topic' ? spelledOut(typed) : typed
   if (!row || !words) return words
   // ("open my presentation", "delete flyer": something else than making one, for the agent to read as it stands)
-  if (ordersOther(typed, [row.label, ...row.words])) return typed
+  if (ordersOther(words, row.id, [row.label, ...row.words])) return typed
   const first = topicFirst(words, row.id)
   // (how it should be stays with it: "vertical coffee infographic")
-  if (first) return first.whole ? (row.id === 'infographic' ? `Make ${a(first.whole)}` : goalMessage(row.id, first.whole)) : goalMessage(row.id, first.topic)
+  if (first) return first.whole ? (row.id === 'infographic' ? `Make ${/^[aeiou]/i.test(first.whole) ? 'an' : 'a'} ${first.whole}` : goalMessage(row.id, first.whole)) : goalMessage(row.id, first.topic)
   // The page reads "back to school night flyer, September 9" as a flyer; the conversation it is sent to reads fewer sentences.
   // So the words go as they were typed only where it reads the same thing in them, and with the kind's name before them otherwise.
   // A presentation goes as it was typed where the conversation makes one of it. Else its topic does: "a talk about our retro" is about the retro.
-  if (row.id === 'presentation') return makeRequest(words, { empty: true }) ? words : goalMessage(row.id, words.replace(A_TALK, ''))
+  if (row.id === 'presentation') {
+    if (makeRequest(words, { empty: true })) return words
+    // (a sentence that names one and is not understood is never what it is about: the agent reads it as it stands)
+    return isNamed(words, row.id) && !A_TALK.test(words) ? typed : goalMessage(row.id, words.replace(A_TALK, ''))
+  }
   // (a course or an infographic in another language: what it is about, where the conversation reads its name only in English)
   const named = row.opens === 'topic' ? namedTopic(words.replace(/\s+/g, ' '), row.id) : null
   if (named) return row.id === 'infographic' && infographicAsk(words) ? words : goalMessage(row.id, named.brief)
