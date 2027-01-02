@@ -10,31 +10,8 @@
 // Its boards (components.mjs) go the same way: add_component (one operation, the slate's revision)
 // and workshop_edits (one operation, the board's own revision), each its own save.
 // Pure apart from the injected registry and reads, so the pipeline test runs it on a fake registry.
-import { boardBoxes, slateBoards } from '/imports/api/common/slate-boards.mjs'
-import { boardRoom } from '/server/board-room.mjs'
-import { boardChromeBox, workshopLayout } from 'slateboxjs/workshops/model'
-import { BOARD_LIMITS } from '../../live/components.mjs'
-
-// A board grows downward as cards land in its lanes (a row a card): the room the agent keeps clear reaches as far
-// down as a lane holding the most cards a board takes, so a note placed under a board is not covered once it fills.
-const FULL_LANE = workshopLayout.top + (BOARD_LIMITS.cards + 1) * workshopLayout.row
-
-/**
- * The room each board keeps on `slate` (boardBoxes + boardRoom): its lanes, their headers, its title row above
- * them (the board's chrome, drawn above its place), and down to a full lane's depth.
- */
-export function boardRooms(slate) {
-  try {
-    const models = new Map(slateBoards(slate).map((board) => [board.id, board.model.workshop]))
-    return boardBoxes(slate, boardRoom).map((box) => {
-      let above = 0
-      try { above = Math.max(0, -boardChromeBox(models.get(box.id), { width: box.width, height: box.height }, { room: box.width }).y) } catch { /* no title row read */ }
-      return { ...box, y: box.y - above, height: above + Math.max(box.height, FULL_LANE) }
-    })
-  } catch {
-    return [] // a slate whose boards cannot be read: only its notes are in the way
-  }
-}
+import { slateBoards } from '/imports/api/common/slate-boards.mjs'
+import { boardRooms } from '../board-rooms.mjs'
 
 /** A board as reconcileBoard reads it: its id, revision, title, lanes, cards and rules. */
 export function boardView(board) {
