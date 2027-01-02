@@ -35,5 +35,5 @@ window.page = {
   open: (panel = 'outline') => { store.set(whichSlatePanelIsExpanded, panel); store.set(isSlateDrawerOpen, true) },
   isOpen: () => store.get(isSlateDrawerOpen),
 }
-createRoot(document.getElementById('link')).render(<Provider store={store}><ThemeProvider theme={theme}><OutlineLink /></ThemeProvider></Provider>)
+createRoot(document.getElementById('link')).render(<Provider store={store}><ThemeProvider theme={theme}><OutlineLink slate={engine} /></ThemeProvider></Provider>)
 createRoot(document.getElementById('side')).render(<Provider store={store}><ThemeProvider theme={theme}><SlateDrawer slate={engine} updateSlate={() => {}} /></ThemeProvider></Provider>)

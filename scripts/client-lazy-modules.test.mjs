@@ -310,7 +310,7 @@ test("the enterprise chunk reaches no engine, canvas or Mermaid: its slate pictu
 test("the canvas's chunk leaves Export and the presentation composer until they are opened", () => {
   const canvas = reachable(join(app, "imports/ui/pages/Canvas.jsx"));
   assert.ok(canvas.specs.has("slateboxjs"), "the canvas draws with the engine");
-  for (const heavy of ["imports/ui/components/slate/SlateExport.jsx", "imports/ui/components/slate/SlateOutline.jsx", "imports/api/common/slate-reading.mjs", "slate/slatePdf", "export-pptx", "presentations/presentationCompose", "presentations/presentationBake", "imports/ui/components/slate/SlateStyle.jsx"]) {
+  for (const heavy of ["imports/ui/components/slate/SlateExport.jsx", "imports/ui/components/slate/SlateOutline.jsx", "imports/api/common/slate-reading.mjs", "imports/ui/common/noteLeads.mjs", "slate/slatePdf", "export-pptx", "presentations/presentationCompose", "presentations/presentationBake", "imports/ui/components/slate/SlateStyle.jsx"]) {
     const found = [...canvas.files].find((path) => path.includes(heavy));
     assert.ok(!found, `the canvas's chunk reaches ${heavy} (${found})`);
   }

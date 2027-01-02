@@ -3143,7 +3143,7 @@ export default function Canvas() {
         <div ref={canvasArea} data-creative-revision={workshopSlate && lead.ready ? lead.revision : undefined}
           style={{ position: 'relative', flex: '1 1 0', minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
           <div ref={canvasBody} style={{ position: 'relative', flex: '1 1 0', minWidth: 0, minHeight: 0, display: 'flex' }}>
-            <Beside again={id}>{boardLoaded && !overlayKind && !asEmbed && <OutlineLink />}</Beside>
+            <Beside again={id}>{boardLoaded && !overlayKind && !asEmbed && <OutlineLink slate={slate.current} />}</Beside>
             <div id={containerId} ref={canvasRef} style={{ position: 'relative', flex: '1 1 0', minWidth: 0, minHeight: 0, overflow: 'hidden',
               ...(overlayKind && { visibility: 'hidden', pointerEvents: 'none' }) }} />
             {/* An empty slate's welcome, in the middle of the canvas, until its first note or board. Not on a slate that

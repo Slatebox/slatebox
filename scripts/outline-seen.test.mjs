@@ -108,3 +108,57 @@ test('a note no line goes to, hidden before its board is drawn: whoever shows th
   assert.ok(asked.during.latest >= 1 && asked.during.latest <= 4, `${asked.during.latest} times`)
   assert.equal(asked.after, 2) // (once it was quiet, and for the hidden note)
 })
+
+/** The same stages with the sentence on the canvas: what every note says of itself, after each (and right after, where nothing may linger). */
+const said = async () => {
+  const [{ Slate }, { attachWorkshop }, , { waitingOn }, { boardDrawn, hideInFiles, unseenAgain, unseenUntilDrawn }, { sayLeads }] = await Promise.all([import('slateboxjs'), import('slateboxjs/workshops/model'), import('slateboxjs/workshops/behaviour'),
+    import('/app/imports/api/common/waiting-notes.mjs'), import('/app/imports/ui/common/hiddenNotes.mjs'), import('/app/imports/ui/common/noteLeads.mjs')])
+  const note = (id, text, y, to) => ({ options: { id, text, xPos: 0, yPos: y, width: 200, height: 80 }, relationships: { associations: to ? [{ id: `l-${id}`, parentId: id, childId: to, label: 'Zebra', showChildArrow: true }] : [] } })
+  const slate = new Slate(document.getElementById('slate'), {}), wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms) })
+  await slate.loadJSON(JSON.stringify({ options: {}, nodes: [note('intro', 'Your turn', 0, 'answer'), note('answer', 'Forty-two', 200, 'next'), note('next', 'Go on', 400)] }))
+  const board = (laneId) => ({ version: 1, title: 'Guess', lanes: ['tray', 'yes', 'no'].map((id) => ({ id, label: id })), cards: [{ id: 'chip', label: 'Chip', laneId }],
+    quiz: { mode: 'practice', tray: 'tray', questions: [{ qid: 'q', prompt: 'Well?', lanes: ['yes', 'no'], cards: ['chip'] }] },
+    behaviour: { version: 1, rev: 1, rules: [{ id: 'r', kind: 'reveal', on: true, severity: 'warn', set: { by: 'p', at: '2026-12-01T00:00:00.000Z', via: 'canvas' }, after: 'answer', notes: ['answer'] }] } })
+  const says = () => Object.fromEntries([...slate.canvas.node.querySelectorAll('[aria-description]')].map((one) => [one.getAttribute('data-node-id'), one.getAttribute('aria-description')]))
+  const settled = async (shown) => { for (let i = 0; i < 200 && Number(slate.nodes.one('answer').svgGroup.node.getAttribute('opacity') ?? 1) !== shown; i += 1) await wait(50) }
+  const stop = sayLeads(slate), out = { free: says() }
+  slate.nodes.one('next').options.text = 'Go further'
+  slate.nodes.one('next').position(0, 420)
+  await wait(700)
+  out.changed = says()
+  unseenUntilDrawn([{ id: 'main', notes: ['answer'] }], slate)
+  await wait(0)
+  out.before = says()
+  const live = attachWorkshop(slate, board('tray'), { origin: { x: 400, y: 0 }, readOnly: true })
+  hideInFiles(slate, 'main', () => waitingOn(board('tray')))
+  await boardDrawn('main', slate, live)
+  await wait(0)
+  out.waiting = says()
+  await wait(700)
+  out.later = says()
+  live.update(board('yes'))
+  await settled(1)
+  await wait(700)
+  out.one = says()
+  // hidden again: not a moment in which it is still named
+  let lingers = 0
+  const hides = new MutationObserver(() => { const away = slate.nodes.one('answer').svgGroup.node.hasAttribute('data-workshop-reveal'); if (away) queueMicrotask(() => { if (JSON.stringify(says()).includes('Forty-two')) lingers += 1 }) })
+  hides.observe(slate.canvas.node, { subtree: true, attributes: true, attributeFilter: ['data-workshop-reveal'] })
+  live.update(board('tray'))
+  await settled(0)
+  await wait(0)
+  out.again = says()
+  out.lingers = lingers
+  unseenAgain('main', slate)
+  live.destroy()
+  await wait(700)
+  out.ended = says()
+  out.file = slate.svg({}).includes('aria-description')
+  stop()
+  out.stopped = says()
+  return out
+}
+test('a note on the canvas says what it leads to, and never names one that a board hides', { timeout: 60000 }, async (t) => {
+  const all = { intro: 'leads to Forty-two (Zebra)', answer: 'leads to Go further (Zebra)' }
+  assert.deepEqual(await (await page(t)).evaluate(said), { free: { ...all, answer: 'leads to Go on (Zebra)' }, changed: all, before: {}, waiting: {}, later: {}, one: all, again: {}, lingers: 0, ended: {}, file: false, stopped: {} })
+})

@@ -243,3 +243,15 @@ test('on a phone: under the canvas, big enough to press, nothing wider than the 
     await page.context().close()
   }
 })
+
+test('the note on the canvas says the same sentence, once the page is idle, and keeps up with the slate', async ({ browser }) => {
+  const page = await open(browser), cdp = await page.context().newCDPSession(page)
+  const heard = async () => { const { nodes } = await cdp.send('Accessibility.getFullAXTree'); return Object.fromEntries(nodes.filter(({ ignored, role, name }) => !ignored && role?.value === 'button' && name?.value !== 'Open the outline' && name?.value).map(({ name, description }) => [name.value, description?.value ?? ''])) }
+  await expect.poll(async () => (await heard())['Under the limit?']).toBe('leads to Approve (yes) and Ask the manager (no)')
+  expect((await heard()).Archive).toBe('')
+  await page.evaluate(() => { const { engine } = window.page; engine.removeNode('ask') })
+  await expect.poll(async () => (await heard())['Under the limit?']).toBe('leads to Approve (yes)')
+  await show(page)
+  expect((await lines(page))[1]).toBe('Under the limit?, leads to Approve (yes)')
+  expect(page.broken).toEqual([])
+})
