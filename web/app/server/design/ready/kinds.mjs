@@ -7,7 +7,7 @@
 //   plainAsk(text, { open })      readyAsk where the words plainly ask to have it made; what only sounds like a design is the agent's to read
 //   kindFor(design)               the kind of a design ({ id, label, words, known }), its label and its words together, or null
 //   familyOf(kind)                { family, own }: the layouts that hold it; own: false when it is made as its nearest relative
-import { plain } from '../../../imports/api/common/design/lang.mjs'
+import { OURS, plain } from '../../../imports/api/common/design/lang.mjs'
 import { inUse } from './in-use.mjs'
 import { LIST, TWO_WAYS } from './kinds-list.mjs'
 import { FAMILIES } from './lib/families.mjs'
@@ -160,10 +160,28 @@ const WORSHIP = /\b(?:order of (?:worship|service)|(?:church|worship|mass|sunday
 // (what goes on in a week, by the names people give it, and when a place is open in it; a season of games, a bus or a payment plan is none)
 const WEEKLY = /\b(?:(?:(?:opening|open|business|office|store|shop|library|pool|gym) (?:hours|times)|what(?:'s| is) (?:on|happening))\b[^.;\n]*\b(?:this|next|each|every|the) week\b|(?:practice|training|rehearsal|class(?:es)?|lessons?|courses?|camp|work|shift|staff|cleaning|swim(?:ming)?|workout|fitness|gym|yoga|dance|studio|therapy|volunteer|week(?:ly)?) (?:schedules?|timetables?|times|rota|roster)|(?<!\b(?:bus|train|ferry|shuttle|flight|payments?|billing|delivery|shipping|garbage|trash|meals?|diet|tv|release|posting|content|marathon) )(?:schedule|timetable|times|plan) (?:for|of) (?:(?:our|the|my|a|each|every) )?(?:\w+ ){0,3}week|(?:horarios?|planes?|plan) (?:de |del |da |do )?(?:los |las |la )?(?:entrenamientos?|ensayos?|turnos?|treinos?|ensaios?|semana)|(?:horaires?|planning) (?:des |de la |de )?(?:entrainements?|repetitions?|cours|semaine)|(?:trainings|wochen|proben|kurs|dienst|putz|stunden)plan)\b/
 /** design: { label, words, known? } as designContext has it. Their words first, then the agent's label read with them. */
+// in which languages a kind has each name
+const TONGUES_OF = new Map()
+for (const kind of KINDS) for (const [lang, names] of Object.entries(kind.words)) for (const name of new Set(names.flatMap((name) => [name.toLowerCase().normalize('NFC'), plain(name)]))) TONGUES_OF.set(name, new Set([...(TONGUES_OF.get(name) ?? []), lang]))
+// ("póster" and "pôster" are told from "poster" by nothing but their accent)
+const ACCENTED = [...TONGUES_OF.keys()].filter((name) => name !== plain(name))
+/** The one language the kind they name has that name in: "Hochzeitseinladung" → "de". Null for "flyer", which is a word of several. */
+export function nameTongue(words) {
+  const said = String(words ?? '').replace(OURS, ''), found = firstNamed(said), name = found && found.words.slice(found.at, found.end).trim()
+  const typed = said.toLowerCase().normalize('NFC'), its = found && typed !== plain(typed) ? ACCENTED.find((one) => typed.includes(one) && plain(one) === name) : null
+  const langs = found && (TONGUES_OF.get(its) ?? TONGUES_OF.get(name) ?? TONGUES_OF.get(name.replace(/(?:es|s|n)$/, '')))
+  return langs?.size === 1 ? [...langs][0] : null
+}
+// "Make an invitation: convite de aniversário": the page puts the button's name before theirs (make/message.mjs), and theirs is the exact one
+function theirName(words) {
+  const whole = firstNamed(words), rest = String(words ?? '').replace(OURS, ''), its = rest === words ? null : firstNamed(rest)
+  return its && whole && familyOf(its.id)?.family === familyOf(whole.id)?.family ? its : whole
+}
+
 export function kindFor(design) {
   if (design?.kindId && BY_ID.has(design.kindId)) return kindById(design.kindId)
   const said = plain(`${design?.words ?? ''}\n${design?.known ?? ''}`), label = String(design?.label ?? '').toLowerCase()
-  const found = firstNamed(design?.words)?.id ?? null, read = exact(BY_LABEL[label], said)
+  const found = theirName(design?.words)?.id ?? null, read = exact(BY_LABEL[label], said)
   // the name in their words, when it is of the same family as the label or no label says anything
   const own = found && !kindById(found).elsewhere ? found : null
   // (a kind that is off is read as if it had no pages of ours: label and words are weighed as they were before there were any, so "gift

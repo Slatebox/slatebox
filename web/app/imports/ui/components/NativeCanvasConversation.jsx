@@ -185,7 +185,7 @@ const WARNINGS={
 const goesToBoard = d => Boolean(d && (d.mode==='play' || d.canvas?.workshop))
 
 export default function NativeCanvasConversation({shareId,board,onClose,onKeep,onKeeping=null,onCanvasKey=null,onPreview,onStay=null,readNodes,readSelection=null,readFrame=null,about=null,selection:frame=null,slateNow=null,library=null,canvasBar=null,away=false,onOpen=null,arrived=null,canEdit=false,isOwner=false,mayEdit=false}) {
-  const {useDesignTalk,useMakeTurn,settledDesign,firstAsk,followRun,paneMessage,paneNext,DOOR}=held.ask ?? NO_ASK
+  const {useDesignTalk,useMakeTurn,settledDesign,firstAsk,followRun,paneNext,DOOR}=held.ask ?? NO_ASK
   // The library view, when it is open in place of the conversation (Back returns to the chat).
   const [view,setView]=useState(null)
   const [text,setText]=useAskDraft(shareId), [draft,setDraft]=useState(null), [error,setError]=useState('')

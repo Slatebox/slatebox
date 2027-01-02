@@ -122,7 +122,7 @@ const S = {
 /** A stand-in: { text, sample: true, asks } — asks: what the reply calls it (null when another stand-in beside it says it). */
 export function sample(name, lang, { group = null, asks = undefined } = {}) {
   const [text, says] = S[name]
-  if (name === 'host') { const row = GROUPS.find(([id]) => id === group)?.[2] ?? ANYBODY, own = pick(row, lang); return { text: own, sample: true, asks: own[0].toLowerCase() + own.slice(1) } }
+  if (name === 'host') { const row = GROUPS.find(([id]) => id === group)?.[2] ?? ANYBODY, own = pick(row, lang); return { text: own, sample: true, asks: (own[0].toLowerCase() + own.slice(1)).replace(/^name (?=eure)/, 'den Namen ').replace(/^dein Name/, 'deinen Namen') } }
   return { text: pick(text, lang), sample: true, asks: asks !== undefined ? asks : says && pick(says, lang) }
 }
 /**

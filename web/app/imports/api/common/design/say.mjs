@@ -61,7 +61,7 @@ const SURE = [
   ['newsletter', '(?:[\\p{L}-]+ )?news ?letters?|bolet[ií]n(?: informativo)?|boletim(?: informativo)?|rundbrief|gemeindebrief'],
   // ("resume" by itself is what a person says to go on)
   ['resume', '(?:(?:job|acting|nursing|teaching|first) )?(?:(?<=(?:an?|my|our|new|page|make|create|design|draw|write|build|me|us|need|want|like|simple|modern|job|acting|nursing|teaching|first) )resumes?|cvs?|curriculum vitae)'], ['menu', '(?:(?:dinner|lunch|brunch|drinks?|cocktail|wine|dessert|coffee|bar|cafe|restaurant|wedding|tasting|food truck|kids) )?menu(?: board)?'], ['business-card', 'business cards?'], ['postcard', 'postcards?'],
-  ['certificate', '(?:[\\p{L}-]+ )?certificates?'], ['logo', 'logo(?: mark)?s?'], ['gift-card', 'gift (?:certificate|card|voucher)s?'], ['door-hanger', 'door hangers?'], ['bookmark', 'bookmarks?'],
+  ['certificate', '(?:(?!gift )[\\p{L}-]+ )?certificates?'], ['logo', 'logo(?: mark)?s?'], ['gift-card', 'gift (?:certificate|card|voucher)s?'], ['door-hanger', 'door hangers?'], ['bookmark', 'bookmarks?'],
   ['sticker', '(?:[\\p{L}-]+ )?stickers?'], ['place-card', 'place cards?'], ['badge', 'name (?:badge|tag)s?'], ['label', '(?:jar|bottle|product|candle|honey|jam|wine|gift) (?:label|tag)s?'],
   ['sign', '(?:yard|shop|door|store|welcome|parking|sale|open house|garage sale|lost (?:cat|dog)) signs?'], ['ticket', '(?:concert|raffle|event|show|theater|theatre|drink|movie|party) tickets?'],
   ['card', '(?:birthday|thank[ -]you|christmas|holiday|anniversary|get[ -]well|greeting|valentine\'?s?|mother\'?s day|father\'?s day|sympathy|congratulations|new baby|wedding|recipe) cards?'],

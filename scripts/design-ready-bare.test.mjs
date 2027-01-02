@@ -7,6 +7,7 @@ import test from 'node:test'
 import { loadContent } from 'slateboxjs/design'
 import { designContext } from '../web/app/server/exec/design-draft.mjs'
 import { designConfig } from '../web/app/server/design/config.mjs'
+import { kindFor, plainAsk } from '../web/app/server/design/ready/kinds.mjs'
 import { bareIn } from '../web/app/server/design/ready/bare.mjs'
 import { makeReady, servedBy } from '../web/app/server/design/ready/make.mjs'
 import { doorAsk, startAsk } from '../web/app/imports/api/common/design/say.mjs'
@@ -32,7 +33,7 @@ test('a bare name is a finished page with no agent asked, and the reply names wh
     ['birthday invitation', 'birthday-invitation', /Birthday party/i, /the name, the day, the time and the place/], ['make me a flyer', 'event-flyer', /The name of your event/i, /what it is for, the day, the time, the place and your address and phone/],
     ['business card', 'business-card', /Your name/, /your name, what you do/], ['certificate', 'certificate', /Certificate/, /the name, what it is for/], ['newsletter', 'newsletter', /Your main story/, /the main story/], ['menu', 'menu', /Name of the dish/, /the dishes, the prices/],
     ['social post', 'social-post', /Your news in a few words/, /what it is about/], ['wedding invitation', 'wedding-invitation', /getting married/i, /the day/], ['can you make me an invitation please', 'party-invitation', /You’re invited/i, /the day/],
-    ['Einladung zum Geburtstag', 'birthday-invitation', /Geburtstagsfeier/i, /den Tag/], ['Plakat', 'poster', /Name eurer Veranstaltung/i, /den Tag/], ['cartaz', 'poster', /O nome do seu evento/i, /o dia/], ['carte de visite', 'business-card', /Votre nom/, /votre nom, votre métier/], ['invitación', 'party-invitation', /Te invitamos/i, /el día/],
+    ['Einladung zum Geburtstag', 'birthday-invitation', /Geburtstagsfeier/i, /den Tag/], ['Speisekarte', 'menu', /Name des Gerichts/, /den Namen eures Geschäfts, die Gerichte/], ['Plakat', 'poster', /Name eurer Veranstaltung/i, /den Tag/], ['cartaz', 'poster', /O nome do seu evento/i, /o dia/], ['carte de visite', 'business-card', /Votre nom/, /votre nom, votre métier/], ['invitación', 'party-invitation', /Te invitamos/i, /el día/],
   ]) {
     const { state, calls, words, say, ...one } = await made(said)
     assert.deepEqual([state, calls, one.kind], ['made', 0, kind], said)
@@ -43,6 +44,21 @@ test('a bare name is a finished page with no agent asked, and the reply names wh
     assert.doesNotMatch(say, /could not write|konnte gerade|n’a pas pu|wording is mine|1 more|1 mais/i, said)
   }
   for (const [said, has] of [['thank you card', /Thank you/i], ['birthday card', /Happy birthday/i], ['save the date', /Save the date/i]]) { const { state, calls, words } = await made(said); assert.deepEqual([state, calls], ['made', 0], said); assert.match(words[0], has) }
+})
+
+test('a name that is of one language is answered in it, and the exact name counts behind the button\'s own', () => {
+  const lang = (said) => { const ask = plainAsk(said, { open: true }); return servedBy(designContext(ask, said, { nodes: [] }, NOW), { least: 1 })?.lang }
+  for (const [want, names] of Object.entries({ de: ['Hochzeitseinladung', 'Geburtstagseinladung', 'Weihnachtskarte', 'Preisliste', 'Getränkekarte', 'Aushang'], es: ['póster', 'tarjeta de agradecimiento', 'carta de bebidas', 'boletín', 'volante'], pt: ['pôster', 'lista de preços', 'folheto', 'cartão de agradecimento'], fr: ['diplôme', 'liste des prix', 'carte de remerciement', 'prospectus'], en: ['flyer', 'menu', 'newsletter', 'diploma', 'leaflet', 'price list', 'Flyer'] }))
+    for (const name of names) assert.equal(lang(name), want, name)
+  // (a word of theirs beside it still decides)
+  assert.equal(lang('a prospectus for our school with the dates'), 'en')
+  for (const [said, kind] of [['convite de aniversário', 'birthday-invitation'], ['price list', 'price-list'], ['Hochzeitseinladung', 'wedding-invitation'], ['thank you card', 'thank-you-card'], ['drinks menu', 'drinks-menu'], ['flyer for our menu tasting', 'event-flyer']]) {
+    const message = makeMessage(makeOf(readMake(said).kinds[0]) ?? makeOf('invitation'), said)
+    assert.equal(kindFor(designContext(plainDesign(message) ?? startAsk(message) ?? doorAsk(message), message, { nodes: [] }, NOW)).id, kind, message)
+  }
+  // (an hour of something, or money: no award)
+  for (const said of ['gift certificate', 'a gift certificate', 'gift certificate for my salon, $50', 'lovely gift certificate']) { const message = makeMessage(makeOf('certificate'), said), design = plainDesign(message) ?? startAsk(message); assert.equal(design?.id, 'gift-card', message) }
+  assert.doesNotMatch(makeMessage(makeOf('certificate'), 'certificate of appreciation for our gift shop team'), /gift certificate/)
 })
 
 test('whatever says anything more is read by the agent as before', () => {

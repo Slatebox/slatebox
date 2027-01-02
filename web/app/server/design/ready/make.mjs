@@ -19,7 +19,7 @@ import { keepThing, THINGS } from '../things/index.mjs'
 import { drawThing } from '../thing-drawn.mjs'
 import { strangers, tokensOf } from '../words.mjs'
 import { datesAsked, designNamed } from '../../../imports/api/common/design/request.mjs'
-import { LANG_WORDS, langOf, spokenTo } from '../../../imports/api/common/design/lang.mjs'
+import { LANG_WORDS, OURS, langOf, spokenTo } from '../../../imports/api/common/design/lang.mjs'
 import { resumeOf } from '../../../imports/api/common/make/resume.mjs'
 import { TEMPLATES } from './index.mjs'
 import { bothWays, saysMore, takenApart, withoutIts } from './another.mjs'
@@ -33,7 +33,7 @@ import { checkContent, heldOff, offBills, isForUs, leftOut, mended, placedIn, pr
 import { inUse } from './in-use.mjs'
 import { readable } from './length.mjs'
 import { billsOf, withoutBills } from './bills.mjs'
-import { familyOf, isSign, kindById, kindFor, plain } from './kinds.mjs'
+import { familyOf, isSign, kindById, kindFor, nameTongue, plain } from './kinds.mjs'
 import { eachItsHour } from './each-hour.mjs'
 import { anotherOf, isReplaced, mayBeTakenBack, ruledOff, standing, standsNow } from './taken-back.mjs'
 import { isSought, photoOf, photoSaysIt, placeSays, withPlace } from './photo.mjs'
@@ -81,6 +81,7 @@ const KINDLY = "(?:brazilian|european|mexican|latin american|american|british|ca
 const ASKED_IN = Object.fromEntries(LANGS.map((lang) => { const names = Object.values(CALLED).map((of) => of[lang]).filter(Boolean).join('|'); return [lang, new RegExp(`(?<!\\p{L})(?:in|into|to|be|(?:make|write|do|keep|want|need) (?:it|this|them|all)|en|al|em|no|para(?: o| el)?|auf|ins)(?: \\p{L}+ and)?(?: ${KINDLY})* (?:${names})(?!\\p{L})(?! (?:class|lesson|course|teacher|tutor|club|food|restaurant)\\p{L}*)|(?<!\\p{L})(?:${names})(?: language)?,? (?:version|text|wording|translation|flyer|poster|invitation|invite|notice|newsletter|sign|leaflet|please|pls|por favor|bitte)(?!\\p{L})`, 'iu')] }))
 export { langOf }
 /** Whether their words are English for sure: only then a word like "sept" or "cent" on the page is no number. */
+const englishIn = (text) => { const list = new Set(LANG_WORDS.en.split(' ')); return plain(String(text ?? '').replace(OURS, '')).match(/\p{L}+/gu)?.some((word) => list.has(word)) ?? false }
 const surelyEnglish = (text) => { const all = plain(text).match(/\p{L}+/gu) ?? [], list = new Set(LANG_WORDS.en.split(' ')); return langOf(text) === 'en' && all.filter((word) => list.has(word)).length > 1 }
 // ("a yard sale flyer, en español please": sure English with the other language's own name for itself)
 const OF_ITSELF = { es: /(?<!\p{L})en espa[ñn]ol(?!\p{L})/iu, pt: /(?<!\p{L})em portugu[eê]s(?!\p{L})/iu, fr: /(?<!\p{L})en fran[cç]ais(?!\p{L})/iu, de: /(?<!\p{L})auf deutsch(?!\p{L})/iu }
@@ -127,7 +128,9 @@ export function servedBy(given, { templates = TEMPLATES, least = LEAST, turn = 0
   if (![given?.words, given?.turns?.join('\n')].every((text) => readable(text))) return null
   if (!design || (design.pages && !design.pieces) || design.noPictures || FREELY.test(plain(design.words))) return null
   // (Italian reads as Spanish by its small words: its pages go the way of every language we have no words in, never as a neighbor's)
-  const theirs = `${design.words}\n${(design.turns ?? []).join('\n')}`, lang = langOf(theirs) && spokenTo(theirs)
+  const theirs = `${design.words}\n${(design.turns ?? []).join('\n')}`, spoken = langOf(theirs) && spokenTo(theirs)
+  // ("Hochzeitseinladung" has no small word to tell by: the name says it, where nothing they wrote is surely English)
+  const lang = spoken === 'en' && ![design.words, ...(design.turns ?? [])].some(englishIn) ? nameTongue(design.words) ?? spoken : spoken
   if (!lang) return null
   const kind = kindFor(design), held = kind && inUse(kind) && familyOf(kind)
   if (!held) return null

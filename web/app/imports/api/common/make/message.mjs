@@ -25,6 +25,8 @@ export function makeMessage(row, text) {
   if (readMake(words).kinds.includes(row.id) && (row.opens !== 'design' || (plainDesign(words) ?? startAsk(words))?.id === (row.id === 'size' ? null : row.id))) return words
   if (row.opens === 'topic') return goalMessage(row.id, words)
   if (row.opens !== 'design') return words
+  // (a gift certificate is money or an hour of something, and no award: by its own name)
+  if (row.id === 'certificate' && /\bgift certificates?\b/i.test(words)) return /^(?:an? |my |our )?gift certificates?$/i.test(words) ? 'Make a gift certificate' : startAsk(words) ? words : `Make a gift certificate: ${words}`
   // ("ticket" says no more than its name; "Urkunde" says the language too)
   return words.toLowerCase() === row.label.toLowerCase() ? bareMessage(row) : `${bareMessage(row)}: ${words}`
 }
