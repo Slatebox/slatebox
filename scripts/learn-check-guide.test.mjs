@@ -29,6 +29,7 @@ import { createSlateSaveCore } from '../web/app/server/slate-save-core.mjs'
 import { createAppRegistry } from '../web/app/server/actions/index.mjs'
 import learnCheckActions from '../web/app/server/actions/learn-check.mjs'
 import { componentForm, formFor, laneOrder, poolProblems } from '../web/app/server/learn/check-guide.mjs'
+import { slateBoards } from '../web/app/imports/api/common/slate-boards.mjs'
 import { libraryCollection } from './library-test-stores.mjs'
 import { lookBack as lookBackAt } from './learn-look-back.mjs'
 import { world as certWorld } from './learn-test-world.mjs'
@@ -347,6 +348,32 @@ test('the older whole-check road does not pass a check on some of its questions'
   assert.ok(placements.length < w.group().length, 'that board holds only some of the questions')
   assert.equal((await refusal(w.svc.respond(hal, { itemId: ITEM, stepId: step.id, answer: { placements } })))?.code, 'answer_each_question')
   assert.equal((await card(w, hal)).state, 'ready')
+})
+
+test('an agent that answers a check as a whole hears how to go on, finds each question on the course slate, and answers them one by one', async () => {
+  const w = await world()
+  const hal = person('hal'), bot = agent('hal'), found = answersOf(w)
+  await start(w, hal)
+  const step = w.version.content.script.steps.find((s) => s.kind === 'eraCheck' && s.pathStepId === CHECK)
+  const ids = w.group().map((c) => c.id)
+  const whole = (who) => refusal(w.svc.respond(who, { itemId: ITEM, stepId: step.id, answer: { placements: [] } }))
+  const told = await whole(bot)
+  assert.deepEqual([told.status, told.code, told.details], [409, 'answer_each_question', { componentIds: ids }])
+  assert.ok(told.message.includes(ids.join(', ')) && /learn\.respond once for each/.test(told.message), told.message)
+  assert.match(told.message, /Ask your person first: an attempt counts as one of theirs, and yours earns no certificate\.$/)
+  assert.equal((await whole(hal)).message, 'This check is answered one question at a time, on the course slate. Open the course to take it.')
+  // the slates learn.course names have those boards, each under its componentId, and no answer
+  const { slates } = await w.svc.state(bot, { itemId: ITEM })
+  const named = Object.values(slates.slates).map((s) => w.slates.docs.find((doc) => doc.shareId === s.shareId))
+  const boards = named.flatMap((slate) => slateBoards(slate))
+  for (const id of ids) assert.equal(boards.filter((b) => b.learn?.componentId === id).length, 1, id)
+  const said = JSON.stringify([told.message, told.details, slates, named])
+  // (a board says that the truth is drawn once it is graded: "truth":true, never what it is)
+  assert.deepEqual(found(JSON.parse(said.replaceAll('"truth":true', '"drawn":true'))), [])
+  for (const c of w.group()) for (const key of Object.values(c.keys)) assert.ok(!said.includes(JSON.stringify(key).slice(1, -1)), c.id)
+  let last
+  for (const [i, componentId] of told.details.componentIds.entries()) last = await w.svc.respond(bot, { itemId: ITEM, stepId: step.id, componentId, answer: answerFor(w.group()[i]) })
+  assert.deepEqual([last.group.checkStepId, last.group.answered, last.group.of, last.group.complete, last.group.passed], [step.id, ids.length, ids.length, true, true])
 })
 
 // ---- other questions ----------------------------------------------------------------------------------------------------

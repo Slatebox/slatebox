@@ -1594,22 +1594,27 @@ const published = await slatebox.learn.publishCourse({ projectId: DRIVE })
 const mine = await slatebox.learn.mine({})
 return { rev: path.course.rev, steps: read.course.path.map((s) => s.title), seen: seen.progress.steps.find((s) => s.stepId === "two").seen, version: published.version, mine: mine.courses.map((c) => c.title) }`));
   assert.deepEqual(course, { rev: 2, steps: ["First", "Slate m3"], seen: true, version: 1, mine: ["Probe course"] });
-  // A library course in the guided player (Learn v2): enroll (no copy), open a step, answer the era check (graded on the
-  // server), read the course and the courses being taken, and the owner reads the results (labels, never names).
+  // A library course in the guided player (Learn v2): enroll (no copy), open a step, answer the era check (one question at a
+  // time, graded on the server: as a whole it is refused, and the refusal names each question), read the course and the courses being taken, and the owner reads the results (labels, never names).
   const taken = await ok(`const e = await slatebox.learn.enroll({ itemId: "ai-2010-2026" })
 const first = e.script.steps[0].id
 const step = await slatebox.learn.courseStep({ itemId: "ai-2010-2026", stepId: first })
 const check = e.script.steps.find((s) => s.kind === "eraCheck")
-const answer = await slatebox.learn.respond({ itemId: "ai-2010-2026", stepId: check.id, answer: { placements: [] } })
+let refused = null
+try { await slatebox.learn.respond({ itemId: "ai-2010-2026", stepId: check.id, answer: { placements: [] } }) } catch (error) { refused = { status: error.status, code: error.code, message: error.message, details: error.details } }
+const own = [{ t: "values", at: { alexnet: 2012, alphago: 2016, gans: 2014, deepmind: 2010 } }, { placements: [{ cardId: "q1-answer", laneId: "c1" }] }, { placements: [{ cardId: "q1-1m1crhb", laneId: "c1" }, { cardId: "q1-a8k9lf", laneId: "c2" }, { cardId: "q1-saf13a", laneId: "c3" }] }, { placements: [{ cardId: "q1-answer", laneId: "c1" }] }]
+const answers = []
+for (const [i, componentId] of refused.details.componentIds.entries()) answers.push(await slatebox.learn.respond({ itemId: "ai-2010-2026", stepId: check.id, componentId, answer: own[i] }))
 const course = await slatebox.learn.course({ itemId: "ai-2010-2026" })
 const list = await slatebox.learn.myEnrollments({})
 const results = await slatebox.learn.courseResults({ itemId: "ai-2010-2026" })
 const voted = await slatebox.learn.respond({ itemId: "ai-2010-2026", stepId: "q-start-spectrum", componentId: "q-start-spectrum__board", answer: { t: "values", at: { me: 60 } } })
 const tally = await slatebox.learn.tally({ itemId: "ai-2010-2026", componentId: "q-start-spectrum__board" })
-return { at: course.enrollment.at === first, step: step.stepId === first, graded: answer.kind, list: list.courses.map((c) => c.slug), learners: results.learners, label: results.people[0].label, voted: voted.componentId, tally: [tally.as, tally.total] }`);
+return { at: course.enrollment.at === first, step: step.stepId === first, refused, answered: answers.map((a) => [a.componentId, a.group.answered, a.group.of, a.group.complete]), graded: answers.at(-1).group.checkStepId === check.id && typeof answers.at(-1).group.passed === "boolean", list: list.courses.map((c) => c.slug), learners: results.learners, label: results.people[0].label, voted: voted.componentId, tally: [tally.as, tally.total] }`);
   // Restated (PROD course flip, owner-authorized 2026-12-06): production and self-host now seed the newest AI course, whose
   // start poll is a spectrum (the class's spread: a distribution tally) and whose check is the Transformer check (was Watson).
-  assert.deepEqual(taken, { at: true, step: true, graded: "eraCheck", list: ["ai-2010-2026"], learners: 1, label: "Learner 1", voted: "q-start-spectrum__board", tally: ["distribution", 1] });
+  const questions = [1, 2, 3, 4].map((n) => `c-check-era-1-q${n}__board`);
+  assert.deepEqual(taken, { at: true, step: true, refused: { status: 409, code: "answer_each_question", message: `This check is answered one question at a time. Call learn.respond once for each, with this stepId and the question's own componentId, in this order: ${questions.join(", ")}. What each one asks is on the course slate, on the board with that componentId (learn.course names the slates). Ask your person first: an attempt counts as one of theirs, and yours earns no certificate.`, details: { componentIds: questions } }, answered: questions.map((id, i) => [id, i + 1, 4, i === 3]), graded: true, list: ["ai-2010-2026"], learners: 1, label: "Learner 1", voted: "q-start-spectrum__board", tally: ["distribution", 1] });
   // Coming back (public courses u08), by conversation alone: answer a check board, which makes a quick recall (due in 3
   // days, so none due now); a recall that is not due is refused as such. The finale's rating board answers through
   // u06's one rate (courses.rate), which this probe server does not keep: 501 not_available, as courses.rate above.

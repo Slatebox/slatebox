@@ -1238,7 +1238,14 @@ export function createEnrollments({
         let keys = hidden.keys?.[step.pathStepId]
         // a check that is one board per question is answered on those boards: this older road holds only some of them
         const components = await componentsFor(item, version, hidden)
-        if ([...components.values()].some((c) => isAssessment(c) && c.checkStepId && c.pathStepId === step.pathStepId)) throw fail(409, 'answer_each_question', 'This check is answered one question at a time, on the course slate. Open the course to take it.')
+        const first = [...components.values()].find((c) => isAssessment(c) && c.checkStepId && c.pathStepId === step.pathStepId)
+        if (first) {
+          // (an agent hears how to go on: the boards' ids in the order they are asked. They are on the course slate for everybody who takes it, and no answer is in them)
+          const componentIds = boardsOf(components, first).map((c) => c.id)
+          throw fail(409, 'answer_each_question', via === 'agent'
+            ? `This check is answered one question at a time. Call learn.respond once for each, with this stepId and the question's own componentId, in this order: ${componentIds.join(', ')}. What each one asks is on the course slate, on the board with that componentId (learn.course names the slates). Ask your person first: an attempt counts as one of theirs, and yours earns no certificate.`
+            : 'This check is answered one question at a time, on the course slate. Open the course to take it.', { componentIds })
+        }
         if (board && keys) {
           const standing = await standingOf(item, course, learner, step.pathStepId)
           if (standing.win.locked) throw coolingOff(standing.win)
