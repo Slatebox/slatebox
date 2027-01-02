@@ -300,6 +300,79 @@ test('a page loaded again in this tab saves what the last one could not, and ask
   assert.match(host.querySelector('[role="alert"]').textContent, /“80”/)
 })
 
+// (the next four and the choice were played by a second reader, 2027-01-02)
+test('the server cannot be read when the panel opens first: what an earlier page kept stays in the tab, also after closing', async () => {
+  const name = `slatebox:waits:u1:${server.share}:security`
+  await show('line', LINE)
+  await type('Ports', '22')
+  const kept = sessionStorage.getItem(name)
+  await wait(700)
+  await close()
+  server.change({ lines: { [LINE]: { ports: null } } })
+  sessionStorage.setItem(name, kept)
+  server.down = true
+  await show('line', LINE)
+  assert.match(host.textContent, /No connection\./)
+  await close()
+  assert.equal(sessionStorage.getItem(name), kept)
+  server.down = false
+  await show('line', LINE)
+  await wait(5)
+  assert.equal(line().ports, '22')
+  none(sessionStorage.getItem(name))
+})
+
+test('a choice changed again while its first save is on its way: the last one stays', async () => {
+  let go
+  await show('line', LINE)
+  server.hold = new Promise((resolve) => { go = resolve })
+  await choose('Protocol', 'http')
+  await choose('Protocol', 'grpc')
+  assert.equal(box('Protocol').value, 'grpc', 'shown at once')
+  go()
+  await wait(10)
+  assert.equal(line().protocol, 'grpc')
+  assert.equal(box('Protocol').value, 'grpc')
+})
+
+test('somebody else wrote meanwhile and the line is labeled: what I type during that is asked about, not written over theirs', async () => {
+  let go
+  server.change({ lines: { [LINE]: { protocol: 'http' } } })
+  await show('line', LINE)
+  server.change({ lines: { [LINE]: { notes: 'Theirs' } } })
+  server.hold = new Promise((resolve) => { go = resolve })
+  await press('Show on the line')
+  await wait(5)
+  await type('Notes for a reviewer', 'Mine')
+  go()
+  await wait(700)
+  assert.equal(line().notes, 'Theirs')
+  assert.match(host.querySelector('[role="alert"]').textContent, /“Theirs”/)
+})
+
+test('a save failed and the page goes: the words go over the leave door', async () => {
+  await show('line', LINE)
+  server.down = true
+  await type('Notes for a reviewer', 'Kept')
+  await wait(700)
+  await act(async () => { win.dispatchEvent(new win.Event('pagehide')) })
+  assert.deepEqual(server.posts.map((p) => p.body.input.lines[LINE]), [{ notes: 'Kept' }])
+})
+
+test('words the server writes its own way are still mine: nobody is told of somebody else', async () => {
+  await show('line', LINE)
+  for (const [words, stored] of [['under <500 ms', 'under 500 ms'], ['two  spaces', 'two spaces']]) {
+    server.posts = []
+    await type('Notes for a reviewer', words)
+    await act(async () => { win.dispatchEvent(new win.Event('pagehide')) })
+    const { shareId, ...input } = server.posts[0].body.input
+    server.change(input)
+    await wait(700)
+    assert.equal(line().notes, stored)
+    none(host.querySelector('[role="alert"]'), words)
+  }
+})
+
 // ─── The checks about the whole slate ──────────────────────────────────
 
 test('no trust boundary yet: a person reads it on any part or line, in the words the agent reads', async () => {

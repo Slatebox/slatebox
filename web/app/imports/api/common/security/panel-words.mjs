@@ -6,6 +6,7 @@
 //   stays on the slate, mine stays here, and the person chooses;
 // - a save that fails keeps the words, and says so.
 // Pure: the panel passes in the calls, the clock and the tab's store.
+import { LINE_FIELDS, NOTE_FIELDS, cleanProps } from './model.mjs'
 import { changeFor } from './panel.mjs'
 
 export const SAVE_AFTER_MS = 600
@@ -22,7 +23,8 @@ const merged = (base, mine, theirs) => {
   const [was, now] = [base || [], theirs || []]
   return [...new Set([...mine.filter((key) => now.includes(key) || !was.includes(key)), ...now.filter((key) => mine.includes(key) || !was.includes(key))])]
 }
-const sending = (e) => (e.text ? e.value.trim() : e.value)
+// (a text as the server will store it: what comes back is known as mine)
+const sending = ({ kind, field, value, text }) => (text ? cleanProps({ [field]: value }, kind === 'line' ? LINE_FIELDS : NOTE_FIELDS)?.[field] ?? '' : value)
 const patchOf = (entries) => {
   const patch = {}
   for (const e of entries) {
@@ -59,7 +61,8 @@ export function securityDesk({ set, get, say, newKey, keep = () => {}, kept = ()
   const waiting = () => all().filter((e) => e.waits && !e.clash && !e.failed)
   const changed = () => {
     const left = all().filter((e) => e.waits && e.text && e.failed !== 'refused')
-    keep(left.length ? left.map(({ kind, id, field, value, base, sent }) => ({ kind, id, field, value, base, sent })) : null)
+    // (what an earlier page kept is not read yet: it stays there)
+    if (restored) keep(left.length ? left.map(({ kind, id, field, value, base, sent }) => ({ kind, id, field, value, base, sent })) : null)
     for (const tell of open.keys()) tell()
   }
 
@@ -71,7 +74,7 @@ export function securityDesk({ set, get, say, newKey, keep = () => {}, kept = ()
       const now = valueIn(fresh, e)
       if (!e.waits) {
         if (!same(now, e.base)) entries.delete(key)
-      } else if (same(now, e.value)) {
+      } else if (same(now, sending(e))) {
         Object.assign(e, { base: now, waits: false, clash: false })
       } else if (e.clash) e.theirs = now
       else if (!same(now, e.base) && !e.sent.some((one) => same(now, one))) {
@@ -85,7 +88,7 @@ export function securityDesk({ set, get, say, newKey, keep = () => {}, kept = ()
   }
 
   const drain = async (tries = 0) => {
-    for (const e of waiting()) if (same(e.value, e.base)) e.waits = false
+    for (const e of waiting()) if (same(sending(e), e.base)) e.waits = false
     const first = waiting()[0]
     if (!first) return
     // (one item at a time: a note somebody deleted meanwhile does not hold back the words on another)
@@ -100,7 +103,7 @@ export function securityDesk({ set, get, say, newKey, keep = () => {}, kept = ()
       for (const [k, e] of going.entries()) {
         e.base = valueIn(answer, e)
         e.sent = []
-        e.waits = !same(e.value, flight[k].value)
+        e.waits = !same(sending(e), sending(flight[k]))
         if (!e.waits && !e.text) entries.delete(keyOf(e.kind, e.id, e.field))
       }
     } catch (error) {
@@ -196,7 +199,7 @@ export function securityDesk({ set, get, say, newKey, keep = () => {}, kept = ()
     label(id) {
       flush()
       return queue(async () => {
-        try { report = await set({ lines: { [id]: {} }, labelLines: true }, newKey()) } catch (error) { say(`Not saved: ${error?.reason || error?.message}`, 'error') }
+        try { read(await set({ lines: { [id]: {} }, labelLines: true }, newKey())) } catch (error) { say(`Not saved: ${error?.reason || error?.message}`, 'error') }
       })
     },
     /**
@@ -204,7 +207,8 @@ export function securityDesk({ set, get, say, newKey, keep = () => {}, kept = ()
      * named: that save moves it on, and the person's last words would be refused for their own sake.
      */
     leaving() {
-      const going = waiting().filter((e) => !same(e.value, e.base) && !flight?.some((f) => f.kind === e.kind && f.id === e.id && f.field === e.field && same(f.value, e.value)))
+      // (what failed for now goes too: the server may be back)
+      const going = all().filter((e) => e.waits && !e.clash && e.failed !== 'refused' && !same(sending(e), e.base) && !flight?.some((f) => f.kind === e.kind && f.id === e.id && f.field === e.field && same(sending(f), sending(e))))
       if (!going.length || !report) return null
       for (const e of going) e.sent = [...e.sent, sending(e)]
       const input = { ...patchOf(going), ...(!flight && { expectedRevision: report.revision }) }
