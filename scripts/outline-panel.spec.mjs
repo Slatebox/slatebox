@@ -100,7 +100,8 @@ test('a board: its title a heading, each lane one in the board\'s own words, its
   await shot(page, 'board-1440')
   // in the list a card is a note like any other: Enter shows it on the board; on the board's name, its first lane
   const chosen = async (id) => { await page.locator(`[data-outline-note="${id}"]`).press('Enter'); await page.waitForTimeout(300); return page.evaluate(() => window.page.engine.getSelectedNodes().map((one) => one.options.id)) }
-  expect(await chosen('card-example-3')).toEqual(['card-example-3'])
+  const card = `card-${board('must-should-could').cards.find(({ label }) => label === 'Dark mode').id}`
+  expect(await chosen(card)).toEqual([card])
   expect(await chosen('board:b2')).toEqual(['b2:lane-pros'])
   expect(await page.evaluate(() => document.activeElement.dataset.outlineNote)).toBe('board:b2')
   expect(page.broken).toEqual([])
