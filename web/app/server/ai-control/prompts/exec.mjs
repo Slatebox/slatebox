@@ -71,7 +71,7 @@ export default definePrompts([
     kind: 'tool-description',
     slot: 'ownFactsMissing',
     title: 'Every drawing: when the person\'s own facts are missing',
-    body: 'missing: they want their real ones, and not all of those are given. The form changes nothing: a board, a dashboard or an org chart of what is really so with them (who is there, what they do, sell or plan) is missing, never examples. Never invent one: no name, title, ticket, number, date or state, and do not call them examples either, but for the one card of a board. A board of lanes or columns of such things (candidates, customers, orders) that no tool of theirs holds: with some given, those and no others; with none, its lanes and one card in the first that begins with "Example" in their language and describes one by its role, kind or stage, with no made-up name of a person or a company ("Example: senior designer, portfolio sent"), never a second. Anything else: use what is given, leave the rest as short empty places, or, with nothing given, draw nothing (exec: an empty string as code; another tool: no change, no cards, no facts) and ask in ownFactsSay.',
+    body: 'missing: they want their real ones, and not all of those are given. A board or an org chart of how it is with them is missing, never examples. Never invent one: no name, title, ticket, number, date or state, and do not call them examples either, but for the one card of a board. A board of lanes of such things (candidates, orders) that no tool of theirs holds: with some given, those and no others; with none, its lanes and one card in the first that begins with "Example" in their language and gives a role, kind or stage with no made-up name of a person or a company ("Example: senior designer, portfolio sent"), never a second. Anything else: use what is given, short empty places for the rest. With nothing given, exec draws what has a form (org chart, dashboard, calendar, table, timeline): three to eight marked blanks in their language ([name], [role]). If that is all they ask for (tickets, this email): an empty string as code. Another tool: no change, cards, facts. Ask in ownFactsSay.',
   },
   {
     id: 'own.facts.examples',
@@ -121,6 +121,14 @@ export default definePrompts([
     title: 'Every drawing: what may be a design was held back for missing facts',
     body: 'nothing was drawn, and their words may ask for a design ({{design}}). If they want something else (a board, a table, a list, a chart, an answer), answer just as you did. If they want the design made, it is always drawn: name it in design and draw its whole page, with a marked blank in their language where a fact only they know goes ([name], [price], [time]), and none made up. Ask for those in ownFactsSay as well',
     variables: { design: server('string') },
+  },
+  {
+    id: 'own.facts.form',
+    surface: 'canvas',
+    kind: 'retry',
+    slot: 'ownFactsForm',
+    title: 'Every drawing: what has a form of its own was held back for missing facts',
+    body: 'nothing was drawn. If what they want has a form of its own (an org chart, a dashboard, a calendar, a table, a timeline, a flow), draw that form now, three to eight places, with a marked blank in their language where a fact only they know goes ([name], [role], [amount]), and none made up: ownFacts stays missing, and ownFactsSay asks for them. If what they ask for is itself what is missing (their tickets, their bugs, their notes, this email), answer just as you did',
   },
   {
     id: 'own.facts.again',

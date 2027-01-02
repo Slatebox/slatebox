@@ -357,6 +357,8 @@ export async function execChat(options) {
     const made = await drafted({ ...options, first })
     return made.reply && first.drawing ? first.drawing : made
   } catch (error) {
+    // facts of theirs are missing and nothing came of it: the question is what they read, as if nothing had been tried
+    if (!first.drawing && first.question && error instanceof ChatUnavailable && (first.formed || !error.said)) return first.question
     if (!first.drawing) throw error
     console.warn('[execChat] the second try drew nothing, so the first is shown:', error?.message) // eslint-disable-line no-console
     return first.drawing
@@ -441,12 +443,17 @@ async function drafted({ first, model, manifest, tool, shareId, board, message, 
     // a chosen model that cannot do this says so (model returns { abort, message })
     if (!turn || turn.abort) throw new ChatUnavailable(turn?.message || turn?.out || 'The model could not prepare a change.', turn?.out ? 'out' : 'no_answer', { said: Boolean(turn?.message) })
     if (!turn.toolCall) {
+      if (first.formed) return first.question
       const text = typeof turn.text === 'string' ? turn.text.trim() : ''
       if (text && text.length <= 1200) return { reply: plainReply(text) }
       throw new ChatUnavailable('The model could not prepare a change.', 'no_answer')
     }
-    const { args, ...said } = readOwnFacts(turn.toolCall.arguments, wrote)
+    const { args, ...said } = readOwnFacts(turn.toolCall.arguments, wrote, first.question?.reply)
     own = ownFactsOn() ? said.own : null
+    // asked for the form alone, what it lacked is still lacking, whatever the second answer says of it (examples are marked as such)
+    if (first.formed && own?.kind === 'not_needed') own = first.question.own
+    if (own?.kind === 'missing') first.question = { reply: own.say, own }
+    else if (!first.formed) first.question = null
     // a change to the page in view, by its name (server/exec/design-action.mjs): the page that asked makes it
     const action = actions?.read(args.designAction)
     if (action) return { action }
@@ -464,6 +471,15 @@ async function drafted({ first, model, manifest, tool, shareId, board, message, 
           { role: 'user', content: promptText('exec.chat.fix', { why: promptText('own.facts.page', { design: page.labels.join(', ') }), shareId: String(shareId) }) }]
         continue
       }
+    }
+    // So with whatever has a form of its own, an org chart or a dashboard: asked once more for that form with marked blanks. Facts that
+    // a tool of theirs holds keep the question and the way to them.
+    if (own?.kind === 'missing' && !own.from && !infographic && !code.trim() && !insisted) {
+      insisted = first.formed = true
+      prompts = [...prompts,
+        { role: 'assistant', content: `exec ${JSON.stringify({ ...echo(), code: '' })}` },
+        { role: 'user', content: promptText('exec.chat.fix', { why: promptText('own.facts.form'), shareId: String(shareId) }) }]
+      continue
     }
     if (own?.kind === 'missing' && !code.trim()) return { reply: own.say, own }
     const intent = typeof args.intent === 'string' && args.intent.trim() ? args.intent.trim().slice(0, 200) : message.slice(0, 200)
@@ -500,7 +516,8 @@ async function drafted({ first, model, manifest, tool, shareId, board, message, 
       // counted on the call's own record as an answer that failed its check (aiAudit invalid_response, placeholderDraft)
       try { await turn.rejected?.(junk.check ?? 'placeholderDraft', final) } catch { /* the count never fails the turn */ }
       if (final) {
-        const repaired = repair ? repair(writes, design) : null
+        // (what only they know stays a marked blank: nothing to put in plain words)
+        const repaired = repair && (design || own?.kind !== 'missing') ? repair(writes, design) : null
         if (repaired && !(await judge(repaired, design, own))) return { result: last, writes: repaired, design, ...(tell && { tell }), own }
         throw new ChatUnavailable('Its drawing held only placeholder notes.', 'placeholder')
       }

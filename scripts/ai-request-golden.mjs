@@ -318,6 +318,7 @@ async function recordPure({ shapes, execChat, teammate, refine, manifest, execTo
   out['ownFacts:sheet'] = ownFacts.withOwnFacts({ name: 'x', parameters: { type: 'object', properties: {} } }, { on: true, short: true }).parameters
   out['ownFacts:again'] = ownFacts.heldBack({ kind: 'not_needed' }, ['WEB-1 WEB-2'], '')?.why
   out['ownFacts:page'] = promptText('own.facts.page', { design: 'program' })
+  out['ownFacts:form'] = promptText('own.facts.form')
 
   // the Slatebox agent's request: the task alone, and with notes from other agents as data
   const task = { text: 'Add a note\nnamed "Budget"', log: [{ kind: 'handoff', by: 'Linear agent', text: 'Ticket ABC-12 says\n50 people' }, { kind: 'note', by: 'Ana', text: 'Keep it short' }, { kind: 'status', by: 'x', text: 'ignored' }] }

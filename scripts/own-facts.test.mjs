@@ -38,7 +38,8 @@ function setUp(t, answers, { tools = [], may = true } = {}) {
   const conversation = createCanvasConversation({ registry: world.registry, gate: world.exec.gate, service: world.exec.service, manifest: world.exec.manifest, tool: { name, description, parameters: inputSchema },
     toolsOf: () => ({ tools: async () => tools, may: async () => may }) })
   const seen = []
-  const model = async (request) => ({ toolCall: { name: 'exec', arguments: { intent: 'Draw', ...answers[Math.min(seen.push(request) - 1, answers.length - 1)] } }, rejected() {} })
+  // (null: the agent gives no answer)
+  const model = async (request) => { const given = answers[Math.min(seen.push(request) - 1, answers.length - 1)]; return given === null ? { abort: true } : { toolCall: { name: 'exec', arguments: { intent: 'Draw', ...given } }, rejected() {} } }
   const board = structuredClone(world.slate('demo'))
   const ask = (message, history = [], more = {}) => conversation.preview({ principal: sessionPrincipal('owner', 'conn-1'), shareId: 'demo', board: structuredClone(board), message, history, id: 'B'.repeat(17), useAI: true, model, ...more })
   return { ask, seen, board }
@@ -59,20 +60,83 @@ test('public knowledge is drawn as it is: every right name stays, nothing is ask
 
 test('own facts nobody gave: the sentence in their language, nothing drawn, nothing charged, and the way to them', async (t) => {
   const refused = [{ message: 'Put our open Jira tickets on a slate', reply: 'Slatebox has not read your Jira. Paste the tickets here.' }]
-  for (const [message, say, from, history, tools, way] of [
+  for (const [message, say, from, history, tools, way, asked = 1] of [
     ['same as last time but as sticky notes', 'Your Jira tickets are not here. Paste them, or connect Jira.', 'Jira', refused, [], { connect: 'Jira' }],
     ['same as last time but as sticky notes', 'Your Jira tickets are not here.', 'Jira tickets', refused, JIRA, { toolBoard: 'a board of my Jira issues' }],
-    ['Org chart of our team with names', 'Who is on your team, and who reports to whom?', undefined, [], [], {}],
-    ['¿Qué lanzamos la semana pasada? Ponlo en tarjetas', '¿Qué lanzaron? Pégalo aquí.', undefined, [], [], {}],
+    ['¿Qué lanzamos la semana pasada? Ponlo en tarjetas', '¿Qué lanzaron? Pégalo aquí.', undefined, [], [], {}, 2],
     ['Bring in the bugs customers reported this month', 'Paste the bugs here.', 'Zendesk', [], [], {}],
   ]) {
     const s = setUp(t, [missing(say, { ownFactsFrom: from })], { tools }), answer = await s.ask(message, history)
-    assert.deepEqual([answer.reply, answer.canvas, answer.nothingMade, answer.writes, s.seen.length], [say, undefined, true, [], 1], message)
+    assert.deepEqual([answer.reply, answer.canvas, answer.nothingMade, answer.writes, s.seen.length], [say, undefined, true, [], asked], message)
     assert.deepEqual({ ...(answer.connect && { connect: answer.connect }), ...(answer.toolBoard && { toolBoard: answer.toolBoard }) }, way, message)
   }
   const closed = setUp(t, [missing('Paste them here.', { ownFactsFrom: 'Jira' })], { tools: JIRA, may: false })
   const answer = await closed.ask('our Jira tickets')
   assert.deepEqual([answer.connect, answer.toolBoard], [undefined, undefined], 'on a class’s slate no tool is offered')
+})
+
+// what has a form is made first and the question stands beside it (the owner, 2027-01-02)
+test('an org chart, a dashboard or a calendar of their own is drawn with marked blanks, the question beside it', async (t) => {
+  for (const [message, say, blanks] of [
+    ['Org chart of our team with names', 'Who is on your team, and who reports to whom?', ['[name], manager', '[name], [role]']],
+    ['sales dashboard for our team', 'What did you sell, month by month?', ['[month]', '[amount]']],
+    ['organigrama de nuestra empresa', '¿Quién trabaja con ustedes y en qué puesto?', ['[nombre], dirección', '[nombre], [puesto]']],
+  ]) {
+    const s = setUp(t, [missing(say), missing(say, { code: draw(...blanks) })]), answer = await s.ask(message)
+    assert.deepEqual([drawn(answer), previewCheck(answer), s.seen.length, answer.nothingMade], [blanks, say, 2, undefined], message)
+    assert.match(s.seen[1].prompts.at(-1).content, /marked blank/)
+  }
+  // an agent that draws nothing even then: its question alone, and no third time
+  const s = setUp(t, [missing('Who is on your team?')]), answer = await s.ask('Org chart of our team with names')
+  assert.deepEqual([answer.reply, answer.canvas, answer.nothingMade, s.seen.length], ['Who is on your team?', undefined, true, 2])
+  // nor one that gives no answer the second time: the question it had is what they read
+  const silent = setUp(t, [missing('Who is on your team?'), null]), still = await silent.ask('Org chart of our team with names')
+  assert.deepEqual([still.reply, still.canvas, still.nothingMade, silent.seen.length], ['Who is on your team?', undefined, true, 2])
+  // and numbers made up at the second time of asking are held back as at the first
+  const made = setUp(t, [missing('Paste them here.'), missing('Paste them here.', { code: draw('PROJ-101 Fix login', 'PROJ-102 Totals') })]), held = await made.ask('a board of what we are on')
+  assert.deepEqual([held.reply, held.canvas], ['Paste them here.', undefined])
+})
+
+test('a form with marked blanks is no placeholder drawing, however often a blank comes, and its question always stands beside it', async (t) => {
+  const Q = 'Who is on your team, and who reports to whom?', M = 'Org chart of our team with names', role = (n, text = '[name], [role]') => Array(n).fill(text)
+  for (const [message, blanks] of [
+    [M, ['[name], manager', ...role(3)]],
+    [M, ['Our team', '[name], manager', ...role(5)]],
+    ['organigrama de nuestra empresa', ['[nombre], dirección', ...role(4, '[nombre], [puesto]')]],
+    ['sales dashboard for our team', ['Sales this quarter', ...role(4, '[amount]')]],
+    ['timeline of our project', role(4, '[date]: [milestone]')],
+  ]) {
+    const s = setUp(t, [missing(Q), missing(Q, { code: draw(...blanks) })]), answer = await s.ask(message)
+    assert.deepEqual([drawn(answer), previewCheck(answer), s.seen.length], [blanks, Q, 2], blanks.join(' | '))
+    const at = setUp(t, [missing(Q, { code: draw(...blanks) })]), once = await at.ask(message)
+    assert.deepEqual([drawn(once), previewCheck(once), at.seen.length], [blanks, Q, 1], `at the first asking: ${blanks.join(' | ')}`)
+  }
+  // the second answer says not_needed, or nothing of it: the first one's word and its question hold, and the blanks stay blanks
+  const four = ['[name], head', '[name], sales', '[name], design', '[name], support']
+  for (const second of [not(draw(...four)), { code: draw(...four) }, missing('', { code: draw(...four) })]) {
+    const s = setUp(t, [missing(Q), second]), answer = await s.ask(M)
+    assert.deepEqual([drawn(answer), previewCheck(answer), s.seen.length], [four, Q, 2])
+  }
+  const named = await setUp(t, [missing(Q), not(draw('Sam Lee, manager', 'Priya Shah, designer', 'Marco Ruiz, engineer'))]).ask(M)
+  assert.equal(previewCheck(named), Q)
+  // wanted as examples after all: marked as those
+  const marked = await setUp(t, [missing(Q), examples(draw('Example: Sam, manager', 'Example: Priya, designer'))]).ask(M)
+  assert.match(previewCheck(marked), /examples/)
+  // notes that say nothing stay no drawing, and the agent is told to leave a marked blank, never to write names it does not have
+  const hollow = setUp(t, [missing(Q), missing(Q, { code: draw('TBD', 'TBD', 'placeholder', '[placeholder]') })]), none = await hollow.ask(M)
+  assert.deepEqual([none.reply, none.canvas, none.nothingMade], [Q, undefined, true])
+  assert.match(hollow.seen.at(-1).prompts.at(-1).content, /marked blank/)
+  assert.doesNotMatch(hollow.seen.at(-1).prompts.at(-1).content, /real names/)
+})
+
+test('every end without a drawing gives them the question, never an error in its place', async (t) => {
+  const Q = 'Who is on your team?', bad = missing(Q, { code: 'throw new Error("no")' })
+  for (const answers of [[missing(Q), bad], [missing(Q), bad, null], [missing(Q), not('throw new Error("no")')], [bad], [bad, null]]) {
+    const answer = await setUp(t, answers).ask('Org chart of our team with names')
+    assert.deepEqual([answer.reply, answer.canvas, answer.nothingMade], [Q, undefined, true], JSON.stringify(answers))
+  }
+  // where nothing of theirs was missing, a failure is said as before
+  await assert.rejects(setUp(t, [not('throw new Error("no")')]).ask('Draw the four seasons'))
 })
 
 test('an empty structure is kept, with its blanks; numbers nobody gave never come with one, on a note, a changed note or a design', async (t) => {
@@ -410,9 +474,10 @@ test('a design is never held back for what is missing: its page is made, in five
 })
 
 test('words that sound like a design decide nothing: the question for their own facts stands', async (t) => {
-  for (const [message, asked] of [['Table of the newsletters we sent and their open rates', 1], ['Quadro dos cartazes que faltam imprimir', 1], ['Put our open support tickets on a board', 1], ['Os convites que voltaram', 2], ['Status of all posters for the spring campaign', 2]]) {
+  // (asked once more, for a page or for a form with marked blanks, and the same answer stands)
+  for (const message of ['Table of the newsletters we sent and their open rates', 'Quadro dos cartazes que faltam imprimir', 'Put our open support tickets on a board', 'Os convites que voltaram', 'Status of all posters for the spring campaign']) {
     const s = setUp(t, [missing('Paste them here.')]), answer = await s.ask(message, [], PAGES)
-    assert.deepEqual([answer.handed, answer.reply, s.seen.length], [undefined, 'Paste them here.', asked], message)
+    assert.deepEqual([answer.handed, answer.reply, s.seen.length], [undefined, 'Paste them here.', 2], message)
   }
   assert.match(JSON.stringify((await (async () => { const s = setUp(t, [missing('Paste them here.')]); await s.ask('Os convites que voltaram', [], PAGES); return s.seen[1].prompts.at(-1) })())), /answer just as you did/)
 })

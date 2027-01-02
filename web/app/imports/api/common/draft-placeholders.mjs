@@ -49,9 +49,11 @@ const wordless = (options = {}) => Boolean(options.image || options.photo || opt
  * else { notes, junk, examples } when at least MIN_NOTES were drawn and two thirds or more of them are empty, generic
  * placeholders, or texts each repeated three times or more (TEST sample 2026-12-05: a title over
  * five empty boxes, 2 of 10 asks). Pictures, videos, ink and icons are not judged. `message`: the person's request.
+ * `blanks`: marked blanks belong in it (facts only the person has: "[name], [role]" in every box of an org chart).
  */
 export const MIN_NOTES = 3
-export function placeholderDrawing(nodes, { message = '' } = {}) {
+const HOLLOW = /\b(?:placeholder|tbd|tba|todo|lorem)\b/i
+export function placeholderDrawing(nodes, { message = '', blanks = false } = {}) {
   if (!Array.isArray(nodes)) return null
   const asked = normalized(message)
   const notes = nodes
@@ -73,17 +75,19 @@ export function placeholderDrawing(nodes, { message = '' } = {}) {
     const said = normalized(note.text)
     return (counts.get(said) ?? 0) >= 3 && (said === top || said.includes(' '))
   }
-  const junk = notes.filter((note) => placeholderText(note.text, asked) || repeated(note))
+  const marked = (note) => blanks && bracketBlanks(note.text).some((blank) => !HOLLOW.test(blank))
+  const junk = notes.filter((note) => !marked(note) && (placeholderText(note.text, asked) || repeated(note)))
   if (junk.length * 3 < notes.length * 2) return null
   const examples = [...new Set(junk.map((note) => plain(note.text).replace(/\s+/g, ' ').trim() || '(empty)'))].slice(0, 3)
   return { notes: notes.length, junk: junk.length, examples }
 }
 
-/** What the agent is told when its drawing said nothing: what was wrong, and to write the real names. */
-export function placeholderWhy(verdict) {
+/** What the agent is told when its drawing said nothing: what was wrong, and to write the real names (`blanks`: or to mark what only the person knows). */
+export function placeholderWhy(verdict, { blanks = false } = {}) {
   const said = verdict.examples.map((text) => `"${text.slice(0, 40)}"`).join(', ')
-  return `${verdict.junk} of its ${verdict.notes} notes are placeholders or empty (${said}), not real content. ` +
-    'Write the real names, specific to the request, in every note (for an architecture, the actual components such as "Web app", "API", "Postgres"), never placeholder or generic text'
+  return `${verdict.junk} of its ${verdict.notes} notes are placeholders or empty (${said}), not real content. ` + (blanks
+    ? 'Where only the person knows what belongs there, leave a marked blank that says what it is, such as [name] or [amount], in their language, and make none up; write every other note in full'
+    : 'Write the real names, specific to the request, in every note (for an architecture, the actual components such as "Web app", "API", "Postgres"), never placeholder or generic text')
 }
 
 // ─── Bracketed placeholders ─────────────────────────────────────────────────────────────────────────────────────────

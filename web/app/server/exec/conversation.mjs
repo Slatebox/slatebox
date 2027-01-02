@@ -774,13 +774,13 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
           // (drawn again once; what comes then stands)
           const missed = last || sentBack ? null : partMissed(looked?.nodes ?? board.nodes ?? [], slateAfter(board, drawn, shareId)?.nodes, message)
           if (missed) { sentBack = true; return { why: missed, check: 'partMissed', stands: true } }
-          const verdict = placeholderDrawing(nodes, { message: given })
+          // (empty places are right for what only the person knows)
+          const lacks = own?.kind === 'missing', verdict = placeholderDrawing(nodes, { message: given, blanks: lacks })
           if (verdict) {
             console.warn(`[canvasConversation] placeholder draft: ${verdict.junk} of ${verdict.notes} notes`) // eslint-disable-line no-console
-            return placeholderWhy(verdict)
+            return placeholderWhy(verdict, { blanks: lacks })
           }
-          // (empty places are right for what only the person knows)
-          const blanks = own?.kind === 'missing' ? null : bracketDrawing(nodes, { message: given })
+          const blanks = lacks ? null : bracketDrawing(nodes, { message: given })
           if (blanks) console.warn(`[canvasConversation] bracketed blanks: ${blanks.blanks} in ${blanks.notes} notes`) // eslint-disable-line no-console
           return blanks ? bracketWhy(blanks) : null
         },

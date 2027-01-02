@@ -84,12 +84,12 @@ const wordOf = (wrote) => SAY[[wrote].flat().map(wroteIn).find(Boolean) ?? 'en']
 
 // some models send their arguments as text
 const opened = (given) => { try { return typeof given === 'string' ? JSON.parse(given) : given } catch { return null } }
-/** → { own: { kind, say, word, from }, args }: the decision, and the tool's own arguments without it. wrote: what the person wrote, for a sentence the agent left out. */
-export function readOwnFacts(sent, wrote = '') {
+/** → { own: { kind, say, word, from }, args }: the decision, and the tool's own arguments without it. wrote: what the person wrote, for a sentence the agent left out. asked: the question it put before, where one stands. */
+export function readOwnFacts(sent, wrote = '', asked = null) {
   const given = opened(sent), args = { ...(given && typeof given === 'object' ? given : {}) }
   const kind = OWN_FACTS.includes(args.ownFacts) ? args.ownFacts : 'not_needed'
   const word = line(args.exampleWord, 24)
-  const own = { kind, say: kind === 'not_needed' ? null : line(args.ownFactsSay, 400) || sayingOf(kind, wrote), word: kind === 'not_needed' ? null : /^[\p{L}\p{M} ]+$/u.test(word) ? inTheirs(word, wrote) : kind === 'examples' ? wordOf(wrote) : null, from: kind === 'missing' ? line(args.ownFactsFrom, 60) || null : null }
+  const own = { kind, say: kind === 'not_needed' ? null : line(args.ownFactsSay, 400) || (kind === 'missing' && asked) || sayingOf(kind, wrote), word: kind === 'not_needed' ? null : /^[\p{L}\p{M} ]+$/u.test(word) ? inTheirs(word, wrote) : kind === 'examples' ? wordOf(wrote) : null, from: kind === 'missing' ? line(args.ownFactsFrom, 60) || null : null }
   for (const field of FIELDS) delete args[field]
   return { own, args }
 }

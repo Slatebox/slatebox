@@ -68,7 +68,8 @@ for (const [name, given] of Object.entries(CASES)) {
     const { w, preview, routes } = await comment(given, { wallet: { balanceMicros: START, refundableMicros: START, firstTopUpAt: NOW - 90 * 86_400_000 }, settings: settings({ aiMicrosPerMonth: 0 }) })
     assert.equal(preview.reply, OWN.ownFactsSay, 'they read the question, and no word about a bill behind it')
     assert.deepEqual([START - w.wallet().balanceMicros, w.wallet().heldMicros || 0], [0, 0])
-    assert.deepEqual(routes, ['absorbed'])
+    // (a question alone is asked for a form with marked blanks once more, 2027-01-02: that call is no more theirs to pay than the first)
+    assert.deepEqual(routes, given[0].code ? ['absorbed'] : ['absorbed', 'absorbed'])
   })
   test(`${name}: a free request comes back`, async () => {
     const { w } = await comment(given, { person: { included: false, anonymous: false, emailVerified: true }, settings: settings({ proRequiredFrom: 'now' }) })
