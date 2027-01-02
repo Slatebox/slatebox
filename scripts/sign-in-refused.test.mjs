@@ -4,7 +4,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { signInRefusedWords } from '../web/app/imports/ui/common/sign-in-refused.mjs'
+import { signInLinkRefusedWords, signInRefusedWords } from '../web/app/imports/ui/common/sign-in-refused.mjs'
 import { DISABLED_DETAIL, DISABLED_MESSAGE, disabledLoginRefusal } from '../web/app/server/scim/deprovision.mjs'
 
 const read = (file) => readFileSync(new URL(`../web/app/${file}`, import.meta.url), 'utf8')
@@ -42,6 +42,14 @@ test('a wrong password reads the same for an account that is on, one that is off
 
 test('any other refusal, or none given, reads as before', () => {
   for (const error of [undefined, null, {}, refusal(403, 'x'), refusal('clearing', 'x', 'other'), { details: DISABLED_DETAIL }]) assert.equal(signInRefusedWords(error), NO_MATCH)
+})
+
+test('a sign-in link that could not be sent is said: a company\u2019s own sign-in, too many tries, or no mail', () => {
+  const company = 'Your company signs in with its own sign-in.'
+  assert.equal(signInLinkRefusedWords(refusal(403, company)), company)
+  assert.match(signInLinkRefusedWords(refusal('too-many-requests', 'Error, too many requests. [x] 12 seconds')), /^That was a lot of tries\. Wait a minute/)
+  for (const error of [refusal(500, 'Internal server error'), refusal(403), undefined]) assert.match(signInLinkRefusedWords(error), /^The sign-in link could not be sent just now\. Sign in another way/)
+  assert.match(read('imports/ui/pages/Login.jsx'), /generateSpecialUseLoginToken, \{ email: eml, asEmail: true \}\)\n\s+\} catch \(error\) \{\n\s+setGlobalMessage\(\{ visible: true, text: signInLinkRefusedWords\(error\)/)
 })
 
 test('the server and the page use them', () => {

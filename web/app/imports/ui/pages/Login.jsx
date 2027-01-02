@@ -14,7 +14,7 @@ import Divider from '@mui/material/Divider'
 import { keyframes } from '@mui/material/styles'
 import CONSTANTS from '../../api/common/constants'
 import { globalMessage } from '../jotai/atoms'
-import { signInRefusedWords } from '../common/sign-in-refused.mjs'
+import { signInLinkRefusedWords, signInRefusedWords } from '../common/sign-in-refused.mjs'
 import { loginDestination, outsideApp, rememberLoginReturn, signupPath, withRememberedLink, withTypedWords } from '../../api/common/login-return.mjs'
 import { asStartPage, signInWordsHere } from '../../api/common/start-top.mjs'
 import { accountKind } from '../../api/common/account-kind.mjs'
@@ -107,10 +107,13 @@ export default function Login() {
   if (kind === 'member') return <Navigate replace to={destination} />
 
   async function generateLoginToken(eml) {
-    const attempt = await Meteor.callAsync(
-      CONSTANTS.methods.users.generateSpecialUseLoginToken,
-      { email: eml, asEmail: true }
-    )
+    let attempt = null
+    try {
+      attempt = await Meteor.callAsync(CONSTANTS.methods.users.generateSpecialUseLoginToken, { email: eml, asEmail: true })
+    } catch (error) {
+      setGlobalMessage({ visible: true, text: signInLinkRefusedWords(error), severity: 'error', autoHide: 10000 })
+      return
+    }
     if (!attempt) {
       setGlobalMessage({
         visible: true,
