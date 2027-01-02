@@ -14,10 +14,10 @@
 // (slate-save-patch.mjs), the same when applied twice.
 //
 // Two kinds of write:
-// - a call in flight (`inFlight(body)`, done when Meteor answers): learn.respond;
+// - a call in flight (`inFlight(body)`, done when Meteor answers): learn.respond, security.set;
 // - a watched key (`watch(key, build)`): build() makes the write the page would send now, or null when nothing waits
-//   (the canvas: its slate as it is now against what the server last answered; a course move queued behind another).
-//   Asked at every hide; the same body is never sent twice.
+//   (the canvas: its slate as it is now against what the server last answered; a course move queued behind another;
+//   words just typed in the Security panel). Asked at every hide; the same body is never sent twice.
 //
 // A course answer is also kept in the tab (its session store) from the moment it is sent until Meteor answers it. r34
 // and r35 TEST walks (2026-12-17): a marker dropped on a course stop while the connection was down, then a reload at
@@ -34,7 +34,7 @@ export const LEAVE_SAVE_PATH = '/sb/leave-save'
 // keepalive requests share 64 KiB in flight per page; a body above this is not sent (the connection's own try stays)
 export const LEAVE_SAVE_MAX_BYTES = 60000
 // the only methods the HTTP door runs
-export const LEAVE_SAVE_METHODS = Object.freeze(['slates.update', 'learn.respond'])
+export const LEAVE_SAVE_METHODS = Object.freeze(['slates.update', 'learn.respond', 'security.set'])
 
 /** The request body, or null when it is too large to go as the page leaves. */
 export function leaveSaveBody({ method, input, options = null }) {

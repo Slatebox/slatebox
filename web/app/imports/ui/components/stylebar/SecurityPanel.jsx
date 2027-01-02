@@ -1,59 +1,75 @@
 import React from 'react'
 import { Meteor } from 'meteor/meteor'
+import { Random } from 'meteor/random'
 import { useSetAtom } from 'jotai'
 import { globalMessage } from '../../jotai/atoms'
-import { changeFor, panelFor, toggled } from '../../../api/common/security/panel.mjs'
+import { callKept, watchLeave } from '../../../api/client/leaveSave'
+import { WAITS_PREFIX, mayKeepWords } from '../../../api/common/clear-browser-storage.mjs'
+import { panelFor, toggled } from '../../../api/common/security/panel.mjs'
+import { securityDesk } from '../../../api/common/security/panel-words.mjs'
 
 const SEVERITY = { high: 'Fix first', medium: 'Check', low: 'To fill in' }
 
+// What waits to be saved, per person and slate: it outlives the panel (panel-words.mjs).
+const desks = new Map()
+function deskOf(shareId, tell) {
+  const userId = Meteor.userId()
+  const name = `${WAITS_PREFIX}${userId}:${shareId}:security`
+  let held = desks.get(name)
+  if (!held) {
+    held = { tell }
+    desks.set(name, held)
+    held.desk = securityDesk({
+      get: () => Meteor.callAsync('security.get', { shareId }),
+      set: (input, idempotencyKey) => callKept('security.set', { shareId, ...input }, { idempotencyKey }),
+      say: (text, severity) => held.tell({ visible: true, text, severity, autoHide: severity === 'error' ? 8000 : 15000 }),
+      newKey: () => Random.id(24),
+      keep: (list) => {
+        try { if (list && mayKeepWords(userId)) sessionStorage.setItem(name, JSON.stringify(list)); else sessionStorage.removeItem(name) } catch { /* storage is blocked: the leave door is all there is */ }
+      },
+      kept: () => { try { const list = JSON.parse(sessionStorage.getItem(name)); return Array.isArray(list) ? list : null } catch { return null } },
+    })
+    const unwatch = watchLeave(name, () => {
+      const going = held.desk.leaving()
+      return going && { method: 'security.set', input: { shareId, ...going.input }, options: { idempotencyKey: going.key } }
+    })
+    held.done = () => { if (held.desk.idle() && desks.get(name) === held) { unwatch(); desks.delete(name) } }
+  }
+  held.tell = tell
+  return held
+}
+
 /**
  * Security properties of one note or line: what it is, the data it carries, encryption and
- * sign-in. Read with security.get and saved, one field at a time, with security.set (the same
+ * sign-in. Read with security.get and saved, one item at a time, with security.set (the same
  * actions the agent and the API call). A line can also show its properties as its label.
  */
 export default function SecurityPanel({ slate, kind, id }) {
   const shareId = slate?.shareId ?? slate?.options?.shareId
   const setMessage = useSetAtom(globalMessage)
-  const [report, setReport] = React.useState(null)
-  const [error, setError] = React.useState(null)
-  const [saving, setSaving] = React.useState(false)
-  const [draft, setDraft] = React.useState({})
-  const timer = React.useRef(null)
+  const [read, setRead] = React.useState(null) // { desk } | { error }
+  const [, again] = React.useReducer((n) => n + 1, 0)
 
   React.useEffect(() => {
     let live = true
-    setReport(null)
-    setError(null)
-    if (!shareId) { setError('Save the slate first.'); return undefined }
-    Meteor.callAsync('security.get', { shareId })
-      .then((r) => { if (live) setReport(r) })
-      .catch((err) => { if (live) setError(err?.reason || err?.message || 'The security properties could not be read.') })
-    return () => { live = false; clearTimeout(timer.current) }
-  }, [shareId, kind, id])
+    setRead(null)
+    if (!shareId) { setRead({ error: 'Save the slate first.' }); return undefined }
+    const held = deskOf(shareId, setMessage)
+    const close = held.desk.open(kind, id, () => { if (live) again() })
+    held.desk.refresh().then(
+      () => { if (live) setRead({ desk: held.desk }) },
+      (err) => { if (live) setRead({ error: err?.reason || err?.message || 'The security properties could not be read.' }) }
+    )
+    return () => { live = false; close().then(held.done) }
+  }, [shareId, kind, id, setMessage])
 
-  const save = async (change, { labelLines = false } = {}) => {
-    setSaving(true)
-    try {
-      const r = await Meteor.callAsync('security.set', { shareId, ...change, ...(labelLines && { labelLines: true }) })
-      setReport(r)
-      setError(null)
-      return r
-    } catch (err) {
-      setMessage({ visible: true, text: `Not saved: ${err?.reason || err?.message}`, severity: 'error', autoHide: 8000 })
-      return null
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  if (error) return <p className="sb-value" role="status">{error}</p>
-  if (!report) return <p className="sb-value" role="status">Reading security properties…</p>
+  if (read?.error) return <p className="sb-value" role="status">{read.error}</p>
+  if (!read) return <p className="sb-value" role="status">Reading security properties…</p>
+  const { desk } = read
+  const report = desk.report()
+  const saving = desk.busy()
   const panel = panelFor(report, kind, id)
-  const onText = (field, value) => {
-    setDraft((d) => ({ ...d, [field]: value }))
-    clearTimeout(timer.current)
-    timer.current = setTimeout(() => save(changeFor(kind, id, field, value.trim())), 600)
-  }
+  const save = (field, value) => desk.choose(kind, id, field, value)
   const copyTables = () => {
     navigator.clipboard.writeText(report.markdown).then(
       () => setMessage({ visible: true, text: 'The parts and connections were copied as Markdown tables.', severity: 'info', autoHide: 5000 }),
@@ -69,7 +85,7 @@ export default function SecurityPanel({ slate, kind, id }) {
           return (
             <label key={f.field} className="sb-field" style={{ display: 'grid', gap: 4 }}>
               <span className="sb-label">{f.label}</span>
-              <select value={f.value} onChange={(e) => save(changeFor(kind, id, f.field, e.target.value))}
+              <select value={f.value} onChange={(e) => save(f.field, e.target.value)}
                 style={{ font: "500 13px 'Manrope', system-ui, sans-serif", padding: '7px 8px', borderRadius: 8 }}>
                 <option value="">Not set</option>
                 {f.options.map((o) => <option key={o.key} value={o.key}>{o.name}</option>)}
@@ -84,7 +100,7 @@ export default function SecurityPanel({ slate, kind, id }) {
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                 {f.options.map((o) => (
                   <label key={o.key} className="sb-value" style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
-                    <input type="checkbox" checked={f.value.includes(o.key)} onChange={() => save(changeFor(kind, id, f.field, toggled(f.value, o.key)))} />
+                    <input type="checkbox" checked={f.value.includes(o.key)} onChange={() => save(f.field, toggled(f.value, o.key))} />
                     {o.name}
                   </label>
                 ))}
@@ -92,11 +108,24 @@ export default function SecurityPanel({ slate, kind, id }) {
             </fieldset>
           )
         }
+        const theirs = desk.theirs(kind, id, f.field)
         return (
-          <label key={f.field} className="sb-field" style={{ display: 'grid', gap: 4 }}>
-            <span className="sb-label">{f.label}</span>
-            <input type="text" maxLength={f.max} value={draft[f.field] ?? f.value} onChange={(e) => onText(f.field, e.target.value)} />
-          </label>
+          <div key={f.field} style={{ display: 'grid', gap: 4 }}>
+            <label className="sb-field" style={{ display: 'grid', gap: 4 }}>
+              <span className="sb-label">{f.label}</span>
+              <input type="text" maxLength={f.max} value={desk.words(kind, id, f.field) ?? f.value}
+                onChange={(e) => desk.type(kind, id, f.field, e.target.value)} onBlur={() => desk.leave(kind, id, f.field)} />
+            </label>
+            {theirs !== undefined && (
+              <div role="alert" className="sb-value">
+                {theirs ? `Somebody else wrote here meanwhile: “${theirs}”` : 'Somebody else emptied this meanwhile.'}
+                <div className="sb-actions">
+                  <button type="button" className="sb-quiet" onClick={() => desk.settle(kind, id, f.field, false)}>Use theirs</button>
+                  <button type="button" className="sb-quiet" onClick={() => desk.settle(kind, id, f.field, true)}>Keep mine</button>
+                </div>
+              </div>
+            )}
+          </div>
         )
       })}
       {zoneName && <p className="sb-value" style={{ margin: 0 }}>Inside the trust boundary {zoneName}.</p>}
@@ -117,8 +146,8 @@ export default function SecurityPanel({ slate, kind, id }) {
       <div className="sb-actions" style={{ justifyContent: 'space-between' }}>
         <button type="button" className="sb-quiet" onClick={copyTables}>Copy tables</button>
         {kind === 'line' && Object.keys(panel.props).length > 0 && (
-          <button type="button" className="sb-primary" disabled={saving}
-            onClick={() => save({ lines: { [id]: panel.props } }, { labelLines: true })}>Show on the line</button>
+          <button type="button" className="sb-primary"
+            onClick={() => desk.label(id)}>Show on the line</button>
         )}
       </div>
     </div>

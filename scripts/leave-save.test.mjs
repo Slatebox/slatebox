@@ -79,7 +79,7 @@ test('a move queued behind the answer in flight goes too, the same body once', (
 })
 
 test('only the named methods go, and never a body over the keepalive budget', () => {
-  assert.deepEqual([...LEAVE_SAVE_METHODS], ['slates.update', 'learn.respond'])
+  assert.deepEqual([...LEAVE_SAVE_METHODS], ['slates.update', 'learn.respond', 'security.set'])
   assert.equal(LEAVE_SAVE_PATH, '/sb/leave-save')
   assert.equal(leaveSaveBody({ method: 'users.delete', input: {} }), null)
   assert.equal(leaveSaveBody({ method: 'learn.respond', input: null }), null)
@@ -377,6 +377,17 @@ test('the door refuses another site, other methods, a bad token, a course answer
   const flooded = door({ allow: () => false })
   assert.equal((await handleLeaveSave({ body: { method: 'learn.respond', input: {} }, headerToken: TOKEN }, flooded.deps)).status, 429)
   assert.equal(ran.length + flooded.ran.length, 0)
+})
+
+test('words of the Security panel go through the door for the person who typed them, once, and never for nobody', async () => {
+  const { ran, deps } = door()
+  const body = { method: 'security.set', input: { shareId: 'sh1', lines: { l: { ports: '443' } }, expectedRevision: 4 }, options: { idempotencyKey: 'words-1' } }
+  assert.equal((await handleLeaveSave({ body }, deps)).status, 401)
+  assert.equal((await handleLeaveSave({ body, headerToken: TOKEN }, { ...deps, alreadyAnswered: async () => true })).status, 200)
+  assert.equal(ran.length, 0, 'the connection got there first')
+  assert.equal((await handleLeaveSave({ body, headerToken: TOKEN }, deps)).status, 200)
+  assert.deepEqual([ran[0].method, ran[0].input, ran[0].options], ['security.set', body.input, body.options])
+  assert.ok(ran[0].userId)
 })
 
 test('a canvas leave save is a patch of a slate that exists, trimmed, with no keep proof; a visitor may send one', async () => {
