@@ -18,6 +18,7 @@ import { readFileSync } from 'node:fs'
 import { ARCH_BAR_FONT, ARCH_BAR_FONT_WAIT_MS, ARCH_BAR_ID, archBarShellHtml } from '../web/app/server/first-load/arch-bar-shell.mjs'
 import { CANVAS_SHELL_ID, COOKIE_ROOM, canvasShellHead, canvasShellHtml, shellHeaderOf } from '../web/app/server/first-load/canvas-shell.mjs'
 import { canvasShellBoard } from '../web/app/server/first-load/canvas-shell-board.mjs'
+import { READER_ROOM_CSS } from '../web/app/imports/ui/common/readerRoom.mjs'
 import { answerCookieNotice } from '../web/app/imports/api/common/cookie-notice.mjs'
 import { CANVAS_SHELL_ID as CLIENT_SHELL_ID, canvasShareId, hasPrivacy, serverShellHeader } from '../web/app/imports/api/client/shell-header.mjs'
 
@@ -242,6 +243,15 @@ test('the server\'s picture is framed in the live canvas\'s box: the room an una
   assert.ok(css.includes('@media(max-width:599.95px){body:has(.sb-cookie){--sb-cookie-strip:48px;'))
   assert.ok(css.includes('body:has(.sb-cookie) .sb-canvas-page{box-sizing:border-box;padding-bottom:calc(max(12px,env(safe-area-inset-bottom)) + var(--sb-cookie-strip))}'))
   assert.ok(css.includes('@media(max-width:599.95px){body:has(.sb-cookie) .sb-canvas-page{padding-bottom:calc(max(8px,env(safe-area-inset-bottom)) + var(--sb-cookie-strip))}}'))
+  // someone who only reads: once the slate is drawn it reaches the foot of a wide screen (no empty strip); until then the
+  // room is the picture's own, so nothing moves at the hand-off
+  // (laid out in a browser, with the controls over its foot: reader-cookie-room.test.mjs)
+  const [media, ...rules] = READER_ROOM_CSS.split('\n')
+  assert.equal(media, '@media(min-width:1000px){')
+  assert.ok(rules.length && rules.every((rule) => rule.startsWith('html.sb-drawn body:has(.sb-cookie) ')))
+  const canvasPage = read('web/app/imports/ui/pages/Canvas.jsx')
+  assert.match(canvasPage, /const reading = Boolean\(boardLoaded && !creativeKind && \(viewOnly \|\| commentOnly\) && !conversationVisible\)/)
+  assert.match(canvasPage, /\{reading && <style>\{READER_ROOM_CSS\}<\/style>\}/)
   assert.equal(COOKIE_ROOM.wide, 'calc(max(12px,env(safe-area-inset-bottom)) + 68px)')
   assert.equal(COOKIE_ROOM.phone, 'calc(max(8px,env(safe-area-inset-bottom)) + 48px)')
   const html = canvasShellHtml('Q3 plan', { board: canvasShellBoard({ options: { id: 's1', name: 'Q3 plan', isPublic: true }, nodes: [{ options: { id: 'n', xPos: 0, yPos: 0, width: 200, height: 100, text: 'n' }, relationships: { associations: [] } }] }) })

@@ -41,6 +41,7 @@ import useKeptElsewhere from '../common/useKeptElsewhere'
 import { createSettledWriter, fontsSettled, maySettle } from '../../api/common/settled-sizes.mjs'
 import { createFontNotice } from '../../api/common/font-notice.mjs'
 import { canvasProjectKey, presentationStateOpts } from '../common/canvasProjectKey.mjs'
+import { READER_ROOM_CSS } from '../common/readerRoom.mjs'
 import { useBarsClearOfLearnStrips } from '../components/learn/learnStripsClear.mjs'
 import ReplacedList from '../components/slate/ReplacedList'
 import { learningFrom, recalledLearning } from '../../api/client/learn'
@@ -3040,6 +3041,25 @@ export default function Canvas() {
   // Ask Slatebox is in sight (main.css data-talking: on a phone held on its side the canvas's own buttons give way to it).
   React.useLayoutEffect(() => { document.body.toggleAttribute('data-talking', Boolean(conversationVisible)); return () => document.body.removeAttribute('data-talking') }, [conversationVisible])
   React.useLayoutEffect(() => { sheetBefore.current = { open: nativeChatOpen, minimised } })
+  // Someone who only reads a plain slate: nothing stands under the canvas, so it reaches the foot of a wide screen even
+  // under a cookie notice, its controls above the notice (READER_ROOM_CSS). The canvas grows from its foot: what is
+  // on it stays where it was.
+  const reading = Boolean(boardLoaded && !creativeKind && (viewOnly || commentOnly) && !conversationVisible)
+  React.useLayoutEffect(() => {
+    if (!reading) return undefined
+    const fill = () => {
+      const drawing = slate.current?.v2
+      const top = drawing?.canvas?.viewbox?.()?.y
+      drawing?.resizePanZoom?.()
+      const now = drawing?.canvas?.viewbox?.()?.y
+      if (Number.isFinite(top) && Number.isFinite(now) && top !== now) drawing.panBy?.({ x: 0, y: top - now })
+    }
+    fill()
+    // the rule waits for the page to be drawn (page-drawn.mjs marks <html>), so the server's picture gives way in place
+    const watch = new MutationObserver(fill)
+    watch.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
+    return () => watch.disconnect()
+  }, [reading])
   // The style bar edits only for someone who may edit; the tool dock (on a phone, "+ Add") likewise.
   const barEditable = Boolean(!viewOnly && !commentOnly && !asEmbed)
   // Connect to… on a phone: the note's bar starts it; the next tap on another note makes one plain line to it (the
@@ -3122,6 +3142,7 @@ export default function Canvas() {
   React.useLayoutEffect(() => { placeCorner.current?.() }, [narrow, overlayKind, canShowConversation, showHuddle, addInBar, showTools, Boolean(phoneModeControl), boardLoaded]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <Grid container className={'sb-canvas-page' + (workshopSlate ? ' sb-workshop-page' : '')} style={{ ...gstyle, width: '100%' }}>
+      {reading && <style>{READER_ROOM_CSS}</style>}
       <Grid size={12} sx={{ display: 'flex', height: '100%', minHeight: 0, flexDirection: 'column', '@media (min-width:1000px)': { flexDirection: 'row' } }}>
         <div ref={canvasArea} data-creative-revision={workshopSlate && lead.ready ? lead.revision : undefined}
           style={{ position: 'relative', flex: '1 1 0', minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}>

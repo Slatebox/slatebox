@@ -59,7 +59,8 @@ export default function UndoRedoControls({ slate, narrow = false, talk = null, c
     const place = () => {
       const box = node.getBoundingClientRect()
       root.style.setProperty('--sb-undo-redo-end', `${Math.round(box.right)}px`)
-      const foot = element?.getBoundingClientRect?.().bottom
+      // (the foot of the canvas's own area: a reader's canvas may reach on under a cookie notice, READER_ROOM_CSS)
+      const foot = element?.parentElement?.getBoundingClientRect?.().bottom
       const rise = Number.isFinite(foot) && box.height > 0 ? Math.max(0, Math.round(foot - box.top)) : null
       if (rise === null) root.style.removeProperty(UNDO_RISE_VAR)
       else root.style.setProperty(UNDO_RISE_VAR, `${rise}px`)

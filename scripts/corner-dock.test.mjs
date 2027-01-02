@@ -159,8 +159,9 @@ test('on a phone Undo/Redo is a column (two 40px buttons): the dock rests above 
   assert.equal(UNDO_RISE_VAR, '--sb-undo-redo-rise')
   const undo = read('web/app/imports/ui/components/UndoRedoControls.jsx')
   assert.match(undo, /import \{ CORNER_RAISED, DOCK_MOVE, UNDO_RISE_VAR \} from '[^']*corner-dock\.mjs'/)
-  // measured from the canvas's foot (the engine's element), so the canvas's own moves do not stale it
-  assert.match(undo, /const foot = element\?\.getBoundingClientRect\?\.\(\)\.bottom/)
+  // measured from the foot of the canvas's area (around the engine's element, whose own foot a reader's canvas may put lower,
+  // under a cookie notice: laid out in reader-cookie-room.test.mjs), so the canvas's own moves do not stale it
+  assert.match(undo, /const foot = element\?\.parentElement\?\.getBoundingClientRect\?\.\(\)\.bottom/)
   assert.match(undo, /Math\.max\(0, Math\.round\(foot - box\.top\)\)/)
   assert.match(undo, /root\.style\.setProperty\(UNDO_RISE_VAR, `\$\{rise\}px`\)/)
   assert.match(undo, /root\.style\.removeProperty\(UNDO_RISE_VAR\)/)
