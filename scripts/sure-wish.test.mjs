@@ -93,3 +93,9 @@ test('the sentences are read in one pass, however long', () => {
   for (const fill of ['powerpoint ', 'a ', ' ', 'make ', 'please ', 'new ', 'presentation ', 'presentation:', '.']) { const long = fill.repeat(12_000).slice(0, 24_000); for (const words of [long, `${long}x`, `presentation${long}x`]) { spelledOut(words); for (const kind of KINDS) sureWish(words, kind) } }
   assert.ok(performance.now() - at < 1500)
 })
+
+test('"on" or "over" before a day or a desk says when or where, and is no topic: the sentence goes as it was typed', () => {
+  for (const said of ['presentation on Monday', 'I need a presentation on Monday', 'give a talk on Monday', 'can I have a presentation on Tuesday?', 'presentation on Tuesday at 3pm', 'make a presentation over the weekend', 'I need slides on my desk by Monday', 'presentation on June 5', 'I need a presentation on the 5th', 'infographic on Friday']) assert.deepEqual([typed(said).asks, typed(said).goes], [null, said])
+  for (const topic of ['Black Friday', 'Monday blues', 'May flowers', 'the sun', 'time management', 'march madness', 'the years of war']) { const said = `make me a presentation on ${topic}`; assert.equal(typed(said).asks, null, said); assert.ok(makeRequest(typed(said).goes, { empty: true })?.brief.includes(topic), `${said}: ${typed(said).goes}`) }
+  for (const topic of ['Friday', 'Monday']) assert.equal(sureWish(`presentation about ${topic}`, 'presentation').topic, topic)
+})
