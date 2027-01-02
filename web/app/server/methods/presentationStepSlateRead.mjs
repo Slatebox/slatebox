@@ -15,7 +15,8 @@ const refuse = (code, message) => Object.assign(new Error(message), { code })
 
 /**
  * A course slate's boards as the course player attaches them: [{ id (the componentId), scope, origin, model, style,
- * kind, role, need, callout, reveal? }], the slate's own board first. [] for any other slate.
+ * kind, role, need, callout, prompt, plate, reveal? }], the slate's own board first. [] for any other slate. `prompt` and
+ * `plate` name its question's note and its frame's, on the slate already: the player frames the stop by them.
  */
 export function courseSlateBoards(slate) {
   if (slate?.options?.learn?.compiled !== true) return []
@@ -25,7 +26,7 @@ export function courseSlateBoards(slate) {
   }
   for (const record of Object.values(slate.boards || {})) if (record?.learn?.componentId && record.model?.workshop) records.push(record)
   return records.map(({ learn, model, origin }) => {
-    const { componentId, id: _id, footprint: _f, plate: _p, prompt: _q, ...rest } = learn
+    const { componentId, id: _id, footprint: _f, ...rest } = learn
     return { ...rest, id: componentId, model: model.workshop, ...(origin && { origin: { x: origin.x, y: origin.y } }) }
   })
 }

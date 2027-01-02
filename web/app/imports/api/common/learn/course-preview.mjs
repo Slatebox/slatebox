@@ -6,7 +6,6 @@
 import { slateOperations } from './course-compile.mjs'
 
 const PLAN = 50
-const BOARD_LEAVES = Object.freeze(['footprint', 'plate', 'prompt'])
 
 /** The operations that draw one compiled slate: its notes, lines and locks (slateOperations), then its background. */
 export function previewSlatePlan(slate) {
@@ -39,8 +38,7 @@ export function previewSlate(slate, { applyPlan, validate = (w) => w }) {
     nodes,
   }
   const boards = (slate.boards || []).map((board) => {
-    const { model, origin, id, ...rest } = board
-    for (const leave of BOARD_LEAVES) delete rest[leave]
+    const { model, origin, id, footprint: _f, ...rest } = board
     return { ...rest, id, model: validate(structuredClone(model)), ...(origin && { origin: { x: origin.x, y: origin.y } }) }
   })
   return { json: out, boards }

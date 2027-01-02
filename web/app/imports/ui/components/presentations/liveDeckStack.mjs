@@ -23,7 +23,7 @@
 //   Learn mode (mode: 'learn', a course split over several slates): every slate's Next, Back and pill move the STACK (a
 //   Next at a door drills into the next slate), and the controller adds the learner's own: next(), back(), resume(),
 //   paused(), canNext(), board(id) (on whichever slate holds it), setGate(id, state) and setTop(px) (kept for slates
-//   mounted later), fill(changes) and refresh(). Each slate attaches its own boards (learn.boards(slateJSON)).
+//   mounted later), settle(needed, { back }), fill(changes) and refresh(). Each slate attaches its own boards (learn.boards(slateJSON)).
 import { mountLiveDeck } from './livePresenter.mjs'
 import { isStacked, moveBetween, rootSlateOf, slateChain, slateTree, slatesAhead, stepSlates } from './presentationDrill.mjs'
 import { screenBoxOf } from '../../../api/common/drill-zoom.mjs'
@@ -365,6 +365,7 @@ export async function mountLiveDeckStack({ host, Slatebox, slateJSON = null, dec
         barTop = Math.max(0, Math.round(Number(px) || 0))
         layers.forEach((l) => l.ctl?.setTop?.(barTop))
       },
+      settle: (needed, how) => top()?.ctl.settle?.(needed, how),
       fill: (changes) => layers.reduce((n, l) => n + (l.ctl?.fill?.(changes) || 0), 0),
       refresh: () => top()?.ctl.refresh?.(),
     }),

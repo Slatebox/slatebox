@@ -116,6 +116,8 @@ export default function CoursePreviewPlayer({ preview, onTry, onLeave }) {
     let alive = true
     let live = null
     setFailed(false)
+    // a list of stops of its own: an answered question's frame grows with its explanation (livePresenter.mjs)
+    const deck = { ...tour, steps: [...tour.steps] }
     let validate = (w) => w
     const loadSlate = async (key) => {
       const slate = previewSlateOf(course, key)
@@ -137,7 +139,7 @@ export default function CoursePreviewPlayer({ preview, onTry, onLeave }) {
       const slateJSON = await loadSlate(first)
       if (!alive) return
       const ctl = await mountPresentation({
-        host, Slatebox, slateJSON, deck: tour, slateKey: first, loadSlate, start: 0, mode: 'learn', name: preview.title || 'Your course',
+        host, Slatebox, slateJSON, deck, slateKey: first, loadSlate, start: 0, mode: 'learn', name: preview.title || 'Your course',
         onStep: (event) => {
           barRef.current.onStep(event)
           setClaimSaid(null)

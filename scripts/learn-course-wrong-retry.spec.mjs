@@ -8,7 +8,10 @@
 //      the card is dragged on to the right column and graded right, with no press in between;
 //   2. with reduced motion the line appears without the shake;
 //   3. at 1440 and 390 the question and the reveal sit inside the stop's frame and on screen at rest, and after an
-//      answer given zoomed in, the camera comes back so both are seen whole.
+//      answer given zoomed in, the camera comes back so both are seen whole: clear of the strip over them and of Back
+//      and Next under them, the explanation at 14 px or more (2026-12-31: its last lines lay under the buttons at 390,
+//      and after a wrong answer the strip lay over the question).
+//   4. on a phone too small for all of it, Next shows the explanation before the next stop, and Back the question again.
 // Against a local app or TEST, as a fresh guest (the library course is seeded on test, dev and stage, held on prod):
 //   cd scripts && SLATEBOX_ORIGIN=http://127.0.0.1:3911 npx playwright test learn-course-wrong-retry.spec.mjs
 // SLATEBOX_PLAY_PATH overrides the page (default /library/incident-response/play?step=q-predict-login); {uid} in it is
@@ -72,11 +75,23 @@ async function open(page) {
   await page.waitForSelector('[data-check-bar]', { timeout: 30000 })
   await page.waitForTimeout(1200)
 }
+const SHOTS = process.env.SLATEBOX_SHOTS || ''
+const shot = (page, name) => (SHOTS ? page.screenshot({ path: `${SHOTS}/${name}.png`, animations: 'disabled' }) : null)
 const inside = (inner, outer, slack = 2) => inner.left >= outer.left - slack && inner.right <= outer.right + slack && inner.top >= outer.top - slack && inner.bottom <= outer.bottom + slack
-async function contained(page, label) {
-  const view = await page.evaluate(() => ({ left: 0, top: 0, right: innerWidth, bottom: innerHeight }))
+/** What the course's own bars leave free of the screen. */
+const freeView = (page) => page.evaluate(() => {
+  const at = (selector) => document.querySelector(selector)?.getBoundingClientRect()
+  return { left: 0, top: at('[data-check-docked]')?.bottom ?? 0, right: innerWidth, bottom: innerWidth < 600 ? at('[data-learn-controls]').top : innerHeight }
+})
+/** How large note `id`'s letters are on the screen, in CSS px. */
+const lettersOf = (page, id) => page.evaluate((id) => {
+  const words = document.querySelector(`g[data-node-id="${id}"] text`)
+  return parseFloat(getComputedStyle(words).fontSize) * words.getScreenCTM().a
+}, id)
+async function contained(page, label, ids = ['prompt', 'reveal']) {
+  const view = await freeView(page)
   const plate = await rectOf(page, `${STEP}__plate`)
-  for (const id of [`${STEP}__prompt`, `${STEP}__reveal`]) {
+  for (const id of ids.map((part) => `${STEP}__${part}`)) {
     const t = await textRect(page, id)
     expect(t, `${label}: ${id} drawn`).not.toBeNull()
     expect(inside(t, plate), `${label}: ${id} inside its frame ${JSON.stringify({ t, plate })}`).toBe(true)
@@ -121,6 +136,10 @@ for (const [w, h] of [[1440, 900], [390, 844]]) {
     await contained(page, `${w} at rest`)
     await drag(page, 'c1')
     await contained(page, `${w} after a wrong answer`)
+    expect(await lettersOf(page, `${STEP}__reveal`), `${w}: the explanation's letters`).toBeGreaterThanOrEqual(14)
+    // the explanation says more than a nudge would: Review stands by itself beside the score
+    await expect(page.locator('[data-check-hint]')).toHaveCount(0)
+    await shot(page, `wrong-${w}`)
     // zoomed in over the board (a pinch on a trackpad is a ctrl+wheel), then answered again
     const chip = await rectOf(page, `${SCOPE}:card-guess`)
     await page.mouse.move(chip.cx, chip.cy - 40)
@@ -132,6 +151,26 @@ for (const [w, h] of [[1440, 900], [390, 844]]) {
     await page.waitForTimeout(1800)
     expect(await laneOf(page)).toBe('c2')
     await contained(page, `${w} after an answer given zoomed in`)
+    await shot(page, `right-${w}`)
     await ctx.close()
   })
 }
+
+test('on a small phone the explanation has a page of its own behind Next, and Back shows the question again', async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 375, height: 667 }, deviceScaleFactor: 2 })
+  const page = await ctx.newPage()
+  await open(page)
+  await drag(page, 'c2')
+  await page.waitForTimeout(900)
+  await contained(page, 'the question', ['prompt'])
+  await shot(page, 'small-question')
+  await page.locator('[data-learn-next]').click()
+  await page.waitForTimeout(2600)
+  await contained(page, 'the explanation', ['reveal'])
+  expect(await lettersOf(page, `${STEP}__reveal`)).toBeGreaterThanOrEqual(14)
+  await shot(page, 'small-explanation')
+  await page.locator('[data-learn-back]').click()
+  await page.waitForTimeout(2600)
+  await contained(page, 'the question again', ['prompt'])
+  await ctx.close()
+})

@@ -25,6 +25,7 @@ import { litWithGround, slateNoteBoxes } from './presentationDim.mjs'
 import { stepCredit } from '../../../api/common/picture-credit.mjs'
 import { liftedStep, linesAway } from '../../../api/common/presentation-lift.mjs'
 import { LEARN_WORDS, backMove, beatWords, pageAt, courseSwipe, exploreLimits, matteBox, matteRect, gateOpen, stopBox, gateWords, isDrag, keyAction, nextHeld, nextMove, skipBackMove, skipChip, skipMove, stopBoards, stopWords, tapSide, visibleBox, whereWords } from './learnMode.mjs'
+import { PHONE_FILL, explainedStep, explainedStop, frameGrowth, smallerLetters } from '../../../api/common/learn/reveal-frame.mjs'
 import { MOVE_FILL, beatDuration, beatIndex, playedBeats, restIndex } from '../../../api/common/learn/course-journey.mjs'
 import { CULLED, CULL_MIN_NOTES, cullView, pinView } from '../../common/viewCull.mjs'
 import { composeCamera } from '../../common/gpuCamera.mjs'
@@ -276,6 +277,9 @@ function ensureStyles(doc) {
 const easeIn = (t) => t * t
 const easeOut = (t) => 1 - Math.pow(1 - t, 3)
 const linear = (t) => t
+// Learn mode: how long after an answer the stop is framed anew around its explanation, and how long that takes.
+const SETTLE_WAIT_MS = 140
+const SETTLE_MS = 420
 const easeBoth = (t) => (1 - Math.cos(Math.PI * t)) / 2
 // Along a wide drawing on a phone (glide), in ms: a screen's width of it, at least and at most, the pause to read before and to look after; back: the way
 // back's part of the time; margin: how far it goes, in screens, before the edge comes to the words.
@@ -325,7 +329,7 @@ const unfailing = (sound) => sound && {
  * adds setLifts(list) (each step's lift, changed in place: the step on screen rises or settles where it is), lifted(),
  * canLift(), lower() (back to flat, for a move to another slate) and still(index) (its 3D picture at once, for a page).
  * and the controller adds next(), back(), resume(), paused(), canNext(), board(id), setGate(id, state), refresh(),
- * setTop(px) (the course bar's height) and look(view) (resume a saved explore view).
+ * setTop(px) (the course bar's height), settle(needed?, { back }) (the stop framed anew, soon, if needed() says so once the camera rests and no finger is down: the strip over it has grown; `back`: only for a learner who has zoomed or panned away, who is brought back to it) and look(view) (resume a saved explore view).
  *
  * `sound` (nothing without it) hears of each move of the camera as it sets out, flat or in 3D, and may choose how long it
  * takes, never when: { timeFor(kind, usual, { alone }) → ms, onMove(move) }, as sound/player.mjs has them.
@@ -1214,6 +1218,12 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
       top = next
       if (current >= 0 && !learner.paused()) Promise.resolve(camera.flyTo(learner.targetFor(current, beatAt), { arc: 'cut' })).then(rest, () => {})
     },
+    // the stop on screen framed anew where it is, a short way and not a cut: what it shows has grown (an explanation)
+    ease: () => {
+      if (current < 0 || flying || learner.paused()) return
+      pinView(slate, deck.steps[current]?.box)
+      Promise.resolve(camera.flyTo(learner.targetFor(current, beatAt), calm ? { arc: 'cut', reduced: true } : { arc: 'direct', duration: SETTLE_MS, ease: easeBoth })).then(rest, () => {})
+    },
   }) : null
 
   // The view cull (viewCull.mjs): on a big slate the notes far outside the view leave layout and paint, so flights, pans
@@ -1339,7 +1349,7 @@ export function learnerOptions(options, slateJSON) {
  * step n" pill), the smart component boards (only the current stop's take answers), gates, exploring and its keys.
  * Everything it adds to the page is player chrome beside the canvas; nothing it does reaches the slate or its room.
  */
-async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size, options, goTo, current, side, insets, base, endFlight, onTop, noteBoxes = new Map(), beat = () => 0, beatsAt = null, frameOf = null, start = null }) {
+async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size, options, goTo, current, side, insets, base, endFlight, onTop, ease = () => {}, noteBoxes = new Map(), beat = () => 0, beatsAt = null, frameOf = null, start = null }) {
   const steps = deck.steps
   const count = steps.length
   const win = doc.defaultView || null
@@ -2007,10 +2017,65 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
   }
   /** The camera's target at a stop (at beat `b`): the presenter's own, level (a learner pans a level slate), below the course bar. */
   function targetFor(index, b = beat()) {
+    seat(index)
     const B = journeyed(index) ? beatsOf(index)[b] : null
     // a follow-through beat keeps clear of the stop's check strip, as its rest does
     if (B && !B.rest && B.box) return boxTarget(B.box, B.move, B.fill, B.after ? steps[index] : null)
     return adjust(base(index), steps[index])
+  }
+  // The stops whose explanation is on the slate (fill): the frame grew with its words (reveal-frame.mjs), and the camera
+  // frames all of it, or on a small phone the question and then the explanation. Asked anew for every framing: the room
+  // left between the check strip and the buttons, and the screen, change.
+  const explained = new Map()
+  function seat(index) {
+    const one = explained.get(index)
+    if (!one) return
+    const { bottom = 0, top = 0 } = adjust({ top: 0, ...(typeof frameOf === 'function' ? frameOf({ box: one.step.box }) : base(index)) }, one.step)
+    const { w, h } = size()
+    const at = explainedStop({ box: one.step.box, slot: one.slot, drawn: one.drawn, letters: one.letters, stage: w < 600 && one.step.phone ? { width: w, height: h - top - bottom } : null })
+    steps[index] = explainedStep(one.step, at)
+  }
+  /** Note `id` holds an explanation now: its frame as much taller as the note is. */
+  function explain(id, node) {
+    const board = specs.find((spec) => spec?.reveal?.note === id)
+    const at = board && noteBoxes.get(id), under = board && noteBoxes.get(String(board.plate))
+    const index = board ? steps.findIndex((step) => stopBoards(step).includes(board.id)) : -1
+    const plate = index >= 0 ? slate.nodes?.one?.(String(board.plate)) : null
+    if (!plate || !at || !under || !(node.options?.height > 0)) return
+    const slot = { y: at.y, height: at.height, foot: under.y + under.height - at.y - at.height }
+    const had = explained.get(index) || { step: steps[index], frame: plate.options.height }
+    let smaller = null
+    while (!had.step.phone && (smaller = smallerLetters({ slot, drawn: node.options.height, letters: Number(node.options.fontSize) || 0 }))) {
+      node.options.fontSize = smaller
+      node.textElement?.font?.({ size: smaller })
+      node.setSize?.(node.options.width, slot.height)
+      node.setText(node.options.text)
+    }
+    const drawn = Number(node.options.height)
+    explained.set(index, { ...had, slot, drawn, letters: Number(node.options.fontSize) || 0 })
+    const height = had.frame + frameGrowth({ slot, drawn })
+    if (plate.options.height !== height) plate.setSize?.(plate.options.width, height)
+    seat(index)
+    if (index === current()) settle()
+  }
+  // An answer brings its explanation, its chip's own way home and a strip of another height, one after the other: the stop
+  // is framed once they are in, never while a finger is down or the camera moves. `needed()` is asked then, with the view
+  // at rest: whether the stop has to move at all (a taller strip may be clear of the question). A learner who has zoomed or
+  // panned away stays there, but for a reason that brings them `back` (an answer cut off on their screen).
+  let settling = null
+  let reasons = []
+  function settle(needed = () => true, { back = false } = {}) {
+    reasons.push({ needed, back })
+    clearTimeout(settling)
+    settling = setTimeout(rested, SETTLE_WAIT_MS)
+  }
+  function rested() {
+    if (gesture || flying) { settling = setTimeout(rested, SETTLE_WAIT_MS); return }
+    const asked = reasons
+    reasons = []
+    if (!asked.some(({ needed, back }) => back === paused && needed())) return
+    if (paused) resume()
+    else ease()
   }
   function adjust(target, step) {
     const { top } = insets()
@@ -2018,7 +2083,7 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
     try { extra = step && typeof topFor === 'function' ? Math.max(0, Number(topFor(step)) || 0) : 0 } catch { extra = 0 }
     // a phone frames a station from far out: the stop fills the screen's width, edge to edge, so its boards read larger
     const phone = size().w < 600
-    return { ...target, roll: 0, ...(phone && { fill: 0.96 }), top: Math.max(target.top ?? 0, top ? top + extra + 12 : 0) }
+    return { ...target, roll: 0, ...(phone && { fill: PHONE_FILL }), top: Math.max(target.top ?? 0, top ? top + extra + 12 : 0) }
   }
 
   /**
@@ -2126,6 +2191,9 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
       say(resting ? stopWords(steps[index], placeOf(index).index, placeOf(index).count, { open: open(index), page: pageAt(beatsOf(index), b) }) : beatWords(beatsOf(index)[b], steps[index], pageAt(beatsOf(index), b)))
     },
     destroy() {
+      clearTimeout(settling)
+      // the list of stops is the player's: a slate opened again starts from each stop as it was made
+      for (const [index, had] of explained) steps[index] = had.step
       if (exploreTimer) clearTimeout(exploreTimer)
       if (sayTimer) clearTimeout(sayTimer)
       if (idleJob !== null) cancelLater(idleJob)
@@ -2181,6 +2249,7 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
           if (!node || typeof change.text !== 'string') continue
           try {
             node.setText?.(change.text)
+            explain(String(change.id), node)
             drew += 1
             said.push(change.text)
           } catch { /* a note gone */ }
@@ -2189,6 +2258,7 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
         return drew
       },
       setTop: onTop,
+      settle,
       /**
        * Put back a saved explore view (A7): show `view` (world box on screen) at the current stop. It is not a pause of
        * this visit: the "Back to stop n" pill (and Back's fly-home) wait for the learner's own pan or zoom here, so a

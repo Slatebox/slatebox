@@ -3,6 +3,7 @@
 // Next). The chrome is the presenter's learn controls (Back, the stop counter, Next), the gate's words over them and
 // the Back-to-the-stop pill (livePresenter.mjs). Off a course player (no chrome on screen) a note keeps its own place.
 import { useLayoutEffect, useState } from 'react'
+import { rectOfNote } from '../../common/viewCull.mjs'
 
 /** The player's chrome a note must clear (livePresenter.mjs CHROME). */
 export const LEARN_CHROME = '[data-learn-controls],[data-learn-gate],[data-learn-resume]'
@@ -45,3 +46,9 @@ export function useClearOfLearnChrome(open = true) {
 
 /** A Snackbar's style to sit clear of the chrome (its own place when there is none). */
 export const clearStyle = (bottom) => (bottom === null ? undefined : { bottom })
+
+/** Whether note `id` (a stop's question) reaches up under the strip, whose lower edge is at `foot` (px from the top). */
+export function underStrip(host, id, foot) {
+  const at = id && host ? rectOfNote(host.querySelector(`g[data-node-id="${String(id).replace(/["\\]/g, '')}"]`)) : null
+  return Boolean(at && at.bottom > at.top && at.bottom > 0 && at.top < foot - 1)
+}

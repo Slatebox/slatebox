@@ -595,6 +595,8 @@ export default function useComponentTaking({ source = null, shareId = null, boar
     tally,
     // practice: the hint after a wrong try, and Review (the camera to the stop that taught it, and back)
     tip,
+    // the board's own explanation is on the slate: it says more than a hint would
+    explained: Boolean(release?.reveal?.text),
     review: tip?.review && from.onReview ? () => from.onReview(tip.review) : null,
     // a badge check: its attempt window as the server says it, and starting the next attempt after a failed one
     assessment: assessment ? from.assessment : null,

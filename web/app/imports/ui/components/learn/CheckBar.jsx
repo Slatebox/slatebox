@@ -169,6 +169,7 @@ export default function CheckBar({ check, name = '', top = 12, palette = null, d
     // docked: a band edge to edge under the course bar (its words centered), so nothing beside the stop shows around it
     ? { top, left: 0, right: 0, minHeight: 56, px: 2, py: 0.75, justifyContent: 'center', borderRadius: 0, borderStyle: 'solid', borderWidth: '1.5px 0' }
     : { top, left: 12, minHeight: 32, px: 1, py: 0.25, borderRadius: 1.5, maxWidth: 'calc(100% - 24px)', border: '1px solid rgba(45,108,223,0.35)' }
+  const review = check.review ? <Button size="small" variant="outlined" sx={{ minWidth: 0, px: 1.25, height: 28, textTransform: 'none', fontWeight: 600, ...FOCUS_RING }} data-check-review="" onClick={check.review}>Review</Button> : null
   return (
     <Box ref={self} role="group" aria-label="Knowledge check" data-check-bar={qid || ''} data-check-docked={docked ? '' : undefined}
       sx={{ position: 'absolute', zIndex: 6, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 0.5,
@@ -195,17 +196,19 @@ export default function CheckBar({ check, name = '', top = 12, palette = null, d
         <Button {...control} sx={{ ...control.sx, px: 1.5, height: docked ? 36 : 28, fontWeight: 600 }} variant="contained" disableElevation data-check-next-attempt="" onClick={check.nextAttempt}>{nextAttemptWord(assessment)}</Button>
       )}
       <SoundsToggle />
+      {tip && check.explained && review}
       {(said || sentence || docked) && (
         <Box component="span" key={!said && wrong ? `wrong-${wrong.n}` : 'said'} sx={{ fontSize: docked ? 14 : 13, color: said || wrong ? 'error.main' : 'text.secondary', flexBasis: '100%', px: 0.5, pb: 0.25, textAlign: docked ? 'center' : 'left', minHeight: docked ? 20 : 0, ...(!said && wrong && { fontWeight: 600, ...SHAKE }), ...howTo }} data-check-said="" data-check-wrong={!said && wrong ? wrong.n : undefined} data-check-once={once ? '' : undefined}>
           {said || sentence}
         </Box>
       )}
       {/* a practice board's hint after a wrong try: a nudge, the stop that taught it, then which pieces are right; Review
-          takes the camera to that stop and brings the learner back */}
-      {tip && !said && (
+          takes the camera to that stop and brings the learner back. With the board's own explanation on the slate the
+          nudge has nothing to add: Review stands beside the score, and the strip keeps clear of the question */}
+      {tip && !said && !check.explained && (
         <Box component="span" data-check-hint={tip.level} sx={{ flexBasis: '100%', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: docked ? 'center' : 'flex-start', gap: 1, px: 0.5, pb: 0.25, fontSize: docked ? 14 : 13 }}>
           <span>{tip.text}</span>
-          {check.review && <Button size="small" variant="outlined" sx={{ minWidth: 0, px: 1.25, height: 28, textTransform: 'none', fontWeight: 600, ...FOCUS_RING }} data-check-review="" onClick={check.review}>Review</Button>}
+          {review}
         </Box>
       )}
       <Box component="span" role="status" aria-live="polite" aria-atomic="true" sx={HIDDEN} data-check-wrong-said="">

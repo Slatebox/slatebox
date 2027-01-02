@@ -70,6 +70,7 @@ import CoursePoster from './CoursePoster'
 import GuestStartAsk, { usePhoneWindow } from './GuestStartAsk'
 import QuickFinish from './QuickFinish'
 import CheckBar from './CheckBar'
+import { underStrip } from './learnChromeClear.mjs'
 import reportLibraryDemand from '../library/libraryDemand'
 import AddToLinkedIn from './AddToLinkedIn'
 import BoardKeys from './BoardKeys'
@@ -318,19 +319,19 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
   const spec = componentId ? specs.current.get(componentId) || null : null
   const stop = tour.steps[course.index]
   // A learner who explored (zoomed or panned in) while answering, so the stop's question or reveal is cut off on screen:
-  // the path resumes at this stop's own framing (course-play.mjs answerCutOff). One who kept everything in view stays.
-  const frameAnswer = (id) => {
-    const p = presenter.current
+  // the path resumes at this stop's own framing (course-play.mjs answerCutOff). One who kept everything in view stays, and
+  // so does one who has gone on to another stop. Asked once no finger is down (settle): the next card may be in hand.
+  const frameAnswer = (id) => presenter.current?.settle?.(() => {
     const b = specs.current.get(id)
     const host = hostRef.current
-    if (!p?.paused?.() || !b || !host) return
+    if (id !== componentRef.current || !b || !host) return false
     // A note the view cull set aside (outside the stop's pinned box) is laid out for its measure: display:none would
     // read as nothing, never as cut off (viewCull.mjs rectOfNote).
     const rects = [b.prompt, b.reveal?.note].filter(Boolean)
       .map((note) => rectOfNote(host.querySelector(`g[data-node-id="${String(note).replace(/["\\]/g, '')}"]`)))
       .filter(Boolean)
-    if (answerCutOff(rects, host.getBoundingClientRect())) p.resume?.()
-  }
+    return answerCutOff(rects, host.getBoundingClientRect())
+  }, { back: true })
   // a badge check's board (assessment.mjs): its attempt window; any other graded board gets hints and Review
   const badgeCheck = Boolean(spec && isAssessment(spec) && !recalling)
   const teaching = useMemo(() => {
@@ -458,7 +459,7 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
     // a phone plays each station in the phone column the compiler laid out (course-phone-play.mjs): the same notes and
     // boards, moved and drawn narrow, each stop framed there. Decided once, as the course mounts; the tour is a copy.
     const phone = playsPhone(host.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : 0))
-    const deck = phone ? { ...tour, steps: tour.steps.map((step) => ({ ...step })) } : tour
+    const deck = phone ? { ...tour, steps: tour.steps.map((step) => ({ ...step })) } : { ...tour, steps: [...tour.steps] }
     const loadSlate = async (key) => {
       const shareId = slateShareOf(state.slates, key)
       if (!shareId) throw new Error(`The course has no slate ${key}.`)
@@ -876,10 +877,12 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
   }, [shareOf?.url, shareOf?.text])
   const onStripHeight = useCallback((h) => {
     // kept for the next graded stop's framing; the stop on screen is not moved under the learner (a longer sentence
-    // grows the strip down into the stop's own margin)
+    // grows the strip down into the stop's own margin) unless the strip would lie over the question
     const next = Math.max(STRIP_ROOM, Math.round(Number(h) || 0))
+    const grew = next > stripRef.current
     setStripHeight(next)
     stripRef.current = next
+    if (grew) presenter.current?.settle?.(() => underStrip(hostRef.current, specs.current.get(componentRef.current)?.prompt, barHeightRef.current - STRIP_TUCK + stripRef.current))
   }, [])
   return (
     <Box data-course-slate={rootKey || ''} data-course-mode="learn" sx={{

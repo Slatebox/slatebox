@@ -77,5 +77,6 @@ test('wiring: the hook reopens on a move and says not quite; the strip hides Try
   assert.equal((keys.match(/attempt\?\.state !== 'open' && !check\.retry/g) || []).length, 2, 'the keyboard answers again too')
   const player = app('imports/ui/components/learn/CourseSlatePlayer.jsx')
   assert.match(player, /setTimeout\(\(\) => frameAnswer\(id\), 0\)/)
-  assert.match(player, /if \(answerCutOff\(rects, host\.getBoundingClientRect\(\)\)\) p\.resume\?\.\(\)/)
+  // (asked of the presenter's settle, which waits for the finger: course-explanation-fits.test.mjs plays it)
+  assert.match(player, /const frameAnswer = \(id\) => presenter\.current\?\.settle\?\.\(\(\) => \{[\s\S]{0,300}if \(id !== componentRef\.current [\s\S]{0,900}return answerCutOff\(rects, host\.getBoundingClientRect\(\)\)\n  \}, \{ back: true \}\)/)
 })
