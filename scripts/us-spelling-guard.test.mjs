@@ -26,6 +26,7 @@ const WORD = new RegExp(`(?<![A-Za-z0-9_$/-])(?:${FORBIDDEN.join('|')})(?![A-Za-
 
 // Words that stay: proper names, quoted legal terms, and words a person may type that Slatebox reads.
 export const ALLOW = [
+  { file: /server\/infographics\/no-source\.mjs$/, word: /^utilise$/, why: 'the French verb, in the patterns that read an answer in French and in the sentence said to somebody who writes French' },
   { file: /server\/design\/ready\/wishes\.mjs$/, word: /^utilise$/, why: 'the French verb in a pattern that reads what people ask for in French ("utilisez nos couleurs"); nobody is shown it' },
   { file: /learn\/library-courses\/security-awareness/, word: /^Centre$/, why: "the UK's National Cyber Security Centre (a proper name)" },
   { file: /library-decks\/p2-passkeys\.mjs$/, word: /^(Centre|Licence)$/, why: "the deck's attribution: National Cyber Security Centre (UK) and the Open Government Licence v3.0 (proper names)" },
