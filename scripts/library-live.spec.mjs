@@ -52,8 +52,8 @@ test('Keep adds a board and keeps a rule live on every open page; Undo and the n
   await page.waitForTimeout(1500)
 
   // A note of this person's own, which the board has to be put beside (an empty slate starts with none).
-  await page.getByRole('button', { name: /^(Slatebox - quickly add a node|\+ Add|Add)$/ }).first().click({ timeout: 15000 })
-  await page.locator('[aria-label="stickyNote"],[title="stickyNote"]').first().click({ timeout: 10000 })
+  await page.getByRole('button', { name: /^(Add to the slate|\+ Add|Add)$/ }).first().click({ timeout: 15000 })
+  await page.locator('[aria-label="Sticky Note"]').first().click({ timeout: 10000 })
   await expect(page.locator('[data-node-id]')).toHaveCount(1, { timeout: 15000 })
   await page.keyboard.press('Escape')
   await page.waitForTimeout(1500)

@@ -46,7 +46,7 @@ function ShapeRow({ shapes, color, onPick }) {
   return (
     <Box sx={{ display: 'flex', justifyContent: 'center', width: '100%' }}>
       {shapes.map((shape) => (
-        <Tooltip key={shape.key} title={shape.name} placement="top" aria-label={shape.key}>
+        <Tooltip key={shape.key} title={shape.name} placement="top" aria-label={shape.name}>
           <ButtonBase onClick={() => onPick(shape)} sx={{
             width: '10%', minHeight: 38, borderRadius: '8px', color: plainColor(color),
             '&:hover, &:focus-visible': { bgcolor: 'rgba(255,255,255,.12)' },
@@ -257,7 +257,7 @@ export default function QuickNodeActions({
       />
       <SpeedDial
         className="sb-add-dock"
-        ariaLabel="Slatebox - quickly add a node"
+        ariaLabel="Add to the slate"
         sx={(theme) => ({
           position: 'fixed',
           // Kept in the canvas's own corner: clear of the "Ask Slatebox" panel beside it and of

@@ -128,7 +128,7 @@ async function selectNote(page, id) {
 test('desktop 1440: the + menu Sticky Note is the default note in sticky yellow, and stays one', async ({ browser }) => {
   const { context, page, errors } = await freshSlate(browser, { viewport: { width: 1440, height: 900 } })
   await page.locator('.MuiSpeedDial-fab').hover()
-  const tile = page.locator('.MuiSpeedDial-root [aria-label="stickyNote"]')
+  const tile = page.locator('.MuiSpeedDial-root [aria-label="Sticky Note"]')
   await expect(tile).toBeVisible({ timeout: 15000 })
   // The tile is drawn as the note it makes: filled sticky yellow, filling its 24 box like the other tiles.
   expect(await tile.locator('path').getAttribute('fill')).toBe(LEMON)
@@ -193,7 +193,7 @@ test('desktop 1440: the rotate knob is a visible rotate control; drag turns the 
   const { context, page, errors } = await freshSlate(browser, { viewport: { width: 1440, height: 900 } })
   await page.locator('.MuiSpeedDial-fab').hover()
   const before = await notes(page)
-  await page.locator('.MuiSpeedDial-root [aria-label="stickyNote"]').click()
+  await page.locator('.MuiSpeedDial-root [aria-label="Sticky Note"]').click()
   const [note] = await newest(page, before)
   await page.mouse.move(40, 450)
   for (const zoom of [0.5, 1, 2]) {
@@ -280,7 +280,7 @@ test('tablet 744: a finger on the knob turns a Sticky Note', async ({ browser })
   const { context, page, errors } = await freshSlate(browser, { viewport: { width: 744, height: 1133 }, touch: true })
   // The + menu opens on a press (no hover on a touch screen).
   await page.locator('.MuiSpeedDial-fab').click()
-  const tile = page.locator('.MuiSpeedDial-root [aria-label="stickyNote"]')
+  const tile = page.locator('.MuiSpeedDial-root [aria-label="Sticky Note"]')
   await expect(tile).toBeVisible({ timeout: 15000 })
   const before = await notes(page)
   await tile.click()
@@ -306,7 +306,7 @@ test('tablet 744: a finger on the knob turns a Sticky Note', async ({ browser })
 test('desktop 1440: after a note with big words, the Sticky Note is still 160 by 150', async ({ browser }) => {
   const { context, page, errors } = await freshSlate(browser, { viewport: { width: 1440, height: 900 } })
   await page.locator('.MuiSpeedDial-fab').hover()
-  const tile = page.locator('.MuiSpeedDial-root [aria-label="stickyNote"]')
+  const tile = page.locator('.MuiSpeedDial-root [aria-label="Sticky Note"]')
   let before = await notes(page)
   await tile.click()
   const [first] = await newest(page, before)
@@ -328,7 +328,7 @@ test('desktop 1440: after a note with big words, the Sticky Note is still 160 by
 
 test('desktop 1440: a multi-note selection has the same rotate knob; it turns both, Escape puts them back', async ({ browser }) => {
   const { context, page, errors } = await freshSlate(browser, { viewport: { width: 1440, height: 900 } })
-  const tile = page.locator('.MuiSpeedDial-root [aria-label="stickyNote"]')
+  const tile = page.locator('.MuiSpeedDial-root [aria-label="Sticky Note"]')
   const ids = []
   for (let i = 0; i < 2; i++) {
     const before = await notes(page)
@@ -388,7 +388,7 @@ test('desktop 1440: with Ask Slatebox open, a note at its edge keeps its rotate 
   const { context, page, errors } = await freshSlate(browser, { viewport: { width: 1440, height: 900 } })
   await page.locator('.MuiSpeedDial-fab').hover()
   const before = await notes(page)
-  await page.locator('.MuiSpeedDial-root [aria-label="stickyNote"]').click()
+  await page.locator('.MuiSpeedDial-root [aria-label="Sticky Note"]').click()
   const [note] = await newest(page, before)
   await page.mouse.move(40, 450)
   const panel = page.locator('aside[aria-label="Ask Slatebox"]')

@@ -352,7 +352,7 @@ test('two people on one slate: a part breaks for one, both go on, and Undo works
     const ids = () => page.evaluate(() => window.slate.v2.nodes.allNodes.map((n) => n.options?.id ?? n.id))
     const before = await ids()
     await page.locator('.sb-add-dock .MuiSpeedDial-fab').click()
-    await page.locator('[aria-label="stickyNote"],[title="stickyNote"]').first().click()
+    await page.locator('[aria-label="Sticky Note"]').first().click()
     await expect.poll(async () => (await ids()).length).toBeGreaterThan(before.length)
     return (await ids()).find((id) => !before.includes(id))
   }

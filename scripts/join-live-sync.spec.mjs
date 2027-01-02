@@ -41,10 +41,10 @@ const hasNote = (page, id) => page.evaluate(id => Boolean(window.slate.v2.nodes.
 /** Add a note the way a person does (the quick-add button, then a sticky note) and answer its id. */
 async function addNote(page) {
   const before = new Set(await noteIds(page))
-  const add = page.getByRole('button', { name: /^(Slatebox - quickly add a node|\+ Add|Add)$/ }).first()
+  const add = page.getByRole('button', { name: /^(Add to the slate|\+ Add|Add)$/ }).first()
   await add.click({ timeout: 15000 })
   // The + menu's sticky note on a wide screen; the Add sheet's Note on a phone.
-  await page.locator('[aria-label="stickyNote"],[title="stickyNote"],#sb-add-sheet [role=group][aria-label=Add] button:has-text("Note")').first().click({ timeout: 10000 })
+  await page.locator('[aria-label="Sticky Note"],#sb-add-sheet [role=group][aria-label=Add] button:has-text("Note")').first().click({ timeout: 10000 })
   let made = null
   await expect.poll(async () => { made = (await noteIds(page)).find(id => !before.has(id)) ?? null; return made }, { timeout: 15000 }).not.toBeNull()
   return made

@@ -152,7 +152,7 @@ for (const colorScheme of ['light', 'dark']) {
       ['zoom pill words', '.slatebox-zoom-slider span', 'text', null, 'may hide'],
       ['zoom pill fit icon', '.slatebox-zoom-slider button', 'icon', 0, 'may hide'],
       // (the square, by its name: the sticky note and the line stand before it, and a line has no height)
-      ['shape outline stroke', '.MuiSpeedDial-actions [aria-label="rect"] svg path', 'stroke'],
+      ['shape outline stroke', '.MuiSpeedDial-actions [aria-label="Rectangle"] svg path', 'stroke'],
     ]
     for (let i = 0; i < buttons; i++) {
       items.push([`action button ${i + 1} words`, '.MuiSpeedDial-root .sb-add-tools button .MuiTypography-root', 'text', i])

@@ -58,7 +58,7 @@ async function open(browser, options = {}) {
     return existsSync(file) ? route.fulfill({ contentType: file.endsWith('.css') ? 'text/css' : 'text/javascript', body: readFileSync(file) }) : route.fulfill({ status: 404, body: '' })
   })
   await page.goto(`${ORIGIN}/`)
-  const plus = page.getByRole('button', { name: 'Slatebox - quickly add a node' })
+  const plus = page.getByRole('button', { name: 'Add to the slate' })
   await plus.waitFor({ state: 'visible', timeout: 20000 })
   return { page, plus }
 }

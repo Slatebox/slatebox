@@ -34,7 +34,7 @@ const desktop = { viewport: { width: 1440, height: 900 }, userAgent: UA }
 const withProbe = (url) => (PROBE ? url + (url.includes('?') ? '&' : '?') + 'probe=1' : url)
 // How long a note may take to reach the other screen. Live is well under a second; a reload never comes.
 const LIVE_MS = 15000
-const PLUS = /^Slatebox - quickly add a node$/
+const PLUS = /^Add to the slate$/
 
 // From the first byte: where the + dock's corner is each frame, whether its actions are shown, and whether the page
 // shows 'This slate is private'.
@@ -67,7 +67,7 @@ function watchDock() {
   }
   requestAnimationFrame(sample)
   // Note pressed: the dock shuts because a note was added, which is not the dock shutting under the person.
-  addEventListener('pointerdown', (event) => { if (event.target?.closest?.('[aria-label="stickyNote"]')) seen.picked = true }, true)
+  addEventListener('pointerdown', (event) => { if (event.target?.closest?.('[aria-label="Sticky Note"]')) seen.picked = true }, true)
 }
 
 async function ready(page) {
@@ -122,7 +122,7 @@ async function addNoteAtOnce(page, owner, hold) {
   await plus.click({ timeout: 5000, delay: hold })
   await page.evaluate(() => { window.__dock.pressedAt = Math.round(performance.now()) })
   // A person reaches for Note at once: the dock their press opened is still open, Note under their pointer.
-  await page.locator('[aria-label="stickyNote"]').first().click({ timeout: 5000 })
+  await page.locator('[aria-label="Sticky Note"]').first().click({ timeout: 5000 })
   let made = null
   await expect.poll(async () => { made = (await noteIds(page)).find((id) => !before.has(id)) ?? null; return made }, { timeout: 15000 }).not.toBeNull()
   return made

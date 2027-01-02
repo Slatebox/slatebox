@@ -127,14 +127,14 @@ for (const viewport of SIZES) for (const scheme of ['light', 'dark']) {
     had = await notes(page)
     if (wide) {
       await page.locator('.sb-add-dock .MuiSpeedDial-fab').click()
-      await expect(page.locator('.MuiSpeedDial-root [aria-label="stickyNote"]')).toBeVisible({ timeout: 15000 })
+      await expect(page.locator('.MuiSpeedDial-root [aria-label="Sticky Note"]')).toBeVisible({ timeout: 15000 })
     } else {
       await page.locator('button.sb-add').click()
       await expect(page.locator('#sb-add-sheet')).toBeVisible({ timeout: 15000 })
     }
     await page.waitForTimeout(700)
     await shot(page, `add-menu-${name}`)
-    await (wide ? page.locator('.MuiSpeedDial-root [aria-label="stickyNote"]') : page.locator('#sb-add-sheet').getByRole('button', { name: 'Sticky Note' })).click()
+    await (wide ? page.locator('.MuiSpeedDial-root [aria-label="Sticky Note"]') : page.locator('#sb-add-sheet').getByRole('button', { name: 'Sticky Note' })).click()
     const [added] = await newest(page, had)
     await check(added.id)
     await page.mouse.move(wide ? 700 : 200, wide ? 170 : 130)

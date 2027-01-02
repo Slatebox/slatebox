@@ -477,7 +477,7 @@ export default function NodeShape({
               {defaultShapes.map((s) => (
                 <Grid key={`${s.key}`}>
                   <IconButton
-                    aria-label={s.title}
+                    aria-label={s.name}
                     style={slateDefaultIconBgStyle}
                     className="shapeItemselect"
                     onClick={() =>

@@ -53,8 +53,8 @@ async function ready(page, notes) {
 async function add(page, label) {
   const before = (await options(page)).map((o) => o.id)
   await page.keyboard.press('Escape').catch(() => {})
-  await page.getByRole('button', { name: /^(Slatebox - quickly add a node|\+ Add|Add)$/ }).first().click({ timeout: 15000 })
-  await page.locator(`[aria-label="${label}"],[title="${label}"]`).first().click({ timeout: 10000 })
+  await page.getByRole('button', { name: /^(Add to the slate|\+ Add|Add)$/ }).first().click({ timeout: 15000 })
+  await page.locator(`:is(.sb-add-dock, #sb-add-sheet) [aria-label="${label}"]`).first().click({ timeout: 10000 })
   await expect.poll(async () => (await options(page)).length, { timeout: 15000 }).toBe(before.length + 1)
   const made = (await options(page)).find((o) => !before.includes(o.id))
   // let go of it with a click on the empty canvas
@@ -74,7 +74,7 @@ for (const scheme of ['light', 'dark']) test(`a line from the + menu is drawn ($
   await ready(page, 0)
 
   // 120 long and 3 thick: 360 pixels
-  const line = await add(page, 'line')
+  const line = await add(page, 'Line')
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/line-${scheme}.png` })
   expect(await inkOf(page, line.id), 'the line on an empty slate').toBeGreaterThan(300)
   const pictures = await page.evaluate(async () => {
@@ -86,10 +86,10 @@ for (const scheme of ['light', 'dark']) test(`a line from the + menu is drawn ($
   expect(await ink(page, pictures.png), 'the line in the PNG').toBeGreaterThan(300)
 
   // a note after it is a note, and a line after that note is a line
-  const note = await add(page, 'rect')
+  const note = await add(page, 'Rectangle')
   expect(note).toMatchObject({ border: 0, filters: 'postItNote', line: false })
   expect(note.fill).not.toBe('transparent')
-  const second = await add(page, 'line')
+  const second = await add(page, 'Line')
   expect(second).toMatchObject({ border: 3, filters: null, line: true })
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/line-after-note-${scheme}.png` })
   expect(await inkOf(page, second.id), 'the line after a note').toBeGreaterThan(300)

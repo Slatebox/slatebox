@@ -22,8 +22,8 @@ const overlaps = (a, b) => !(a.x >= b.x + b.width || a.x + a.width <= b.x || a.y
 async function addNote(page) {
   const before = new Set(await noteIds(page))
   await page.keyboard.press('Escape').catch(() => {})
-  await page.getByRole('button', { name: /^(Slatebox - quickly add a node|\+ Add|Add)$/ }).first().click({ timeout: 15000 })
-  await page.locator('[aria-label="stickyNote"],[title="stickyNote"]').first().click({ timeout: 10000 })
+  await page.getByRole('button', { name: /^(Add to the slate|\+ Add|Add)$/ }).first().click({ timeout: 15000 })
+  await page.locator('[aria-label="Sticky Note"]').first().click({ timeout: 10000 })
   let made = null
   await expect.poll(async () => { made = (await noteIds(page)).find(id => !before.has(id)) ?? null; return made }, { timeout: 15000 }).not.toBeNull()
   return made
