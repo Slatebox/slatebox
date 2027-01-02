@@ -58,6 +58,22 @@ export function mendFacts(content) {
   }) }
 }
 
+const OF_SOURCES = /fact[ -]?sheet|sourced?\b|sources\b|vet\b|vetted|verif|faktenblatt|datenblatt|quellen?\b|hoja de datos|fuentes?\b|folha de fa|fontes?\b|fiche|données fournies/iu
+const flat = (text) => String(text ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+/**
+ * The foot of a page says where its numbers come from, and the server says that from the facts themselves. An agent's own line there
+ * ("All figures are taken from the fact sheet provided") is left out where a number has no source, or where it speaks of sources at
+ * all. What the person asked to have there stays (words: their message).
+ */
+export function mendFoot(content, words = '') {
+  const open = content.facts.some(({ status }) => status === 'unsourced'), theirs = ` ${flat(words)} `
+  return { ...content, sections: content.sections.map((section) => {
+    const { note, ...data } = section.data ?? {}
+    if (section.kind !== 'footer' || !note || theirs.includes(` ${flat(note)} `) || !(open || OF_SOURCES.test(note))) return section
+    return { ...section, data }
+  }) }
+}
+
 const PER_SECTION = 4, MOST = 8
 /**
  * The plan that is left when none the agent wrote can be used: its title, and each fact as it stands on the sheet, its number over its

@@ -32,7 +32,7 @@ import { HERO_WORDS, heroAllowed, heroNotesOn, heroOperations, heroPrompt, heroO
 import { boxOf } from './hero-place.mjs'
 import { fitOperations, leftOutWords, PLAN_OPERATIONS } from './fit.mjs'
 import { PLAN_REFUSALS } from './refusals.mjs'
-import { mendFacts, mendRefs, plainPlan } from './plan-mend.mjs'
+import { mendFacts, mendFoot, mendRefs, plainPlan } from './plan-mend.mjs'
 
 /** A refusal the actions turn into an API problem: status, code and a plain sentence. */
 export class InfographicError extends Error {
@@ -179,7 +179,7 @@ export function settlePlan(args, facts, { topic, checkContent, maxSections, smal
   // every icon word names an icon the page draws (content.mjs withIcons)
   const { content: drawn } = withIcons(dated)
   // a fact that says two things at once is mended, never the plan refused for it (plan-mend.mjs)
-  const content = mendFacts(drawn)
+  const content = mendFoot(mendFacts(drawn), topic)
   if (dropped.length) fixed.push(`left out ${dropped.length} comparison ${dropped.length === 1 ? 'claim' : 'claims'} no source backs (${dropped.slice(0, 4).join('; ')})`)
   if (unsaid.length) fixed.push(`left out ${unsaid.length} ${unsaid.length === 1 ? 'sentence' : 'sentences'} about a product no source backs (${unsaid.slice(0, 4).join('; ')})`)
   if (echoed) fixed.push(`printed ${echoed} comparison ${echoed === 1 ? 'cell' : 'cells'} that only repeated a row or column name as a dash`)

@@ -84,3 +84,12 @@ test('a worked out number with a decimal comma keeps it when it is worked out ag
   const again = (display) => recompute({ facts: [{ ...fact('f1', '1,5 °C', 'A'), value: 1.5 }, { ...fact('f2', '2,25 °C', 'B'), value: 2.25 }, sum(display, 9)] }).facts[2].display
   assert.deepEqual([again('1,55 °C'), again('1.55 °C'), again('1,200')], ['3,75 °C', '3.75 °C', '4'])
 })
+
+test('the foot of a page never says that numbers without a source have one', () => {
+  const foot = (note, some = facts, topic = 'global warming') => settlePlan(plan({ id: 's', kind: 'stat', data: { items: [item('Warmer', 'f1')] } }).sections.slice(0, 1).concat({ id: 'footer', kind: 'footer', data: { sources: true, note } }).reduce((all, one) => ({ ...all, sections: [...all.sections, one] }), { ...plan(), sections: [] }), some, { topic, checkContent, maxSections: 6 }).content.sections.find((one) => one.kind === 'footer').data
+  for (const note of ['Alle Zahlen stammen aus dem bereitgestellten Faktenblatt.', 'All figures are taken from the fact sheet provided for this poster.', 'Todas las cifras proceden de la hoja de datos facilitada.', 'Números da folha de factos fornecida.', 'Measured by satellites.']) assert.deepEqual(foot(note), { sources: true }, note)
+  const sourced = facts.map((one) => ({ ...one, status: 'sourced', source: { kind: 'url', ref: 'https://example.org/a', title: 'A report' } }))
+  assert.deepEqual(foot('Linked sources are printed below this poster.', sourced), { sources: true })
+  assert.deepEqual(foot('Warming is measured against 1850.', sourced), { sources: true, note: 'Warming is measured against 1850.' })
+  assert.deepEqual(foot('For internal use only', facts, 'global warming, and write "For internal use only" at the foot'), { sources: true, note: 'For internal use only' })
+})
