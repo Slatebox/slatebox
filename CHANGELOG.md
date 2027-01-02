@@ -58,6 +58,13 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **A connection that needs you to sign in again says so.** When the other service answers that you have to sign in, agree
   or take another step there, Slatebox now says "Sign in again". It used to say it couldn't renew the sign-in and to try
   again in a minute, which never helped. This is the same for every connected service.
+### Highlights
+
+#### Added
+
+- **Sign in, on the start page.** app.slatebox.com/new has a Sign in link at the top right for everybody who is not signed in, and our
+  mark at the top left leads to slatebox.com. What you had typed is in the box again when you press Create slate after signing in, for half
+  an hour and on this device only.
 
 ## [2.103.0] - 2027-01-01
 

@@ -15,6 +15,7 @@ import { GROUPS, MAKE, makesIn } from '../../imports/api/common/make/list.mjs'
 import { BARE } from '../../imports/api/common/make/bare.mjs'
 import { pickedLine } from '../../imports/api/common/make/picked-line.mjs'
 import { WELLS } from '../../imports/api/common/make/wells.mjs'
+import { SIGN_IN_WORDS } from '../../imports/api/common/start-top.mjs'
 import { SHELL_ART } from './new-shell-art.mjs'
 
 /** How long something may wait for the app before the page says that it takes long. */
@@ -65,7 +66,7 @@ export const earlyAbove = () => '<div class="sb-new-lost" role="alert" data-new-
   + '<div class="sb-new-sent" data-new-sent hidden><div><p data-new-words></p><p role="status" data-new-wait></p></div>'
   + `<button type="button" class="sb-new-quiet" data-new-edit>${EARLY_WORDS.edit}</button></div>`
 /** The app's paperclip, where it stands in the app's box: files can go with a message once the app is here. */
-export const earlyClip = () => '<button type="button" class="sb-new-clip" data-new-clip aria-label="Attach a file"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">'
+export const earlyClip = () => '<button type="button" class="sb-new-clip" data-new-clip aria-label="Attach a file"><svg viewBox="0 0 24 24" aria-hidden="true">'
   + '<path d="M16.5 6v11.5c0 2.21-1.79 4-4 4s-4-1.79-4-4V5c0-1.38 1.12-2.5 2.5-2.5s2.5 1.12 2.5 2.5v10.5c0 .55-.45 1-1 1s-1-.45-1-1V6H10v9.5c0 1.38 1.12 2.5 2.5 2.5s2.5-1.12 2.5-2.5V5c0-2.21-1.79-4-4-4S7 2.79 7 5v12.5c0 3.04 2.46 5.5 5.5 5.5s5.5-2.46 5.5-5.5V6z"/></svg></button>'
 /** Under the filters, or over the jobs: what a press came to. */
 export const earlyLine = () => '<p class="sb-new-say" role="status" aria-live="polite" data-new-line></p>'
@@ -73,21 +74,22 @@ export const earlyLine = () => '<p class="sb-new-say" role="status" aria-live="p
 export const earlyMore = () => `<p class="sb-new-more" data-new-more hidden>${EARLY_WORDS.more}</p>`
 
 /** One picture in its well, from the sheet below. */
-export const wellHtml = (id) => `<span class="sb-new-well" style="background:${WELLS[id] ?? '#e3ebdf'}">${SHELL_ART[id] ? `<svg viewBox="0 0 160 90" aria-hidden="true" focusable="false"><use href="#sb-a-${id}"/></svg>` : ''}</span>`
+export const wellHtml = (id) => `<span class="sb-new-well" style="background:${WELLS[id] ?? '#e3ebdf'}">${SHELL_ART[id] ? `<svg viewBox="0 0 160 90" aria-hidden="true"><use href="#sb-a-${id}"/></svg>` : ''}</span>`
 /** Every picture that can stand in a well here, once: the first choices' before them, the filters' at the end of the page. */
 export function artSheet(rows, but = []) {
   const ids = [...new Set(rows.map(({ id }) => id))].filter((id) => SHELL_ART[id] && !but.some((one) => one.id === id))
-  return `<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">${ids.map((id) => `<symbol id="sb-a-${id}" viewBox="0 0 160 90">${SHELL_ART[id]}</symbol>`).join('')}</svg>`
+  return `<svg width="0" height="0" style="position:absolute" aria-hidden="true">${ids.map((id) => `<symbol id="sb-a-${id}" viewBox="0 0 160 90">${SHELL_ART[id]}</symbol>`).join('')}</svg>`
 }
 
 export const underFilters = (on) => GROUPS.flatMap(({ id }) => makesIn(id, on))
 
-/** What the script knows of the list: each filter's choices, and of each choice its name, line, well, question and said line. */
+const EXAMPLE = 'For example: '
+/** What the script knows of the list: each filter's choices, and of each choice its name, line, well, question, said line (1: EXAMPLE and its hint) and hint. */
 export function doorData(on) {
   const groups = Object.fromEntries(GROUPS.filter(({ id }) => id !== 'all').map(({ id }) => [id, under(id, on).map((row) => row.id)]).filter(([, ids]) => ids.length))
   const used = new Set([...Object.values(groups).flat(), ...makesIn('all', on).map(({ id }) => id)])
   const makes = Object.fromEntries(MAKE.filter(({ id }) => used.has(id)).map((row) => [row.id,
-    [row.label, row.line, WELLS[row.id] ?? '', SHELL_ART[row.id] ? 1 : 0, AT_ONCE.includes(row.opens) ? 1 : 0, row.ask ?? '', pickedLine(row), row.hint ?? '']]))
+    [row.label, row.line, WELLS[row.id] ?? '', SHELL_ART[row.id] ? 1 : 0, AT_ONCE.includes(row.opens) ? 1 : 0, row.ask ?? '', row.hint && pickedLine(row) === EXAMPLE + row.hint ? 1 : pickedLine(row), row.hint ?? '']]))
   const refs = Object.entries({ course: 'courses', present: 'presentations', infograph: 'infographics' }).filter(([, id]) => groups[id])
   return { groups, makes, old: { talks: 'presentations' }, refs }
 }
@@ -96,7 +98,7 @@ export function doorData(on) {
 export function newShellEarlyScript(data = null, own = null) {
   return `<script>(function(){var d=document,el=d.getElementById("sb-new");if(!el||el.hidden||!el.querySelector)return;`
     + 'var f=el.querySelector("form[data-new-say]"),n=f&&f.querySelector("input");if(!n||!n.addEventListener)return;'
-    + `var D=${json(data)},W=${json(EARLY_WORDS)},K=${json(SHELL_KEPT)},hint="",left=false,sent=null,make=null,group="all",late;`
+    + `var D=${json(data)},W=${json(EARLY_WORDS)},K=${json(SHELL_KEPT)},X=${json(EXAMPLE)},hint="",left=false,sent=null,make=null,group="all",late;`
     + 'try{if(n.getAttribute("data-short")&&matchMedia("(max-width:599.95px)").matches)n.placeholder=n.getAttribute("data-short")}catch(x){}hint=n.placeholder||"";'
     + 'function q(s){return el.querySelector(s)}'
     // (an address may name anything, "constructor" too: only what the page's own list holds)
@@ -114,7 +116,7 @@ export function newShellEarlyScript(data = null, own = null) {
     + 'function draw(line){mark("data-sb-sent",sent);mark("data-sb-make",make);mark("data-sb-group",group==="all"?null:group);'
     + 'show("[data-new-sent]",sent!==null);put("[data-new-words]",sent||"");put("[data-new-wait]",sent===null?"":taken()?W.going:W.sent);'
     + 'tiles().forEach(function(a){a.setAttribute("aria-pressed",String(idOf(a)===make))});'
-    + 'put("[data-new-line]",line!==undefined?line:!make||sent!==null?"":now(make)?(D?D.makes[make][0]+". ":"")+W.opening:D.makes[make][6]);'
+    + 'put("[data-new-line]",line!==undefined?line:!make||sent!==null?"":now(make)?(D?D.makes[make][0]+". ":"")+W.opening:D.makes[make][6]===1?X+D.makes[make][7]:D.makes[make][6]);'
     + 'n.placeholder=sent!==null?W.nextHint:make&&D&&!now(make)?D.makes[make][5]:hint;waits()}'
     // a choice: what opens at once waits for the app, and a second press, quick or impatient, is the same wish; anything else
     // stands picked with the cursor in the box, as in the app, and pressed again it is let go
@@ -127,7 +129,7 @@ export function newShellEarlyScript(data = null, own = null) {
     + 'function made(t,c,x){var e=d.createElement(t);if(c)e.className=c;if(x)e.textContent=x;return e}'
     + 'function tile(id,lone){var m=D.makes[id],li=made("li"),a=made("a"),w=made("span","sb-new-well"),b=made("span","sb-new-text");w.style.background=m[2];'
     + 'if(m[3]){var S="http://www.w3.org/2000/svg",s=d.createElementNS(S,"svg"),r=d.createElementNS(S,"use");s.setAttribute("viewBox","0 0 160 90");s.setAttribute("aria-hidden","true");r.setAttribute("href","#sb-a-"+id);s.appendChild(r);w.appendChild(s)}'
-    + 'a.href="/new?make="+encodeURIComponent(id);a.setAttribute("data-new-make",id);b.appendChild(made("span","sb-new-job",m[0]));b.appendChild(made("span","sb-new-job-line",m[1]));if(lone&&m[7])b.appendChild(made("span","sb-new-job-line sb-new-hint","For example: "+m[7]));'
+    + 'a.href="/new?make="+encodeURIComponent(id);a.setAttribute("data-new-make",id);b.appendChild(made("span","sb-new-job",m[0]));b.appendChild(made("span","sb-new-job-line",m[1]));if(lone&&m[7])b.appendChild(made("span","sb-new-job-line sb-new-hint",X+m[7]));'
     + 'a.appendChild(w);a.appendChild(b);button(a);li.appendChild(a);return li}'
     + 'function button(a){a.setAttribute("role","button");a.setAttribute("aria-pressed","false");a.draggable=false}'
     + 'tiles().forEach(button);if(el.querySelectorAll)[].forEach.call(el.querySelectorAll("[data-new-group]"),function(a){button(a);a.setAttribute("aria-pressed",String(a.getAttribute("data-new-group")==="all"))});'
@@ -163,8 +165,11 @@ export function newShellEarlyScript(data = null, own = null) {
     // sent on our own home page already: as if Enter had been pressed here. They leave the address, so nothing sends them again
     + (!own ? '' : 'if(el.sbOwn){sent=el.getAttribute("data-sb-own-words");el.removeAttribute("data-sb-own");el.removeAttribute("data-sb-own-words");'
     + 'try{var o=new URLSearchParams(location.search);o["delete"]("say");o["delete"]("q");o=o.toString();history.replaceState(history.state,"",location.pathname+(o?"?"+o:""))}catch(x){}}')
+    // to sign in: what was sent and written here is in the box on the next New slate (start-top.mjs)
+    + 'function all(){return (sent||"")+(sent&&n.value?" ":"")+n.value}'
+    + `var I=q("[data-new-top=sign-in]");if(I)I.addEventListener("click",function(){if(all())try{localStorage.setItem("${SIGN_IN_WORDS}",JSON.stringify({text:all(),at:+new Date()}))}catch(x){}});`
     // left or reloaded before the app had it: the words are in the box when they come back, and wait there
-    + 'addEventListener("pagehide",function(){if(el.hidden||taken()||sent===null||left)return;try{sessionStorage.setItem("sb.startWords",sent+(n.value?" "+n.value:""))}catch(x){}});'
+    + 'addEventListener("pagehide",function(){if(el.hidden||taken()||sent===null||left)return;try{sessionStorage.setItem("sb.startWords",all())}catch(x){}});'
     + 'addEventListener("pageshow",function(e){if(e.persisted)try{sessionStorage.removeItem("sb.startWords")}catch(x){}});'
     + 'draw();el.setAttribute("data-sb-hold","")'
     + '})()</script>'

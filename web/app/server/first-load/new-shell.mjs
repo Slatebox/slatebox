@@ -42,6 +42,7 @@ import { ARRIVAL_TAGS, SIGNED_OUT_KEY } from '../../imports/api/common/sign-out.
 import { HOME_START_ATTR } from '../../imports/api/common/home-start.mjs'
 import { withoutTrailingSlashes } from '../../imports/api/common/trailing-slashes.mjs'
 import { originOf } from '../../imports/api/common/from-our-pages.mjs'
+import { MARK, START_TOP, signInHref } from '../../imports/api/common/start-top.mjs'
 import { designHere } from '../../imports/api/common/design/flag.mjs'
 import { DOOR, GROUPS, firstMakes, makesIn } from '../../imports/api/common/make/list.mjs'
 import { doorHas } from '../../imports/api/common/make/here.mjs'
@@ -94,7 +95,6 @@ const esc = (value) => String(value ?? '').replaceAll('&', '&amp;').replaceAll('
 //   and newShellHead() asks for that file from the <head> (not after fonts.css), so the wait is one short request;
 // - is a quarter pixel larger than the heading, so the heading never paints larger (no visible difference).
 export const NEW_SHELL_FONT = '/fonts/manrope/manrope-latin-wght-normal.woff2'
-const LATIN = 'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD'
 // px; at widths from 0, 600 and 900 (the theme's sm and md). top is the page's own top margin plus the row of buttons
 // above its heading (48 px and a gap of 8, 16 from md), so the question sits where the heading will.
 export const NEW_SHELL_LAYOUT = Object.freeze({
@@ -111,30 +111,34 @@ const L = NEW_SHELL_LAYOUT
 export const NEW_SHELL_PHONE_TAP = '@media (pointer: coarse) and (max-width:599.95px)'
 const at = (i) => `#sb-new{padding:${L.top[i]}px ${L.side[i]}px 64px}#sb-new h1{font-size:${L.title[i] + L.lift}px}`
 
+// (the colors are the app's own, common/muiThemes.js, so nothing changes its look as it takes over)
 const STYLE = '<style>'
-  + `@font-face{font-family:sb-new-title;font-style:normal;font-weight:200 800;font-display:block;src:url(${NEW_SHELL_FONT}) format("woff2");unicode-range:${LATIN}}`
-  + '#sb-new{position:fixed;inset:0;z-index:2;overflow:auto;box-sizing:border-box;background:#f8f7ef;color:#1d2b24;font:16px/1.5 Manrope,system-ui,sans-serif}'
-  + '#sb-new[hidden]{display:none}#sb-new.sb-dark{background:#17251f;color:#e7efe7}'
+  + `@font-face{font-family:sb-new-title;font-style:normal;font-weight:200 800;font-display:block;src:url(${NEW_SHELL_FONT}) format("woff2");}`
+  + '#sb-new{position:fixed;inset:0;z-index:2;overflow:auto;box-sizing:border-box;background:#f8f7ef;color:#213d32;font:16px/1.5 Manrope,system-ui,sans-serif}'
+  + '#sb-new[hidden]{display:none}#sb-new.sb-dark{background:#17251f;color:#f5f3e9}'
   + `#sb-new .sb-new-col{max-width:${L.column}px;margin:0 auto}`
   + '#sb-new h1{margin:0;font-family:sb-new-title,Manrope,system-ui,sans-serif;font-weight:800;letter-spacing:-.035em;line-height:1.05}'
   + '#sb-new .sb-new-line{margin:12px 0 32px;max-width:640px;font-size:17px;color:#53685b}#sb-new.sb-dark .sb-new-line{color:#bdcdbd}'
-  + '#sb-new h2{margin:0 0 12px;font-size:20px;font-weight:800;letter-spacing:-.02em;line-height:1.25}'
+  + '#sb-new h2{margin:0 0 12px;font-weight:800}'
   // their own words: the page's field and Make it (56 px; Make it under the field on a phone)
-  + '#sb-new form{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 24px}'
+  + '#sb-new form{display:flex;flex-wrap:wrap;gap:8px}'
   + '#sb-new .sb-new-vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}'
-  + '#sb-new input{flex:1 1 240px;min-width:0;box-sizing:border-box;min-height:56px;padding:0 14px;border:1px solid #c4c8bb;border-radius:12px;background:#fff;color:inherit;font:inherit}'
+  + '#sb-new input{flex:1 1 240px;min-width:0;box-sizing:border-box;border:1px solid;background:#fffef8;color:inherit;font:inherit}'
   + '#sb-new button{flex:none;min-height:56px;padding:0 24px;border:0;border-radius:28px;background:#254b3b;color:#fff;font:inherit;font-weight:700;cursor:pointer}'
-  + '#sb-new.sb-dark input{background:#1f2f28;border-color:#33463c}#sb-new.sb-dark button{background:#f2ce8b;color:#17251f}'
-  + '#sb-new input:focus-visible,#sb-new button:focus-visible{outline:3px solid #223e32;outline-offset:2px}'
-  + '#sb-new ul{list-style:none;margin:0;padding:0;display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}'
-  // a job: a 64 px row on a phone, as the page's job cards are
-  + '#sb-new a{display:block;box-sizing:border-box;min-height:64px;padding:12px;border:1px solid #d9dccf;border-radius:12px;background:#fff;color:inherit;text-decoration:none}'
-  + '#sb-new.sb-dark a{background:#1f2f28;border-color:#33463c}#sb-new a:focus-visible{outline:3px solid #223e32;outline-offset:2px}'
+  + '#sb-new.sb-dark input{background:#23362d}#sb-new.sb-dark button{background:#f2ce8b;color:#17251f}'
+  + '#sb-new ul{list-style:none;margin:0;padding:0;display:grid}'
+  + '#sb-new a{display:block;box-sizing:border-box;border:1px solid #d3d7c9;border-radius:12px;background:#fffef8;color:inherit;text-decoration:none}'
+  + '#sb-new.sb-dark a{background:#23362d;border-color:#475e50}#sb-new :focus-visible{outline:3px solid #254b3b;outline-offset:2px}#sb-new.sb-dark :focus-visible{outline-color:#f2ce8b}'
   + '#sb-new .sb-new-job{display:block;font-weight:700}#sb-new .sb-new-job-line{display:block;font-size:14px;color:#53685b}#sb-new.sb-dark .sb-new-job-line{color:#bdcdbd}'
   + at(0)
   + '@media (max-width:599.95px){#sb-new button{width:100%}}'
   + `${NEW_SHELL_PHONE_TAP}{#sb-new{padding-top:${L.tapTop}px}}`
-  + `@media (min-width:600px){${at(1)}#sb-new .sb-new-line{font-size:20px}#sb-new h2{font-size:24px}#sb-new ul{gap:12px}#sb-new a{padding:14px 16px}}@media (min-width:900px){${at(2)}}`
+  + `@media (min-width:600px){${at(1)}#sb-new .sb-new-line{font-size:20px}}@media (min-width:900px){${at(2)}}`
+  // our mark and Sign in, in the room over the question (L.top): ui/components/start/StartTop.jsx draws them in the same place
+  + '#sb-new .sb-new-top{display:flex;align-items:center;justify-content:space-between;height:48px;margin:-56px 0 8px}'
+  + '#sb-new .sb-new-top a{display:flex;align-items:center;gap:8px;min-height:44px;border:0;background:none;font-size:23px;font-weight:800;letter-spacing:-.055em}'
+  + '#sb-new .sb-new-top a+a{margin-right:-12px;padding:0 12px;font-size:15px;font-weight:600;letter-spacing:0;color:#53685b}#sb-new.sb-dark .sb-new-top a+a{color:#bdcdbd}'
+  + `${NEW_SHELL_PHONE_TAP}{#sb-new .sb-new-top{height:44px;margin-top:-52px}}@media (min-width:900px){#sb-new .sb-new-top{margin:-64px 0 16px}}`
   // hidden once the app has drawn, unless someone is in it or sent it: then the start page takes it over (shellHandover.mjs)
   + '#react-target:not(:empty)~#sb-new:not(:focus-within):not([data-sb-sent]){display:none}'
   // and out of the way while the app shows its Try again (StartStalled), whoever is in it: the words stay for Try again
@@ -302,44 +306,55 @@ export function newShellScript({ home = false, own = null, line = NEW_SHELL_WORD
     + '})()</script>'
 }
 
+// What only the page of jobs has: a job is a 64 px row on a phone, as the page's job cards are.
+const JOBS_STYLE = '<style>'
+  + '#sb-new h2{font-size:20px;letter-spacing:-.02em;line-height:1.25}#sb-new form{margin:0 0 24px}'
+  + '#sb-new input{min-height:56px;padding:0 14px;border-color:#c4c8bb;border-radius:12px}#sb-new.sb-dark input{border-color:#475e50}'
+  + '#sb-new ul{gap:8px;grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}#sb-new li a{min-height:64px;padding:12px}'
+  + '@media (min-width:600px){#sb-new h2{font-size:24px}#sb-new ul{gap:12px}#sb-new li a{padding:14px 16px}}'
+  + '</style>'
+
 // "What should we make?" (designs on, ui/components/make/DoorPage.jsx): the same question, box, filters and first eight
 // choices the app draws, in the same places and the same words from the same list. A choice is a plain link: a board is
 // made at once, as a press on it is; the rest open the page with it picked. The pictures are the app's own (new-shell-art.mjs),
 // and with script every press, filter and message is taken here and waits for the app (new-shell-early.mjs).
 const DOOR_STYLE = '<style>'
   + '#sb-new .sb-new-line{margin-bottom:24px}'
-  + '#sb-new form{flex-wrap:nowrap;align-items:flex-end;margin-bottom:16px}#sb-new input{min-height:58px;border-color:#53685b;border-radius:28px;padding:0 18px;font-size:17px}#sb-new.sb-dark input{border-color:#bdcdbd}'
+  + '#sb-new form{position:relative;align-items:flex-end;margin:0 0 16px}#sb-new input{min-height:58px;border-color:#53685b;border-radius:28px;padding:0 18px;font-size:17px}#sb-new.sb-dark input{border-color:#bdcdbd}'
   // (as ui/components/make/MakeGroups.jsx lays them out: six stand three to a row on a phone, fewer share their row)
   + '#sb-new .sb-new-groups{display:grid;grid-template-columns:repeat(3,auto);gap:6px;min-height:32px;margin-bottom:12px}#sb-new .sb-new-few{display:flex;flex-wrap:wrap}#sb-new .sb-new-groups a{box-sizing:border-box;flex:1 0 auto;min-height:32px;padding:0 5px;text-align:center;white-space:nowrap;border-radius:16px;font-size:13px;line-height:30px;background:none}#sb-new .sb-new-groups a[aria-current]{padding:0 4px;background:#254b3b;color:#fff;border-color:#254b3b}#sb-new.sb-dark .sb-new-groups a[aria-current]{background:#f2ce8b;color:#17251f}'
-  + '#sb-new ul{gap:12px!important;grid-auto-rows:1fr;grid-template-columns:repeat(2,minmax(0,1fr))}#sb-new li a{height:100%;min-height:0;padding:8px}'
+  + '#sb-new ul{gap:12px;grid-auto-rows:1fr;grid-template-columns:repeat(2,minmax(0,1fr))}#sb-new li a{height:100%;padding:8px}'
   + '#sb-new .sb-new-well{display:block;aspect-ratio:16/9;border-radius:8px}'
   + '#sb-new .sb-new-job{padding:8px 6px 0;font-size:15px;line-height:23px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}#sb-new .sb-new-job-line{padding:1px 6px 6px;font-size:13px;line-height:1.4}'
-  + '@media (max-width:599.95px){#sb-new form{flex-wrap:wrap}}@media (max-width:379.95px){#sb-new .sb-new-groups{gap:4px}#sb-new .sb-new-few a{min-width:28%}}@media (pointer:coarse){#sb-new .sb-new-groups a{min-height:44px;line-height:42px;border-radius:22px}}'
-  + '@media (min-width:600px){#sb-new .sb-new-groups{display:flex;flex-wrap:wrap}#sb-new .sb-new-groups a{flex:none;padding:0 12px}#sb-new .sb-new-groups a[aria-current]{padding:0 11px}#sb-new .sb-new-job{font-size:17px}#sb-new .sb-new-job-line{font-size:14px}}@media (min-width:900px){#sb-new ul{grid-template-columns:repeat(4,minmax(0,1fr))}}'
+  + '@media (max-width:379.95px){#sb-new .sb-new-groups{gap:4px}#sb-new .sb-new-few a{min-width:28%}}@media (pointer:coarse){#sb-new .sb-new-groups a{min-height:44px;line-height:42px;border-radius:22px}}'
+  + '@media (min-width:600px){#sb-new form{flex-wrap:nowrap}#sb-new .sb-new-groups{display:flex;flex-wrap:wrap}#sb-new .sb-new-groups a{flex:none;padding:0 12px}#sb-new .sb-new-groups a[aria-current]{padding:0 11px}#sb-new .sb-new-job{font-size:17px}#sb-new .sb-new-job-line{font-size:14px}}@media (min-width:900px){#sb-new ul{grid-template-columns:repeat(4,minmax(0,1fr))}}'
   // a filter's choices (ui/components/make/MakeTile.jsx small and wide: a line with its picture beside the name on a phone)
   + '#sb-new .sb-new-text{display:block;min-width:0}#sb-new h2[data-new-fresh]{font-size:18px;line-height:26px;letter-spacing:-.015em}'
-  + '#sb-new ul.sb-new-small{gap:8px!important}#sb-new .sb-new-small a,#sb-new .sb-new-lone a{display:flex;align-items:center}#sb-new .sb-new-small .sb-new-well{flex:none;width:64px}#sb-new .sb-new-small .sb-new-text{flex:1}'
+  + '#sb-new ul.sb-new-small{gap:8px}#sb-new .sb-new-small a,#sb-new .sb-new-lone a{display:flex;align-items:center}#sb-new .sb-new-small .sb-new-well{flex:none;width:64px}#sb-new .sb-new-small .sb-new-text{flex:1}'
   + '#sb-new .sb-new-small .sb-new-job{padding:0 6px;font-size:14px;line-height:1.3;white-space:normal}#sb-new .sb-new-small .sb-new-job-line{display:none}'
   + '#sb-new ul.sb-new-lone{grid-template-columns:minmax(0,1fr)}#sb-new .sb-new-lone a{gap:4px}#sb-new .sb-new-lone .sb-new-well{flex:none;width:112px}#sb-new .sb-new-lone .sb-new-job{padding-top:0}#sb-new .sb-new-lone .sb-new-job-line{padding-bottom:0}#sb-new .sb-new-hint{display:none!important}'
   + '@media (max-width:379.95px){#sb-new .sb-new-small .sb-new-well{width:36px}}'
-  + '@media (min-width:600px){#sb-new ul.sb-new-small{gap:12px!important;grid-template-columns:repeat(4,minmax(0,1fr))}#sb-new .sb-new-small a{display:block}#sb-new .sb-new-small .sb-new-well{width:auto}#sb-new .sb-new-small .sb-new-job{padding-top:6px;font-size:15px;line-height:21px;white-space:nowrap}#sb-new .sb-new-small .sb-new-job-line{display:block;font-size:13px;padding-bottom:4px}'
-  + '#sb-new .sb-new-lone a{gap:12px}#sb-new .sb-new-lone .sb-new-well{width:160px}#sb-new .sb-new-hint{display:block!important}}@media (min-width:900px){#sb-new ul.sb-new-small{grid-template-columns:repeat(6,minmax(0,1fr))}#sb-new ul.sb-new-lone{grid-template-columns:minmax(0,1fr)}}'
-  // the app's own colors and sizes (common/muiThemes.js), so nothing changes its look as it takes over
-  + '#sb-new{color:#213d32}#sb-new.sb-dark{color:#f5f3e9}#sb-new li a,#sb-new input{background:#fffef8}#sb-new.sb-dark li a,#sb-new.sb-dark input{background:#23362d}#sb-new a{border-color:#d3d7c9}#sb-new.sb-dark a{border-color:#475e50}'
-  + '#sb-new form{position:relative}#sb-new form input{padding-left:55px}#sb-new input::placeholder{color:#53685b;opacity:1}#sb-new.sb-dark input::placeholder{color:#bdcdbd}'
+  + '@media (min-width:600px){#sb-new ul.sb-new-small{gap:12px;grid-template-columns:repeat(4,minmax(0,1fr))}#sb-new .sb-new-small a{display:block}#sb-new .sb-new-small .sb-new-well{width:auto}#sb-new .sb-new-small .sb-new-job{padding-top:6px;font-size:15px;line-height:21px;white-space:nowrap}#sb-new .sb-new-small .sb-new-job-line{display:block;font-size:13px;padding-bottom:4px}'
+  + '#sb-new .sb-new-lone a{gap:12px}#sb-new .sb-new-lone .sb-new-well{width:160px}#sb-new .sb-new-hint{display:block!important}}@media (min-width:900px){#sb-new ul.sb-new-small{grid-template-columns:repeat(6,minmax(0,1fr))}}'
+  + '#sb-new form input{padding-left:55px}#sb-new input::placeholder{color:#53685b;opacity:1}#sb-new.sb-dark input::placeholder{color:#bdcdbd}'
   + '#sb-new form .sb-new-clip{position:absolute;left:7px;top:7px;width:44px;min-height:44px;height:44px;padding:12px;background:none;color:#53685b}#sb-new.sb-dark form .sb-new-clip{background:none;color:#bdcdbd}#sb-new .sb-new-clip svg{display:block;width:20px;height:20px;fill:currentColor}'
   + '#sb-new:not([data-sb-make]) input:placeholder-shown~button{background:rgba(0,0,0,.12);color:rgba(0,0,0,.26)}#sb-new.sb-dark:not([data-sb-make]) input:placeholder-shown~button{background:rgba(255,255,255,.12);color:rgba(255,255,255,.3)}'
   + `${NEW_SHELL_PHONE_TAP}{#sb-new form button{min-height:44px}}`
   + '</style>'
+/** Several styles as one. */
+const one = (...styles) => styles.join('').replaceAll('</style><style>', '')
+/** The row over the question: plain links, before any script (new-shell-early.mjs keeps the words). query: the address's parts by name. */
+const topHtml = (query) => `<div class="sb-new-top"><a href="${START_TOP.home}" data-new-top="home"><svg viewBox="${MARK.box}" width="31" height="31" fill="${MARK.fill}" aria-hidden="true"><path d="${MARK.path}"/></svg>${START_TOP.brand}</a>`
+  + `<a href="${esc(signInHref(query))}" data-new-top="sign-in">${START_TOP.signIn}</a></div>`
 /** A choice's link before the app is here: a board as a press makes it, anything else picked on the page. */
 export const doorHref = (row) => (row.opens === 'job' ? shellJobHref(row.id, tileAnswer(row.id)) : '/new?make=' + encodeURIComponent(row.id))
-function doorShellHtml({ home, on, own }) {
+function doorShellHtml({ home, on, own, query }) {
   const rows = firstMakes({ on })
   const tiles = rows.map((row) => `<li><a href="${esc(doorHref(row))}" data-new-make="${esc(row.id)}">${wellHtml(row.id)}`
     + `<span class="sb-new-text"><span class="sb-new-job">${esc(row.label)}</span><span class="sb-new-job-line">${esc(row.line)}</span></span></a></li>`).join('')
   const here = GROUPS.filter(({ id }) => id === 'all' || makesIn(id, on).length)
   const groups = here.map(({ id, label }) => `<a href="/new${id === 'all' ? '' : '?group=' + id}" data-new-group="${id}"${id === 'all' ? ' aria-current="page"' : ''}>${esc(label)}</a>`).join('')
-  return `${STYLE}${DOOR_STYLE}${EARLY_STYLE}<main id="sb-new"${ownMark(own)} hidden aria-labelledby="sb-new-title"><div class="sb-new-col">`
+  return `${one(STYLE, DOOR_STYLE, EARLY_STYLE)}<main id="sb-new"${ownMark(own)} hidden aria-labelledby="sb-new-title"><div class="sb-new-col">${topHtml(query)}`
     + `<h1 id="sb-new-title">${esc(DOOR.question)}</h1><p class="sb-new-line">${esc(DOOR.line)}</p>${earlyAbove()}`
     + `<form action="/new" method="get" data-new-say=""><label class="sb-new-vh" for="sb-new-say">${esc(DOOR.question)}</label>`
     + `${earlyClip()}<input id="sb-new-say" name="say" type="text" required enterkeyhint="go" autocomplete="off" placeholder="${esc(DOOR.hint)}" data-short="${esc(DOOR.hintShort)}">`
@@ -348,12 +363,12 @@ function doorShellHtml({ home, on, own }) {
     + `${artSheet(rows)}<ul>${tiles}</ul><ul data-new-under hidden></ul>${earlyMore()}</div>${artSheet(underFilters(on), rows)}</main>${newShellScript({ home, own, line: DOOR.line, door: true })}${newShellEarlyScript(doorData(on), own)}`
 }
 
-/** The shell: its style, the hidden <main> with the question, their own words and the jobs, and the script that shows it. own: ownVisit's. */
-export function newShellHtml({ home = false, door = designHere(), own = null } = {}) {
-  if (door) return doorShellHtml({ home, own, on: { ...doorHas(), designs: true } })
+/** The shell: its style, the hidden <main> with the question, their own words and the jobs, and the script that shows it. own: ownVisit's. query: the address's parts by name. */
+export function newShellHtml({ home = false, door = designHere(), own = null, query = {} } = {}) {
+  if (door) return doorShellHtml({ home, own, query, on: { ...doorHas(), designs: true } })
   const jobs = JOBS.map((job) => `<li><a href="${esc(shellJobHref(job.id))}" data-new-job="${esc(job.id)}">`
     + `<span class="sb-new-job">${esc(job.title)}</span><span class="sb-new-job-line">${esc(job.line)}</span></a></li>`).join('')
-  return `${STYLE}${EARLY_STYLE}<main id="sb-new"${ownMark(own)} hidden aria-labelledby="sb-new-title"><div class="sb-new-col">`
+  return `${one(STYLE, JOBS_STYLE, EARLY_STYLE)}<main id="sb-new"${ownMark(own)} hidden aria-labelledby="sb-new-title"><div class="sb-new-col">${topHtml(query)}`
     + `<h1 id="sb-new-title">${esc(NEW_SHELL_WORDS.title)}</h1><p class="sb-new-line">${esc(NEW_SHELL_WORDS.line)}</p>${earlyAbove()}`
     + `<form action="/new" method="get" data-new-say=""><label class="sb-new-vh" for="sb-new-say">${esc(NEW_SHELL_WORDS.say)}</label>`
     + `<input id="sb-new-say" name="say" type="text" required enterkeyhint="go" autocomplete="off" placeholder="${esc(NEW_SHELL_WORDS.say)}">`

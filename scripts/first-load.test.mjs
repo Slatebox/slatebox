@@ -181,7 +181,7 @@ test('/new and /start carry the start page\'s question in the HTML: the same wor
   assert.doesNotMatch(newShellScript().replace(/^<script>|<\/script>$/g, ''), /</, 'no angle brackets inside the script')
   // wired: the page's server appends it to /new and /start (after the static body, so the sibling rule applies)
   const startup = read('server/startup.js')
-  assert.match(startup, /if \(servesNewShell\(pathname\)\) \{\s+sink\.appendToHead\(newShellHead\(\)\)\s+sink\.appendToBody\(newShellHtml\(\{ own: ownVisit\(sink\.request\) \}\)\)\s+\}/)
+  assert.match(startup, /if \(servesNewShell\(pathname\)\) \{\s+sink\.appendToHead\(newShellHead\(\)\)\s+sink\.appendToBody\(newShellHtml\(\{ own: ownVisit\(sink\.request\), query: sink\.request\?\.url\?\.query \}\)\)\s+\}/)
 })
 
 // fun 12-14 P1-2: on a phone the app took over with Learn, Present and three course cards above the jobs, so the card a
@@ -326,7 +326,7 @@ test('/ carries the start page\'s question for a first visit, served from the HT
   // the server redirected from / back there; it still never rewrites the address in place)
   assert.doesNotMatch(newShellScript(), /replaceState|pushState/, '/new\'s own script never rewrites the address in place')
   const startup = read('server/startup.js')
-  assert.match(startup, /if \(servesHomeShell\(pathname\)\) \{\s+sink\.appendToHead\(newShellHead\(\)\)\s+sink\.appendToBody\(newShellHtml\(\{ home: true \}\)\)\s+\}/)
+  assert.match(startup, /if \(servesHomeShell\(pathname\)\) \{\s+sink\.appendToHead\(newShellHead\(\)\)\s+sink\.appendToBody\(newShellHtml\(\{ home: true, query: sink\.request\?\.url\?\.query \}\)\)\s+\}/)
   // and in the page budget: its words in the HTML, over the splash, its face asked for from the head
   const page = served(home).replace('</head>', `${newShellHead()}</head>`)
   const font = readFileSync(new URL(`public${NEW_SHELL_FONT}`, app)).length
@@ -548,7 +548,7 @@ test('nothing a job says can break the page', () => {
   const html = newShellHtml()
   assert.equal((html.match(/<main /g) || []).length, 1)
   assert.equal((html.match(/<\/main>/g) || []).length, 1)
-  assert.equal((html.match(/<a /g) || []).length, JOBS.length)
+  assert.equal((html.match(/<a /g) || []).length, JOBS.length + 2, 'the jobs, our mark and Sign in')
 })
 
 // ---------- The enterprise chunk waits for the slate ----------

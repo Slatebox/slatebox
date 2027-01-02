@@ -43,6 +43,8 @@ import ArrowBack from '@mui/icons-material/ArrowBack'
 import CONSTANTS from '../../api/common/constants'
 import createAnonymousUser from '../../api/client/createAnonymousUser'
 import { startPage } from '../../api/client/first-load.mjs'
+import { accountKind } from '../../api/common/account-kind.mjs'
+import { StartMark, StartSignIn } from '../components/start/StartTop'
 import { forgetShellWords, keepOnReload, keptShellWords, startWait } from '../../api/client/startWait'
 import { leaveShell, nextWords, ownWords, readShell, samePlace, shellBox, takeOver, unsend } from './shellHandover.mjs'
 import useShell from './useShell.mjs'
@@ -176,6 +178,8 @@ export default function FirstSlate() {
   const talk = params.get('talk') === '1' && !linked
   // a member (not a guest), and whether a guest may talk here (only where the meter runs: the guest allowance)
   const member = useTracker(() => Meteor.user()?.isAnonymous === false, [])
+  // a visitor or a guest, and nobody whose account is still on its way: our mark and Sign in are for them (StartTop.jsx)
+  const signsIn = useTracker(() => ['none', 'guest'].includes(accountKind({ userId: Meteor.userId(), loggingIn: Meteor.loggingIn(), user: Meteor.user() })), [])
   // a launch-day welcome (Show HN, Product Hunt): greeted by name, asked like everyone else
   // (first-slate-route.mjs launchWelcome)
   const [welcome] = useState(() => (linked || talk ? null : launchWelcome({ search: `?${params.toString()}`, referrer: document.referrer, member, welcomed: welcomedHere() })))
@@ -388,6 +392,7 @@ export default function FirstSlate() {
   </Box>
 
   const skipButton = <Button onClick={skip} sx={{ minHeight: 48, px: 2, borderRadius: 6, textTransform: 'none', fontWeight: 600, color: 'text.secondary', '&:focus-visible': ring }} data-start-example="">Show me an example board</Button>
+  const mark = signsIn && <StartMark />, signIn = signsIn && <StartSignIn search={`?${params.toString()}`} words={() => text} />
   const page = { minHeight: '100svh', bgcolor: 'background.default', color: 'text.primary', boxSizing: 'border-box',
     px: { xs: space.group, sm: space.block, md: space.page }, py: { xs: space.block, md: space.page } }
   const column = { maxWidth: 1120, mx: 'auto' }
@@ -496,8 +501,9 @@ export default function FirstSlate() {
       empty: () => { if (!phone) setMake({ make: null, text: '', box: true, via: 'page', at: Date.now() }); startEmpty('/new?empty=1') },
       design: ({ name, make, text: words, picture }) => create({ starter: name, make, text: words.trim() || null, via: 'card', picture }),
     }
-    const top = <Box sx={{ display: 'flex', justifyContent: 'flex-end', flexWrap: 'wrap', gap: space.tight, mb: { xs: space.tight, md: space.group }, height: 48, [PHONE_TAP]: { height: PHONE_TAP_MIN } }}>
+    const top = <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap', gap: space.tight, mb: { xs: space.tight, md: space.group }, height: 48, [PHONE_TAP]: { height: PHONE_TAP_MIN } }}>
       {/* (the row is as high as the served page has it, with a member's buttons and without: new-shell.mjs tapTop) */}
+      {mark}{signIn}
       {member && <Button component={RouterLink} to="/" sx={{ minHeight: 48, px: 2, borderRadius: 6, fontWeight: 600, color: 'text.secondary', '&:focus-visible': ring }}>My slates</Button>}
       {member && <React.Suspense fallback={<Box aria-hidden="true" data-start-account-spot="" sx={accountSpot} />}><StartAccountMenu /></React.Suspense>}
     </Box>
@@ -534,10 +540,13 @@ export default function FirstSlate() {
   </>
   return <Box component="main" sx={page}>
     <Box sx={column}>
-      <Box sx={{ display: 'flex', justifyContent: 'flex-end', flexWrap: 'wrap', gap: space.tight, mb: { xs: space.tight, md: space.group } }}>
+      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap', gap: space.tight, mb: { xs: space.tight, md: space.group }, minHeight: 48, [PHONE_TAP]: { minHeight: PHONE_TAP_MIN } }}>
+        {mark}
         {returning && <Button variant="text" onClick={() => startEmpty('/new?empty=1')} data-start-empty-top=""
           sx={{ minHeight: 48, px: 2, borderRadius: 6, textTransform: 'none', fontWeight: 600, color: 'text.secondary', '&:focus-visible': ring }}>Start with an empty slate</Button>}
-        {skipButton}
+        {/* (on a phone it stands with the other ways to start: the row has the mark and Sign in, as the served page's) */}
+        {!(phone && signsIn) && skipButton}
+        {signIn}
         {member && <React.Suspense fallback={<Box aria-hidden="true" data-start-account-spot="" sx={accountSpot} />}><StartAccountMenu /></React.Suspense>}
       </Box>
       <Typography component="h1" variant="h2"
@@ -567,6 +576,7 @@ export default function FirstSlate() {
       <Box component="nav" aria-labelledby={moreId} sx={{ display: 'flex', flexWrap: 'wrap', gap: space.block, mt: space.text }}>
         <Button variant="text" onClick={() => startEmpty('/new?empty=1')} sx={{ minHeight: 48, textTransform: 'none', color: 'text.secondary', '&:focus-visible': ring }}>Start with an empty slate</Button>
         <Button variant="text" onClick={() => startEmpty('/new?empty=1&library=1')} sx={{ minHeight: 48, textTransform: 'none', color: 'text.secondary', '&:focus-visible': ring }}>Browse all boards</Button>
+        {phone && signsIn && skipButton}
         {/* A diagram from draw.io, Visio, Lucidchart, Miro and more, as a new slate (an account's own: a guest saves first). */}
         {member && <Button variant="text" data-start-import="" onClick={() => setImportOpen(true)} sx={{ minHeight: 48, textTransform: 'none', color: 'text.secondary', '&:focus-visible': ring }}>Import a diagram</Button>}
       </Box>

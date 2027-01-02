@@ -137,7 +137,7 @@ Slatebox is a whiteboard MCP server: add `https://app.slatebox.com/mcp` to any M
 
 | Where | How |
 | --- | --- |
-| **Slatebox Cloud** | Open [app.slatebox.com/new](https://app.slatebox.com/new?ref=github). No account needed. |
+| **Slatebox Cloud** | Open [app.slatebox.com/new](https://app.slatebox.com/new?ref=github). No account needed. Have one? Press **Sign in** at the top right. |
 | **Your own machine or server** | `npx slatebox install` (needs Docker and Node.js 22.13+). It shows its plan and waits for your yes. |
 | **Plain Docker** | `docker run -d --name slatebox -p 7070:7070 -v slatebox-data:/data ghcr.io/slatebox/slatebox`, then `docker exec slatebox slatebox setup-link` for the first admin. |
 | **Your agent** | Add `https://app.slatebox.com/mcp` as a remote MCP server (or `npx -y slatebox-mcp`). One line per client is [above](#connect-your-agent). |

@@ -619,7 +619,7 @@ onPageLoad(async (sink) => {
     // our own home page start at once (ownVisit)
     if (servesNewShell(pathname)) {
       sink.appendToHead(newShellHead())
-      sink.appendToBody(newShellHtml({ own: ownVisit(sink.request) }))
+      sink.appendToBody(newShellHtml({ own: ownVisit(sink.request), query: sink.request?.url?.query }))
     }
     // /draw: the page itself in the HTML, and the diagram from its link painted before (and mostly without) the app:
     // server/first-load/draw-shell.mjs. The tab's title names no diagram: the server never sees one.
@@ -632,7 +632,7 @@ onPageLoad(async (sink) => {
     // shown, the app goes straight to /new before it draws. Someone signed in keeps the splash, then My slates.
     if (servesHomeShell(pathname)) {
       sink.appendToHead(newShellHead())
-      sink.appendToBody(newShellHtml({ home: true }))
+      sink.appendToBody(newShellHtml({ home: true, query: sink.request?.url?.query }))
     }
     // /plans: the app's page, kept for the app's own flows, is not indexed; the pricing page is slatebox.com/plans/.
     const marketingHead = marketingCanonicalHead(pathname, Meteor.settings)

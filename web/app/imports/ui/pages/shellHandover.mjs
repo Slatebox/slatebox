@@ -51,11 +51,11 @@ export function readShell({ shell, input }, doc = globalThis.document) {
   }
 }
 
-/** The choice or the filter the keyboard is on, so it is on the same one in the app: { make } | { group } | null. */
+/** The choice, the filter or the link over the question the keyboard is on, so it is on the same one in the app: { make } | { group } | { top } | null. */
 function focusOf(shell, on) {
   if (!on?.getAttribute || !shell.contains?.(on)) return null
-  const make = on.getAttribute('data-new-make') || on.getAttribute('data-new-job'), group = on.getAttribute('data-new-group')
-  return make ? { make } : group ? { group } : null
+  const make = on.getAttribute('data-new-make') || on.getAttribute('data-new-job'), group = on.getAttribute('data-new-group'), top = on.getAttribute('data-new-top')
+  return make ? { make } : group ? { group } : top ? { top } : null
 }
 
 /**
@@ -94,7 +94,7 @@ export function unsend({ shell, input }) {
 export function samePlace(read, { doc = globalThis.document, win = globalThis.window } = {}) {
   if (read.scroll) win.scrollTo(0, read.scroll)
   const at = read.focused ? null : read.at
-  const to = at?.make ? `[data-make="${at.make}"],[data-first-job="${at.make}"]` : at?.group ? `[data-make-group="${at.group}"]` : null
+  const to = at?.make ? `[data-make="${at.make}"],[data-first-job="${at.make}"]` : at?.group ? `[data-make-group="${at.group}"]` : at?.top ? `[data-start-top="${at.top}"]` : null
   if (to) doc.querySelector(to)?.focus({ preventScroll: true })
 }
 

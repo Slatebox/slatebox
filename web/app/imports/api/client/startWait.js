@@ -3,6 +3,7 @@
 // next stall can be explained. No account, no address, no slate.
 import { Meteor } from 'meteor/meteor'
 import CONSTANTS from '../common/constants'
+import { forgetSignInWords, signInWords } from '../common/start-top.mjs'
 import { boundedWait, mayAskAgain, methodWait, SLOW_LINE, STEP_MS } from '../common/start-wait.mjs'
 
 const KEPT = 'sb.startStall'
@@ -82,5 +83,6 @@ export function keepOnReload(words) {
   window.addEventListener('sb:reload', keep)
   return () => window.removeEventListener('sb:reload', keep)
 }
-export const keptShellWords = () => { try { return window.sessionStorage.getItem(WORDS) || '' } catch { return '' } }
-export const forgetShellWords = () => { try { window.sessionStorage.removeItem(WORDS) } catch { /* no storage */ } }
+/** …or what stood there when they went to sign in (start-top.mjs). */
+export const keptShellWords = () => { try { return window.sessionStorage.getItem(WORDS) || signInWords(window.localStorage) } catch { return '' } }
+export const forgetShellWords = () => { try { window.sessionStorage.removeItem(WORDS); forgetSignInWords(window.localStorage) } catch { /* no storage */ } }

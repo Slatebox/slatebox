@@ -18,7 +18,7 @@ export async function shellArt() {
     const svg = renderToStaticMarkup(drawing)
     const inside = /^<svg [^>]*><rect width="160" height="90"[^>]*><\/rect>([\s\S]*)<\/svg>$/.exec(svg)
     if (!inside) throw new Error(`${id} is not drawn as the others are`)
-    return [id, inside[1].replace(/><\/(rect|path|circle|ellipse|line|polygon|polyline)>/g, '/>').replace(/(\.\d*?[1-9])0+(?=["\s,])/g, '$1').replace(/([\s"(])0\./g, '$1.')]
+    return [id, inside[1].replace(/><\/(rect|path|circle|ellipse|line|polygon|polyline)>/g, '/>').replace(/\d+\.\d{3,}/g, (n) => String(Number(Number(n).toFixed(2)))).replace(/(\.\d*?[1-9])0+(?!\d)/g, '$1').replace(/\.0+(?!\d)/g, '').replace(/(?<![\d.])0\.(?=\d)/g, '.')]
   }))
 }
 export const shellArtSource = (art) => '// Written by scripts/new-shell-art.mjs from imports/ui/components/make/art.jsx: change it there, then run that script.\n'
