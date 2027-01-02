@@ -43,6 +43,31 @@ const MAX_DEPTH = 200
 // A diagram a slate can hold (1,000 notes, 5,000 lines) is a few tens of thousands of elements.
 export const MAX_ELEMENTS = 200000
 
+/** Whether `text` opens more than `room` elements, told without building any: a file refused for their number takes no memory first. */
+function opensMore(text, room) {
+  let count = 0
+  for (let at = text.indexOf('<'); at >= 0; at = text.indexOf('<', at)) {
+    const past = text.startsWith('<!--', at) ? '-->' : text.startsWith('<![CDATA[', at) ? ']]>' : text[at + 1] === '?' ? '?>' : text[at + 1] === '/' ? '>' : ''
+    if (past) {
+      const end = text.indexOf(past, at + 2)
+      if (end < 0) return false // (not well formed: the reader below says what is wrong)
+      at = end + past.length
+      continue
+    }
+    count += 1
+    if (count > room) return true
+    // to the end of the tag; a quoted value may hold '<' and '>'
+    for (at += 1; at < text.length && text[at] !== '>'; at += 1) {
+      if (text[at] !== '"' && text[at] !== "'") continue
+      at = text.indexOf(text[at], at + 1)
+      if (at < 0) return false
+    }
+  }
+  return false
+}
+
+const tooMany = () => new XmlError('The file holds far more than a diagram does. Split it into smaller diagrams.', { tooLarge: true })
+
 /** → the root element: { name, attrs, children: [element | string] } */
 export function parseXml(text, { maxLength = 32 * 1024 * 1024, maxElements = MAX_ELEMENTS } = {}) {
   if (typeof text !== 'string') throw new XmlError('The file is not text.')
@@ -51,6 +76,8 @@ export function parseXml(text, { maxLength = 32 * 1024 * 1024, maxElements = MAX
   const root = { name: '#root', attrs: {}, children: [] }
   const stack = [root]
   const room = Math.min(maxElements, elementRoom())
+  // (an element takes three characters at least)
+  if (text.length > room * 3 && opensMore(text, room)) throw tooMany()
   let count = 0
   let i = 0
   const n = text.length
@@ -134,7 +161,7 @@ export function parseXml(text, { maxLength = 32 * 1024 * 1024, maxElements = MAX
       j = close + 1
     }
     count += 1
-    if (count > room) throw new XmlError('The file holds far more than a diagram does. Split it into smaller diagrams.', { tooLarge: true })
+    if (count > room) throw tooMany()
     if ((count & 4095) === 0) checkTime()
     const element = { name, attrs, children: [] }
     stack[stack.length - 1].children.push(element)

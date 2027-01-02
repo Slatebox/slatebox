@@ -23,7 +23,7 @@ import { VISION_LIMITS, readRequest, sourceOf } from '../web/app/server/diagram-
 import { withHeldFiles, heldFile } from '../web/app/server/methods/ai/held-file.mjs'
 import { problem } from '../web/app/server/actions/errors.mjs'
 import { readDiagram } from '../web/app/server/diagram-import/index.mjs'
-import { decodeEntities } from '../web/app/server/diagram-import/xml.mjs'
+import { decodeEntities, parseXml } from '../web/app/server/diagram-import/xml.mjs'
 import { PHOTO_CLEAN_LIMITS, cleanPhoto } from '../web/app/server/common/photo-clean.mjs'
 import { FetchRefused } from '../web/app/server/common/safe-fetch.mjs'
 import { writeZip } from '../web/app/server/diagram-import/zip.mjs'
@@ -322,6 +322,17 @@ test('no file of 20 MB takes more to read than its place counts on, however it i
     }
   }))
   assert.deepEqual(over, [])
+})
+
+test('a file of too many elements is refused before any is built; what stands in a comment, a CDATA part or a value is none', () => {
+  const reads = (text, maxElements) => parseXml(text, { maxElements })
+  const three = '<?xml version="1.0"?><!-- <b><b><b> --><a x="<d><d>" y=\'"><d>\'><![CDATA[<e><e>]]><b/><c>1 &lt; 2</c></a>'
+  assert.deepEqual(reads(three, 3).children.map((child) => child.name ?? child), ['<e><e>', 'b', 'c'])
+  assert.throws(() => reads(three, 2), { name: 'XmlError', tooLarge: true })
+  // (the wrong closing tag stands first: a reader that builds as it goes would have met it before the number)
+  assert.throws(() => reads(`<a></x>${'<b/>'.repeat(9)}</a>`, 5), { tooLarge: true })
+  assert.throws(() => reads('<a></x></a>', 2), { tooLarge: false, message: /closes something it did not open/ })
+  for (const broken of ['<a><!-- <b/><b/></a>', '<a x="<b/><b/></a>', '<a><![CDATA[<b/><b/></a>', '<a><b/></a']) assert.throws(() => reads(broken, 2), { tooLarge: false })
 })
 
 test('a real drawing of 20 MB is read: its size is its pictures and its hand-drawn strokes', () => {
