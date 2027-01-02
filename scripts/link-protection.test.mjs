@@ -4,6 +4,7 @@
 // the slate; the owner, the project's owner or manager, and their agents set it through invites.protect.
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import {
   checkLinkPassword,
@@ -14,7 +15,6 @@ import {
   openGuardedRows,
   readProtectInput,
 } from '../web/app/server/link-protection/guard.mjs'
-import { readFileSync } from 'node:fs'
 import { createLinkProtection, LINK_TRIES_PER_HOUR, unlockId } from '../web/app/server/link-protection/core.mjs'
 import { WRONG_PASSWORDS } from '../web/app/server/link-protection/wrong-tries.mjs'
 import { ANSWER_MS, ASK_AGAIN_MS, createLiveRecheck, HOLD_MS, nextLinkEnd, RECHECK_MAX_DELAY_MS, slateStillReadable, UNANSWERED_MS } from '../web/app/server/link-protection/live-recheck.mjs'
@@ -523,4 +523,12 @@ test('the Share window\'s rows stand in one column, and each Set button is level
   assert.equal(Number(high) / 2 - Number(lift), 20, 'the middle of a 40 px field')
   assert.ok(Number(high) >= 44)
   assert.equal(safety.match(/<Box sx=\{FIELD_ROW\}>/g).length, 2)
+})
+
+test('the words about a link that ended leave room for the people who still open the slate', () => {
+  const panel = readFileSync(new URL('../web/app/imports/ui/components/slate/LinkProtection.jsx', import.meta.url), 'utf8')
+  const card = readFileSync(new URL('../web/app/imports/api/common/chat-intents/share-present-cards.mjs', import.meta.url), 'utf8')
+  const who = readFileSync(new URL('../web/app/imports/ui/components/slate/link-who.mjs', import.meta.url), 'utf8')
+  assert.match(who, /This link has ended\./)
+  for (const words of [panel, card, who]) assert.doesNotMatch(words, /opens for nobody/)
 })

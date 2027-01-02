@@ -131,7 +131,7 @@ function cardFor(match, here) {
     case 'share.protect':
       return {
         ...base, kind: 'share', title: 'Protect the link',
-        words: 'People opening the slate\'s link enter the password first; after the end date it opens for nobody. People you added by name are not asked.',
+        words: 'People opening the slate\'s link enter the password first; after the end date it no longer opens the slate. People you added by name are not asked.',
         fields: { password: '', expiresAt: '' },
         data: { shareId, protect: true, expires: Boolean(params.expires) },
         buttons: [
