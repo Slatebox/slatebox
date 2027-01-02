@@ -145,3 +145,20 @@ test('collaborators.init: whoever shares the project, or reads the comments in t
   // nobody else learns of them: not the invited editor, a student, the link's visitor or a guest
   for (const one of [invited, wrote, visitor, await on('pupil'), await on(null)]) assert.equal(one.teamNames, undefined)
 })
+
+// A project's link for viewing opens the slate and none of its comments, so it tells nobody who wrote them either.
+test('collaborators.init: a teammate who came by a project\'s link for viewing is told no comment\'s writer; for commenting, they are', async () => {
+  await db.users.insertMany([{ _id: 'mate', orgId: 'team1', emails: [{ address: 'mate@example.com' }] }, { _id: 'outsider', emails: [{ address: 'gus.outsider.long@example.com' }] }])
+  await db.projects.insertOne({ _id: 'drive2', rootId: 'drive2', parentId: null, ownerId: 'owner' })
+  await db.projectAccess.insertOne({ _id: 'l1', projectId: 'drive2', kind: 'link', accessKey: 'pk', role: 'viewer' })
+  await db.slates.insertOne({ _id: 'placed1', shareId: 'share-placed', userId: 'owner', orgId: 'team1', projectId: 'drive2', options: { id: 'room-placed', name: 'Placed', isPrivate: true } })
+  await db.comments.insertOne({ _id: 'c2', slateId: 'placed1', createdByUserId: 'outsider', text: 'Hi', timestamp: new Date() })
+  const names = async () => {
+    const details = await init({ userId: 'mate' }, { id: 'v', shareId: 'share-placed', projectKey: 'pk' })
+    assert.ok(details.wsParams?.token, 'the link opens the slate')
+    return Object.values(details.teamNames ?? {})
+  }
+  assert.equal((await names()).some((name) => name.startsWith('gus')), false)
+  await db.projectAccess.updateOne({ _id: 'l1' }, { $set: { role: 'commenter' } })
+  assert.equal((await names()).some((name) => name.startsWith('gus')), true)
+})

@@ -15,6 +15,7 @@ import { seesTeamList } from '../common/slate-people.mjs'
 import { withMembers } from '../teams/memberships.mjs'
 import { Comments, ProjectAccess, Slates } from '../../imports/api/common/models'
 import { createKnownNames } from '../common/known-names.mjs'
+import { canReadComments, findSlate } from '../common/slate-access'
 import { projectAccess } from '../projects/access-meteor'
 import { guestIdOf } from '../common/guest-id.mjs'
 import { growthArrive } from '../growth/meteor'
@@ -80,6 +81,7 @@ const knownNames = createKnownNames({
     const rows = await ProjectAccess.find({ projectId: drive._id, kind: 'user', role: { $ne: 'none' } }, { fields: { userId: 1 } }).fetchAsync()
     return [drive.ownerId, ...rows.map((row) => row.userId)]
   },
+  readsComments: async (user, slate, byLink) => canReadComments(user._id, await findSlate({ slateId: slate._id }), byLink),
   commenters: async (slateId) => (await Comments.find({ slateId }, { fields: { createdByUserId: 1 }, sort: { timestamp: -1 }, limit: 500 }).fetchAsync()).map((row) => row.createdByUserId),
   nameless: (ids) => Meteor.users.find({ _id: { $in: ids }, isAnonymous: { $ne: true }, 'profile.firstName': NO_NAME, 'profile.lastName': NO_NAME }, { fields: { isAnonymous: 1, emails: 1 } }).fetchAsync(),
 })
@@ -91,7 +93,7 @@ method[CONSTANTS.methods.collaborators.init] = async function init({ id, guestSe
   const user = await Meteor.userAsync()
   const access = await accessFor(user, ask)
   const slate = access?.slateId ? await Slates.findOneAsync({ _id: access.slateId }, { fields: { userId: 1, orgId: 1, projectId: 1 } }) : null
-  const teammates = readOnly === true ? [] : [...await knownNames(user, slate), ...(seesTeamList(user, slate?.orgId) ? await namelessIn(slate.orgId) : [])]
+  const teammates = readOnly === true ? [] : [...await knownNames(user, slate, { projectKey: ask.projectKey, inPage: ask.inPage }), ...(seesTeamList(user, slate?.orgId) ? await namelessIn(slate.orgId) : [])]
   const details = collaboratorDetails({
     user,
     slate,
