@@ -10,10 +10,12 @@ const MARK = 0xE000, VALUE = '[\\uE000-\\uE0FF]+', list = (words) => `(?:${words
 const NAMES = '(?:(?:first|last|full|real|family) )?names?|surname|(?:nach|vor)?namen?|nombre|apellidos?|nome|sobrenome|cognome|nom(?: de famille)?|pr[ée]nom'
 const PRICES = '(?:ticket )?price|cost|fee|rate|budget|preis|kosten|betrag|gebühr|precio|coste|costo|importe|tarifa|prix|tarif|montant|co[ûu]t|preço|custo|prezzo|importo'
 const DETAILS = 'contact (?:details|info|information|data)|kontaktdaten|datos de contacto|coordonn[ée]es|dados de contato|(?:dati di )?contatt[oi]'
+const MOBILE = 'portable|cellulare|telefonino|telem[óo]vel|m[óo]vil|festnetznummer'
+const MAIL = '(?<=(?<!\\p{L})(?:my|meine|mon|mia|unsere|notre|nostra) )mail'
 const STREET = '(?:street|house number|straße|strasse|hausnummer)'
 const DET = "(?:(?:(?:my|our|his|her|their|the|this|that|meine?[nrsm]?|unsere?[nrsm]?|seine?[nrsm]?|die|das|der|den|mis?|nuestr[oa]s?|el|la|los|las|mon|ma|mes|notre|nos|son|sa|le|les|meus?|minhas?|nossos?|nossas?|os?|as?|il|lo|i|mio|mia|nostr[oa]) |l['’]|(?:\\p{L}[\\p{L}-]* )?\\p{L}[\\p{L}-]*['’]s |[\\uE000-\\uE0FF]+['’]s ))"
-const IT = list("it|this|that|these|those|them|both|all of (?:it|this|that)|es|das|dies|die beiden|beides|sie|lo|la|los|las|esto|eso|ce|ça|cela|le|les|der|isso|isto|[oa]s?|questo|quello|ciò")
-const IS = `(?:${list("is|are|stays?|remains?|(?:must|should|has to|have to|needs to|is to) (?:be|stay|remain|be kept)|to (?:stay|remain)|ist|sind|bleibt|bleiben|es|son|est[áa]n?|queda|debe (?:ser|quedar|permanecer)|est|sont|reste|restent|doit rester|é|são|fica|ficam|deve (?:ser|ficar|permanecer)|è|sono|resta|restano|rimane|deve (?:restare|rimanere|essere)")})`
+const IT = list("it|this|that|these|those|them|both|all of (?:it|this|that)|es|das|dies|die beiden|beides|sie|lo|la|los|las|esto|eso|ce|ça|cela|le|les|der|er|il|elle|ele|ela|él|ella|isso|isto|[oa]s?|questo|quello|ciò")
+const IS = `(?:${list("is|are|stays?|remains?|(?:must|should|has to|have to|needs to|is to) (?:be|stay|remain|be kept)|to (?:stay|remain)|ist|sind|bleibt|bleiben|es|son|est[áa]n?|queda|debe (?:ser|quedar|permanecer)|est|sont|reste|restent|doit rester|é|são|fica|ficam|deve (?:ser|ficar|permanecer)|è|sono|resta|restano|rimane|deve (?:restare|rimanere|essere)")})(?: (?:both|beide|ambos|ambas|tous les deux|toutes les deux|entramb[ie])(?= ))?`
 const VERY = '(?:(?:strictly|very|completely|totally|please|kept|still|also|absolutely|just|only|streng|bitte|auch|nur|muy|estrictamente|totalmente|s[oó]lo|très|strictement|absolument|bem|estritamente|só|molto|strettamente|assolutamente|en|in|em|as|als|comme|como|come|por favor|per favore|svp) ){0,3}'
 // (a noun behind it, and it is that noun's: "my address is a private home")
 const END = `(?=\\s*(?:$|[.,;!?):]|[–—-]\\s|${VALUE}|(?:please|bitte|por|per|svp|s['’]il|thanks|so|and|but|und|aber|also|y|pero|et|mais|e|ma|ou|mas|not|nicht|no|pas|não|non|because|weil|porque|perché|car)(?!\\p{L})))`
@@ -46,23 +48,34 @@ export function priceWritten(said) {
  * with no such value in it, before it or right behind it: whose that is, held-back.mjs finds out.
  */
 export function privateReader({ number, email, address }, given, { negated, question, lives }) {
-  const thing = `(?:${DET}){0,2}(?:(?:own|private|eigene) )?(?:${[email, DETAILS, number, address, STREET, NAMES, PRICES].join('|')})(?!\\p{L})`, own = new RegExp(`(?<!\\p{L})(?:${NAMES})(?!\\p{L})`, 'iu'), price = new RegExp(`(?<!\\p{L})(?:${PRICES})(?!\\p{L})`, 'iu'), details = new RegExp(DETAILS, 'iu'), street = new RegExp(`(?<!\\p{L})${STREET}(?!\\p{L})`, 'iu')
-  const and = '(?:,? ?(?:and|or|&|und|oder|y|o|e|et|ou) )', some = `${VALUE}(?:${and}${VALUE})?`, called = `${thing}(?:${and}${thing}){0,2}(?: ?(?:${IS} |[:(] ?)?${some}\\)?)?`, what = `(?:${called}|(?:${DET})?${some}|${IT})`
+  const thing = `(?:${DET}){0,2}(?:(?:own|private|eigene) )?(?:${[email, DETAILS, number, MOBILE, MAIL, address, STREET, NAMES, PRICES].join('|')})(?!\\p{L})`, own = new RegExp(`(?<!\\p{L})(?:${NAMES})(?!\\p{L})`, 'iu'), price = new RegExp(`(?<!\\p{L})(?:${PRICES})(?!\\p{L})`, 'iu'), details = new RegExp(DETAILS, 'iu'), mail = new RegExp(`${MAIL}(?!\\p{L})`, 'iu'), mobile = new RegExp(`(?<!\\p{L})(?:${MOBILE})(?!\\p{L})`, 'iu'), street = new RegExp(`(?<!\\p{L})${STREET}(?!\\p{L})`, 'iu')
+  const and = '(?:,? ?(?:and|or|&|und|oder|y|o|e|et|ou) )', some = `${VALUE}(?:${and}${VALUE})?`, each = `${thing}(?: ?(?:${IS} (?:(?:le|el|il|o) )?|[:(] ?)?${some}\\)?)?`, called = `${each}(?:${and}${each}){0,2}`, what = `(?:${called}|(?:${DET})?${some}|${IT})`
   const SAID = [
     // ("my number is private", "555-0175 is just for you")
     `(?<!\\p{L})(?<what>${what})(?:,? (?:which|that|die|der|das|que|qui|che))?(?: ${IS}|['’](?:s|re)(?!\\p{L})) ${VERY}(?:${WORDS})(?!\\p{L})${END}`,
-    `(?<!\\p{L})(?<what>${what}) ${NOT_PUBLIC}(?!\\p{L})`, `(?<!\\p{L})(?<what>c['’])est ${VERY}(?:${WORDS})(?!\\p{L})${END}`, `^\\s*(?:(?:y|e|et|pero|mas|ma) )?(?<what>)(?:es|é|è) ${VERY}(?:${WORDS})(?!\\p{L})${END}`,
+    `(?<!\\p{L})(?<what>${what}) ${NOT_PUBLIC}(?!\\p{L})`, `(?<!\\p{L})(?<what>that|it)s ${VERY}(?:${WORDS})(?!\\p{L})${END}`, `^\\s*(?<what>both|beide|ambos|ambas|tous les deux|toutes les deux|entramb[ie]) ${VERY}(?:${WORDS})(?!\\p{L})${END}`,
+    // ("my private number is 555-0175", "555-0175 is my private line". "Call my private number" is for whoever reads the page)
+    `^\\s*(?:(?:and|und|y|e|et) )?(?<what>(?:my|meine?|mon|mi|(?:o )?meu|(?:il )?mio) (?:(?:private?|pers[öo]nliche) (?:(?:phone|cell|home) )?(?:${number}|${MOBILE})|(?:${number}|${MOBILE}) (?:priv[ée]|privad[oa]|privat[oa]|particular))(?: ${IS}(?: (?:le|el|il|o))?|:) ${some})`,
+    `(?<what>${some}) ${IS} (?:my|meine?|mon|mi|(?:o )?meu|(?:il )?mio) (?:private?r? (?:line|phone|cell|number|nummer|anschluss|handy)|(?:${number}|${MOBILE}) (?:priv[ée]|privad[oa]|privat[oa]|particular))(?!\\p{L})`, `(?<!\\p{L})(?<what>c['’])est ${VERY}(?:${WORDS})(?!\\p{L})${END}`, `^\\s*(?:(?:y|e|et|pero|mas|ma) )?(?<what>)(?:es|é|è|is|are|ist|sind|est|sont) ${VERY}(?:${WORDS})(?!\\p{L})${END}`,
     // ("keep my number private", "keep this off the poster")
     `(?<!\\p{L})${KEEP} ${PLEASE}(?<what>${what}) ${VERY}(?:(?:${WORDS})(?!\\p{L})${END}|${OFF}(?!\\p{L}))`, `(?<!\\p{L})${KEEP_IT}(?<what>) ${VERY}(?:${WORDS})(?!\\p{L})${END}`,
     `(?<!\\p{L})${KEEP} ${VERY}(?:${WORDS}):? ?(?<what>${called}|${some})`,
     // ("meine Nummer bitte vertraulich behandeln")
     `(?<!\\p{L})(?<what>${what})(?: (?:soll(?:te|en|ten)?|muss|müssen|bitte))? ${VERY}(?:${WORDS}) (?:halten|behandeln|lassen|bleiben|sein)(?!\\p{L})`,
     // ("555-0175 (private)", "confidential: 555-0175", "number private". "Privat: 0351 555012" on a card is the number at home)
-    `(?<what>${some}) ?(?:\\(|[–—-] )${VERY}(?!privat(?!\\p{L}))(?:${WORDS})(?!\\p{L})(?:\\)|${END})`, `^\\s*${VERY}(?!priva?|secre|geheim|segre)(?:${WORDS})(?: [–—-] |: ?)(?<what>${called}|${some})`, `^\\s*(?:(?:and|und|y|e|et) )?(?<what>${called}) ${VERY}(?:${WORDS})(?!\\p{L})(?=\\s*(?:$|[.,;!?)]|(?:please|bitte|por favor|svp)))`,
-  ].map((one) => new RegExp(one, 'iu')), ALONE = new RegExp(`^\\s*${VERY}(?:private|confidential|vertraulich|privad[oa]|confidencial|priv[ée]e?|confidentiel(?:le)?|privat[oa]|riservat[oa])(?: (?:please|bitte|por favor|svp|per favore))?\\s*$`, 'iu')
+    `(?<what>${some}) ?(?:\\(|[–—-] )${VERY}(?!privat(?!\\p{L}))(?:${WORDS})(?!\\p{L})(?:\\)|${END})`, `^\\s*${VERY}(?:${WORDS})(?: [–—-] |: ?)(?<what>${called}|${some})`, `^\\s*(?:(?:and|und|y|e|et) )?(?<what>${called}) ${VERY}(?:${WORDS})(?!\\p{L})(?=\\s*(?:$|[.,;!?)]|(?:please|bitte|por favor|svp)))`,
+  ].map((one) => new RegExp(one, 'iu')), ALONE = new RegExp(`^\\s*${VERY}(?:private|privad[oa]|priv[ée]e?|privat[oa])(?: (?:please|bitte|por favor|svp|per favore))?\\s*$`, 'iu')
   const THING = new RegExp(`(?<!\\p{L})(?<what>${called})`, 'iu')
   const NOT_SO = new RegExp(`(?:${negated.source})(?:\\s+(?:have|need|want|has|needs|please|bitte))?(?:\\s+to)?\\s*$`, 'iu')
-  const ONLY_THIS = new RegExp(`^\\s*(?:(?:and|und|y|e|et|ps:?|btw) )?(?:(?:tel|fon|ph)\\.?:? |(?:${lives.source}|abit(?:o|iamo)) ?(?:in |a |der |die |na |no |en |au )?|(?:you can )?(?:call|text|reach|ring)(?: or text)? (?:me|us)(?: at| on)? |(?:${I_AM}) |${thing}(?: ${IS}|:)? ?)?${some}(?: ${IS} ${thing})?\\s*$`, 'iu')
+  // ("call 555-0175, it is confidential", "for your information: 555-0175", "calls to this number are private": said to the guests. These words keep
+  // something off only where they are about a thing of their own, or with an order or an "only")
+  const SOFT = /confiden|vertraulich|riservat|(?<!\p{L})(?:for (?:you|your|our)|(?:zur|nur zur) info|unter uns|für (?:dich|euch|sie|uns)|para (?:ti|vos|usted|você)|per (?:te|voi|lei)|pour (?:toi|vous))/iu, FIRM = new RegExp(`(?<!\\p{L})(?:${KEEP}|${KEEP_IT}|only|just|nur|s[oó]lo|só|apenas|seulement|uniquement)(?!\\p{L})`, 'iu')
+  // ("the number 555-0175 is confidential")
+  const THE_ONE = new RegExp(`^\\s*(?:the|die|la|el|le|l['’]|o|a|il) ?(?:${number}|${email}|${MAIL}|${MOBILE}) ${VALUE}`, 'iu')
+  const OF_CALLS = /(?<!\p{L})(?:calls?|texts?|messages?|talks?|conversations?|anrufe?|gespräche?|nachrichten|llamadas?|mensajes?|appels?|messages?|liga[çc]\p{L}+|chiamate?|messaggi)(?: \p{L}{1,5}){0,2}\s*$/iu, LABEL = new RegExp(`^\\s*${VERY}(?:${WORDS})(?: [–—-] |: ?)`, 'iu')
+  const toGuests = (said, start, whole, sorts, mine) => OF_CALLS.test(whole.slice(0, start)) || (LABEL.test(said) ? !/(?<!\p{L})(?:only|nur|s[oó]lo|só|apenas|seulement|uniquement)(?!\p{L})/iu.test(said) : SOFT.test(said) && !FIRM.test(said) && !((mine || THE_ONE.test(said)) && sorts.length) && !sorts.some((sort) => sort !== 'number' && sort !== 'email'))
+  const OWN_THING = new RegExp(`^\\s*(?:(?:and|und|y|e|et) )?(?:my|meine?|mon|ma|mi|(?:o |a )?(?:meu|minha)|(?:il |la )?(?:mio|mia)) ${thing}\\s*$`, 'iu')
+  const ONLY_THIS = new RegExp(`^\\s*(?:(?:and|und|y|e|et|ps:?|btw) )?(?:(?:tel|fon|ph)\\.?:? |(?:${lives.source}|abit(?:o|iamo)) ?(?:in |a |der |die |na |no |en |au )?|(?:you can )?(?:call|text|reach|ring)(?: or text)? (?:me|us)(?: at| on)? |(?:${I_AM}) |${thing}(?: ${IS}(?: (?:le|el|il|o))?|:)? ?)?${some}(?: ${IS} ${thing})?\\s*$`, 'iu')
   const read = new WeakMap()
   /** A clause with each value in it as one letter repeated, so that every place in it stays the same. */
   function marked(one) {
@@ -82,7 +95,7 @@ export function privateReader({ number, email, address }, given, { negated, ques
     return done
   }
   const inside = (masked, has) => [...new Set([...masked].map((letter) => letter.charCodeAt(0) - MARK).filter((i) => i >= 0 && i < 256))].map((i) => has[i])
-  const sortsOf = (said, sortsIn) => (details.test(said) ? ['number', 'email', 'address'] : [...new Set([...sortsIn(said), ...(street.test(said) ? ['address'] : [])]), ...(own.test(said.replace(new RegExp(`(?:${email})`, 'giu'), ' ')) ? ['name'] : []), ...(price.test(said) ? ['price'] : [])])
+  const sortsOf = (said, sortsIn) => (details.test(said) ? ['number', 'email', 'address'] : [...new Set([...sortsIn(said), ...(street.test(said) ? ['address'] : []), ...(mobile.test(said) ? ['number'] : []), ...(mail.test(said) ? ['email'] : [])]), ...(own.test(said.replace(new RegExp(`(?:${email})`, 'giu'), ' ')) ? ['name'] : []), ...(price.test(said) ? ['price'] : [])])
   const out = (found) => found.map(({ value, sort }) => ({ value, sort }))
   // ("my address is private, Flat 3, 9 Quarry Road, 55437 Springfield": whatever has a number in it and is no day, hour or price)
   const DOOR = /^\s*(?:flat|apt|apartment|suite|unit|floor|box|p\.?o\.? box|piso|apto|scala|interno|haus|etage)\.? ?\d{1,4}[a-z]?\s*$/iu, PART = /^\s*(?:\d{4,5}(?:-\d{3})? \p{Lu}[\p{L}'’. -]{1,30}|\p{Lu}[\p{L}'’. -]{1,30} (?:[A-Z]{2} )?\d{5})\s*$/u
@@ -99,7 +112,11 @@ export function privateReader({ number, email, address }, given, { negated, ques
       const before = ALONE.test(masked) ? (bare(i - 1) ?? []).filter(({ sort }) => sort !== 'price' && sort !== 'name') : []
       return before.length ? { start: 0, end: text.length, values: out(before), sorts: [] } : null
     }
-    const from = asked && match.input.length < masked.length ? asked.end : 0, { what: said } = match.groups, start = from + match.index, rest = masked.slice(start + match[0].length), sorts = (/[\p{L}]{3}/u.test(said) ? sortsOf(said, sortsIn) : []), mine = /(?<!\p{L})(?:my|mein\p{L}*|mis?|mon|ma|meus?|minha|mio|mia|nom|nome)(?!\p{L})/iu.test(said), whose = /['’]s |(?<!\p{L})(?:his|her|their|seine?[nrsm]?)(?!\p{L})/iu.test(said)
+    const from = asked && match.input.length < masked.length ? asked.end : 0, { what: said } = match.groups, start = from + match.index, rest = masked.slice(start + match[0].length), sorts = (/[\p{L}]{3}/u.test(said) ? sortsOf(said, sortsIn) : []), mine = /(?<!\p{L})(?:my|mein\p{L}*|mis?|mon|ma|meus?|minha|mio|mia)(?!\p{L})/iu.test(said), whose = /['’]s |(?<!\p{L})(?:his|her|their|seine?[nrsm]?)(?!\p{L})/iu.test(said)
+    // ("my address, 9 Quarry Road, is confidential")
+    const goesOn = !said && at(i - 2) && OWN_THING.test(marked(at(i - 2)).masked), its = goesOn && own.test(at(i - 2).said) && ONLY_NAME.exec(marked(at(i - 1)).text)?.[1]
+    if (its) return { start, end: start + match[0].length, values: [{ value: its, sort: 'name' }], sorts: [] }
+    if (!asked && !goesOn && toGuests(match[0], start, masked, sorts, mine)) return null
     if (asked && (!sorts.length || Math.max(start - asked.end, asked.start - start - match[0].length) > 40)) return null
     let end = start + match[0].length, values = inside(said, has)
     if (sorts.length) {
@@ -113,7 +130,7 @@ export function privateReader({ number, email, address }, given, { negated, ques
       if (open.length || (sorts.includes('address') && /,\s*$/.test(one.said))) values.push(...next.filter(({ sort, part }) => open.includes(sort) || (part && sorts.includes('address'))))
       const still = open.filter((sort) => !values.some((has) => has.sort === sort))
       // ("my name is Ann Lee": said somewhere else)
-      if (still.includes('name') && mine && !whose) { const told = all.flatMap((each) => marked(each).has.filter((has) => has.sort === 'name' && (new RegExp(`(?<!\\p{L})(?:${I_AM}) $`, 'iu').test(marked(each).text.slice(0, has.at)) || /(?<!\p{L})(?:my|mein|mi|mon|meu|mio) (?:full |last |first )?\p{L}+(?: \p{L}+)?[ :(]{1,3}$/iu.test(marked(each).text.slice(0, has.at))))); values.push(...told.slice(0, 1)) }
+      if (still.includes('name') && mine) { const told = all.flatMap((each) => marked(each).has.filter((has) => has.sort === 'name' && (new RegExp(`(?<!\\p{L})(?:${I_AM}) $`, 'iu').test(marked(each).text.slice(0, has.at)) || /(?<!\p{L})(?:my|mein|mi|mon|meu|mio) (?:full |last |first )?\p{L}+(?: \p{L}+)?[ :(]{1,3}$/iu.test(marked(each).text.slice(0, has.at))))); values.push(...told.slice(0, 1)) }
       // (the only price there is, and the only street)
       const only = (sort) => { const told = all.flatMap((each) => marked(each).has.filter((has) => has.sort === sort)); return new Set(told.map(({ value }) => value.toLowerCase())).size === 1 ? told.slice(0, 1) : [] }
       if (still.includes('price')) values.push(...only('price'))
@@ -129,7 +146,7 @@ export function privateReader({ number, email, address }, given, { negated, ques
       return values.length ? { start, end: text.length, values: out(values), sorts: [] } : null
     }
     // ("my number is 555-0175, keep it private")
-    const here = inside(masked.slice(0, start), has).filter(({ sort }) => sort !== 'name'), several = /(?:both|these|those|them|beide|los|las|les|all)/iu.test(said)
+    const here = inside(masked.slice(0, start), has).filter(({ sort }) => sort !== 'name'), several = /(?:both|these|those|them|beide|amb[oa]s|deux|entramb|los|las|les|all)/iu.test(said)
     if (here.length) return { start, end, values: out(several ? here : here.slice(-1)), sorts: [] }
     for (let j = i - 1; j >= i - (several ? 4 : 1); j -= 1) { const its = bare(j) ?? (at(j) ? marked(at(j)).has.filter(({ sort }) => sort === 'number' || sort === 'email') : []); if (!its.length) break; values.push(...its) }
     return values.length ? { start, end, values: out(values), sorts: [] } : null
