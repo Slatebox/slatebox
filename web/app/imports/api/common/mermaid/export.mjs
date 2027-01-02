@@ -144,21 +144,19 @@ export function slateGraph(slate) {
   const byId = new Map(notes.map((note) => [note.id, note]))
   const lines = []
   const seen = new Set()
-  let free = 0
+  // Lines with an end on the open canvas: Mermaid has no words for them, a drawing file does (diagram-export/graph.mjs).
+  const loose = []
   for (const node of stored) {
     for (const a of node.relationships?.associations || []) {
       const parentId = `${a.parentId ?? node.options.id}`
       const key = a.id ?? `${parentId}->${a.childId}`
       if (seen.has(key)) continue
       seen.add(key)
-      if (isFreeEnd(a)) {
-        free += 1
-        continue
-      }
-      if (!byId.has(parentId) || !byId.has(`${a.childId}`)) continue
-      lines.push({
+      const free = isFreeEnd(a)
+      if (!free && (!byId.has(parentId) || !byId.has(`${a.childId}`))) continue
+      ;(free ? loose : lines).push({
         from: parentId,
-        to: `${a.childId}`,
+        ...(free ? { toPoint: a.targetPoint } : { to: `${a.childId}` }),
         label: `${a.label ?? ''}`.trim(),
         childArrow: a.showChildArrow !== false,
         parentArrow: a.showParentArrow === true,
@@ -171,11 +169,11 @@ export function slateGraph(slate) {
       })
     }
   }
-  if (free) warnings.push(`${free} line${free === 1 ? '' : 's'} with an end on the open canvas ${free === 1 ? 'is' : 'are'} left out: Mermaid lines join two steps.`)
+  if (loose.length) warnings.push(`${loose.length} line${loose.length === 1 ? '' : 's'} with an end on the open canvas ${loose.length === 1 ? 'is' : 'are'} left out: Mermaid lines join two steps.`)
   const dashed = lines.filter((line) => line.dashed).length
   if (dashed)
     warnings.push(`Mermaid has one broken-line style: ${dashed} dashed line${dashed === 1 ? ' is' : 's are'} written as dotted (-.->), and ${dashed === 1 ? 'comes' : 'come'} back dotted.`)
-  return { notes, lines, frames: findFrames(notes), warnings, pictures }
+  return { notes, lines, loose, frames: findFrames(notes), warnings, pictures }
 }
 
 /**

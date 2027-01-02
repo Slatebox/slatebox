@@ -12,7 +12,9 @@ import { problem } from '/server/actions/errors.mjs'
 import { shareIdInput } from '/server/actions/slate-schemas.mjs'
 import { drawImport, importProblem, IMPORT_OUTPUT } from '/server/actions/slate-diagram-import.mjs'
 import { editableSlate, refuseOwnDrawing } from '/server/actions/slate-import-core.mjs'
-import { DiagramImportError, formatOf, IMPORT_FORMATS, readDiagram, UNSUPPORTED } from '/server/diagram-import/index.mjs'
+import { DiagramImportError, IMPORT_FORMATS, UNSUPPORTED } from '/server/diagram-import/index.mjs'
+import { takeApart } from '/server/diagram-import/take-apart.mjs'
+import { ReadingError } from '/server/apart/readings.mjs'
 import { MicrosoftRefused } from './graph.mjs'
 
 const obj = (properties) => ({ type: 'object', properties })
@@ -168,11 +170,10 @@ export function microsoftActions(service) {
         let model
         try {
           read = await service().readFile(principal, byLink ? { link: input.link } : { driveId: input.driveId, itemId: input.itemId })
-          format = formatOf(read.name, read.bytes)
+          ;({ format, model } = await (ctx.deps.takeApart ?? takeApart)(read.bytes, { fileName: read.name, name: input.name }, { person: principal.userId }))
           if (!format) throw problem(415, 'diagram_unsupported', NOT_A_DIAGRAM)
-          model = readDiagram(format, read.bytes, { name: input.name })
         } catch (error) {
-          if (error instanceof MicrosoftRefused || error instanceof DiagramImportError) throw asProblem(error)
+          if (error instanceof MicrosoftRefused || error instanceof DiagramImportError || error instanceof ReadingError) throw asProblem(error)
           throw error
         }
         const sha256 = createHash('sha256').update(read.bytes).digest('hex')

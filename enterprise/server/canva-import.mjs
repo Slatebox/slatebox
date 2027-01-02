@@ -20,7 +20,9 @@ import { defineAction } from '/server/actions/registry.mjs'
 import { problem } from '/server/actions/errors.mjs'
 import { shareIdInput } from '/server/actions/slate-schemas.mjs'
 import { drawImport, importProblem, IMPORT_OUTPUT } from '/server/actions/slate-diagram-import.mjs'
-import { DiagramImportError, readDiagram } from '/server/diagram-import/index.mjs'
+import { DiagramImportError } from '/server/diagram-import/index.mjs'
+import { takeApart as takeApartHere } from '/server/diagram-import/take-apart.mjs'
+import { ReadingError } from '/server/apart/readings.mjs'
 import { withBudget } from '/server/diagram-import/budget.mjs'
 import { PICTURE_LIMITS, pictureKind, pictureTaker } from '/server/diagram-import/pictures.mjs'
 import { safeFetch } from '/server/common/safe-fetch.mjs'
@@ -80,8 +82,9 @@ const asRefusal = (error) => (error instanceof CanvaRefused ? refusal(error.stat
 /**
  * The Canva import over the running Canva service (./canva/canva.mjs; null while it is not running).
  * fetchFile(url, { maxBytes, timeoutMs }) → { bytes, contentType }: the app's SSRF-safe fetch by default.
+ * takeApart(bytes, file, { person }): reads the exported file (/server/apart/meteor.js, in a process of its own).
  */
-export function createCanvaImport(canva, { fetchFile = (url, options) => safeFetch(url, { ...options, userAgent: 'Slatebox Canva import' }), audit = () => {} } = {}) {
+export function createCanvaImport(canva, { fetchFile = (url, options) => safeFetch(url, { ...options, userAgent: 'Slatebox Canva import' }), takeApart = takeApartHere, audit = () => {} } = {}) {
   const running = async () => {
     const service = canva()
     if (!service || !(await service.configured())) throw refusal(409, 'not_configured', CANVA_NOT_SET_UP)
@@ -164,10 +167,10 @@ export function createCanvaImport(canva, { fetchFile = (url, options) => safeFet
     let model
     try {
       model = got.format === 'pptx'
-        ? readDiagram('pptx', got.files[0], { maxBytes: CANVA_IMPORT_LIMITS.pptxBytes })
+        ? (await takeApart(got.files[0], { format: 'pptx', maxBytes: CANVA_IMPORT_LIMITS.pptxBytes }, { person: principal.userId })).model
         : withBudget(() => picturePagesModel(got.files, { title: got.title }))
     } catch (error) {
-      if (error instanceof DiagramImportError) throw importProblem(error)
+      if (error instanceof DiagramImportError || error instanceof ReadingError) throw importProblem(error)
       throw error
     }
     if (got.more) model.warnings.push(`Only the first ${got.files.length} ${got.files.length === 1 ? 'page' : 'pages'} came in; ${got.more} more ${got.more === 1 ? 'was' : 'were'} left out.`)

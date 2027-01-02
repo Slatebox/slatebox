@@ -44,7 +44,7 @@ function noteLook(note) {
   // A reader that names the whole look (a picture's sticky notes, labels and board frames, diagram-import/sticky.mjs)
   // gets it as it is; any other frame the frame look.
   if (note.slateStyle) return { ...note.slateStyle, ...note.look }
-  if (note.frame) return { ...FRAME_STYLE }
+  if (note.frame && !note.look) return { ...FRAME_STYLE }
   if (note.textOnly) return { backgroundColor: '#ffffff', borderWidth: 0, foregroundColor: note.color || '#1f2933', ...note.look, opacity: 0 }
   return {
     // A shape with a border or font color but no fill is white, as its tool drew it; one with neither takes the new-note look.
@@ -119,19 +119,21 @@ function positionedPlans(graph, { origin, existingIds, existingConnectorIds, lab
   const corners = [...notes, ...strokes.map((stroke) => stroke.box), ...graph.lines.flatMap((line) => (line.toPoint ? [line.toPoint] : []))]
   const minX = Math.min(...corners.map((n) => n.x || 0))
   const minY = Math.min(...corners.map((n) => n.y || 0))
-  const placed = (point) => ({ x: Math.round((origin.x + point.x - minX) * 100) / 100, y: Math.round((origin.y + point.y - minY) * 100) / 100 })
+  // (a slate reaches 1,000,000 px each way, for a point as for a note)
+  const onSlate = (value) => Math.min(1e6, Math.max(-1e6, Math.round(value * 100) / 100))
+  const placed = (point) => ({ x: onSlate(origin.x + point.x - minX), y: onSlate(origin.y + point.y - minY) })
   const ordered = [...notes.filter((n) => n.frame).sort((a, b) => b.width * b.height - a.width * a.height), ...notes.filter((n) => !n.frame)]
   const idFor = noteIds(existingIds)
   const ids = new Map()
   ordered.forEach((note, k) => ids.set(String(note.key), idFor(`n${k + 1}`)))
   const operations = []
   const grouped = groupIds([...ordered, ...strokes], (one, k) => ids.get(String(one.key)) ?? `s${k}`, existingIds)
-  for (const note of ordered) {
+  const add = (note) => {
     const at = { x: clamp(origin.x + (note.x || 0) - minX, -1e6, 1e6), y: clamp(origin.y + (note.y || 0) - minY, -1e6, 1e6) }
     if (note.photo) {
       // A photo note: the stored picture filling a note the size it was drawn (no text, no shape of its own).
       operations.push({ kind: 'add_nodes', count: 1, ids: [ids.get(String(note.key))], photo: note.photo, ...at, width: clamp(note.width, 20, 5000), height: clamp(note.height, 20, 5000), ...withStyle({ ...note.look, ...grouped(note) }) })
-      continue
+      return
     }
     const style = noteLook(note)
     if (note.link) style.link = note.link
@@ -148,6 +150,7 @@ function positionedPlans(graph, { origin, existingIds, existingConnectorIds, lab
       style,
     })
   }
+  for (const note of ordered) if (!note.over) add(note)
   // Pen strokes over the notes, as a person draws them; a stroke's group and see-through ink are set once it is there.
   const strokeIds = strokes.map((_, k) => idFor(`s${k + 1}`))
   for (const [k, stroke] of strokes.entries()) {
@@ -156,6 +159,8 @@ function positionedPlans(graph, { origin, existingIds, existingConnectorIds, lab
     const changes = { ...(stroke.opacity !== undefined && { opacity: stroke.opacity }), ...grouped(stroke) }
     if (Object.keys(changes).length) operations.push({ kind: 'update_nodes', target: { ids: [strokeIds[k]] }, changes })
   }
+  // The words of a line drawn with the pen stand on it, their paper over the line.
+  for (const note of ordered) if (note.over) add(note)
   // A slate keeps one line from a note to another (as mermaid/plan.mjs draws them): a second line
   // between the same two shapes is drawn as that one line, its label joined to the first's.
   const drawnLine = new Map()

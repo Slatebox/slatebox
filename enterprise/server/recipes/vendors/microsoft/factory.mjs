@@ -85,7 +85,7 @@ export function microsoftWatchSecret(settings = {}) {
   return typeof google === 'string' && google ? createHmac('sha256', google).update('microsoft-graph-watch').digest('hex') : null
 }
 
-export function microsoftVendorFactory({ store, clock = Date.now, trigger, settings = {}, log = () => {}, timers = { setInterval, clearInterval } }) {
+export function microsoftVendorFactory({ store, clock = Date.now, trigger, settings = {}, log = () => {}, takeApart, timers = { setInterval, clearInterval } }) {
   const connectors = () => {
     const found = recipeConnectors()
     if (!found?.microsoft) throw Object.assign(new Error('Connect Microsoft again (Import a diagram › SharePoint or OneDrive).'), { name: 'SignInNeeded', code: 'needs_sign_in' })
@@ -110,6 +110,7 @@ export function microsoftVendorFactory({ store, clock = Date.now, trigger, setti
     trigger: (instanceId, event) => trigger({ _id: instanceId }, event),
     log,
     now: clock,
+    takeApart,
   })
 
   // Push only where Graph can reach this server and clientState can be signed.

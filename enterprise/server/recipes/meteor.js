@@ -16,6 +16,7 @@
 import { Meteor } from 'meteor/meteor'
 import { Accounts } from 'meteor/accounts-base'
 import { singleton } from '/server/singleton'
+import { takeFileApart } from '/server/apart/meteor'
 import { MEMBERSHIP_FIELDS, isMemberOf, membershipsOf } from '/server/teams/memberships.mjs'
 import { appsHeld, classSlates, outsideApps, savesQuietly, slatesRefused } from '/server/classroom/outside-apps-meteor'
 import { addReviewSource } from '/server/account-review/meteor'
@@ -451,7 +452,7 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
   let install = null
   for (const factory of vendorFactories) {
     const vendor = factory({
-      store, clock, trigger, settings: Meteor.settings, log, permissions, master, origin: appOrigin, audit,
+      store, clock, trigger, settings: Meteor.settings, log, permissions, master, origin: appOrigin, audit, takeApart: takeFileApart,
       wizardBack: (state) => (install ? install.backFor(state) : null),
       personFor,
       signInOf: async (userId) => {

@@ -17,7 +17,8 @@ import { problem } from './errors.mjs'
 import { ownRightRequired } from './slate-access.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
 import { applyAllInTurns, createImportedSlate, editableSlate, importRoute, placementOn, refuseOwnDrawing, saveIntoSlate, suggestInto } from './slate-import-core.mjs'
-import { DiagramImportError, FORMAT_IDS, IMPORT_FORMATS, IMPORT_LIMITS, IMPORT_ORIGIN, formatOf, importPlansBy, readDiagram, UNSUPPORTED } from '../diagram-import/index.mjs'
+import { DiagramImportError, FORMAT_IDS, IMPORT_FORMATS, IMPORT_LIMITS, IMPORT_ORIGIN, importPlansBy, UNSUPPORTED } from '../diagram-import/index.mjs'
+import { takeApart } from '../diagram-import/take-apart.mjs'
 import { hasPictures, settlePictures } from '../diagram-import/pictures.mjs'
 import { PICTURE_SOURCES } from '../diagram-import/sticky.mjs'
 import { AGENT_FORMATS, VISION_LIMITS, agentFormatOf, draftOf, modelOf, planOf, readAnswer, readRequest, sourceOf } from '../diagram-import/vision.mjs'
@@ -48,6 +49,9 @@ export function importProblem(error) {
   const status = error.code === 'diagram_too_large' ? 413 : error.code === 'diagram_unsupported' ? 415 : 422
   return problem(status, error.code, error.message)
 }
+
+// What somebody brings is read in a process of its own (deps.takeApart: apart/files.mjs); where there is none, here.
+const filesOf = (deps) => deps.takeApart ?? (async (bytes, file) => takeApart(bytes, file))
 
 // A large diagram is laid out in a process of its own (apart/diagrams.mjs), a small one here: the same plans either way.
 const layIn = (deps, principal) => async (model, options) => {
@@ -231,7 +235,8 @@ async function sourceFor(principal, format, bytes, deps) {
   const header = format === 'picture' ? pictureHeader(bytes) : null
   const tooLong = header && pictureTooLong(header.width, header.height)
   if (tooLong) throw problem(413, 'diagram_too_large', tooLong)
-  if (format !== 'picture' || !deps.pictureReader?.clean) return sourceOf(format, bytes, { maxBytes })
+  if (format !== 'picture') return (await filesOf(deps)(bytes, { document: true, maxBytes }, { person: principal.userId })).source
+  if (!deps.pictureReader?.clean) return sourceOf(format, bytes, { maxBytes })
   let cleaned
   try {
     cleaned = await deps.pictureReader.clean(bytes, { who: principal.userId })
@@ -437,9 +442,8 @@ async function drawFrom(principal, input, { bytes, linkedMarkdown }, ctx, checke
     if (agentFormat) return await readByAgent(principal, input, { format: agentFormat, bytes, fileName: input.fileName }, ctx, checked)
     if (input.url !== undefined) throw problem(415, 'diagram_unsupported', 'A url is for a picture or a document. Send a diagram file as data or text.')
     if (input.planOnly || input.instructions !== undefined) throw problem(400, 'invalid_request', PICTURE_INPUT_RULE)
-    format = formatOf(input.fileName ?? '', bytes, input.format)
+    ;({ format, model } = await filesOf(ctx.deps)(bytes, { format: input.format, fileName: input.fileName, name: input.name, maxBytes: IMPORT_MAX_BYTES }, { person: principal.userId }))
     if (!format) throw problem(415, 'diagram_unsupported', UNSUPPORTED)
-    model = readDiagram(format, bytes, { name: input.name, maxBytes: IMPORT_MAX_BYTES })
   } catch (error) {
     throw importProblem(error)
   }

@@ -35,7 +35,9 @@ function asRefusal(error, what) {
     return new DiagramImportError('diagram_too_large', 'The diagram is too large or too deeply nested to draw. Split it into smaller diagrams.')
   if (error instanceof RangeError) return new DiagramImportError('diagram_invalid', 'The file is damaged or cut short.')
   console.warn(`[diagram-import] ${what} failed on unexpected input: ${error?.name}: ${String(error?.message).slice(0, 200)}`)
-  return new DiagramImportError('diagram_invalid', 'The diagram could not be read: the file holds something Slatebox does not expect. Export it again, or try another format.')
+  const refusal = new DiagramImportError('diagram_invalid', 'The diagram could not be read: the file holds something Slatebox does not expect. Export it again, or try another format.')
+  refusal.unforeseen = `${what}: ${error?.name}: ${String(error?.message).slice(0, 200)}` // (apart/files.mjs says it to the log)
+  return refusal
 }
 
 /** The plans that draw a read diagram (graph.mjs), within the import's budget; any failure a refusal. */

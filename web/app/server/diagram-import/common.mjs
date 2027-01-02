@@ -38,6 +38,12 @@ export function checkCounts(notes, lines) {
     refuse(`The diagram holds ${amount(lines)} lines; a slate holds up to ${amount(IMPORT_LIMITS.lines)}. Split it into smaller diagrams.`, 'diagram_too_large')
 }
 
+/** The same limits for a reader still at work: stopped at the first thing past them. */
+export function checkRoom(notes, lines) {
+  if (notes > IMPORT_LIMITS.notes) refuse(`The diagram holds more than ${amount(IMPORT_LIMITS.notes)} shapes, the most a slate takes. Split it into smaller diagrams.`, 'diagram_too_large')
+  if (lines > IMPORT_LIMITS.lines) refuse(`The diagram holds more than ${amount(IMPORT_LIMITS.lines)} lines, the most a slate takes. Split it into smaller diagrams.`, 'diagram_too_large')
+}
+
 // How much JSON is parsed. Its size alone doesn't say what it holds: a drawing of 20 MB is mostly its pictures, one long word
 // each. So its marks outside words are weighed first, each at about what it takes once read (scripts/import-file-cost.child.mjs).
 export const JSON_LIMITS = Object.freeze({ depth: 1000, bytes: 180 * 1024 * 1024 })
@@ -67,7 +73,7 @@ export function readJson(text, what) {
   try {
     return JSON.parse(String(text).replace(/^﻿/, ''))
   } catch {
-    return refuse(`This is not a ${what} file: it is not JSON.`)
+    return refuse(`This is not ${/^[AEIOUX]/.test(what) ? 'an' : 'a'} ${what} file: it is not JSON.`)
   }
 }
 
@@ -99,7 +105,8 @@ export function color(value) {
   if (/^#[0-9a-f]{3}$/.test(text)) return `#${[...text.slice(1)].map((c) => c + c).join('')}`
   const rgb = /^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*(?:,\s*[\d.]+\s*)?\)$/.exec(text)
   if (rgb) return `#${rgb.slice(1, 4).map((v) => Math.min(255, Number(v)).toString(16).padStart(2, '0')).join('')}`
-  return NAMED[text.replace(/[\s_-]/g, '')]
+  const name = text.replace(/[\s_-]/g, '')
+  return Object.hasOwn(NAMED, name) ? NAMED[name] : undefined
 }
 
 /** A color mixed toward white: amount 0 keeps it, 1 is white (a sticky note's lighter fill). */
@@ -162,7 +169,7 @@ export function stripTags(text) {
   return out + source.slice(at)
 }
 
-function decodeHtml(text) {
+export function decodeHtml(text) {
   return text
     .replace(/&(#x[0-9a-f]{1,6}|#\d{1,7}|[a-z]{2,8});/gi, (whole, body) => {
       if (body[0] === '#') {
@@ -184,19 +191,25 @@ export const slateShape = (shape) => (SLATE_SHAPES.has(shape) ? shape : 'rectang
 export function sideBySide(pages, gap = 300) {
   const notes = []
   const lines = []
+  const strokes = []
   let offsetX = 0
   for (const page of pages) {
-    if (!page.notes.length) continue
-    const minX = Math.min(...page.notes.map((n) => n.x))
-    const minY = Math.min(...page.notes.map((n) => n.y))
-    const maxX = Math.max(...page.notes.map((n) => n.x + n.width))
+    // Pen strokes and a line's free end move with their page.
+    const drawn = page.strokes ?? []
+    const boxes = [...page.notes, ...drawn.map((stroke) => stroke.box)]
+    if (!boxes.length) continue
+    const minX = Math.min(...boxes.map((n) => n.x))
+    const minY = Math.min(...boxes.map((n) => n.y))
+    const maxX = Math.max(...boxes.map((n) => n.x + n.width))
+    const move = offsetX - minX
     if (pages.length > 1 && page.name !== undefined)
       notes.push({ key: `page:${page.index}`, text: page.name || `Page ${page.index + 1}`, shape: 'rectangle', x: offsetX, y: minY - 70, width: 260, height: 50, textOnly: true })
     for (const note of page.notes) notes.push({ ...note, x: note.x - minX + offsetX })
-    lines.push(...page.lines)
+    lines.push(...page.lines.map((line) => (line.toPoint ? { ...line, toPoint: { x: line.toPoint.x + move, y: line.toPoint.y } } : line)))
+    strokes.push(...drawn.map((stroke) => ({ ...stroke, box: { ...stroke.box, x: stroke.box.x + move }, points: stroke.points.map(([x, y, pressure]) => [x + move, y, pressure]) })))
     offsetX += maxX - minX + gap
   }
-  return { notes, lines }
+  return { notes, lines, strokes }
 }
 
 /**

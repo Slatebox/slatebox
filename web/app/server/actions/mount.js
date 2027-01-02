@@ -153,6 +153,7 @@ import { solidRunner } from '../solids/runner'
 import { walkthroughs } from '../walkthroughs/meteor'
 import { createComponentReader } from '../apart/components.mjs'
 import { createDiagramReader } from '../apart/diagrams.mjs'
+import { takeFileApart } from '../apart/meteor'
 import { createInfographicsService } from '../infographics/meteor'
 import { meteorEmailInvites } from '../sharing/email-invites-meteor'
 import { meteorHuddleLinks } from '../huddle/link-meteor'
@@ -601,6 +602,8 @@ deps.pictureReader = pictureReader
 deps.importPlace = createImportPlaces()
 // security.draw on a repository's files (server/apart): they are read in a process of their own
 deps.readComponents = createComponentReader({ program: () => Assets.getTextAsync('apart/components.cjs'), log: (error) => console.warn('[security.draw] reading', error.code, error.cause?.message || '') }) // eslint-disable-line no-console
+// slates.importDiagram, microsoft.importFile: a file somebody brings is read in a process of its own
+deps.takeApart = takeFileApart
 // slates.importMermaid, slates.importDiagram: a large diagram is laid out in a process of its own too
 deps.layOutDiagram = createDiagramReader({ program: () => Assets.getTextAsync('apart/diagrams.cjs'), log: (error) => console.warn('[diagrams] layout', error.code, error.cause?.message || '') }) // eslint-disable-line no-console
 deps.forgetOpened = (slate) => openedRows.forgetSlates(slate)

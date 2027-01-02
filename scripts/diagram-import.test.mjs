@@ -22,6 +22,8 @@ import { readMiroBoard, miroBoardId } from '../web/app/server/diagram-import/rea
 import { readDot } from '../web/app/server/diagram-import/readers/dot.mjs'
 import { readPlantUml } from '../web/app/server/diagram-import/readers/plantuml.mjs'
 import { readExcalidraw } from '../web/app/server/diagram-import/readers/excalidraw.mjs'
+import { parseDrawio } from '../web/app/server/diagram-import/readers/drawio.mjs'
+import { readTldraw } from '../web/app/server/diagram-import/readers/tldraw.mjs'
 import { borderWidthFor } from '../web/app/imports/api/common/drawn-border.mjs'
 import { writeZip } from '../web/app/server/diagram-import/zip.mjs'
 import { IMPORT_ACCEPT, pastedFileName } from '../web/app/imports/api/common/diagram-formats.mjs'
@@ -74,8 +76,11 @@ test('draw.io: shapes where they were drawn with their colors, the swimlane as a
   assert.ok(paid, 'a label sitting on an edge is its label')
   assert.equal(paid.lineDash, 'dashed')
   assert.equal(paid.showParentArrow, true)
-  assert.equal(lines.length, 2)
-  assert.ok(drawn.warnings.some((w) => /loose end/.test(w)), 'a line with one end is left out and named')
+  // A line with one end on a shape keeps its other end where it was drawn.
+  assert.equal(lines.length, 3)
+  const loose = lines.find((l) => l.targetPoint)
+  assert.ok(loose, 'its free end stands on the slate')
+  assert.ok(!drawn.warnings.some((w) => /loose end|left out/.test(w)), drawn.warnings.join(' | '))
 })
 
 test('draw.io: compressed pages side by side, and the diagram inside a .drawio.svg and a .drawio.png (never the picture)', () => {
@@ -86,7 +91,7 @@ test('draw.io: compressed pages side by side, and the diagram inside a .drawio.s
     const { format, byText, lines } = open(name)
     assert.equal(format, 'drawio', name)
     assert.equal(byText('Cart').backgroundColor, '#d5e8d4', name)
-    assert.equal(lines.length, 2, name)
+    assert.equal(lines.length, 3, name)
   }
   // A picture with no diagram inside is refused: Slatebox imports diagrams, not pictures.
   const plainPng = Buffer.concat([fixture('order-flow.drawio.png').subarray(0, 33), Buffer.from([0, 0, 0, 0, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82])])
@@ -128,7 +133,172 @@ test('Excalidraw: a long list of points is cut down while it is still text, to t
   // exactly as many as a stroke holds, and one more
   for (const count of [2000, 2001]) same([pen({ points: points.slice(0, count) })])
   // a file cut off in the middle of a list is still said to be broken
-  assert.throws(() => readExcalidraw(JSON.stringify({ type: 'excalidraw', elements: [pen()] }).slice(0, 60_000)), { message: /not JSON/ })
+  assert.throws(() => readExcalidraw(JSON.stringify({ type: 'excalidraw', elements: [pen()] }).slice(0, 60_000)), { message: 'This is not an Excalidraw file: it is not JSON.' })
+})
+
+test('draw.io: a drawing looks as it did: every size, width, dash, color, side, turn, group and place, number for number', () => {
+  const { byText, between, lines, slate, drawn } = open('refund-review.drawio')
+  const near = (a, b, what, by = 0.011) => assert.ok(Math.abs(a - b) <= by, `${what}: ${a}, in the file ${b}`)
+  const ask = byText('Refund asked')
+  // The lane stands at 40, 80; what it holds is placed from there.
+  const [left, top] = [ask.xPos - 80, ask.yPos - 150]
+  const box = (o) => [Math.round((o.xPos - left) * 100) / 100, Math.round((o.yPos - top) * 100) / 100, o.width, o.height]
+
+  // [words, x, y, width, height, shape, fill, border color, border width, border style, size of the words]
+  for (const [text, x, y, width, height, shape, fill, stroke, line, dash, size] of [
+    ['Refund asked', 80, 150, 160, 70, 'roundedrectangle', '#d5e8d4', '#82b366', 2, 'solid', 16],
+    ['Within\n30 days?', 340, 135, 160, 100, 'diamond', '#fff2cc', '#d6b656', 1, 'dashed', 12],
+    ['Pay back\ncard or credit', 640, 145, 180, 80, 'rectangle', '#f8cecc', '#b85450', 2, 'solid', 20],
+    ['Refund mail', 640, 270, 180, 80, 'custom', '#e1d5e7', '#9673a6', 1, 'solid', 12],
+    ['Ledger', 960, 140, 80, 90, 'custom', '#ffffff', '#000000', 1, 'solid', 12],
+    ['Late', 340, 420, 120, 60, 'rectangle', '#ffffff', '#000000', 1, 'dotted', 12],
+    ['Case 1184\nPriya', 140, 580, 140, 80, 'custom', '#ffffff', '#000000', 1, 'solid', 12],
+    ['Cards', 560, 420, 120, 60, 'rectangle', '#ffffff', '#000000', 1, 'solid', 12],
+    ['Shop', 40, 80, 820, 300, 'rectangle', 'transparent', '#6c8ebf', 1, 'solid', 14],
+    ['refunds', 560, 540, 200, 90, 'rectangle', 'transparent', '#000000', 1, 'solid', 12],
+  ]) {
+    const o = byText(text)
+    assert.ok(o, text)
+    assert.deepEqual(box(o), [x, y, width, height], `${text}: its place and size`)
+    assert.deepEqual([o.shape, o.backgroundColor, o.borderColor, o.borderStyle ?? 'solid', o.fontSize], [shape, fill === 'transparent' ? o.backgroundColor : fill, stroke, dash, size], text)
+    near(borderDrawn(o), line, `${text}: its border's width`)
+  }
+  const [pay, mail, late, shop] = ['Pay back\ncard or credit', 'Refund mail', 'Late', 'Shop'].map(byText)
+  assert.deepEqual(pay.textLines, [null, { fontSize: 12, color: '#b85450', weight: 'bold' }], 'each line of words keeps its own size, color and weight')
+  assert.equal(pay.elevation, 'e2', 'a shadow (under it the canvas shows the whole border, so it is stored half as wide)')
+  assert.deepEqual([pay.fillGradient.angle, pay.fillGradient.stops.map((s) => s.color)], [90, ['#f8cecc', '#ffffff']], 'from top to bottom')
+  assert.deepEqual([mail.opacity, mail.textOpacity], [0.6, 0.6])
+  assert.equal(late.rotate.rotationAngle, 15)
+  // A lane's header: a band as high as in the file, its name in the band's middle.
+  assert.deepEqual([shop.fillGradient.angle, shop.fillGradient.stops.map((s) => [s.offset, s.color])], [90, [[0, '#dae8fc'], [0.1, '#dae8fc'], [0.1, '#ffffff'], [1, '#ffffff']]])
+  near(5 + shop.textOffset.y + 0.36 * 14, 15, 'the middle of its capitals', 1.5)
+  assert.equal(shop.fontWeight, 700)
+  // A lane named down its side.
+  const support = byText('Support')
+  assert.equal(support.rotate.rotationAngle, 270)
+  near(support.xPos - left + support.width / 2, 60, 'in the middle of its band')
+  near(support.yPos - top + support.height / 2, 620, 'half way down the lane')
+  // Words under their shape, with it in one group.
+  const bank = byText('Bank')
+  const round = slate.nodes.map((n) => n.options).find((o) => o.shape === 'ellipse')
+  assert.deepEqual(box(round), [970, 300, 60, 60])
+  assert.ok(bank.yPos >= round.yPos + 55 && bank.groupId && bank.groupId === round.groupId)
+  near(bank.xPos + bank.width / 2, round.xPos + 30, 'under its middle', 1)
+  assert.deepEqual([byText('Cards').groupId, byText('Cards').fontFamily], [byText('Credit').groupId, 'Courier Prime'])
+  assert.ok(byText('Cards').groupId && byText('Cards').groupId !== bank.groupId)
+  const title = byText('Refunds, release 4.2')
+  assert.deepEqual([title.fontSize, title.fontWeight, title.opacity, title.xPos - left + 5], [32, 700, 0, 42], 'words begin where they did, two pixels in')
+
+  // Lines: width, color, dashes, way, heads and the size of their words.
+  const seen = (from, to) => { const l = between(from, to); return [l.lineWidth, l.lineColor, l.lineDash ?? 'solid', l.lineOpacity ?? 1, l.showParentArrow, l.showChildArrow, l.lineType, l.labelFontSize] }
+  assert.deepEqual(seen('Refund asked', 'Within\n30 days?'), [3, '#82b366', 'solid', 1, false, true, 'orthogonal', 13])
+  assert.deepEqual(seen('Within\n30 days?', 'Pay back\ncard or credit'), [1, '#000000', 'dashed', 1, true, true, 'straight', 18])
+  assert.equal(between('Within\n30 days?', 'Pay back\ncard or credit').labelPosition, 0.4)
+  assert.deepEqual(seen('Pay back\ncard or credit', 'Ledger').slice(0, 7), [1, '#000000', 'dotted', 0.5, false, false, 'bezier'])
+  const free = lines.find((l) => l.targetPoint)
+  assert.deepEqual([free.parentId, free.targetPoint.x - left, free.targetPoint.y - top], [late.id, 200, 470])
+  assert.equal(lines.length, 6)
+  // Words at a line's ends stand there, a relation's signs in words.
+  for (const [text, x, y] of [['0..*', 760, 615], ['1', 900, 600]]) {
+    const o = byText(text)
+    assert.ok(Math.min(Math.abs(o.xPos - left - x), Math.abs(o.xPos + o.width - left - x)) <= 3 && Math.abs(o.yPos + o.height / 2 - top - y) < 30, `${text} beside its end`)
+  }
+  assert.ok(byText('daily'))
+
+  // What the pen draws: a row's line in the table, the arrow on no shape, the rule.
+  const pen = slate.nodes.map((n) => n.options).filter((o) => o.ink)
+  assert.deepEqual(pen.map((o) => [o.backgroundColor, o.ink.size]), [['#000000', 1], ['#0050ef', 2], ['#999999', 1]])
+  assert.ok(byText('next week').yPos + byText('next week').height / 2 - top < 440 - 10, 'its words stand over it, as they did')
+
+  // What stays out or changes is named, and nothing else is said.
+  assert.ok(!byText('Asked in March') && !byText('Old notes'))
+  assert.deepEqual(drawn.warnings, [
+    '1 hidden thing is left out, as draw.io does not show them.',
+    '1 arrowhead of another kind is drawn as a plain arrowhead.',
+    '1 line that joins no shapes or runs between lifelines is drawn with the pen: it does not follow a shape you move.',
+    '2 ends of relations are written in words (1, 0..1, 1..*, 0..*) beside the line.',
+    '1 label at the end of a line stands beside it as words of its own: it does not follow a shape you move.',
+  ])
+})
+
+test('draw.io: a sequence diagram keeps each message at its height; tables, mind maps and shapes fixed to others keep their places', () => {
+  const page = (cells) => `<mxfile><diagram name="p"><mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>${cells}</root></mxGraphModel></diagram></mxfile>`
+  const shape = (id, value, style, at, parent = '1') => `<mxCell id="${id}" value="${value}" style="${style}" vertex="1" parent="${parent}"><mxGeometry ${at} as="geometry"/></mxCell>`
+  const edge = (id, value, style, source, target, inside = '') => `<mxCell id="${id}" value="${value}" style="${style}" edge="1" parent="1" source="${source}" target="${target}"><mxGeometry relative="1" as="geometry">${inside}</mxGeometry></mxCell>`
+  const life = 'shape=umlLifeline;html=1;'
+  const talk = parseDrawio(page(shape('a', 'Browser', life, 'x="0" y="0" width="100" height="300"') + shape('b', 'Server', life, 'x="200" y="0" width="100" height="300"') +
+    shape('b1', '', 'html=1;', 'x="45" y="80" width="10" height="150"', 'b') +
+    edge('m1', 'sign in', 'exitY=0.3;', 'a', 'b1') + edge('m2', 'done', 'dashed=1;exitX=0;exitY=1;', 'b1', 'a') + edge('m3', 'ask', 'verticalAlign=bottom;exitY=0.5;', 'a', 'b1')))
+  assert.deepEqual(talk.notes.filter((n) => ['Browser', 'Server'].includes(n.text)).map((n) => [n.x, n.y, n.width, n.height]), [[0, 0, 100, 40], [200, 0, 100, 40]], 'a lifeline is its name in a box')
+  assert.equal(talk.lines.length, 0)
+  const messages = talk.strokes.filter((s) => /m\d$/.test(s.key)).map((s) => [Math.round(s.box.x), Math.round(s.points[0][1]), Math.round(s.box.x + s.box.width)])
+  assert.deepEqual(messages, [[50, 90, 245], [50, 230, 245], [50, 150, 245]], 'from line to bar, each at its own height')
+  assert.deepEqual(['sign in', 'done'].map((t) => { const n = talk.notes.find((one) => one.text === t); return Math.round(n.y + n.height / 2) }), [90, 230])
+  const [on, over] = ['done', 'ask'].map((t) => talk.notes.find((one) => one.text === t))
+  assert.ok(on.fill === '#ffffff' && !on.textOnly, 'paper under words the line runs through')
+  assert.ok(over.textOnly && over.y + over.height / 2 < 145, 'words aligned to the bottom stand over their line')
+
+  // Shares of the shape it is fixed to, and an offset; a line's end on a point without size.
+  const fixed = parseDrawio(page(shape('card', 'Card', '', 'x="100" y="100" width="200" height="80"') +
+    '<mxCell id="dot" value="new" style="" vertex="1" parent="card"><mxGeometry x="1" y="0.5" width="40" height="20" relative="1" as="geometry"><mxPoint x="-20" y="-10" as="offset"/></mxGeometry></mxCell>' +
+    shape('tip', '', '', 'x="500" y="140" height="1"') + edge('e', '', '', 'card', 'tip', '<mxPoint x="5" y="5" as="targetPoint"/>')))
+  const [card, dot] = ['Card', 'new'].map((t) => fixed.notes.find((n) => n.text === t))
+  assert.deepEqual([dot.x - card.x, dot.y - card.y], [180, 30])
+  assert.deepEqual([fixed.lines[0].toPoint.x - card.x, fixed.lines[0].toPoint.y - card.y], [400, 40.5], 'the place of the shape it names, never an older point the file still holds')
+
+  // Odd values: a flat shape is a plain box and said so, names of JavaScript's own are no colors, huge numbers stay on the slate.
+  const odd = importFile({ fileName: 'odd.drawio', bytes: Buffer.from(page(shape('f', 'Flat', 'shape=cylinder3;', 'x="0" y="0" width="900" height="24"') +
+    shape('c', 'Far', 'fillColor=constructor;fontColor=__proto__;strokeColor=toString;spacingLeft=1e12;fontSize=1e9;', 'x="1e9" y="-1e12" width="60" height="40"'))) })
+  assert.ok(odd.drawn.warnings.includes("1 shape of draw.io's own is drawn as a plain box."), odd.drawn.warnings.join(' | '))
+  const kept = odd.drawn.plans.reduce((slate, plan) => applyPlanToJSON(slate, plan, { userMessage: 'x', requireMatches: true }).slate, { options: {}, nodes: [] })
+  assert.ok(kept.nodes.every((n) => [n.options.xPos, n.options.yPos, n.options.width, n.options.height].every((v) => Number.isFinite(v) && Math.abs(v) <= 1e6)))
+
+  // Rows of two tables one above the other: the line joins the tables.
+  const table = (id, y) => shape(id, id, 'shape=table;startSize=30;', `x="0" y="${y}" width="200" height="60"`) + shape(`${id}r`, '', 'shape=tableRow;top=0;left=0;right=0;bottom=0;', 'y="30" width="200" height="30"', id)
+  const joined = parseDrawio(page(table('orders', 0) + table('parcels', 200) + edge('e', '', 'startArrow=ERone;endArrow=ERzeroToMany;', 'ordersr', 'parcelsr')))
+  assert.deepEqual([joined.lines[0].from, joined.lines[0].to, joined.lines[0].startArrow, joined.lines[0].endArrow], ['0:orders', '0:parcels', false, false])
+  assert.deepEqual(joined.notes.filter((n) => /^[01]/.test(n.text)).map((n) => n.text), ['1', '0..*'])
+  assert.ok(joined.warnings.includes('1 line between rows of two tables joins the tables themselves.'))
+})
+
+test('draw.io: a colored page keeps its color behind what stands on it, and what has no place on a slate is named', () => {
+  const page = (cells, of = '') => `<mxfile><diagram name="p"><mxGraphModel ${of}><root><mxCell id="0"/><mxCell id="1" parent="0"/>${cells}</root></mxGraphModel></diagram></mxfile>`
+  const at = (x, y, width = 100, height = 50) => `<mxGeometry x="${x}" y="${y}" width="${width}" height="${height}" as="geometry"/>`
+  const box = (id, value, style = 'html=1;', where = at(0, 0), parent = '1') => `<mxCell id="${id}" value="${value}" style="${style}" vertex="1" parent="${parent}">${where}</mxCell>`
+  const drawn = (cells, of) => {
+    const { drawn: made } = importFile({ fileName: 'a.drawio', bytes: Buffer.from(page(cells, of)) })
+    return { warnings: made.warnings, notes: made.plans.reduce((slate, plan) => applyPlanToJSON(slate, plan, { userMessage: 'x', requireMatches: true }).slate, { options: {}, nodes: [] }).nodes.map((n) => n.options) }
+  }
+  const white = 'text;html=1;fontColor=#FFFFFF;fillColor=none;strokeColor=none;'
+  const [paper, word] = drawn(box('a', 'Regions', white), 'background="#18427E"').notes
+  assert.deepEqual([paper.backgroundColor, paper.borderWidth, paper.text, word.text, word.foregroundColor], ['#18427e', 0, '', 'Regions', '#ffffff'], 'first, so behind the words')
+  assert.ok(paper.xPos < word.xPos && paper.yPos < word.yPos && paper.xPos + paper.width > word.xPos + word.width && paper.yPos + paper.height > word.yPos + word.height)
+  for (const of of ['', 'background="none"', 'background="#ffffff"', 'background="#FFF"']) assert.equal(drawn(box('a', 'Regions'), of).notes.length, 1, `no paper: ${of}`)
+  const wide = drawn(box('a', 'West') + box('b', 'East', 'html=1;', at(9000, 0)), 'background="#18427E"').notes.filter((n) => n.backgroundColor === '#18427e')
+  assert.deepEqual([wide.length, wide[0].xPos + wide[0].width], [2, wide[1].xPos], 'larger than a note may be: in pieces, side by side')
+
+  const object = (id, more, cell = '') => `<object id="${id}" label="Box ${id}" ${more}><mxCell style="html=1" vertex="1" parent="1" ${cell}>${at(0, 0)}</mxCell></object>`
+  const said = drawn(object('a', 'tooltip="Call Priya first"') + object('b', 'owner="Parcels" cost="40"') + object('c', 'link="data:page/id,x"') + object('d', 'link="data:page/id,y"') + object('f', 'placeholders="1" team="Parcels"').replace('Box f', 'Box %team%') +
+    box('g', 'See &lt;a href=&quot;https://example.com/plan&quot;&gt;the plan&lt;/a&gt; $$a^2$$') + box('h', '&lt;img src=&quot;https://example.com/a.png&quot;&gt;Logo') + box('i', 'Server', 'shape=label;html=1;image=https://example.com/a.png;'), 'math="1" backgroundImage="{&quot;src&quot;:&quot;https://example.com/b.png&quot;}"')
+  assert.ok(said.notes.some((n) => n.text === 'Box Parcels'))
+  assert.deepEqual(said.warnings, [
+    "Left out, as they have no place here yet: 1 tooltip, 1 shape's own data, 2 links to other pages, 1 link inside a text, 1 picture inside a text, 1 picture inside a box, 1 page's background picture.",
+    '1 text with a formula is written as typed, not set as a formula.',
+  ])
+
+  // A shape of draw.io's own that says how lines meet it comes in with that outline; its flowchart signs as a slate's own shapes.
+  const signs = drawn(box('a', 'Paid', 'shape=mxgraph.bpmn.event;perimeter=ellipsePerimeter;aspect=fixed;', at(0, 0, 50, 50)) + box('b', 'Late?', 'shape=mxgraph.bpmn.gateway2;perimeter=rhombusPerimeter;', at(100, 0)) + box('c', 'Ready?', 'shape=mxgraph.flowchart.decision;', at(300, 0)))
+  assert.deepEqual(signs.notes.map((n) => n.shape), ['circle', 'diamond', 'diamond'])
+  assert.deepEqual(signs.warnings, ["2 shapes of draw.io's own are drawn by their outline alone."])
+
+  // One line each way between two shapes: the words of each stand nearer to where it begins.
+  const both = parseDrawio(page(box('a', 'Shop') + box('b', 'Bank', '', at(400, 0)) + ['a b asks', 'b a answers'].map((one, k) => { const [source, target, words] = one.split(' '); return `<mxCell id="e${k}" value="${words}" edge="1" parent="1" source="${source}" target="${target}"><mxGeometry relative="1" as="geometry"/></mxCell>` }).join('')))
+  assert.deepEqual(both.lines.map((l) => [l.label, l.look.labelPosition]), [['asks', 0.3], ['answers', 0.3]])
+
+  // An older table's rows and cells are plain boxes; the line between its columns is drawn all the same.
+  const old = 'shape=partialRectangle;fillColor=none;top=0;left=0;right=0;bottom=0;'
+  const table = parseDrawio(page(box('t', 'Orders', 'shape=table;startSize=30;rowLines=0;', at(0, 0, 250, 60)) + box('r', '', old, at(0, 30, 250, 30), 't') + box('k', 'PK', old, at(0, 0, 30, 30), 'r') + box('n', 'order_id', old, at(30, 0, 220, 30), 'r')))
+  assert.deepEqual(table.strokes.map((s) => [s.box.x, s.box.y, s.box.width, s.box.height]), [[30, 30, 0, 30]])
 })
 
 test('Visio: shapes at their places with master sizes, a theme color as white, groups as frames, connectors from the glue', () => {
@@ -396,6 +566,145 @@ test('tldraw: geo shapes, sticky notes and text with their colors; frames; arrow
   assert.ok(byText('Week 1'))
   assert.ok(drawn.warnings.some((w) => /picture/.test(w)))
   assert.ok(drawn.warnings.some((w) => /drawing/.test(w)))
+})
+
+test('tldraw: a drawing looks as it did: every size, color, fill, dash, turn, group and place, number for number', () => {
+  const file = 'support-intake.tldr'
+  const { records } = JSON.parse(fixture(file))
+  const source = new Map(records.map((one) => [one.id.replace(/^shape:/, ''), one]))
+  const { byText, between, lines, slate, drawn } = open(file)
+  const near = (a, b, what, by = 0.011) => assert.ok(Math.abs(a - b) <= by, `${what}: ${a}, in the file ${b}`)
+  const textOf = (one) => { const words = (node) => node.text ?? (node.content ?? []).map(words).join(node.type === 'doc' ? '\n' : ''); return words(one.props.richText) }
+  const mail = byText('Mail arrives')
+  const [left, top] = [mail.xPos - 40, mail.yPos - 80]
+
+  // Every shape: its place, size, line, dashes, see-through and turn, and its words' size, font, ink and side.
+  const STROKE = { s: 2, m: 3.5, l: 5 }, LABEL = { s: 18, m: 22, l: 26 }, FONT = { draw: 'Indie Flower', sans: 'IBM Plex Sans', serif: 'IBM Plex Serif', mono: 'IBM Plex Mono' }
+  const INK = { black: '#1d1d1d', white: '#ffffff', red: '#e03131', blue: '#4465e9', violet: '#ae3ec9', green: '#099268', orange: '#e16919', 'light-blue': '#4ba1f1', 'light-green': '#4cb05e', grey: '#9fa8b2' }
+  let compared = 0
+  for (const [id, one] of source) {
+    if (one.type !== 'geo' || !textOf(one)) continue
+    const o = byText(textOf(one)), p = one.props, group = source.get('g')
+    const at = one.parentId === 'shape:g' ? { x: one.x + group.x, y: one.y + group.y } : one
+    const middle = one.rotation ? [at.x + (p.w / 2) * Math.cos(one.rotation) - (p.h / 2) * Math.sin(one.rotation), at.y + (p.w / 2) * Math.sin(one.rotation) + (p.h / 2) * Math.cos(one.rotation)] : [at.x + p.w / 2, at.y + p.h / 2]
+    near(o.xPos + o.width / 2 - left, middle[0], `${id}: across`, 0.51)
+    near(o.yPos + o.height / 2 - top, middle[1], `${id}: down`, 0.51)
+    assert.deepEqual([o.width, o.height], [p.w, p.h], `${id}: its size`)
+    near(borderDrawn(o), STROKE[p.size], `${id}: its line's width`)
+    assert.equal(o.borderColor, INK[p.color], id)
+    assert.equal(o.borderStyle ?? 'solid', { dashed: 'dashed', dotted: 'dotted' }[p.dash] ?? 'solid', id)
+    assert.equal(o.opacity ?? 1, one.opacity, id)
+    near(o.rotate?.rotationAngle ?? 0, (one.rotation * 180) / Math.PI, `${id}: its turn`)
+    assert.deepEqual([o.fontSize, o.fontFamily, o.foregroundColor], [LABEL[p.size], FONT[p.font], INK[p.labelColor]], `${id}: its words`)
+    assert.deepEqual([o.textXAlign, o.textYAlign], [{ start: 'left', middle: 'middle' }[p.align], { middle: 'middle', end: 'bottom' }[p.verticalAlign]], id)
+    compared += 1
+  }
+  assert.equal(compared, 9)
+  assert.deepEqual([mail.shape, byText('Order or question?').shape, byText('Shared queue').shape, byText("Carrier's portal").shape], ['rectangle', 'diamond', 'custom', 'custom'], 'a shape a slate has no name for keeps its outline')
+  assert.deepEqual([mail.backgroundColor, byText('Order or question?').backgroundColor, byText('Reply template').backgroundColor], ['#dce1f8', '#fcfffe', '#099268'], 'solid, half and full')
+  assert.equal(byText('Waits 41 minutes').backgroundColor, 'transparent', 'no fill, and a ring drawn round it stays in sight')
+  assert.equal(byText("Carrier's portal").link.data, 'https://example.com/carrier')
+  const lookup = byText('Order lookup\nby number')
+  assert.deepEqual([lookup.fontWeight, lookup.textLines[1].weight], [700, 'normal'], 'the bold line is bold, the other is not')
+
+  // Words on their own begin where they did, as large as they were; a list keeps its numbers.
+  const title = byText('Support intake, as it runs today')
+  assert.deepEqual([title.fontSize, title.opacity, title.textXAlign, title.textYAlign, title.xPos + 5 - left, title.yPos + 5 - 8 - top], [44, 0, 'left', 'top', 0, -150], 'its words begin where tldraw writes them: half of what its line is taller than its letters lower')
+  const todo = byText('By Friday\n1. Name an evening owner\n2. Put the parcel link in the first reply\n3. Count again')
+  assert.deepEqual([todo.fontSize, todo.textLines[1].fontSize, todo.width], [27, 18, 274], 'a heading is larger than the list under it')
+
+  // Sticky notes: their paper, size and turn. The frame: its box, its name inside it.
+  const [asks, owns] = [byText('Half of the mail asks where a parcel is'), byText('Nobody owns the queue after 6 pm')]
+  assert.deepEqual([owns.shape, owns.backgroundColor, owns.width, owns.height, asks.backgroundColor, asks.height, asks.rotate.rotationAngle], ['stickynote', '#fed49a', 200, 200, '#f7a5a1', 224, -3])
+  const desk = byText('Front desk')
+  assert.equal(slate.nodes[0].options.text, 'Front desk')
+  assert.deepEqual([desk.xPos - left, desk.yPos - top, desk.width, desk.height], [0, 0, 880, 440])
+
+  // Arrows: width, color, dashes, heads, way, and the size and place of their words; one that ends on nothing ends where it did.
+  const look = (a, b) => { const l = between(a, b); return [l.lineWidth, l.lineColor, l.lineDash ?? 'solid', l.showParentArrow, l.showChildArrow, l.lineType, l.label ?? '', l.labelFontSize ?? 0] }
+  assert.deepEqual(look('Mail arrives', 'Order or question?').slice(0, 6), [3.5, '#1d1d1d', 'solid', false, true, 'straight'])
+  assert.deepEqual(look('Order or question?', 'Shared queue'), [2, '#ae3ec9', 'solid', false, true, 'straight', 'a question', 18])
+  assert.deepEqual(look('Order or question?', 'Order lookup\nby number'), [3.5, '#1d1d1d', 'dashed', false, true, 'orthogonal', 'an order', 20])
+  assert.deepEqual(look('Shared queue', "Carrier's portal"), [5, '#4ba1f1', 'solid', true, true, 'bezier', 'parcels', 24])
+  assert.equal(between('Order or question?', 'Order lookup\nby number').labelPosition, 0.4)
+  const loose = lines.find((l) => l.label === 'no match')
+  assert.deepEqual([loose.targetPoint.x - left, loose.targetPoint.y - top], [770, 395])
+  assert.equal(lines.length, 5)
+
+  // What the pen draws, packed or not: the ring, the highlight, the rule and the arrow on no shape.
+  const pen = slate.nodes.map((n) => n.options).filter((o) => o.ink)
+  assert.deepEqual(pen.map((o) => [o.backgroundColor, o.ink.size, o.opacity ?? 1]), [['#e03131', 5.2, 1], ['#fddd00', 20.16, 0.4], ['#9fa8b2', 2, 1], ['#9fa8b2', 2, 1]])
+  near(pen[0].width, 292 + 5.2, 'the ring is as wide', 3)
+  near(pen[0].xPos - left, 1130 - 146 - 2.6, 'and where it was', 4)
+  near(pen[3].width, 430, 'the arrow is as long', 3)
+
+  // The group moves together, under an id no other import has.
+  const group = byText('Reply template').groupId
+  assert.ok(group && byText('Parcel page').groupId === group)
+  assert.equal(slate.nodes.filter((n) => n.options.groupId).length, 2)
+
+  // What came in another way is said, each once; nothing is left out here.
+  assert.deepEqual(drawn.warnings, [
+    '1 hatched fill is drawn as a plain color.', '1 lined fill is drawn as a plain color.', '1 highlight lies over what was highlighted, as a see-through stroke.', '1 arrowhead of another kind is drawn as a plain arrowhead.',
+    "1 line with a bend of its own takes Slatebox's own way between the two ends.", '1 arrow that joins no two things is drawn with the pen: it does not follow a shape you move.',
+    "Words in tldraw's hand-drawn font are set in Indie Flower.", 'The hand-drawn wobble of outlines is left out: they are drawn as clean lines.',
+  ])
+})
+
+test('tldraw: a stroke reads the same packed or written out; what is odd, turned, nested or of an older file costs nothing else', () => {
+  const page = { typeName: 'page', id: 'page:p', name: 'One', index: 'a1' }
+  let n = 0
+  const shape = (id, type, props, more = {}) => ({ typeName: 'shape', id: `shape:${id}`, type, parentId: 'page:p', index: `a${n += 1}`, x: 0, y: 0, rotation: 0, opacity: 1, props, ...more })
+  const read = (...records) => readTldraw({ tldrawFileFormatVersion: 1, schema: {}, records: [page, ...records] })
+  const box = (id, x, y, text, more = {}, props = {}) => shape(id, 'geo', { geo: 'rectangle', w: 100, h: 60, text, ...props }, { x, y, ...more })
+
+  // The packed way: a point in 4-byte numbers, then steps of 2 bytes; with the pen's pressure, or without it.
+  const bytes = Buffer.alloc(12 + 6 + 6)
+  ;[10, 20, 0.5].forEach((v, k) => bytes.writeFloatLE(v, k * 4))
+  ;[0x4900, 0xc000, 0, 0x4900, 0x4000, 0x3400].forEach((v, k) => bytes.writeUInt16LE(v, 12 + k * 2)) // +10 -2 0, +10 +2 +0.25
+  const flat = Buffer.alloc(8 + 4)
+  ;[10, 20].forEach((v, k) => flat.writeFloatLE(v, k * 4))
+  ;[0x4900, 0xc000].forEach((v, k) => flat.writeUInt16LE(v, 8 + k * 2))
+  const points = (segment) => read(shape('d', 'draw', { segments: [segment], size: 's' })).strokes[0].points
+  assert.deepEqual(points({ type: 'free', path: bytes.toString('base64') }), [[10, 20, 0.5], [20, 18, 0.5], [30, 20, 0.75]].map(([x, y, z]) => [x - 10, y, z]))
+  assert.deepEqual(points({ type: 'free', path: bytes.toString('base64') }), points({ type: 'free', points: [{ x: 10, y: 20, z: 0.5 }, { x: 20, y: 18, z: 0.5 }, { x: 30, y: 20, z: 0.75 }] }))
+  assert.deepEqual(points({ type: 'free', path: flat.toString('base64'), dim: 2 }).length, 2)
+
+  // Two arrows between the same shapes, one each way, keep their words apart; words of their own begin half a line's spare height lower.
+  const there = (id, text, from, to) => shape(id, 'arrow', { text, start: { type: 'binding', boundShapeId: `shape:${from}` }, end: { type: 'binding', boundShapeId: `shape:${to}` } })
+  const both = read(box('a', 0, 0, 'A'), box('b', 300, 0, 'B'), there('go', 'asks', 'a', 'b'), there('back', 'answers', 'b', 'a'))
+  assert.deepEqual(both.lines.map((l) => [l.label, l.look.labelPosition]), [['asks', 0.3], ['answers', 0.3]])
+  assert.equal(read(box('a', 0, 0, 'A'), box('b', 300, 0, 'B'), there('go', 'asks', 'a', 'b')).lines[0].look.labelPosition, undefined)
+  const [alone] = read(shape('t', 'text', { text: 'Alone', size: 'm', font: 'sans' }, { y: 100 })).notes
+  assert.ok(Math.abs(alone.y - (100 - 5 + 4)) < 0.01, String(alone.y))
+  // Words stand in the middle of a shape's box, wherever a slate finds room in its outline.
+  const slanted = read(box('s', 0, 0, 'Enter', {}, { geo: 'trapezoid', w: 160, h: 100 })).notes[0]
+  assert.ok(slanted.outline && slanted.look.textOffset.y < -5, JSON.stringify(slanted.look.textOffset))
+  // What reaches out of its frame is said; a bookmark a slate cannot link to is a card with its address; the first tldraw's file is named as that.
+  const framed = (x) => read(shape('f', 'frame', { w: 200, h: 200, name: 'F' }), box('in', x, 40, 'In', { parentId: 'shape:f' })).warnings.filter((one) => /reaches out/.test(one))
+  assert.deepEqual([framed(20), framed(150)], [[], ['1 shape reaches out of its frame: tldraw cuts off that part, here it is shown.']])
+  const kept = read(shape('m', 'bookmark', { url: 'http://wiki.example/plan', w: 300, h: 100 }))
+  assert.deepEqual([kept.notes[0].text, kept.notes[0].link], ['http://wiki.example/plan', undefined])
+  assert.ok(kept.warnings.includes('1 bookmark or embedded page is drawn as a card without a link: a slate links only to https addresses.'))
+  assert.throws(() => readTldraw({ name: 'New Document', document: { version: 15.3, pages: { page: {} } } }), /from the first version of tldraw/)
+
+  // An arrow of an older file, its ends in itself; a shape in a turned group; a shape that is its own parent.
+  const old = read(box('a', 0, 0, 'A'), box('b', 300, 0, 'B'), shape('l', 'arrow', { start: { type: 'binding', boundShapeId: 'shape:a', normalizedAnchor: { x: 0.5, y: 0.5 } }, end: { type: 'binding', boundShapeId: 'shape:b' }, arrowheadEnd: 'none' }))
+  assert.deepEqual(old.lines.map((l) => [l.from, l.to, l.endArrow]), [['shape:a', 'shape:b', false]])
+  const turned = read(shape('g', 'group', {}, { x: 100, y: 100, rotation: Math.PI / 2 }), box('in', 50, 0, 'In', { parentId: 'shape:g' }), box('far', 1000, 0, 'Far')).notes.find((one) => one.text === 'In')
+  assert.deepEqual([Math.round(turned.x), Math.round(turned.y), turned.look.rotationAngle, turned.group], [0, 170, 90, 'shape:g'])
+  assert.equal(read(box('own', 0, 0, 'Own', { parentId: 'shape:own' }), box('a', 0, 0, 'A')).notes.length, 2)
+
+  // Marks that are no numbers, names every object has, a packed stroke of rubbish: each a plan the engine takes.
+  const odd = [null, 'x', NaN, Infinity, -5, 1e12, {}, [], 'constructor']
+  for (const type of ['geo', 'note', 'text', 'frame', 'arrow', 'draw', 'highlight', 'line', 'image', 'bookmark'])
+    for (const key of ['w', 'h', 'scale', 'size', 'color', 'fill', 'dash', 'font', 'align', 'growY', 'bend', 'segments', 'points', 'start', 'richText', 'geo', 'url', 'crop'])
+      for (const value of odd) {
+        const props = { geo: 'rectangle', w: 90, h: 50, text: 'Odd', start: { x: 0, y: 0 }, end: { x: 90, y: 9 }, segments: [{ points: [{ x: 1, y: 1 }, { x: 40, y: 9 }] }], points: { a1: { index: 'a1', x: 0, y: 0 }, a2: { index: 'a2', x: 50, y: 5 } }, [key]: value }
+        const file = JSON.stringify({ tldrawFileFormatVersion: 1, schema: {}, records: [page, box('good', 0, 0, 'Good'), shape('odd', type, props, { x: key === 'w' ? value : 5 })] })
+        const { slate } = draw(importFile({ fileName: 'odd.tldr', bytes: Buffer.from(file) }).drawn)
+        assert.ok(slate.nodes.some((one) => one.options.text === 'Good') && !/NaN|null,null/.test(JSON.stringify(slate)), `${type} ${key} ${JSON.stringify(value)}`)
+      }
 })
 
 test('Graphviz DOT: labels, shapes, fills and font colors; clusters (nested) as frames; edge chains and groups; dir, dashes; rankdir', () => {

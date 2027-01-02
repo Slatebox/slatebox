@@ -103,7 +103,7 @@ export function register(api, context) {
   setCanvaHandoff(createCanvaHandoff(() => started?.canva ?? null, { saving, audit: (entry) => console.log('[canva]', JSON.stringify(entry)), refusal: context.appsRefusal }))
   // Import from Canva (canva.designs, canva.importDesign): the person's own Canva connection exports a
   // design as PowerPoint, read into notes, lines and frames by the app's own import (./canva-import.mjs).
-  const canvaImport = createCanvaImport(() => started?.canva ?? null, { audit: (entry) => console.log('[canva]', JSON.stringify(entry)) })
+  const canvaImport = createCanvaImport(() => started?.canva ?? null, { takeApart: (...file) => started.takeFileApart(...file), audit: (entry) => console.log('[canva]', JSON.stringify(entry)) })
   api.addActions(canvaImportActions(() => (started ? canvaImport : null)))
   // Outside agents: open servers (S2a) and servers that need sign-in (S2b):
   // connectors.list/discover/signIn/signInStatus/useKey/connect/disconnect/call. Keeping and

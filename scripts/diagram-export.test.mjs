@@ -38,14 +38,15 @@ function readBack(model) {
     .sort((a, b) => a.y - b.y || a.x - b.x || a.text.localeCompare(b.text))
   const place = (n) => `${Math.round(n.x - minX)},${Math.round(n.y - minY)}`
   const lines = model.lines
-    .map((l) => ({ from: place(byKey.get(String(l.from))), to: place(byKey.get(String(l.to))), label: l.label || '', end: l.endArrow !== false, start: Boolean(l.startArrow), dash: l.dashed ? 'dashed' : l.dotted ? 'dotted' : 'solid' }))
+    .map((l) => ({ from: place(byKey.get(String(l.from))), to: place(l.toPoint ?? byKey.get(String(l.to))), label: l.label || '', end: l.endArrow !== false, start: Boolean(l.startArrow), dash: l.dashed ? 'dashed' : l.dotted ? 'dotted' : 'solid' }))
     .sort((a, b) => `${a.from}>${a.to}>${a.label}`.localeCompare(`${b.from}>${b.to}>${b.label}`))
   return { notes, lines }
 }
 
 /** What the slate should read back as, from the same graph the writers start from. */
 function expected(slate, format) {
-  const diagram = diagramOf(slate)
+  // (a draw.io file holds a line whose end stands on the open canvas, an Excalidraw file does not)
+  const diagram = diagramOf(slate, { loose: format === 'drawio' })
   const kept = diagram.notes.filter((n) => !(format === 'excalidraw' && n.textOnly && !n.frame && !n.text))
   const minX = Math.min(...kept.map((n) => n.box.x))
   const minY = Math.min(...kept.map((n) => n.box.y))
@@ -64,9 +65,8 @@ function expected(slate, format) {
     }))
     .sort((a, b) => a.y - b.y || a.x - b.x || a.text.localeCompare(b.text))
   const place = (id) => `${byId.get(id).box.x - minX},${byId.get(id).box.y - minY}`
-  const lines = diagram.lines
-    .filter((l) => byId.has(l.from) && byId.has(l.to))
-    .map((l) => ({ from: place(l.from), to: place(l.to), label: cleanText(l.label), end: l.childArrow, start: l.parentArrow, dash: l.dashed ? 'dashed' : l.dotted ? 'dotted' : 'solid' }))
+  const lines = [...diagram.lines.filter((l) => byId.has(l.from) && byId.has(l.to)), ...diagram.loose]
+    .map((l) => ({ from: place(l.from), to: l.toPoint ? `${l.toPoint.x - minX},${l.toPoint.y - minY}` : place(l.to), label: cleanText(l.label), end: l.childArrow, start: l.parentArrow, dash: l.dashed ? 'dashed' : l.dotted ? 'dotted' : 'solid' }))
     .sort((a, b) => `${a.from}>${a.to}>${a.label}`.localeCompare(`${b.from}>${b.to}>${b.label}`))
   return { notes, lines }
 }
@@ -225,7 +225,7 @@ test('slateToDiagram names each format\'s file kind, writes Mermaid too, and ref
   assert.equal(drawio.extension, 'drawio')
   assert.equal(drawio.mimeType, 'application/vnd.jgraph.mxfile')
   assert.equal(drawio.notes, 6)
-  assert.equal(drawio.lines, 6)
+  assert.equal(drawio.lines, 7, 'the one with an end on the open canvas too')
   const mermaid = slateToDiagram(slate, 'mermaid')
   assert.equal(mermaid.extension, 'mmd')
   assert.match(mermaid.content, /\nflowchart LR\n/)
@@ -237,8 +237,8 @@ test('slateToDiagram names each format\'s file kind, writes Mermaid too, and ref
 test('what a file cannot hold is said: a line with a loose end, a picture, a shape Excalidraw does not have', () => {
   const slate = slateFile('basic')
   slate.nodes[0].options.image = 'https://example.com/a.png'
+  assert.ok(slateToExcalidraw(slate).warnings.includes('1 line with an end on the open canvas is left out: a line in this file joins two shapes.'))
   assert.deepEqual(slateToDrawio(slate).warnings, [
-    '1 line with an end on the open canvas is left out: a line in this file joins two shapes.',
     '1 note holds a picture: it is written as a box with its words, without the picture.',
   ])
   assert.match(slateToExcalidraw(slate).warnings.at(-1), /^Excalidraw draws rectangles, ellipses and diamonds: 2 notes in other shapes are written as rectangles\.$/)

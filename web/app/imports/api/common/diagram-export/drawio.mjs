@@ -68,7 +68,8 @@ function edgeStyle(line) {
 
 /** The slate as a .drawio file: { content, notes, lines, warnings }. */
 export function slateToDrawio(slate, { shareId = slate?.shareId } = {}) {
-  const diagram = diagramOf(slate)
+  const diagram = diagramOf(slate, { loose: true })
+  const lines = [...diagram.lines, ...diagram.loose]
   const byId = new Map(diagram.notes.map((n) => [n.id, n]))
   const cells = ['<mxCell id="0" />', '<mxCell id="1" parent="0" />']
   for (const note of framesFirst(diagram.notes)) {
@@ -85,9 +86,11 @@ export function slateToDrawio(slate, { shareId = slate?.shareId } = {}) {
       cells.push(`<mxCell id="${attr(cellId(note.id))}" value="${attr(html(note.text))}" style="${style}" vertex="1" parent="${attr(parent)}">${geometry}</mxCell>`)
     }
   }
-  diagram.lines.forEach((line, k) => {
+  lines.forEach((line, k) => {
+    const end = line.toPoint ? '' : ` target="${attr(cellId(line.to))}"`
+    const geometry = line.toPoint ? `<mxGeometry relative="1" as="geometry"><mxPoint x="${line.toPoint.x}" y="${line.toPoint.y}" as="targetPoint" /></mxGeometry>` : '<mxGeometry relative="1" as="geometry" />'
     cells.push(
-      `<mxCell id="e-${k + 1}" value="${attr(html(line.label))}" style="${attr(edgeStyle(line))}" edge="1" parent="1" source="${attr(cellId(line.from))}" target="${attr(cellId(line.to))}"><mxGeometry relative="1" as="geometry" /></mxCell>`
+      `<mxCell id="e-${k + 1}" value="${attr(html(line.label))}" style="${attr(edgeStyle(line))}" edge="1" parent="1" source="${attr(cellId(line.from))}"${end}>${geometry}</mxCell>`
     )
   })
   const name = diagram.name || 'Slate'
@@ -103,5 +106,5 @@ export function slateToDrawio(slate, { shareId = slate?.shareId } = {}) {
     '</mxfile>',
     '',
   ].join('\n')
-  return { content, notes: diagram.notes.length, lines: diagram.lines.length, warnings: diagram.warnings, pictures: diagram.pictures }
+  return { content, notes: diagram.notes.length, lines: lines.length, warnings: diagram.warnings, pictures: diagram.pictures }
 }

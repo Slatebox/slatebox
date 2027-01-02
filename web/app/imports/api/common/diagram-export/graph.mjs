@@ -11,10 +11,11 @@ export const MARGIN = 40
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 
 /**
- * { notes, lines, parent, warnings, pictures, name }: notes in drawing order, each with `box` moved to the
- * margin, `textOnly`, `noBorder`, `picture` and `depth` (how many frames hold it); lines with `dotted`.
+ * { notes, lines, loose, parent, warnings, pictures, name }: notes in drawing order, each with `box` moved to the
+ * margin, `textOnly`, `noBorder`, `picture` and `depth` (how many frames hold it); lines with `dotted`. loose (a tool whose
+ * writer takes them): the lines with an end on the open canvas (`toPoint`); without it they are left out, and that is said.
  */
-export function diagramOf(slate) {
+export function diagramOf(slate, { loose: keepsLoose = false } = {}) {
   const graph = slateGraph(slate)
   const options = new Map()
   for (const node of Array.isArray(slate?.nodes) ? slate.nodes : []) if (node?.options?.id !== undefined) options.set(`${node.options.id}`, node.options)
@@ -48,12 +49,17 @@ export function diagramOf(slate) {
       depth: depthOf(note.id),
     }
   })
-  const lines = graph.lines.map((line) => ({ ...line, dotted: line.dash && !line.dashed && !line.hidden }))
+  const known = new Set(notes.map((note) => note.id))
+  const dotted = (line) => ({ ...line, dotted: line.dash && !line.dashed && !line.hidden })
+  const lines = graph.lines.map(dotted)
+  const writes = keepsLoose && graph.loose.every((line) => Number.isFinite(line.toPoint?.x) && Number.isFinite(line.toPoint?.y))
+  const loose = !writes ? [] : graph.loose.filter((line) => known.has(line.from))
+    .map((line) => ({ ...dotted(line), toPoint: { x: Math.round(line.toPoint.x - minX + MARGIN), y: Math.round(line.toPoint.y - minY + MARGIN) } }))
   // Mermaid's own warning about dashed lines is not true of these files: they keep both styles.
-  const warnings = graph.warnings.filter((w) => !/^Mermaid has one broken-line style/.test(w)).map((w) => w.replace(': Mermaid lines join two steps.', ': a line in this file joins two shapes.'))
+  const warnings = graph.warnings.filter((w) => !/^Mermaid has one broken-line style/.test(w) && !(writes && /with an end on the open canvas/.test(w))).map((w) => w.replace(': Mermaid lines join two steps.', ': a line in this file joins two shapes.'))
   if (pictures) warnings.push(`${plural(pictures, 'note holds a picture: it is', 'notes hold a picture: they are')} written as a box with ${pictures === 1 ? 'its' : 'their'} words, without the picture.`)
   if (graph.pictures) warnings.push(`${plural(graph.pictures, 'drawing or picture without words is', 'drawings or pictures without words are')} left out: save the slate as an SVG or a PNG to keep ${graph.pictures === 1 ? 'it' : 'them'}.`)
-  return { notes, lines, parent, warnings, pictures: graph.pictures, name: `${slate?.options?.name ?? ''}`.trim() }
+  return { notes, lines, loose, parent, warnings, pictures: graph.pictures, name: `${slate?.options?.name ?? ''}`.trim() }
 }
 
 /** Notes so that every frame comes before the notes it holds, and otherwise in drawing order. */

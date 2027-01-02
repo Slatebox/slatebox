@@ -8,6 +8,7 @@
 // packages/common/src/constants.ts, read 2026-12-30).
 import { validateShapePath } from 'slateboxjs/shapes'
 import { borderWidthFor } from '../../../imports/api/common/drawn-border.mjs'
+import { boxOf, drawnLine, FAR, listed, loops, num, place, pointAt, round, sizedNote, spread, STROKE_LIMITS, turnedAbout, turnedPath, within, WORDS_SIDE, WRAP_ROOM } from '../drawn.mjs'
 import { appendText, checkCounts, color, cleanText, IMPORT_LIMITS, readJson, refuse, safeLink, textOn, tint } from '../common.mjs'
 import { pictureTaker } from '../pictures.mjs'
 
@@ -19,26 +20,10 @@ const FONTS = { 1: HAND, 2: 'Arial', 3: 'Roboto Mono', 5: HAND, 6: 'Manrope', 7:
 const HATCHED = { hachure: 0.5, zigzag: 0.5, 'cross-hatch': 0.3 }
 const X_ALIGN = { left: 'left', center: 'middle', right: 'right' }
 const Y_ALIGN = { top: 'top', middle: 'middle', bottom: 'bottom' }
-// The engine keeps words this far from a note's sides, and wraps them 14 px narrower than the note.
-const WORDS_SIDE = 5
-const WRAP_ROOM = 14
 // A frame's name stands inside it, its first letter 16 px from the left and 13 from the top, on a band of its own.
 const FRAME_NAME = { fontSize: 16, offset: { x: 11, y: 8 }, band: 44 }
 const PEN_SIZE = 4.25
-// The smallest and largest a note is drawn (graph.mjs).
-const SMALLEST = 20
-const LARGEST = 5000
-// What strokes may bring: a pen stroke holds up to 2,000 points, and all together stay a small part of a slate.
-const STROKE_LIMITS = { each: 2000, all: 60000 }
 
-const num = (value, fallback = 0) => (Number.isFinite(Number(value)) ? Number(value) : fallback)
-// A file's own words are looked up as they are written, never as what every object has (a font called "constructor").
-const listed = (table, key) => (Object.hasOwn(table, String(key)) ? table[String(key)] : undefined)
-const within = (value, low, high) => Math.min(high, Math.max(low, value))
-const round = (value) => Math.round(value * 100) / 100
-// Where a thing lies: a stray number far off the canvas is brought to its edge, so one mark never costs the whole drawing.
-const FAR = 400000
-const place = (value) => within(num(value), -FAR, FAR)
 const fill = (value) => (value && value !== 'transparent' ? color(value) : undefined)
 // Our own export says so (diagram-export/excalidraw.mjs): its boxes and fonts are a slate's already.
 const ours = (el) => el?.customData?.slatebox === true
@@ -98,14 +83,7 @@ export function readExcalidraw(input) {
   const lines = []
   const strokes = []
   const told = { embeds: 0, unknown: 0, hatched: 0, heads: 0, bends: 0, loose: 0, looseDashed: 0, nested: 0, hand: false, crowded: 0, links: 0, fills: 0, lineWords: 0, under: 0, small: 0, large: 0, cropped: 0 }
-  // A note is 20 to 5,000 px each way: anything smaller or larger comes as near as it can, around its own middle.
-  const sized = (box) => {
-    const width = within(box.width, SMALLEST, LARGEST)
-    const height = within(box.height, SMALLEST, LARGEST)
-    if (width > box.width || height > box.height) told.small += 1
-    if (width < box.width || height < box.height) told.large += 1
-    return { x: box.x + (box.width - width) / 2, y: box.y + (box.height - height) / 2, width, height }
-  }
+  const sized = (box) => sizedNote(box, told)
   const unlinked = (el) => { if (safeLink(el.link)) told.links += 1 }
   let strokePoints = 0
   const pen = (stroke) => {
@@ -268,7 +246,7 @@ export function readExcalidraw(input) {
         continue
       }
       if (fill(el.backgroundColor) && loops(path)) told.fills += 1
-      const drawn = drawnLine(el, path, startArrow, endArrow)
+      const drawn = drawnLine(curved(el, path), startArrow, endArrow)
       if (!pen({ key: id, points: drawn, box: boxOf(drawn), color: ink, size: Math.max(1, strokeOf(el)), ...(seen(el) < 1 && { opacity: seen(el) }), ...groupOf(el) })) continue
       told.loose += 1
       if (el.strokeStyle === 'dashed' || el.strokeStyle === 'dotted') told.looseDashed += 1
@@ -277,7 +255,7 @@ export function readExcalidraw(input) {
         const size = Number(spoken?.fontSize) > 0 ? Number(spoken.fontSize) : 20
         const wide = Math.max(num(spoken?.width), size * 2) * 1.15 + WRAP_ROOM
         const tall = Math.max(num(spoken?.height), size * 1.25) * 1.2 + WRAP_ROOM + 2
-        notes.push({ key: `${id}:words`, text: words, shape: 'rectangle', x: mid.x - wide / 2, y: mid.y - tall / 2, width: wide, height: tall, textOnly: true, color: color(spoken?.strokeColor), look: { ...wordsLook(spoken), textXAlign: 'middle', textYAlign: 'middle' }, ...groupOf(el) })
+        notes.push({ key: `${id}:words`, text: words, shape: 'rectangle', x: mid.x - wide / 2, y: mid.y - tall / 2, width: wide, height: tall, over: true, fill: '#ffffff', noBorder: true, color: color(spoken?.strokeColor), look: { ...wordsLook(spoken), borderWidth: 0, textXAlign: 'middle', textYAlign: 'middle' }, ...groupOf(el) })
       }
     } else if (el.type === 'image') {
       if (width <= 0 || height <= 0) continue
@@ -318,14 +296,6 @@ export function readExcalidraw(input) {
   if (told.hand) warnings.push(`Words in Excalidraw's hand-drawn font are set in ${HAND}.`)
   if (live.some((el) => el.type !== 'text' && num(el.roughness) > 0 && !/^(frame|magicframe|image|freedraw|embeddable|iframe)$/.test(el.type))) warnings.push('The hand-drawn wobble of outlines is left out: they are drawn as clean lines.')
   return { type: 'graph', title: null, positioned: true, notes, lines, strokes: strokes.map(({ under, ...stroke }) => stroke), warnings }
-}
-
-/** A point turned about another, by an angle as Excalidraw writes it (radians, clockwise on the screen). */
-function turnedAbout(point, middle, angle) {
-  if (!angle) return point
-  const [sin, cos] = [Math.sin(angle), Math.cos(angle)]
-  const [dx, dy] = [point.x - middle.x, point.y - middle.y]
-  return { x: middle.x + dx * cos - dy * sin, y: middle.y + dx * sin + dy * cos }
 }
 
 // Where the next mark of a JSON text stands that is no space.
@@ -400,33 +370,6 @@ function thinned(el) {
 /** A line's own points where they lie on the canvas before any turn. */
 const flatPath = (el) => pointsOf(el).map(([px, py]) => ({ x: place(place(el.x) + px), y: place(place(el.y) + py) }))
 
-/** Points turned about the middle of the box of what is drawn through them, as Excalidraw turns a line or a stroke. */
-function turnedPath(points, drawn, angle) {
-  if (!angle || !points.length) return points
-  const box = boxOf(drawn)
-  const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
-  return points.map((point) => turnedAbout(point, middle, angle))
-}
-
-/** At most this many of a list, evenly spread, its first and last always among them. */
-const spread = (list, most) => (list.length <= most ? list : Array.from({ length: most }, (_, k) => list[Math.round((k * (list.length - 1)) / (most - 1))]))
-
-/** Does a path end where it began (Excalidraw fills it then)? */
-const loops = (path) => path.length > 2 && Math.hypot(path[0].x - path.at(-1).x, path[0].y - path.at(-1).y) <= 8
-
-/** The box around points ([x, y] or {x, y}). */
-function boxOf(points) {
-  let [x, y, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity]
-  for (const p of points) {
-    const [px, py] = Array.isArray(p) ? p : [p.x, p.y]
-    x = Math.min(x, px)
-    y = Math.min(y, py)
-    right = Math.max(right, px)
-    bottom = Math.max(bottom, py)
-  }
-  return { x, y, width: right - x, height: bottom - y }
-}
-
 /** A free-hand stroke's points on the canvas with the pen's pressure, at most as many as a pen stroke holds. */
 function penPoints(el, x, y) {
   const points = pointsOf(el)
@@ -436,17 +379,6 @@ function penPoints(el, x, y) {
   const all = points.map(([px, py]) => ({ x: x + px, y: y + py }))
   const way = turnedPath(all, all, num(el.angle)).map((p, k) => [round(place(p.x)), round(place(p.y)), pressures ? round(within(num(pressures[k], light), 0, 1)) : light])
   return spread(way, STROKE_LIMITS.each)
-}
-
-/** The point a share of the way along a path. */
-function pointAt(path, share) {
-  const lengths = path.slice(1).map((p, k) => Math.hypot(p.x - path[k].x, p.y - path[k].y))
-  let left = lengths.reduce((sum, n) => sum + n, 0) * share
-  for (const [k, length] of lengths.entries()) {
-    if (left <= length && length > 0) return { x: path[k].x + ((path[k + 1].x - path[k].x) * left) / length, y: path[k].y + ((path[k + 1].y - path[k].y) * left) / length }
-    left -= length
-  }
-  return path.at(-1)
 }
 
 /** A path as Excalidraw draws it: straight between its points, or (roundness) a curve through them. */
@@ -477,32 +409,4 @@ function closedOutline(el, path) {
   const scale = Math.min(1, 5000 / most)
   const d = `${drawn.map((p, k) => `${k ? 'L' : 'M'} ${round((p.x - box.x) * scale)} ${round((p.y - box.y) * scale)}`).join(' ')} Z`
   return validateShapePath(d).ok ? { d, box } : null
-}
-
-/** A line or arrow on no shape, as the points a pen would draw: along it, with each arrowhead's two sides. */
-function drawnLine(el, path, startArrow, endArrow) {
-  const way = curved(el, path)
-  const long = way.slice(1).reduce((sum, p, k) => sum + Math.hypot(p.x - way[k].x, p.y - way[k].y), 0)
-  const head = Math.min(20, long / 2)
-  const sides = (tip, before) => {
-    const back = Math.atan2(before.y - tip.y, before.x - tip.x)
-    return [-1, 1].map((side) => ({ x: tip.x + Math.cos(back + side * 0.4) * head, y: tip.y + Math.sin(back + side * 0.4) * head }))
-  }
-  const start = startArrow ? sides(way[0], way[1]).flatMap((side) => [way[0], side]).concat([way[0]]) : []
-  const end = endArrow ? sides(way.at(-1), way.at(-2)).flatMap((side) => [side, way.at(-1)]) : []
-  const all = [...start, ...way, ...end]
-  // Points close together keep corners sharp: the pen smooths a stroke between its points. A long straight way needs them only near its ends.
-  const step = Math.max(3, long / 600)
-  const out = [[round(all[0].x), round(all[0].y), 0.5]]
-  for (const [k, p] of all.entries()) {
-    if (!k) continue
-    const before = all[k - 1]
-    const length = Math.hypot(p.x - before.x, p.y - before.y)
-    for (let done = 0; done < length;) {
-      done = Math.min(length, done + (done >= 30 && length - done > 60 ? Math.max(step, Math.min(40, length - done - 30)) : step))
-      if (length - done < 0.5) done = length
-      out.push([round(before.x + ((p.x - before.x) * done) / length), round(before.y + ((p.y - before.y) * done) / length), 0.5])
-    }
-  }
-  return spread(out, STROKE_LIMITS.each)
 }

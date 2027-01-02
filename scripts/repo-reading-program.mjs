@@ -4,6 +4,7 @@
 //                exports its text, since web/app/private is MIT)
 //   components   web/app/server/apart/component-reader.mjs → web/app/private/apart/components.cjs
 //   diagrams     web/app/server/apart/diagram-reader.mjs → web/app/private/apart/diagrams.cjs
+//   files        web/app/server/apart/file-reader.mjs → web/app/private/apart/files.cjs
 //
 //   node scripts/repo-reading-program.mjs          checks they are up to date
 //   node scripts/repo-reading-program.mjs --write  remakes them (after a change to anything they hold)
@@ -38,6 +39,11 @@ export const diagrams = readerBundle({
   entry: join(app, 'server/apart/diagram-reader.mjs'), target: join(app, 'private/apart/diagrams.cjs'), script, header: open('diagram-reader.mjs'),
   instead,
 })
+export const files = readerBundle({
+  entry: join(app, 'server/apart/file-reader.mjs'), target: join(app, 'private/apart/files.cjs'), script, header: open('file-reader.mjs'),
+  instead,
+})
 recipes.check(import.meta.url)
 components.check(import.meta.url)
 diagrams.check(import.meta.url)
+files.check(import.meta.url)

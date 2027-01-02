@@ -9,7 +9,9 @@
 //   content   GET /drives/{d}/items/{i}/content   its bytes, at most 5 MB
 //   diagram   item + content, read by the app's own import (server/diagram-import) into its model
 import { spendVendorCall } from '../spend.mjs'
-import { formatOf, IMPORT_FORMATS, readDiagram } from '/server/diagram-import/index.mjs'
+import { IMPORT_FORMATS } from '/server/diagram-import/index.mjs'
+import { ReadingError } from '/server/apart/readings.mjs'
+import { takeApart as takeApartHere } from '/server/diagram-import/take-apart.mjs'
 
 export const GRAPH_BASE = 'https://graph.microsoft.com'
 export const MICROSOFT_RECIPE_LIMITS = Object.freeze({ bytes: 5 * 1024 * 1024, json: 1024 * 1024 })
@@ -100,8 +102,8 @@ export function itemFacts(json) {
   }
 }
 
-/** deps: { userId, tokenFor(userId, { force }), fetch (the guarded fetch), base, budget, signal } */
-export function createMicrosoftRecipeSession({ userId, tokenFor, fetch, base = GRAPH_BASE, budget = null, signal = null }) {
+/** deps: { userId, tokenFor(userId, { force }), fetch (the guarded fetch), base, budget, signal, takeApart (/server/apart/meteor.js) } */
+export function createMicrosoftRecipeSession({ userId, tokenFor, fetch, base = GRAPH_BASE, budget = null, signal = null, takeApart = takeApartHere }) {
   const calls = {}
   const api = graphCaller({ userId, tokenFor, fetch, base, budget, signal, calls })
   const pathOf = (ref) => {
@@ -135,11 +137,12 @@ export function createMicrosoftRecipeSession({ userId, tokenFor, fetch, base = G
       if (facts.folder) return { ...facts, unsupported: true, reason: 'a folder' }
       if (facts.size > MICROSOFT_RECIPE_LIMITS.bytes) return { ...facts, unsupported: true, reason: 'larger than 5 MB' }
       const bytes = await session.content(ref)
-      const format = formatOf(facts.name, bytes)
-      if (!format) return { ...facts, unsupported: true, reason: 'not a diagram Slatebox reads' }
       try {
-        return { ...facts, format, label: IMPORT_FORMATS[format].label, model: readDiagram(format, bytes, { name: facts.name }) }
+        const { format, model } = await takeApart(bytes, { fileName: facts.name, name: facts.name }, { person: userId })
+        if (!format) return { ...facts, unsupported: true, reason: 'not a diagram Slatebox reads' }
+        return { ...facts, format, label: IMPORT_FORMATS[format].label, model }
       } catch (error) {
+        if (error instanceof ReadingError) throw error // (no turn or no memory for it now: the file is not at fault)
         return { ...facts, unsupported: true, reason: String(error?.message || 'could not be read').slice(0, 200) }
       }
     },

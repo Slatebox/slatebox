@@ -32,8 +32,9 @@ const refused = (message, code = 'microsoft_file') => Object.assign(new Error(me
  *   base      Graph's address (a development fake on a development server)
  *   watch     { store, instances, secret(), origin() } for Graph's change notifications
  *   trigger(instanceId, trigger), log, now
+ *   takeApart reads a file's diagram (session.mjs)
  */
-export function createVendor({ accountOf, tokenFor, fetch, base = GRAPH_BASE, watch, trigger = async () => {}, log = () => {}, now = Date.now }) {
+export function createVendor({ accountOf, tokenFor, fetch, base = GRAPH_BASE, watch, trigger = async () => {}, log = () => {}, now = Date.now, takeApart }) {
   async function signedIn(userId) {
     const row = await accountOf(userId)
     if (!row || row.status !== 'active') throw new MicrosoftSignInNeeded()
@@ -48,7 +49,7 @@ export function createVendor({ accountOf, tokenFor, fetch, base = GRAPH_BASE, wa
 
     async session(instance, { signal = null, budget = null } = {}) {
       await signedIn(instance.ownerId)
-      return createMicrosoftRecipeSession({ userId: instance.ownerId, tokenFor, fetch, base, budget, signal })
+      return createMicrosoftRecipeSession({ userId: instance.ownerId, tokenFor, fetch, base, budget, signal, takeApart })
     },
 
     routes: () => graph.routes(),

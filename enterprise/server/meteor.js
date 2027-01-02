@@ -100,6 +100,7 @@ import { microsoftCallbackRefusal } from '../common/microsoft-words.mjs'
 import { microsoftImportHere, microsoftImportOn } from '/imports/api/common/microsoft-import/flag.mjs'
 import { randomBytes } from 'node:crypto'
 import { drawPicture } from '/server/common/picture-worker.mjs'
+import { takeFileApart } from '/server/apart/meteor'
 import { deleteStoredFile, storedFileBase, storeImage, storedFileKey } from '/server/common/fileStore'
 import { emailsOfUser } from '/imports/api/common/pasted-secret.mjs'
 import { wordsPattern } from '/imports/api/common/search-fold.mjs'
@@ -1173,7 +1174,7 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
   })
   // Recipes read Slack and Google as the person who set them up, through the same vault, fetches and read gate.
   setRecipeConnectors({ vault, integrations: integrationsStore, slack: { fetch: slackFetch, config: slackConfig, gates: gatesStore }, google: { fetch: googleFetch, config: google }, linear: { fetch: linearFetch, accounts: linearAccountsStore, service: linearService }, microsoft: microsoftImportHere() ? { fetch: microsoftFetch, accounts: microsoftAccountsStore } : null, clouds: { fetch: cloudsFetch, signIns: cloudConnect } })
-  return { service, zoomInstall, google: googleService, slack: slackService, linear: linearService, syncedCards, miro: miroService, canva: canvaService, microsoft: microsoftService, vanta: vantaService, evidence: evidenceService, slackEvents: slackEventsStore, signIn, origin: appOrigin, userFor, personFor, findGallery, configured, community: () => communitySource(), integrationApps, vault, signInFetch, connectFlows }
+  return { service, zoomInstall, takeFileApart, google: googleService, slack: slackService, linear: linearService, syncedCards, miro: miroService, canva: canvaService, microsoft: microsoftService, vanta: vantaService, evidence: evidenceService, slackEvents: slackEventsStore, signIn, origin: appOrigin, userFor, personFor, findGallery, configured, community: () => communitySource(), integrationApps, vault, signInFetch, connectFlows }
 }
 
 // Slatebox Cloud's Community cards on a self-hosted install: pulled at start and every few hours by one

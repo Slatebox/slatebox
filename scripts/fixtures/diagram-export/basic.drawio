@@ -16,6 +16,7 @@
         <mxCell id="e-4" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;startArrow=classic;" edge="1" parent="1" source="n-pay" target="n-done"><mxGeometry relative="1" as="geometry" /></mxCell>
         <mxCell id="e-5" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=none;startArrow=none;" edge="1" parent="1" source="n-retry" target="n-start"><mxGeometry relative="1" as="geometry" /></mxCell>
         <mxCell id="e-6" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=none;startArrow=classic;strokeColor=none;" edge="1" parent="1" source="n-end" target="n-pay"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e-7" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;startArrow=none;" edge="1" parent="1" source="n-retry"><mxGeometry relative="1" as="geometry"><mxPoint x="940" y="380" as="targetPoint" /></mxGeometry></mxCell>
       </root>
     </mxGraphModel>
   </diagram>

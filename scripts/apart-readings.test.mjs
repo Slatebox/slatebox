@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { spawnSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { ApartError, runApart } from '../web/app/server/apart/child.mjs'
 import { createComponentReader } from '../web/app/server/apart/components.mjs'
@@ -20,7 +20,10 @@ import { extract as extractPage } from '../web/app/imports/api/common/architectu
 import { securityDraw } from '../web/app/server/actions/slate-security.mjs'
 import { canonicalFromModel, diagramPlans, parseMermaid } from '../web/app/imports/api/common/mermaid/index.mjs'
 import { parseOutline } from '../web/app/imports/api/common/mermaid/outline.mjs'
-import { components, diagrams } from './repo-reading-program.mjs'
+import { DiagramImportError } from '../web/app/server/diagram-import/index.mjs'
+import { takeApart } from '../web/app/server/diagram-import/take-apart.mjs'
+import { createFileReader } from '../web/app/server/apart/files.mjs'
+import { components, diagrams, files } from './repo-reading-program.mjs'
 import { applyPlanToJSON, DEFAULT_FONTS } from 'slateboxjs/operations'
 
 const says = (body) => `const answer = (x) => process.stdout.write(JSON.stringify(x), () => process.exit(0)); ${body}`
@@ -407,4 +410,75 @@ test('everyone else is answered while a reading works', async () => {
 
 test('the runner of a reader needs nothing of who starts it', async () => {
   await assert.rejects(runApart('process.exit(3)', { limits: READING }), { code: 'failed' })
+})
+
+const brought = (path) => readFileSync(new URL(`./fixtures/diagram-import/${path}`, import.meta.url))
+// a value that is not there is left out on the way; bytes come back as bytes
+const told = (value) => JSON.parse(JSON.stringify(value, function (key, was) { return Buffer.isBuffer(this[key]) ? `bytes ${this[key].toString('base64')}` : was }))
+const filesHere = (options) => createFileReader({ program: committed('files.cjs'), turns: turnsOf(), spare: () => 9999, ...options })
+
+test('private/apart/files.cjs is made from the source as it is now (node scripts/repo-reading-program.mjs --write)', () => {
+  assert.equal(files.recorded(), files.stamp())
+  assert.ok(!files.sources().some((f) => f.includes('/enterprise/')))
+})
+
+test('a file read apart is the file read here: every kind, its pictures, and a document', async () => {
+  const reader = filesHere()
+  const names = ['', 'pictures/'].flatMap((dir) => readdirSync(new URL(`./fixtures/diagram-import/${dir}`, import.meta.url), { withFileTypes: true }).filter((one) => one.isFile()).map((one) => dir + one.name))
+  const kinds = new Set()
+  let pictures = 0
+  for (const path of names) {
+    const bytes = brought(path)
+    const file = { fileName: path, name: 'Plan', maxBytes: 20 * 1024 * 1024 }
+    let here
+    try { here = takeApart(bytes, file) } catch (error) {
+      await assert.rejects(reader(bytes, file, { person: 'ana' }), { name: error.name, code: error.code, message: error.message }, path)
+      continue
+    }
+    const there = await reader(bytes, file, { person: 'ana' })
+    kinds.add(there.format)
+    assert.deepEqual(told(there), told(here), path)
+    pictures += JSON.stringify(there).split('"type":"Buffer"').length - 1
+  }
+  assert.ok(kinds.size >= 10, [...kinds].join())
+  assert.ok(pictures > 4, `${pictures}`)
+  assert.deepEqual(await reader(Buffer.from('# Plan\n\nShip it'), { document: true, maxBytes: 1000 }, { person: 'ana' }), { source: { kind: 'text', text: '# Plan\n\nShip it' } })
+  const pdf = Buffer.from('%PDF-1.7 a page')
+  assert.deepEqual(await reader(pdf, { document: true, maxBytes: 1000 }, { person: 'ana' }), takeApart(pdf, { document: true, maxBytes: 1000 }))
+  assert.deepEqual(await reader(Buffer.from('a word'), { fileName: 'x.bin' }, { person: 'ana' }), { format: null })
+})
+
+test('a file that is damaged, too slow or too large is refused in plain words, and one with no turn or memory is to be tried again', async () => {
+  const reader = filesHere()
+  await assert.rejects(reader(Buffer.from('{ not json'), { format: 'excalidraw' }, { person: 'ana' }), (error) => error instanceof DiagramImportError && error.code === 'diagram_invalid')
+  await assert.rejects(reader(Buffer.alloc(0), { format: 'excalidraw' }, { person: 'ana' }), { code: 'diagram_empty' })
+  const file = Buffer.from('a -> b')
+  const limits = { ...READING, roomMs: 0, hardMs: 700 }
+  const slow = filesHere({ program: () => 'for(;;){}', limits })
+  await assert.rejects(slow(file, { format: 'dot' }, { person: 'ana' }), { code: 'diagram_too_large', message: 'The file takes too long to read. Split it into smaller files.' })
+  const large = filesHere({ program: () => 'process.abort()', limits })
+  await assert.rejects(large(file, { format: 'dot' }, { person: 'ana' }), { code: 'diagram_too_large', message: 'The file is too large to read at once. Split it into smaller files.' })
+  const logged = []
+  const broken = filesHere({ log: (error) => logged.push(error.cause.message), program: () => `process.stdout.write(JSON.stringify({ ok: false, code: 'diagram_invalid', message: 'No.', unforeseen: 'reading dot: TypeError: x' }), () => process.exit(0))` })
+  await assert.rejects(broken(file, { format: 'dot' }, { person: 'ana' }), { name: 'DiagramImportError', code: 'diagram_invalid', message: 'No.' })
+  assert.deepEqual(logged, ['reading dot: TypeError: x'], 'what no test foresaw is in the server log')
+  const full = filesHere({ limits, spare: () => 100 })
+  await assert.rejects(full(file, { format: 'dot' }, { person: 'ana' }), { code: 'reading_no_room', status: 503, message: 'This server has too little free memory to read the file right now. Try again in a few minutes.' })
+})
+
+test('every import hands its file to that reader, and nothing else on the server reads one in its own thread', () => {
+  const root = fileURLToPath(new URL('..', import.meta.url))
+  const source = (file) => readFileSync(`${root}/${file}`, 'utf8')
+  for (const [file, line] of [
+    ['web/app/server/actions/mount.js', 'deps.takeApart = takeFileApart'],
+    ['enterprise/server/index.js', 'createCanvaImport(() => started?.canva ?? null, { takeApart: (...file) => started.takeFileApart(...file)'],
+    ['enterprise/server/meteor.js', "import { takeFileApart } from '/server/apart/meteor'"],
+    ['enterprise/server/meteor.js', 'return { service, zoomInstall, takeFileApart,'],
+    ['enterprise/server/recipes/meteor.js', 'takeApart: takeFileApart'],
+  ]) assert.ok(source(file).includes(line), file)
+  // (chat-files reads in the page worker, a thread of its own: common/page-pool.mjs)
+  const own = ['web/app/server/diagram-import/', 'web/app/server/chat-files/diagram-words.mjs']
+  const readers = ['web/app/server', 'enterprise/server'].flatMap((dir) => readdirSync(`${root}/${dir}`, { recursive: true }).map((file) => `${dir}/${file}`))
+    .filter((file) => /\.m?js$/.test(file) && !own.some((one) => file.startsWith(one)) && /\breadDiagram\(|import \{[^}]*\bimportFile\b[^}]*\} from '[^']*diagram-import\//.test(source(file)))
+  assert.deepEqual(readers, [])
 })

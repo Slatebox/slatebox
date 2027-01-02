@@ -122,3 +122,19 @@ export async function readApart(program, { person, signal = null, limits = READI
     living?.()
   }
 }
+
+/**
+ * The same for something a person waits for: while pictures have the memory (freeMb) it waits, and one they ended begins
+ * again, all within limits.roomMs.
+ */
+export async function readAfterPictures(program, { limits, ...options }) {
+  const began = Date.now()
+  const leftMs = () => Math.max(0, limits.roomMs - (Date.now() - began))
+  for (;;) {
+    try {
+      return await readApart(program, { ...options, limits: { ...limits, roomMs: leftMs() } })
+    } catch (error) {
+      if (error?.code !== 'reading_no_room' || !leftMs()) throw error
+    }
+  }
+}

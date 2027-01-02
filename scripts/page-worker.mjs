@@ -12,6 +12,7 @@ export const ENTRY = join(app, 'server/common/page-worker.mjs')
 export const TARGET = join(app, 'private/page-reader/worker.cjs')
 export const { sources, stamp, recorded, write, check } = readerBundle({
   entry: ENTRY, target: TARGET, script: 'scripts/page-worker.mjs',
+  instead: { 'slateboxjs/operations': join(app, 'server/apart/no-engine.mjs') }, // (a page is read here, nothing is drawn: as in repo-reading-program.mjs)
   header: [
     '// Copyright (c) 2026 Slatebox LLC and Slatebox contributors. MIT License (LICENSE at the repository root).',
     '// Made by scripts/page-worker.mjs from server/common/page-worker.mjs: do not edit by hand.',

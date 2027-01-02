@@ -5,7 +5,7 @@
 // was asked for: that is done before a process has started.
 import { MermaidError, tooLarge } from '../../imports/api/common/mermaid/errors.mjs'
 import { fonts, placed } from './engine-answers.mjs'
-import { READING, ReadingError, readApart } from './readings.mjs'
+import { READING, ReadingError, readAfterPictures } from './readings.mjs'
 import { createTurns } from './turns.mjs'
 
 // a person waits for this one, and what waits holds a slate. (its answer is every note and line of a slate)
@@ -30,15 +30,8 @@ export function createDiagramReader({ program, limits = LIMITS, turns = diagramT
   return async ({ source, options, sync }, { person, plan = false } = {}) => {
     const what = plan ? 'plan' : 'diagram'
     const job = () => ({ source, options, fonts, ...(sync && { sync: { ...sync, current: { nodes: placed(sync.current.nodes) } } }) })
-    const began = Date.now()
-    const leftMs = () => Math.max(0, limits.roomMs - (Date.now() - began))
-    const layOut = () => readApart(async () => `globalThis.readingJob=${JSON.stringify(job())};\n${await program()}`, { person, limits: { ...limits, roomMs: leftMs() }, turns, good: (value) => Array.isArray(value?.plans), ...apart })
-      .catch((error) => {
-        if (error?.code !== 'reading_no_room' || !leftMs()) throw error
-        return layOut()
-      })
     try {
-      return await layOut()
+      return await readAfterPictures(async () => `globalThis.readingJob=${JSON.stringify(job())};\n${await program()}`, { person, limits, turns, good: (value) => Array.isArray(value?.plans), ...apart })
     } catch (error) {
       if (`${error?.code}`.startsWith('mermaid_')) throw new MermaidError(error.code, error.message, error.more?.details)
       if (!(error instanceof ReadingError)) throw error
