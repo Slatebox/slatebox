@@ -140,7 +140,9 @@ test('#17 the conversation is anchored at its foot; the first turn and the libra
   // Turns are bubbles: one component, used by both conversations, with who said it for a screen reader.
   const turn = ui('components/ChatTurn.jsx')
   assert.match(turn, /visuallyHidden/)
-  assert.match(turn, /prefers-reduced-motion/)
+  // Restated (2027-01-02): the wait shows Slatebox's tile mark, which keeps still for less motion by itself.
+  assert.match(turn, /<TileLoader size=\{24\} snug \/>/)
+  assert.match(ui('components/SlateLoading.jsx'), /prefers-reduced-motion: reduce\)': \{ '& rect': \{ animation: 'none !important'/)
   for (const source of [native, workshop]) {
     assert.match(source, /<ChatTurn who=(?:"you"|\{example \? 'example' : 'you'\})/)
     assert.match(source, /<ChatTurn who="slatebox"/)

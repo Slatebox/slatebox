@@ -311,6 +311,9 @@ test('a board that waits: its agent is given the file with the words', async () 
   const file = await id(january(), 'b.docx')
   allowed = false; opened = []; asked = []
   await assert.rejects(call('nativeCanvas.preview', 'share1', 'add a card for every event in this', [], null, { revise: board.id, files: [file] }))
+  // a request's own name is taken, and only a name
+  await assert.rejects(call('nativeCanvas.preview', 'share1', 'Add a retro', [], null, { ask: 'short' }), { error: 'invalid-turn' })
+  assert.ok((await call('nativeCanvas.preview', 'share1', 'Add a retro', [], null, { ask: 'Abcdefgh123456789' })).id)
   assert.deepEqual([opened.length, asked.length], [0, 0])
 })
 

@@ -6,10 +6,11 @@
 import React from 'react'
 import Box from '@mui/material/Box'
 import Typography from '@mui/material/Typography'
-import { alpha, keyframes } from '@mui/material/styles'
+import { alpha } from '@mui/material/styles'
 import AutoAwesome from '@mui/icons-material/AutoAwesome'
 import { SPACE } from '../common/AccountLayout'
 import Hexagon from './AgentMark'
+import { TileLoader } from './SlateLoading'
 import { plainColor } from '../../api/common/svg-values.mjs'
 import { agentInk } from '../../api/common/agent-colors.mjs'
 
@@ -75,26 +76,23 @@ export default function ChatTurn({ who, children, after = null, as = 'li', agent
   </Box>
 }
 
-const bounce = keyframes`0%, 80%, 100% { opacity: .3; transform: translateY(0) } 40% { opacity: 1; transform: translateY(-3px) }`
+const LINE = '1.5rem'
+// Slatebox's own mark while it works, its tiles settling in turn (as where a slate opens), as high as the first line of the
+// words beside it: it stays where it is when they grow from one line to three. Whole and still for reduced motion.
+const Tiles = () => <Box component="span" aria-hidden="true" data-chat-tiles="" sx={{ display: 'grid', placeItems: 'center', flex: 'none', height: LINE }}><TileLoader size={24} snug /></Box>
 
-const Dots = () => <Box component="span" aria-hidden="true" sx={{ display: 'inline-flex', gap: SPACE.hair, alignItems: 'center', flex: 'none' }}>
-  {[0, 1, 2].map(i => <Box key={i} component="span" sx={{ width: 7, height: 7, borderRadius: '50%', bgcolor: 'text.secondary',
-    animation: `${bounce} 1.2s ${i * .15}s infinite ease-in-out`,
-    '@media (prefers-reduced-motion: reduce)': { animation: 'none', opacity: .6 } }} />)}
-</Box>
-
-/** Slatebox is working on an answer: three soft dots in its bubble. Still for reduced motion; the reason is said in the message form. */
+/** Slatebox is working on an answer: its tile mark in the bubble. Still for reduced motion; the reason is said in the message form. */
 export function ChatThinking({ as = 'li' }) {
   return <Box component={as} aria-hidden="true" data-chat-thinking="" sx={{ display: 'flex', gap: SPACE.tight, alignItems: 'flex-start', my: SPACE.text, listStyle: 'none' }}>
     <Spark />
-    <Box sx={{ ...bubble(false), display: 'flex', py: SPACE.text }}><Dots /></Box>
+    <Box sx={{ ...bubble(false), display: 'flex' }}><Tiles /></Box>
   </Box>
 }
 
 /** The same, saying what is being done: the one place it is said. children: a way on beside it ("Keep it as it is"). */
 export function ChatWait({ words, agent = null, children = null, as = 'div' }) {
   return <Box data-chat-thinking=""><ChatTurn who={agent ? 'agent' : 'slatebox'} agent={agent} as={as} after={children}>
-    <Box component="span" sx={{ display: 'flex', gap: 1, alignItems: 'center' }}><Dots /><Typography component="span" variant="body2" role="status" data-wait-words="">{words}</Typography></Box>
+    <Box component="span" sx={{ display: 'flex', gap: 1, alignItems: 'flex-start' }}><Tiles /><Typography component="span" variant="body2" role="status" data-wait-words="" sx={{ lineHeight: LINE }}>{words}</Typography></Box>
   </ChatTurn></Box>
 }
 

@@ -312,26 +312,35 @@ export const DRAFT_WAIT_TRIES = 3
 export const DRAFT_WAIT_GAVE_WAY = 'I didn\'t start this drawing: your newer request went first. Try again when you want it.'
 
 /**
- * When the words above the box change while a preview is drafted (canvasConversation.preview): an agent drawing takes
- * 15 to 60 s on the models Cloud runs (launch walk 2026-12-07: a URL shortener's architecture took 28 s, then 65 s),
- * and one line that never changes for a minute reads as stuck.
+ * When the words of a wait change while a preview is drafted (canvasConversation.preview): an agent drawing takes
+ * 15 to 60 s on the models Cloud runs (launch walk 2026-12-07: a URL shortener's architecture took 28 s, then 65 s), an
+ * infographic about two minutes (PROD 2027-01-02: 78 and 138 s), and one line that never changes for a minute reads as stuck.
+ * Only past the last step is it longer than usual: a drawing is given three minutes (exec-chat.mjs DRAFT_MOST_MS), an
+ * infographic a time of its own.
  */
-export const PREVIEW_WAIT_STEPS = Object.freeze([8000, 25000, 50000])
+export const PREVIEW_WAIT_STEPS = Object.freeze([8000, 25000, 50000, 150000])
+const LONGER = 'This is taking longer than usual, and I\'m still on it. Press Stop if you don\'t want to wait.'
+const last = (ms) => (Number(ms) || 0) >= PREVIEW_WAIT_STEPS[3]
 
 /** The same while the agent draws a picture asked for in words (drawings.mjs drawingAsk). */
-export const drawingWaitWords = (ms) => ((Number(ms) || 0) < PREVIEW_WAIT_STEPS[2] ? 'Drawing it. This can take up to a minute.' : 'Still drawing. Press Stop, or ask for something simpler.')
+export const drawingWaitWords = (ms) => (last(ms) ? LONGER : (Number(ms) || 0) < PREVIEW_WAIT_STEPS[2] ? 'Drawing it. This can take up to a minute.' : 'Still drawing. A detailed one takes longer. Press Stop if you don\'t want to wait.')
 
 /** Beside Keep while another take of a drawing, or a change to it, is being made: Keep waits for it. */
 export const REDRAWING_WORDS = 'Drawing the next one. Keep the one you want when it is done.'
 
 /** The same while the agent chooses between notes and a picture, and makes the one it chose (drawings.mjs drawingRead 'unsure'). */
-export const eitherWaitWords = (ms) => ((Number(ms) || 0) < PREVIEW_WAIT_STEPS[0] ? 'Working on it…' : (Number(ms) || 0) < PREVIEW_WAIT_STEPS[2] ? 'Putting it together. This can take a minute or two.' : 'This is taking longer than usual. Press Stop, or ask for something smaller.')
+export const eitherWaitWords = (ms) => (last(ms) ? LONGER : (Number(ms) || 0) < PREVIEW_WAIT_STEPS[0] ? 'Working on it…' : (Number(ms) || 0) < PREVIEW_WAIT_STEPS[2] ? 'Putting it together. This can take a minute or two.' : 'Still at it. A big one can take up to three minutes.')
 
 /** What Ask Slatebox says after ms of drafting a preview: what is happening, then that a big drawing takes longer. */
 export function previewWaitWords(ms) {
   const waited = Number(ms) || 0
   if (waited < PREVIEW_WAIT_STEPS[0]) return 'Working on it…'
   if (waited < PREVIEW_WAIT_STEPS[1]) return 'Putting it together. You can write the next thing meanwhile.'
-  if (waited < PREVIEW_WAIT_STEPS[2]) return 'Still at it. A bigger one can take up to a minute.'
-  return 'This is taking longer than usual. Press Stop, or ask for something smaller.'
+  if (waited < PREVIEW_WAIT_STEPS[2]) return 'Still at it. A bigger one can take a minute or two.'
+  return last(waited) ? LONGER : 'Still at it. A big one can take up to three minutes.'
 }
+
+// The steps an infographic goes through, as the server says them (canvasConversation.making).
+const INFOGRAPHIC_STEPS = { read: 'Reading what you gave me…', facts: 'Finding the facts…', plan: 'Planning the page…', draw: 'Drawing it…' }
+/** The same while an infographic is made: the step it is at, when the server says it, and how long one takes. */
+export const infographicWaitWords = (ms, step = null) => (last(ms) ? LONGER : `${INFOGRAPHIC_STEPS[step] ?? 'Making your infographic.'} About two minutes in all.`)

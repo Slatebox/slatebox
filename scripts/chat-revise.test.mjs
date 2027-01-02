@@ -226,6 +226,10 @@ test('only the person\'s own preview, on this slate as it stands, not kept and n
   const gone = await waiting(); gone.self.connection = { id: 'c2' }; await assert.rejects(change(gone, 'make it warmer please'), { error: 'gone' })
   const at = await waiting()
   for (const revise of ['short', 7, { $ne: null }, 'x'.repeat(18)]) await assert.rejects(at.call('canvasConversation.preview', 'demo', 'make it warmer', [], null, { revise }), { error: 'invalid-turn' })
+  // a request may carry a name of its own (a newer page, while a release goes out): taken, and only a name
+  const named = await waiting(draws('Call the venue by Friday', 'Order the food'))
+  for (const ask of ['short', 7, { $ne: null }, '']) await assert.rejects(change(named, 'put a deadline on the first one', { ask }), { error: 'invalid-turn' })
+  assert.ok((await change(named, 'put a deadline on the first one', { ask: 'Abcdefgh123456789' })).id)
 })
 
 test('a note asked for as it stands joins the preview with no agent, and so it works where there is none', async () => {

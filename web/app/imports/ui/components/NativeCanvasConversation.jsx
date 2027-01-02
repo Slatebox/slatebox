@@ -42,7 +42,7 @@ import {talkKey} from '../../api/common/unsaved-here.mjs'
 import {drawingReadHere} from '../../api/common/drawings-here.mjs'
 import {aboutKeptDrawing} from '../../api/common/design-art/flag.mjs'
 import {drawingsHere} from '../../api/common/design/parts.mjs'
-import {DRAFT_WAIT_GAVE_WAY,DRAFT_WAIT_TRIES,PREVIEW_WAIT_STEPS,REDRAWING_WORDS,designStepWords,designWordNotes,draftWaitWords,drawingWaitWords,eitherWaitWords,keptReply,previewWaitWords} from '../../api/common/chat-words.mjs'
+import {DRAFT_WAIT_GAVE_WAY,DRAFT_WAIT_TRIES,PREVIEW_WAIT_STEPS,REDRAWING_WORDS,designStepWords,designWordNotes,draftWaitWords,drawingWaitWords,infographicWaitWords,eitherWaitWords,keptReply,previewWaitWords} from '../../api/common/chat-words.mjs'
 import {loadLibrary} from './library/libraryBus'
 import {canPlay,previewAsksForCards,previewCheck,KEEP_WHY,keepProblem,NOTHING_MADE,previewHeading,previewIsEmpty,previewKeepSentence,previewSaid,previewSaidLine,previewShownLine} from '../../api/common/conversation-preview.mjs'
 import SignInToAsk from './SignInToAsk'
@@ -71,7 +71,7 @@ import {infographicsHere} from '../../api/common/infographics/flag.mjs'
 import {designHere} from '../../api/common/design/flag.mjs'
 import held from '../../api/common/design/held.mjs'
 import {NO_TALK} from '../../api/common/design/no-talk.mjs'
-import {DOC_QUESTIONS,goalMessage,infographicStartChipHere,makeRequest,startGoal} from '../../api/common/start-goals.mjs'
+import {DOC_QUESTIONS,goalMessage,infographicAsk,infographicStartChipHere,makeRequest,startGoal} from '../../api/common/start-goals.mjs'
 import useDrawnEmpty from './useDrawnEmpty.mjs'
 import {readAddToProjectRequest} from '../../api/common/project-items.mjs'
 import {leftOutLine,usedLookWords} from './infographics/picker-model.mjs'
@@ -104,6 +104,7 @@ import {cardForPending,pressCard,startIntent} from '../../api/common/chat-intent
 import {facilitationContext} from '../../api/client/chatFacilitation.js'
 import ChatCard from './chat-cards/facilitation-cards.jsx'
 import {slateCarriesFacts} from './infographics/factsModel.mjs'
+import useMaking from './infographics/useMaking.js'
 import {keysGoToCanvas,undoKeyOf} from '../../api/common/undo-after-keep.mjs'
 import {focusChatBox} from './presence/agentDetailsFocus.mjs'
 import { lazyInside as lazy } from '../common/guarded'
@@ -1104,6 +1105,8 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
   const waitingFor = busy==='asking' ? pending?.agent : null
   const reading = busy==='asking' ? drawingReadHere(pending?.message) : null
   const drawingNow = reading==='picture'
+  // the step of an infographic is the server's to say, in whatever language it was asked for
+  const makingStep = useMaking(shareId,busy==='asking' && !waitingFor && infographicsHere() && pending ? asked.current : null)
   // a contact or a price to look at: beside Keep, never where the reply scrolls
   const check = draft && !stale ? previewCheck(draft) : ''
   // What is being done, said once, in the talk (ChatWait), and to a voice session.
@@ -1112,6 +1115,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
     : pending?.waitsFor ? PANE_WORDS.waitsFor(pending.waitsFor)
     : designStep ? designStepWords(designStep)
     : draft ? PANE_WORDS.changing
+    : makingStep || (infographicsHere() && infographicAsk(pending?.sent ?? pending?.message)) ? infographicWaitWords(waited,makingStep)
     : (drawingNow ? drawingWaitWords : reading==='unsure' ? eitherWaitWords : previewWaitWords)(waited))
   const working = Boolean(doing)
   // An empty slate opens with the library's first turn ("What are you working on?") instead of starters.

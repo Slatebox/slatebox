@@ -15,9 +15,13 @@ const breathe = keyframes`0%, 100% { opacity: .65 } 50% { opacity: 1 }`
 // Once: each tile settles in and stays, so the mark is whole (a new slate's welcome).
 const placed = keyframes`from { fill-opacity: 0; transform: translateY(-4px) } to { fill-opacity: 1; transform: none }`
 
-/** The tile mark, its tiles settling in turn: on a loop while something loads, or `once` to arrive and stay. */
-export function TileLoader({ size = 96, once = false, ink = 'text.secondary' }) {
-  return <Box component="svg" viewBox="-34 -42 84 70" width={size} height={size * 70 / 84} aria-hidden="true" focusable="false"
+/**
+ * The tile mark, its tiles settling in turn: on a loop while something loads, or `once` to arrive and stay. `snug`: the mark
+ * alone, with no room around it, so it stays whole and readable beside a line of words (a chat's wait).
+ */
+export function TileLoader({ size = 96, once = false, snug = false, ink = 'text.secondary' }) {
+  const [viewBox, ratio] = snug ? ['-26 -24 52 48', 48 / 52] : ['-34 -42 84 70', 70 / 84]
+  return <Box component="svg" viewBox={viewBox} width={size} height={size * ratio} aria-hidden="true" focusable="false"
     sx={{ color: ink, overflow: 'visible', display: 'block',
       '& rect': { fill: AMBER, stroke: 'currentColor', strokeWidth: .9, strokeOpacity: once ? 0 : .6, vectorEffect: 'non-scaling-stroke' },
       '@media (prefers-reduced-motion: reduce)': { '& rect': { animation: 'none !important', fillOpacity: 1 } } }}>
