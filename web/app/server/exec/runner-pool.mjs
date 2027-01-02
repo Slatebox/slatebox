@@ -52,7 +52,7 @@ export function createRunnerPool({
   let starting = null
   let refused = null // a selftest that failed: the pool stays shut, and says why in the log
   const spawns = []
-  const inFlight = new Map() // runId -> { resolve, onCall, timer }
+  const inFlight = new Map() // runId -> { resolve, onCall, timer, stopped }
   let stderrBudget = { minute: 0, used: 0 }
 
   const unavailable = (why) => problem(503, 'exec_unavailable', 'Scripts cannot run on this server right now. Retry shortly.', { details: { reason: why } })
@@ -103,6 +103,8 @@ export function createRunnerPool({
     if (message.t === 'call') {
       if (!validCall(message)) return kill('a malformed call')
       const run = inFlight.get(message.runId)
+      // (sent just before it heard that it is stopped: not made)
+      if (run.stopped) return
       let envelope
       if (!wellFormedRequest(message)) {
         envelope = { ok: false, error: { code: 'invalid_request', status: 400, message: 'A call takes a method name and one plain object.' } }
@@ -215,7 +217,9 @@ export function createRunnerPool({
   }
 
   // wallMs: a longer wall clock for this run (service.run sets it for the server's own programs only)
-  async function run({ source, onCall, wallMs = null }) {
+  // signal: aborted when its person stops it. It is answered at once then; its slot is free when the child says that it ended.
+  async function run({ source, onCall, wallMs = null, signal = null }) {
+    const stoppedRun = { status: 'failed', error: { code: 'cancelled', message: 'The script was stopped.' } }
     const runLimits = Number.isSafeInteger(wallMs) && wallMs > limits.wallMs ? { ...limits, wallMs } : limits
     if (inFlight.size >= limits.runsPerProcess) {
       const waited = await new Promise((resolve) => {
@@ -223,13 +227,17 @@ export function createRunnerPool({
           clearTimeout(timer)
           resolve(true)
         }
-        const timer = setTimeout(() => {
+        const give = () => {
           const at = waiters.indexOf(wake)
           if (at >= 0) waiters.splice(at, 1)
+          clearTimeout(timer)
           resolve(false)
-        }, limits.slotWaitMs ?? 0)
+        }
+        const timer = setTimeout(give, limits.slotWaitMs ?? 0)
         waiters.push(wake)
+        signal?.addEventListener('abort', give, { once: true })
       })
+      if (signal?.aborted && !waited) return stoppedRun
       if (!waited || inFlight.size >= limits.runsPerProcess)
         throw problem(429, 'exec_busy', 'Too many scripts are running here. Retry shortly.', { retryAfter: 5 })
     }
@@ -246,8 +254,18 @@ export function createRunnerPool({
       release(runId)
       throw error
     }
+    if (signal?.aborted) {
+      release(runId)
+      return stoppedRun
+    }
     return new Promise((resolve) => {
       slot.resolve = resolve
+      signal?.addEventListener('abort', () => {
+        if (inFlight.get(runId) !== slot || slot.stopped) return
+        slot.stopped = true
+        resolve(stoppedRun)
+        try { proc.send({ v: 1, t: 'cancel', runId }) } catch { /* the child is gone, and its runs with it */ }
+      }, { once: true })
       slot.timer = setTimeout(() => {
         // Past the wall clock and its grace: the child is stuck. Kill it; the next run respawns.
         failAll('timeout')

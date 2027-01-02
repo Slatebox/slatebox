@@ -4,6 +4,7 @@
 import { ANSWER_LOST } from '../../imports/api/common/chat-words.mjs'
 import { randomUUID } from 'node:crypto'
 import { AsyncLocalStorage } from 'node:async_hooks'
+import { wasStopped } from '../common/stopped-ask.mjs'
 import { ownKeyCovers } from './policy.mjs'
 import { aiCostMicros } from './prices.mjs'
 import { chargesPerson } from './when-made.mjs'
@@ -306,16 +307,24 @@ async function answeredUnlessLeft(action, fn) {
 /**
  * fn answers what somebody asked for and may stop meanwhile. left() → whether they did, looked at as the agent is done: then it ends as a
  * request that made nothing (markNothingMade), what was made goes (dropped(answer)), and the answer is stopped(), an error: what is not
- * counted is never sent. Once an answer was found not stopped it is given, and counts.
+ * counted is never sent. Once an answer was sent it counts, whatever is pressed then.
  */
 export async function unlessLeft({ left, dropped = null, stopped }, fn) {
-  if (!meterOn()) return fn()
+  if (!meterOn()) {
+    // (nothing is counted here, and what was stopped is not shown all the same)
+    const gone = () => left().catch(() => false)
+    if (await gone()) throw stopped()
+    const answer = await fn()
+    if (!await gone()) return answer
+    await dropped?.(answer)
+    throw stopped()
+  }
   let is = null, over = false, given = false
   const later = []
   // (nobody can tell: it goes on as ever)
   const look = async () => { is = is || await left().catch((error) => { console.error('AI meter could not see whether an ask was stopped', error.message); return false }); return is } // eslint-disable-line no-console
-  // What it began and what goes on after it (a design being made) is no longer this ask: a Stop under its name changes nothing there.
-  const ask = { stopped, left: async () => !over && look(), later: (one) => { if (!over) later.push(one); return !over || !given } }
+  // (stopped, and its page no longer waited for: what is still under way for it is never counted.) What it began and what goes on after it (a design being made) is no longer this ask: a Stop under its name changes nothing there.
+  const ask = { stopped, left: async () => wasStopped() || (!over && look()), later: (one) => { if (!over) later.push(one); return !over || !given } }
   return shownOrFree(() => asks.run(ask, async () => {
     // (stopped while it waited its turn: the agent isn't asked at all)
     if (await look()) throw stopped()
@@ -324,6 +333,8 @@ export async function unlessLeft({ left, dropped = null, stopped }, fn) {
       const answer = await fn()
       over = true
       if (is === null) await look()
+      // (heard after it was charged and before it is sent: nobody is shown it, so what it cost comes back, as shownOrFree does)
+      is = is || wasStopped()
       given = !is
       if (given) return answer
       await dropped?.(answer)

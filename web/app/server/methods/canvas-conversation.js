@@ -21,6 +21,7 @@ import { createMeteorExec } from '../exec/meteor'
 import { canRevise, onePlanDrawn, waitingOf } from '../exec/waiting.mjs'
 import { WAITS_MS } from '../exec/held.mjs'
 import { held } from '../exec/held-meteor'
+import { endIfStopped, whenStopped } from '../common/stopped-ask.mjs'
 import { boardMark } from '../../imports/api/common/landed.mjs'
 import { newExecId } from '../exec/keys.mjs'
 import { emptyForThem, isRequestName, landedBefore, landsAlone, refusedAsFull, solePlan, stillEmpty } from '../exec/landing.mjs'
@@ -448,7 +449,10 @@ async function redrawn(call, { board, shareId, p, change }) {
   if (off) throw new Meteor.Error('draft-unavailable', off.message)
   const refused = user.isAnonymous ? await noGuestPicture(user, shareId) : null
   if (refused) throw refused
-  p.drawing = true
+  // (one drawing at a time; one that is stopped holds nobody up, and the one begun after it says itself when it is done)
+  const mine = {}, over = () => { if (p.drawing === mine) p.drawing = false }
+  p.drawing = mine
+  whenStopped(over)
   try {
     const shownNow = p.drawn.candidates.find((candidate) => candidate.candidateId === p.picked)
     const more = change && p.drawn.design
@@ -460,13 +464,14 @@ async function redrawn(call, { board, shareId, p, change }) {
     const picked = more.candidates[0].candidateId
     const { writes, execId, ...shown } = await conversation.previewDrawing({ principal: sessionPrincipal(call.userId, call.connection.id), shareId, board, message: p.message, id: p.id, drawn, candidateId: picked })
     if (!current() || digest(await resolve(shareId, call.userId)) !== p.base) throw changed()
+    endIfStopped()
     Object.assign(p, { writes, execId, drawn, picked, asked: p.asked + (change ? 0 : 1) })
     held.hold(call.connection, KEY, p)
     return shown
   } catch (error) {
     throw fail(error)
   } finally {
-    p.drawing = false
+    over()
   }
 }
 

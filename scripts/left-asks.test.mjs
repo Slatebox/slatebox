@@ -61,11 +61,14 @@ for (const [who, meter] of Object.entries(WHO)) {
     const day = w.stores.counters.get(`user:u1:${dayKey(NOW)}`)
     assert.equal(day.givenBackMicros ?? day.agentMicros, 120_000, 'what the six cost is ours, and stands on their day, under the ceilings of that day')
   })
-  test(`${who}: what is given counts, and a Stop that comes after it changes nothing`, async () => {
+  // Restated: a Stop heard after the charge and before the answer was sent found it given; now nothing of it is sent, kept or charged.
+  test(`${who}: what is given counts, and a Stop that comes after it changes nothing; one heard just before it is sent gives the charge back`, async () => {
     const w = await meterWorld({ address: '203.0.113.9', ...meter }), { ask, work, stop } = world()
-    const id = name(n += 1)
-    const answer = await ask(async () => { const made = await work(null, { id: 'p2' }); await stop(id); return made }, { ask: id })
-    assert.equal(answer.id, 'p2', 'it is sent: it was charged before the Stop came')
+    const late = name(n += 1), id = name(n += 1)
+    await assert.rejects(ask(async () => { const made = await work(null, { id: 'p1' }); await stop(late); return made }, { ask: late }), isStopped)
+    assert.deepEqual(used(w), [0, 0, 0, 0])
+    const answer = await ask(() => work(null, { id: 'p2' }), { ask: id })
+    assert.equal(answer.id, 'p2')
     const once = used(w)
     assert.ok(once.some((value) => value > 0))
     await stop(id)
@@ -192,8 +195,11 @@ test('nobody stops what is not theirs; a name that is none, and no meter, are as
   assert.ok(Math.abs([...rows.values()][0].getTime() - Date.now() - LEFT_MS) < 5000)
   assert.equal((await ask(() => work(null, { id: 'q' }), {})).id, 'q')
   installMeter(null)
+  // (restated: without a meter too, what was stopped is not shown)
+  const other = name(n += 1)
   await asks.leave(ME, id)
-  assert.equal((await ask(async () => ({ id: 'r' }), { ask: id })).id, 'r')
+  await assert.rejects(ask(async () => ({ id: 'r' }), { ask: id }), isStopped)
+  assert.equal((await ask(async () => ({ id: 'r' }), { ask: other })).id, 'r')
 })
 
 test('the page says it over HTTP, as itself: a Stop is heard while its connection waits for the ask', async () => {
@@ -213,5 +219,5 @@ test('both chats name what they ask for and say which was stopped', () => {
     assert.match(page, /function cancel\([^]{0,160}leaveAsks\(shareId\)/)
   }
   assert.match(read('server/exec/held-meteor.js'), /createHeld\(\{[^}]*stoppable/)
-  assert.match(read('server/methods/workshops.js'), /stoppable\(\{ userId: Meteor\.userId\(\), ask: input\?\.ask \}/)
+  assert.match(read('server/methods/workshops.js'), /stoppable\(\{ userId: Meteor\.userId\(\), ask: input\?\.ask, freed: /)
 })

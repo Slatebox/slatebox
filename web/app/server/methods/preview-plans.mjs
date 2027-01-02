@@ -47,6 +47,8 @@ export function createPreviewPlans({ giveBack, put = (connection, preview) => { 
     async hold(connection, preview) {
       const before = connection.slateboxCanvasPreview
       put(connection, preview)
+      // (its ask was stopped, so it took no place: exec/held.mjs)
+      if (connection.slateboxCanvasPreview !== preview) return
       if (before) await sent(before)
       if (before && !before.kept && !before.keeping) await drop(before, plansOf(before).filter((planId) => !plansOf(preview).includes(planId)))
       const { goneAt = null } = pages.get(connection) ?? {}

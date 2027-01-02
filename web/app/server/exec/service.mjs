@@ -2,6 +2,7 @@
 // and keep its audit record. POST /api/v1/exec, the hosted /mcp endpoint and the in-app
 // conversation all come here; the code never runs in the app process.
 import { problem } from '../actions/errors.mjs'
+import { endIfStopped, stopSignal } from '../common/stopped-ask.mjs'
 import { newExecId as defaultExecId, sha256 } from './keys.mjs'
 import { EXEC_LIMITS } from './limits.mjs'
 
@@ -117,6 +118,10 @@ function guestError(error, answered) {
   return { code: 'script_error', message, ...where }
 }
 
+// How long a script of an ask that can be stopped waits for the person's place: the run before it may have been stopped just now on
+// another server, which hears of it a moment later (metering/left-asks.mjs LOOK_MS).
+const PLACE_MS = 1500, PLACE_EVERY_MS = 100
+
 // The longest wall clock a server-set run may have (service.run wallMs).
 export const MAX_RUN_WALL_MS = 180000
 
@@ -159,11 +164,21 @@ export function createExecService({
     const execKey = idempotencyKey || execId
     const codeSha256 = sha256(code)
     const subject = principal.tokenId || principal.userId
-    if (!(await store.lock(principal.userId, execId, wall + limits.killGraceMs + 5000)))
+    // (stopped: no script of it is begun; one under way ends, and the person's place is free at once)
+    endIfStopped()
+    const signal = stopSignal(), place = () => store.lock(principal.userId, execId, wall + limits.killGraceMs + 5000)
+    let mine = await place()
+    for (let waited = 0; !mine && signal && !signal.aborted && waited < PLACE_MS; waited += PLACE_EVERY_MS) {
+      await new Promise((resolve) => setTimeout(resolve, PLACE_EVERY_MS)) // eslint-disable-line no-await-in-loop
+      mine = await place() // eslint-disable-line no-await-in-loop
+    }
+    if (!mine)
       throw problem(429, 'exec_busy', 'Another script of yours is running. Retry when it finishes.', { retryAfter: 5 })
     const startedAt = now()
     let ended = 'stopped'
+    const free = () => store.unlock(principal.userId, execId).catch(() => {})
     try {
+      endIfStopped()
       let confirmation = null
       if (confirm) {
         const claimed = await store.claimConfirmation({ id: confirm, subject, codeSha256, execId })
@@ -200,9 +215,9 @@ export function createExecService({
         }
       }
       // pool.run refuses (busy, or no runner) before the script starts, so before any call.
-      const outcome = await pool.run({ source: wrap(code), onCall, ...(wall !== limits.wallMs && { wallMs: wall }) })
+      const outcome = await pool.run({ source: wrap(code), onCall, ...(wall !== limits.wallMs && { wallMs: wall }), ...(signal && { signal }) })
       // A call the runner started may still be saving: wait for it, within the kill grace.
-      if (pending.size) {
+      if (pending.size && !signal?.aborted) {
         let timer
         await Promise.race([
           Promise.allSettled([...pending.values()].map((entry) => entry.promise)),
@@ -267,13 +282,15 @@ export function createExecService({
           retryAfter: 5,
         }))
       withRun(output)
+      // (what it made by then is given back as it is there: output.late)
+      if (signal?.aborted) throw withRun(problem(409, 'cancelled', 'The script was stopped.'))
       ended = output.status === 'failed' ? 'stopped' : 'done'
       return output
     } finally {
       // Everyone on the slate sees the run end: its list stays a moment, then fades.
       if (presence && mode === 'save')
         await presence.end(execId, ended).catch((error) => log(`[exec] could not end the presence of ${execId}: ${error?.message}`))
-      await store.unlock(principal.userId, execId).catch(() => {})
+      await free()
     }
   }
 

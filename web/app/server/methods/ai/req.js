@@ -6,6 +6,7 @@ import { localWorkshopRequest } from './workshop-provider.mjs'
 import { AIAudit } from '../../../imports/api/common/models'
 import { absorbedCapReached, aiRequestGate, chargeProviderCall, currentAIAction, raiseAction, stopWords } from '../../metering/context.mjs'
 import { bytesOf, callMicros, capWithin } from '../../metering/call-budget.mjs'
+import { stopSignal } from '../../common/stopped-ask.mjs'
 import { callPrice } from '../../metering/prices.mjs'
 import { resolveRequestConnection } from './ai-settings'
 import { connectionFetch } from './endpoint-policy.mjs'
@@ -63,6 +64,7 @@ async function recordProviderTelemetry({
   absorb = null,
   capSent = null,
   rejected = null,
+  stoppedAsk = false,
 }) {
   const auditId = Random.id()
   const absorbs = Boolean(absorb) && mayHaveBilled(usage, responseStatus)
@@ -116,6 +118,9 @@ async function recordProviderTelemetry({
   if (absorb) return absorbs ? absorbFailedAttempt({ ref: auditId, aiOpts, provider, model, usage }) : { stop: false }
   // A call on the person's own connection is theirs to pay (recorded, never charged outside an own-key request).
   if (aiOpts?.unpaid && currentAIAction()?.route !== 'byok') return { stop: false }
+  // Ended by Stop, so nobody knows what it used: as costly as such a call usually is. Its request makes nothing and is not
+  // charged (metering/left-asks.mjs); under the ceilings of their day it counts like one that was answered.
+  if (stoppedAsk) return chargeProviderCall({ ref: auditId, provider: aiOpts?.priceProvider ?? provider, model, usage: null, connection: aiOpts?.connectionRef ?? null })
   // A call of a request that keeps inside its hold (aiOpts.callMost, set below) whose provider does not say what it
   // used is charged what was allowed for it: its input as counted and its whole answer cap.
   if (aiOpts?.callMost && !usage?.providerCostUsd && !(usage?.inputTokens && usage?.outputTokens)) {
@@ -171,6 +176,9 @@ async function requestFromProvider({ prompts, system, maxSize, userId: askedFor,
   // path's refused move was reported as "did not answer with a tool call ... may not support tool calls").
   let calledTool = false
   let lastRejection = null
+  // (its person pressed Stop: this call is ended like one its caller gave up, and what it may have cost counts on their day)
+  const stop = stopSignal()
+  if (stop) aiOpts.signal = aiOpts.signal ? AbortSignal.any([aiOpts.signal, stop]) : stop
   const callerId = requestUserId({ userId: askedFor })
   const user = callerId ? await Meteor.users.findOneAsync(callerId) : null
   // Fail closed: with the meter on, nothing is sent unless a counted action is running.
@@ -380,7 +388,7 @@ async function requestFromProvider({ prompts, system, maxSize, userId: askedFor,
         }
       } catch (err) {
         if (aiOpts.signal?.aborted && !deadlineHit) {
-          await recordProviderTelemetry({ aiOpts, capSent, user, provider, model, status: 'cancelled', duration: Date.now() - requestStartedAt, errCount: errs, error: 'cancelled: the other call answered first', absorb: true })
+          await recordProviderTelemetry({ aiOpts, capSent, user, provider, model, status: 'cancelled', duration: Date.now() - requestStartedAt, errCount: errs, error: stop?.aborted ? 'cancelled: stopped' : 'cancelled: the other call answered first', ...(stop?.aborted ? { stoppedAsk: true } : { absorb: true }) })
           return { abort: true, abortMessage: 'The request was cancelled.', cancelled: true, fallbackBlocked: true, provider, model }
         }
         const timedOut = err.name === 'AbortError'

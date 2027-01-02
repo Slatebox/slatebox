@@ -17,6 +17,7 @@
 // they connected only when they are signed in with personalization on (never for a guest), as data.
 // A talk whose plan is already kept may go on to change it (input.tileId, before it is built): the next
 // plan replaces that tile's, so changing a plan never adds a tile.
+import { endIfStopped, whenStopped } from '../common/stopped-ask.mjs'
 import { factsForIdeas } from '../../imports/api/common/personal-ideas.mjs'
 import { toolLines } from '../../imports/api/common/interview.mjs'
 import { personalizationOn } from '../../imports/api/common/personal-facts.mjs'
@@ -404,6 +405,7 @@ export function createStartInterview(deps) {
     }
     const release = await deps.lock(user._id)
     if (!release) throw new StartError('busy', START_WORDS.busy, 409)
+    whenStopped(release)
     const siteStatus = []
     const sites = []
     let told = {}, guessed = false
@@ -432,6 +434,7 @@ export function createStartInterview(deps) {
         }
         if (deps.siteReader) {
           for (const host of named) {
+            endIfStopped()
             const digest = await deps.siteReader.read(host, { userId: user._id, guest: Boolean(user.isAnonymous), address: principal?.address ?? null })
             sites.push({ host: digest.host, ok: Boolean(digest.ok), pages: digest.pages?.length ?? 0, reason: digest.reason ?? null, cached: Boolean(digest.cached) })
             const line = siteStatusLine(digest)
@@ -462,6 +465,8 @@ export function createStartInterview(deps) {
           return noAnswer()
         }
       }))
+      // (stopped: no plan is kept and no board is put on the slate)
+      endIfStopped()
       deps.talk.event?.(user, 'start-site', sites)
       if (turn.kind === FALLBACK) {
         // the agent could not answer: a design from their own words, else the board they plainly asked for, with no card, on this slate,
@@ -552,6 +557,7 @@ export function createStartInterview(deps) {
       await deps.allowed(user)
       const release = await deps.lock(user._id)
       if (!release) throw new StartError('busy', START_WORDS.busy, 409)
+      whenStopped(release)
       try {
         const words = message.trim()
         let told = {}
@@ -574,6 +580,7 @@ export function createStartInterview(deps) {
             return noAnswer()
           }
         }))
+        endIfStopped()
         if (turn.kind === FALLBACK) {
           // the agent could not answer: the page opens the board they plainly asked for, with no card (firstSlate.create, via
           // 'fallback': no agent, nothing metered); anything else is said as it is, and can be sent again

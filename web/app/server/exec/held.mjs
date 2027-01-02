@@ -5,6 +5,7 @@
 // read by nobody else and cannot be changed. Whether it may still be kept is asked of the slate and of their rights, as every time.
 import { createCipheriv, createDecipheriv, createHmac, randomBytes } from 'node:crypto'
 import { deflateSync, inflateSync } from 'node:zlib'
+import { wasStopped } from '../common/stopped-ask.mjs'
 import { waitingFor } from './waiting.mjs'
 
 /** How long a preview waits. */
@@ -18,9 +19,14 @@ export function createHeld({ secret, now = Date.now, orFree = (fn) => fn(), stop
   const keyFor = () => createHmac('sha256', String(secret())).update('a preview that waits for Keep').digest()
   const whose = (key, { uid, boardId }) => Buffer.from(JSON.stringify([key, uid, boardId]))
 
+  // What an ask that was stopped came to all the same: set apart until it goes (dropped), and never in the place of what its person had,
+  // or asked for since. connection → id → preview
+  const apart = new WeakMap()
+  const apartOn = (connection) => apart.get(connection) ?? apart.set(connection, new Map()).get(connection)
   /** Hold this one: the connection's newest preview of its kind (key). */
   function hold(connection, key, p) {
     p.until = now() + WAITS_MS
+    if (wasStopped()) { apartOn(connection).set(p.id, p); return p }
     connection[key] = p
     return p
   }
@@ -56,12 +62,15 @@ export function createHeld({ secret, now = Date.now, orFree = (fn) => fn(), stop
   /** What was made for an ask that was stopped: nobody saw it, so it waits for nobody, and the one it was to take the place of is there again. giveBack: what was set aside for it; stopRun: a design begun for it; asShown: this same one as they saw it, before it was drawn again. */
   async function dropped({ connection, userId }, key, answer, { giveBack, stopRun, asShown }) {
     if (answer?.run === true) { await stopRun?.({ id: answer.id, userId }); return }
-    const p = answer?.id ? find(connection, key, answer.id) : null
+    const late = apartOn(connection).get(answer?.id)
+    apartOn(connection).delete(answer?.id)
+    const p = late ?? (answer?.id ? find(connection, key, answer.id) : null)
     if (!p || p.kept || p.keeping) return
     const was = asShown?.(p)
     if (was) { Object.assign(p, was); return }
     Object.assign(p, { left: true, lands: false })
-    connection[key] = p.before ? { ...p.before, drawing: false } : null
+    if (late) connection[key] ??= null
+    else connection[key] = p.before ? { ...p.before, drawing: false } : null
     const own = (p.planIds ?? []).filter((planId) => !p.before?.planIds?.includes(planId))
     if (own.length) await giveBack?.(p.uid, own, { canceled: true })
   }
@@ -71,7 +80,7 @@ export function createHeld({ secret, now = Date.now, orFree = (fn) => fn(), stop
    */
   const sealing = (key, run, ways = {}) => async function sealedAnswer(...args) {
     const view = args[4]
-    return orFree(async () => sealed(this.connection, key, await stoppable({ userId: this.userId, ask: view?.lands ?? view?.ask, dropped: (answer) => dropped(this, key, answer, ways) },
+    return orFree(async () => sealed(this.connection, key, await stoppable({ userId: this.userId, ask: view?.lands ?? view?.ask, dropped: (answer) => dropped(this, key, answer, ways), freed: () => this.unblock?.() },
       () => run.apply(this, args))))
   }
   return { hold, find, sealed, bring, sealing }

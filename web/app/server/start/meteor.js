@@ -19,12 +19,14 @@ import { furtherBoards, isBoard } from '../../imports/api/common/first-board.mjs
 import { resolveRequestConnection, surfaceOffFor } from '../methods/ai/ai-settings'
 import { draftForTile } from '../methods/workshops'
 import { markNothingMade, partMade, runAIAction } from '../metering/context.mjs'
+import { stoppable } from '../metering/left-asks-meteor.js'
 import { aiRefusal, meterIo } from '../metering/meteor'
 import { giveBackUnkept } from '../metering/allowance.mjs'
 import { aiRefusalDetails } from '../metering/refusal-pay.mjs'
 import { COPY, dayKey } from '../metering/policy.mjs'
 import { ESTIMATES } from '../metering/prices.mjs'
 import { oneAtATime } from '../common/turns.mjs'
+import { untilStopped, wasStopped } from '../common/stopped-ask.mjs'
 import { profileStore } from '../profile/meteor'
 import { connectedTools } from '../profile/integration-hooks.mjs'
 import { routeHasNoModel } from '../interview/core.mjs'
@@ -310,7 +312,7 @@ async function answerTurn(call, input) {
   // a talk on a slate (slate mode) only while the switch is on: off, nothing is read and no agent turn is spent
   if (input?.shareId !== undefined && input?.shareId !== null && !(await textTalk.on())) throw new Meteor.Error('turned-off', 'Talking a new slate through is off right now. Reload the page to use Ask Slatebox.')
   try { return await interview.turn(principal, input) } catch (error) {
-    if (input?.shareId && user) growthStep(user._id, 'start-fallback')
+    if (input?.shareId && user && !wasStopped()) growthStep(user._id, 'start-fallback')
     throw said(error)
   }
 }
@@ -320,7 +322,8 @@ Meteor.methods({
   async [CONSTANTS.methods.start.interview.turn](input) {
     // (the agent thinks for up to a minute: the page's saves don't wait behind it. Its next message does: after Stop they send another one at once)
     this.unblock()
-    return oneAtATime(`start turn ${this.connection?.id ?? this.userId}`, () => answerTurn(this, input))
+    // (input.ask: the name its page can stop it by, metering/left-asks.mjs; what they send after Stop begins at once)
+    return oneAtATime(`start turn ${this.connection?.id ?? this.userId}`, () => stoppable({ userId: this.userId, ask: input?.ask }, () => untilStopped(() => answerTurn(this, input))))
   },
   // Build it, on a start conversation's slate: its components drafted and added there, and the drawing's brief back to the page.
   async [CONSTANTS.methods.start.talk.build](input) {

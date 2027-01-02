@@ -9,6 +9,7 @@ import useTalkAuto from './useTalkAuto'
 import { ownerOf, wordsBelong } from '../../../api/common/clear-browser-storage.mjs'
 import { dropRefused, keepRefused, readRefused, readTalk, storeKey } from './keptTalk.mjs'
 import { countRefused } from '../../../api/client/ownCounts'
+import { askNamed, leaveAsks } from '../../../api/client/leftAsks'
 import { PANE_WORDS, filesSent, keepRows, withLeftOut } from '../../../api/common/ask-pane.mjs'
 
 export { readTalk }
@@ -80,7 +81,7 @@ export default function useStartTalk({ shareId, brief, onBuilt, typing = false }
         store(now.current.map((turn) => (turn.id === mine.id ? { ...turn, files: files.map(({ id, name, kind }) => ({ id, name, kind })) } : turn)))
       }
       const own = files ?? sent ?? [], along = filesSent([{ files: before }, { files: own }])
-      const turnWith = (list) => Meteor.callAsync(M.interview.turn, { shareId, message: words, history, planNow, ...(list.length > 0 && { files: list.map(({ id }) => id) }) })
+      const turnWith = (list) => askNamed(shareId, (ask) => Meteor.callAsync(M.interview.turn, { ask, shareId, message: words, history, planNow, ...(list.length > 0 && { files: list.map(({ id }) => id) }) }))
       // (one of an earlier message that is no longer kept is left out)
       const out = await turnWith(along).catch((failure) => { if (failure?.error === 'file-gone' && along.length > own.length) return turnWith(own); throw failure })
       // stopped meanwhile: what it says is dropped
@@ -119,10 +120,11 @@ export default function useStartTalk({ shareId, brief, onBuilt, typing = false }
   // Stop: what is being thought of is dropped, and their words stay said, to send again or to say another way.
   const stop = useCallback(() => {
     turnNo.current += 1
+    leaveAsks(shareId)
     setWaiting(null)
     setWaitsFor(null)
     store([...now.current, { id: newId(), role: 'status', content: PANE_WORDS.stopped, stopped: true }])
-  }, [store])
+  }, [shareId, store])
   const again = useCallback(() => {
     const last = now.current.findLast((turn) => turn.role === 'user')
     if (!last || waiting) return

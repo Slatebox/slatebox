@@ -13,6 +13,7 @@ import { deletedSlates } from '../deleted-slates/meteor'
 import { classCopyMark } from '../classroom/outside-search-meteor.js'
 import { markNothingMade, runAIAction, showsAnswer } from '../metering/context.mjs'
 import { stoppable } from '../metering/left-asks-meteor.js'
+import { whenStopped } from '../common/stopped-ask.mjs'
 import { workOn } from '../teams/working-on.mjs'
 import { aiRefusal, canStartAI } from '../metering/meteor'
 import req from './ai/req'
@@ -59,9 +60,9 @@ async function guestRefused(user, feature) {
 // What a person reads when no draft came back, whatever the reason: their words are kept, and what to do next.
 const NO_DRAFT = 'I couldn’t finish that this time. Your words are still here: try again, or say it in one or two shorter lines.'
 
-function workshopChatTurn(input, map) {
+function workshopChatTurn(call, input, map) {
   // (input.ask: the name its page can stop it by)
-  return workOn({ shareId: input?.shareId }, () => stoppable({ userId: Meteor.userId(), ask: input?.ask }, () => runAIAction({ feature: map ? 'map-chat' : 'lane-chat', allOrNothing: true }, () => chatTurn(input, map))))
+  return workOn({ shareId: input?.shareId }, () => stoppable({ userId: Meteor.userId(), ask: input?.ask, freed: () => call.unblock() }, () => runAIAction({ feature: map ? 'map-chat' : 'lane-chat', allOrNothing: true }, () => chatTurn(input, map))))
 }
 
 /**
@@ -146,6 +147,8 @@ async function chatTurn(input, map, forUser = null, previewed = null, files = nu
     { mapChatAvailableAt: { $exists: false } }, { mapChatAvailableAt: { $lte: now } },
   ] }, { $set: { mapChatAvailableAt: now + 180000 } })
   if (!acquired) throw new Meteor.Error('busy', 'Another map reply is being prepared. Try again shortly.')
+  const free = () => Meteor.users.updateAsync({ _id: user._id, mapChatAvailableAt: now + 180000 }, { $unset: { mapChatAvailableAt: true } })
+  whenStopped(() => free().catch(() => {}))
   try {
     const send = files?.parts.length ? (request) => withHeldFiles(request, req) : req
     const turn = await send({
@@ -192,7 +195,7 @@ async function chatTurn(input, map, forUser = null, previewed = null, files = nu
     // words alone propose nothing, so they never say to keep anything: no Keep is shown (board-reshape.mjs)
     return { reply: map ? reply : withoutDeadKeep(reply), workshop: null, revision }
   } finally {
-    await Meteor.users.updateAsync({ _id: user._id, mapChatAvailableAt: now + 180000 }, { $unset: { mapChatAvailableAt: true } })
+    await free()
   }
 }
 
@@ -407,8 +410,8 @@ Meteor.methods({
     return workOn(on, async () => ({ canGenerate: await canGenerate(user) }))
   },
 
-  'workshops.mapChat'(input) { return workshopChatTurn(input, true) },
-  'workshops.laneChat'(input) { return workshopChatTurn(input, false) },
+  'workshops.mapChat'(input) { return workshopChatTurn(this, input, true) },
+  'workshops.laneChat'(input) { return workshopChatTurn(this, input, false) },
 
   'workshops.draft'(brief, format = 'lanes', currentDraft) {
     return runAIAction({ feature: 'workshop', allOrNothing: true }, () => draftWorkshop.call(this, brief, format, currentDraft))

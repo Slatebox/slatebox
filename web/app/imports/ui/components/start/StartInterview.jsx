@@ -16,6 +16,7 @@ import { Answers } from '../PreviewCard'
 import { FileChip } from '../MessageFiles'
 import useChatFiles from '../useChatFiles'
 import useNextWords from '../useNextWords'
+import { askNamed, leaveAsks } from '../../../api/client/leftAsks'
 import { PANE_WORDS, filesSent, withLeftOut } from '../../../api/common/ask-pane.mjs'
 import PayNotice, { isCreditRefusal } from '../PayNotice'
 import { SPACE } from '../../common/AccountLayout'
@@ -139,7 +140,7 @@ export default function StartInterview({ onPlanned, onBuild, onClose, onDrawing 
         setTurns((all) => all.map((turn) => (turn.id === mine.id ? { ...turn, files: there } : turn)))
       }
       const own = files ?? [], along = filesSent([{ files: before }, { files: own }])
-      const turnWith = (list) => Meteor.callAsync(M.interview.turn, { message: words, history, planNow, ...(made && { tileId: made.tile.id }), ...(list.length > 0 && { files: list.map(({ id }) => id) }) })
+      const turnWith = (list) => askNamed('start', (ask) => Meteor.callAsync(M.interview.turn, { ask, message: words, history, planNow, ...(made && { tileId: made.tile.id }), ...(list.length > 0 && { files: list.map(({ id }) => id) }) }))
       // (one of an earlier message that is no longer kept is left out)
       const out = await turnWith(along).catch((failure) => { if (failure?.error === 'file-gone' && along.length > own.length) return turnWith(own); throw failure })
       if (no !== turnNo.current) return
@@ -176,6 +177,7 @@ export default function StartInterview({ onPlanned, onBuild, onClose, onDrawing 
   // Stop: what is being thought of is dropped, and their words are back in the box.
   const stop = () => {
     turnNo.current += 1
+    leaveAsks('start')
     const last = turns.at(-1)
     if (last?.role === 'user') { setTurns((all) => all.filter((turn) => turn.id !== last.id)); if (!last.auto && last.content !== (going.current && PANE_WORDS.hereIs(going.current.names))) setMessage((now) => (now.trim() ? now : last.content)); going.current?.back() }
     setWaiting(null)
