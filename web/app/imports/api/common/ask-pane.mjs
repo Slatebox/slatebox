@@ -147,6 +147,9 @@ export const PANE_WORDS = Object.freeze({
   next: 'Next',
   takeBack: 'Take it back',
   stopped: 'Stopped. Nothing was added.',
+  // (a pasted diagram is saved by its importer in one go: Stop keeps back what would have come after it)
+  stoppedPaste: 'Stopped. The diagram was already on its way, so it may still land on the slate.',
+  pasteLanded: (words, board) => `The diagram was on the slate before you stopped. ${board ? 'It is a board: delete it from its own menu.' : 'Undo takes it off.'}${words ? ' What you asked about it was not sent: Try again sends it.' : ''}`,
   stoppedChange: 'Stopped. It is still the one you saw.',
   discarded: 'Discarded. Nothing was added.',
   bringBack: 'Bring it back',
@@ -159,6 +162,8 @@ export const PANE_WORDS = Object.freeze({
   undone: 'This is the one from before',
   undo: 'Undo',
   hereIs: (names) => `Here is ${names}.`,
+  agentTries: 'I’ll try it another way.',
+  drawDiagram: 'Draw this diagram',
   adding: 'Add something, or wait for my answer',
   waitsFor: (names) => `Waiting for ${names}…`,
   // why: what a file that can never be taken is refused for (chat-files.mjs cannotTake)

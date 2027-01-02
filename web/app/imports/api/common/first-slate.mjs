@@ -1,6 +1,7 @@
 import { namedKind, namedKinds } from './start-kind.mjs'
 import { FIRST_TEXT_LIMIT, STORAGE_KEY, hasStarted } from './first-slate-stored.mjs'
 import { WORDS_SAID, fitsWords } from './words-limit.mjs'
+import { asksAbout, pastedDiagram, pastedShown } from './pasted-diagram.mjs'
 
 // The signed-out "Create slate" first run (/new with no hash): one question, eight jobs, a second
 // one-click question for five of them, an own-words row, and Skip. Each answer names one plan: the
@@ -445,6 +446,11 @@ export const listHeading = headingOf
 export function resolveFirstText(input) {
   const text = withHeading(input)
   if (!text || !fitsWords(text)) throw new Error(`Say it in up to ${WORDS_SAID} characters.`)
+  // a diagram they pasted is drawn by its importer, exact, whatever its words are about (pasted-diagram.mjs)
+  const pasted = pastedDiagram(input)
+  // (a question about one is the agent's, whole)
+  if (pasted && asksAbout(pasted.words)) return { route: 'phrase', key: 'text.phrase', title: titled(pasted.words), board: null }
+  if (pasted?.kind === 'mermaid') return { route: 'diagram', key: 'text.diagram', title: null, board: { kind: 'diagram', pasted } }
   const brief = text.replace(/(?<!\s)\s*\n\s*/g, ' '), more = wantsMore(text)
   if (BRIEF_OPENER.test(brief) && (briefFits(brief) || BARE_BRIEF.test(brief))) return { route: 'brief', key: 'text.brief', title: null, board: { kind: 'brief', brief, dated: /^(?:plan\s+a\s+launch|make\s+a\s+launch\s+plan)/i.test(brief) } }
   if (!more && LANES_OPENER.test(brief)) return { route: 'lanes', key: 'text.lanes', title: null, board: { kind: 'lanes', brief } }
@@ -498,6 +504,8 @@ export function resolveFirstText(input) {
 export function textRoute(input) {
   const text = withHeading(input)
   if (!text) return 'talk'
+  const pasted = pastedDiagram(input)
+  if (pasted) return asksAbout(pasted.words) ? 'talk' : 'structured' // (a file's own text goes to its importer from the page: FirstSlate.jsx)
   const brief = text.replace(/(?<!\s)\s*\n\s*/g, ' ')
   if (briefFits(brief)) return 'structured'
   if (wantsMore(text)) return 'talk'
@@ -561,6 +569,10 @@ function textPlan(input) {
   // their words, no board: the slate opens with them as its first note, and Ask Slatebox takes it from there
   if (!read.board) {
     return { key: read.key, route: read.route, job: null, with: null, title: read.title, board: null, creationBrief, starters: [], share: null }
+  }
+  if (read.board.kind === 'diagram') {
+    // (what Ask Slatebox says they asked for: their words, never the diagram's own text)
+    return { key: read.key, route: read.route, job: null, with: null, title: null, board: read.board, creationBrief: pastedShown(read.board.pasted), starters: [ADD_TEAM, ADD_NNL], share: null }
   }
   const lanes = read.board.kind === 'preset'
   return {

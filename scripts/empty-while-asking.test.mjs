@@ -35,17 +35,17 @@ test('words talked through: the server makes the slate with no note', () => {
   for (const file of ['server/methods/first-slate.js', 'server/first-slate-board.mjs', 'imports/api/common/first-slate.mjs']) assert.doesNotMatch(app(file), /briefNote|BRIEF_NOTE_ID/, file)
 })
 
-test('a #brief link of one question or request draws nothing; its steps, a list and a named drawing still do', () => {
+test('a #brief link of one question or request draws nothing; its steps, a list and a named drawing still do', async () => {
   const link = (brief, more = '') => nativeSlateStarters.get('diagram').readFragment(`#brief=${encodeURIComponent(brief)}${more}`)
   for (const words of [...ASKS, 'What can still ship on Friday?', `Draw ${'a long request with no steps '.repeat(30)}`.trim()]) {
-    const made = link(words)
+    const made = await link(words)
     assert.deepEqual(made.nodes, [], words)
     assert.equal(made.options.creationBrief, words)
     assert.ok(made.options.name)
   }
-  assert.equal(link('Intake -> Review -> Send').nodes.length, 3)
-  assert.equal(link('Book the venue\nInvite speakers').nodes.length, 2)
-  assert.ok(link('What should support tell someone starting a new call?', '&source=call-status').nodes.length > 1)
+  assert.equal((await link('Intake -> Review -> Send')).nodes.length, 3)
+  assert.equal((await link('Book the venue\nInvite speakers')).nodes.length, 2)
+  assert.ok((await link('What should support tell someone starting a new call?', '&source=call-status')).nodes.length > 1)
 })
 
 test('the first thing drawn on that empty slate goes where it goes on any empty slate', () => {

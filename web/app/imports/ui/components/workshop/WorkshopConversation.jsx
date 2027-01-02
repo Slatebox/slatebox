@@ -48,6 +48,9 @@ import { againSaid, answersIt, choicesIn, heldLine, openIn, stepTook, tookIn } f
 import { PANE_WORDS, askedLast, askedWhatYouDo, eitherAnswer, filesAlong, filesSent, fitWhole, keepRows, bringsBack, otherThing, saidLeft, stopsIt, typedAnswer, wholeOf, withLeftOut } from '../../../api/common/ask-pane.mjs'
 import { fileQuestion, placesApart } from '../../../api/common/chat-files.mjs'
 import { askedFirst } from '../../../api/common/pasted.mjs'
+import { pastedShown } from '../../../api/common/pasted-diagram.mjs'
+import { drawnHere, importPasted, pasteIn, pasteLeft } from '../../../api/common/chat-intents/pasted-import.mjs'
+import { MESSAGE_MAX } from '../../../api/common/words-limit.mjs'
 import { drawingReadHere, mayBeDrawingHere } from '../../../api/common/drawings-here.mjs'
 import { loadLibrary } from '../library/libraryBus'
 import { pickBoard, whichBoard } from '../../../api/common/board-pick.mjs'
@@ -193,10 +196,12 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   const map = Boolean(model.lanes[0].station)
   const ofPlan = words => Boolean(planned) && words === planned
   const storageKey = (map ? 'slatebox-map-studio:' : 'slatebox-workshop-studio:') + Meteor.userId() + ':' + shareId
-  const keep = turns => turns.slice(-2 * TALK_KEPT).map(({ role, content, files, shownFiles, quiet, preview: shownHere, answers, batch, either, stopped, catalog, opens, adds, boards: asked, again, choices, pay, feedback, example, routed, pendingPreview, kept, agent, chip, id, design: ofDesign, retry, signIn }) => ({ role, content: role === 'user' ? content : content.slice(0, map ? 800 : 1000),
+  const keep = turns => turns.slice(-2 * TALK_KEPT).map(({ role, content, files, shownFiles, quiet, preview: shownHere, answers, batch, either, stopped, catalog, opens, adds, boards: asked, again, choices, pay, feedback, example, routed, pendingPreview, kept, agent, chip, id, design: ofDesign, retry, signIn, sent }) => ({ role, content: role === 'user' ? content : content.slice(0, map ? 800 : 1000),
     // The files sent with it; words of the page's own (the plan's drawing), sent and never shown; the turn a preview stands in; a question
     // of Slatebox's with answers to tap (its files wait with it); a preview that has to be answered first; a stop.
     ...(Array.isArray(files) && { files: files.filter(f => typeof f?.name === 'string').slice(0, 10).map(f => ({ name: f.name.slice(0, 120), kind: String(f.kind || ''), ...(typeof f.id === 'string' && { id: f.id }) })), ...(shownFiles === true && { shownFiles: true }) }),
+    // (sent: a pasted diagram's own text, where the talk shows only that there was one)
+    ...(role === 'user' && typeof sent === 'string' && { sent: sent.slice(0, MESSAGE_MAX) }),
     ...(quiet === true && { quiet: true }), ...(shownHere === true && { preview: true }), ...(answers && { answers, batch }), ...(either && { either }), ...(stopped === true && { stopped: true }),
     // A reply about a design: its own cards stand under it, found by its id; Try again, and Sign in, under the newest reply.
     ...(typeof id === 'string' && { id: id.slice(0, 40) }), ...(ofDesign === true && { design: true }), ...(retry === true && { retry: true }), ...(signIn === true && { signIn: true }),
@@ -626,6 +631,57 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     setError('')
     try { return await runWords(words, chosenId, more) } finally { if (sendingNo.current === no && mounted.current) setSending(null) }
   }
+  // A pasted diagram, on the slate at once beside the board, as its importer draws it: no agent, nothing counted, one step to undo.
+  // The words beside it are asked next, about that drawing; what the importer cannot read is said with its line, and the agent tries.
+  // Stop does not reach the importer: its turn says so (cancel), then what came of it, and Try again has the diagram's own text.
+  const pasting = useRef(null)
+  function pasteStopped(id, out, { said, batch }) {
+    if (!out?.ok && batch) batch.back(chatFiles)
+    const told = out?.ok ? { content: PANE_WORDS.pasteLanded(out.then, out.board), retry: Boolean(out.then) } : { content: PANE_WORDS.stopped, retry: !batch }
+    setHistory(prev => {
+      const at = prev.findIndex(turn => turn.role === 'assistant' && turn.id === id), next = [...prev]
+      if (at < 1) return prev
+      next.splice(at - 1, 2, { ...prev[at - 1], sent: out?.ok ? out.then : said }, { ...prev[at], ...told })
+      return keep(next)
+    })
+  }
+  async function putPasted(paste, { said, batch, more }) {
+    const turn = ++asked.current, had = more.under?.had ?? readNodes?.()
+    const saying = (words, about = {}) => setSending(now => now && { ...now, said: words, more: { ...now.more, ...about } })
+    saying(more.shown)
+    running.current = true
+    setBusy(true)
+    const id = 'paste-' + Date.now()
+    pasting.current = id
+    // (a chat that takes this one's place meanwhile goes on with that very import: under)
+    const answer = more.under ? more.under.answer : importPasted(paste, (...args) => Meteor.callAsync(...args), { shareId, onKeeping })
+    const going = hand.begin({ text: said, shown: more.shown, paste, batch, had, answer })
+    let out
+    try {
+      out = await answer
+      if (await hand.overtaken(going)) return undefined
+      if (out.ok && out.then && readNodes) await drawnHere(readNodes, had)
+      if (await hand.overtaken(going)) return undefined
+    } finally { if (pasting.current === id) pasting.current = null; if (turn === asked.current) { running.current = false; if (mounted.current) setBusy(false) } }
+    hand.done(going)
+    if (turn !== asked.current) { pasteStopped(id, out, { said, batch }); return undefined }
+    // they left the chat, and no other one came: what became of it stands there when they are back, and nothing more is asked
+    if (!mounted.current) {
+      if (wordsBelong(whose.current, Meteor.userId())) try { keepRows(localStorage, storageKey, stored(keep([...history, { role: 'user', content: more.shown, sent: said }, { role: 'assistant', content: pasteLeft(out) }])), 2 * TALK_KEPT) } catch { /* Private browsing can block storage. */ }
+      return undefined
+    }
+    if (isGuestRefusal(out.refused)) {
+      append({ role: 'user', content: more.shown }, { role: 'assistant', content: out.refused.reason, pay: true })
+      setPayRefusal({ ...out.refused, message: batch ? batch.pasted : said })
+      return { text: out.refused.reason, ok: false }
+    }
+    const reply = out.refused ? out.refused.reason || 'That did not work. Try again.' : out.ok ? out.reply : `${out.reply} ${PANE_WORDS.agentTries}`
+    append({ role: 'user', content: more.shown }, { role: 'assistant', content: reply })
+    saying(out.then || said, { quiet: true })
+    if (out.refused) { if (!batch) setRequest(now => (now.trim() ? now : said)); return { text: reply, ok: false } }
+    if (out.ok) return out.then ? runWords(out.then, null, { quiet: true, alone: true, apart: true }) : replyAnswer(reply)
+    return runWords(batch ? [paste.title, paste.words || PANE_WORDS.drawDiagram].filter(Boolean).join('\n') : said, null, { quiet: true, apart: true, tried: true, ...(batch && { batch }) })
+  }
   async function runWords(said, chosenId, more) {
     // the plan's own drawing: a thing of its own on the slate, whatever its words are like (said here once, for every reader below)
     if (!chosenId && !drawing && !preview && (more.under || ofPlan(said))) more = { ...more, notFeedback: true, fresh: true, apart: true }
@@ -639,11 +695,15 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     // (more.shown: what they said, where more than that is sent: a "yes" goes with the question it answers)
     const userTurn = content => ({ role: 'user', content: content === said && more.shown ? more.shown : content, ...(byAgent && { example: true }), ...(quiet && { quiet }), ...(sentFiles && { files: sentFiles, ...(more.shownFiles && { shownFiles: true }) }) })
     // Another thing asked for while a preview waits: what waits is decided first, their words wait with it.
-    const thing = waitsNow && (press || (batch && placesApart(said, batch.files)) ? 'go on' : drawing ? otherThing(said, [drawing.title, drawingHeading(drawing)].join(' ')) : null)
+    // a diagram they pasted goes to its importer, beside the board (tried: it could not read it, and the agent does; under: another chat's, its answer on its way: the importer's, or the agent's)
+    const paste = more.under ? more.under.paste ?? null : locked || more.tried || more.files || byAgent ? null : pasteIn(said === batch?.pasted ? '' : said, batch)
+    if (paste) more = { ...more, shown: pastedShown(paste) }
+    const thing = waitsNow && (press || paste || (batch && placesApart(said, batch.files)) ? 'go on' : drawing ? otherThing(said, [drawing.title, drawingHeading(drawing)].join(' ')) : null)
     if (thing) {
       append(userTurn(said), { role: 'assistant', content: PANE_WORDS.either('this'), either: { next: thing === 'go on' ? thing : 'make the ' + thing, said, chosenId, more: thing === 'go on' ? more : { ...more, apart: true } } })
       return replyAnswer(PANE_WORDS.either('this'))
     }
+    if (paste) return putPasted(paste, { said, batch, more })
     const first = chosenId || batch || byAgent || more.under ? null : design.keepFirst(said)
     if (first) { append(userTurn(said), { role: 'assistant', content: first }); return replyAnswer(first) }
     if (!waitsNow && !batch && askedWhatYouDo(said)) {
@@ -956,7 +1016,10 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     setBusy(false)
     // Its turn says so, with their words to send again.
     const waiting = sending ?? waitingWords
-    if (waiting) append({ role: 'user', content: waiting.said, ...(waiting.example && { example: true }), ...(waiting.more?.quiet && { quiet: true }) }, { role: 'assistant', content: (drawing || preview) && !gone ? PANE_WORDS.stoppedChange : PANE_WORDS.stopped, retry: true, stopped: true })
+    const pastedId = pasting.current
+    pasting.current = null
+    if (waiting && pastedId) append({ role: 'user', content: waiting.said }, { role: 'assistant', id: pastedId, content: PANE_WORDS.stoppedPaste, stopped: true })
+    else if (waiting) append({ role: 'user', content: waiting.said, ...(waiting.example && { example: true }), ...(waiting.more?.quiet && { quiet: true }) }, { role: 'assistant', content: (drawing || preview) && !gone ? PANE_WORDS.stoppedChange : PANE_WORDS.stopped, retry: true, stopped: true })
     sendingNo.current++
     setSending(null)
     requestAnimationFrame(() => input.current?.focus())
@@ -1336,6 +1399,8 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   function send(said, sent = null) {
     const words = said.trim(), batch = joined(askedFiles?.batch, sent)
     if (askedFiles) setHistory(prev => keep(prev.map(turn => (turn.answers ? { ...turn, answers: undefined, batch: undefined } : turn))))
+    // a long paste that is a diagram is drawn, never asked about
+    if (batch && !locked && pasteIn(words, batch)) return submit(words || batch.pasted, null, { batch })
     if (batch && !words) {
       // a file is the answer to a question of Slatebox's that waits; else it is asked what to do with it, here, with no request spent
       if (!askedFiles && !history.at(-1)?.either && /\?\s*$/.test(history.at(-1)?.content || '') && !waits) return submit(PANE_WORDS.hereIs(batch.names), null, { batch })
@@ -1411,7 +1476,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   // What the plain slate's chat was waiting for when this board came.
   useTaken(shareId, access !== null && !busy && !running.current && !locked && !drawing && !boards.some(item => item.preview), one => {
     setView(null)
-    submit(one.text, null, { under: one, quiet: one.quiet, shown: one.shown, ...(one.files?.length && { files: one.files, shownFiles: one.shownFiles, along: true }) })
+    submit(one.text, null, { under: one, batch: one.batch ?? null, quiet: one.quiet, shown: one.shown, ...(one.files?.length && { files: one.files, shownFiles: one.shownFiles, along: true }) })
   })
   useEffect(() => {
     if (!library) return
@@ -1520,7 +1585,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     setRequest(now => (now.trim() === words.content ? '' : now))
     // (what failed is asked again in its own place)
     setHistory(prev => (prev.at(-2) === words ? prev.slice(0, -2) : prev))
-    submit(words.content, null, { ...(words.quiet && { quiet: true }), ...(words.files?.some(file => file.id) && { files: words.files, ...(words.shownFiles && { shownFiles: true }) }) })
+    submit(words.sent ?? words.content, null, { ...(words.sent && { alone: true, apart: true }), ...(words.quiet && { quiet: true }), ...(words.files?.some(file => file.id) && { files: words.files, ...(words.shownFiles && { shownFiles: true }) }) })
   }
   const yourWords = ({ content, files, shownFiles, example, quiet }, key, li = {}) => { const sent = shownFiles ? null : files; return ((content && !quiet) || sent?.length ? <ChatTurn who={example ? 'example' : 'you'} key={key} {...li}>{sent?.length
     ? <><Box component="span" sx={{ display: 'flex', flexWrap: 'wrap', gap: .5, mb: content ? .75 : 0 }}>{sent.map((file, i) => <FileChip key={i} name={file.name} />)}</Box>{!quiet && content && <Typography component="span" variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>{content}</Typography>}</>

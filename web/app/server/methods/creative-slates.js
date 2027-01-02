@@ -20,6 +20,7 @@ import { Slates, SlateAccess, Permissions, GuestViews, Projects, ProjectAccess }
 import { deletedSlates } from '../deleted-slates/meteor'
 import { creativeSlates, nativeSlateStarters } from '../../imports/api/common/creativeSlates.mjs'
 import { maxWorkshopFragmentLength } from '../../imports/api/common/portableWorkshopSlate.mjs'
+import { pastedLayout } from '../pasted-layout.mjs'
 import { slateSaveCore, fencedSlateSaveCore } from '../slate-save'
 import { playWorkshopChanges, readWorkshopChanges, drawingAfter, tradeKey, tradesAfter, isRuleChange } from './workshop-play.mjs'
 import { splitAnswerKeys } from '../../imports/api/common/learn/quiz.mjs'
@@ -196,8 +197,8 @@ Meteor.methods({
     if (!user || !(config || starter) || typeof query !== 'string' || query.length > maxLength || typeof requestId !== 'string' || !/^[a-zA-Z0-9]{17}$/.test(requestId)) throw unavailable()
     let content = starter?.source
     if (starter?.readFragment) {
-      try { content = starter.readFragment(query) }
-      catch { throw new Meteor.Error('invalid-model', 'This slate link contains invalid notes.') }
+      try { content = await starter.readFragment(query, { layOut: pastedLayout((await import('../actions/mount')).deps.layOutDiagram, user._id) }) }
+      catch (error) { throw new Meteor.Error('invalid-model', error.code?.startsWith?.('diagram-') ? error.message : 'This slate link contains invalid notes.') }
     }
     if (config) {
       let model

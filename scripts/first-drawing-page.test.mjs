@@ -387,7 +387,155 @@ for (const [way, from, to] of [['the plain chat gives way to the board\'s', plai
     assert.equal(words().split('Draw a plan for the launch').length, 2)
     assert.equal(named('canvasConversation.preview').length, 1)
   })
+
+  test(`${way} while the agent draws a pasted diagram its importer could not read: the importer is not tried again, nor the agent asked again`, async (t) => {
+    answers['slates.importMermaid'] = async () => { throw Object.assign(new Error('no'), { error: 'mermaid_unsupported', reason: 'Line 2: That arrow has no end.' }) }
+    t.after(() => { delete answers['slates.importMermaid'] })
+    const at = await swapped(t, from, to, { quiet: false, text: 'flowchart TD\n  A[Order] -->' })
+    await at.swap()
+    await later(60)
+    await at.answer().comes()
+    await settle(() => button(LANDED_WORDS.undo))
+    await later(200)
+    assert.deepEqual(['slates.importMermaid', 'canvasConversation.preview', 'canvasConversation.land'].map((name) => named(name).length), [1, 1, 1])
+  })
 }
+
+// A pasted diagram goes to its importer, and the chat gives way meanwhile, often because of it: a kanban becomes a board, and a board brings
+// its own chat. The words beside it, or the agent where the importer could not read it, are asked once by the chat that is there.
+const KANBAN = 'kanban\n  todo[To do]\n    a[Buy paint]', importing = async (t, from, to, { text, reads = true }) => {
+  let give = null
+  answers['slates.importMermaid'] = () => new Promise((resolve, reject) => {
+    give = () => act(async () => (reads ? resolve({ message: 'Added the board.', revision: 2, warnings: [], board: true }) : reject(Object.assign(new Error('no'), { error: 'mermaid_invalid', reason: 'Line 2: That arrow has no end.' }))))
+  })
+  t.after(() => { delete answers['slates.importMermaid'] })
+  const at = await swapped(t, from, to, { quiet: false, text, when: () => give })
+  return { ...at, gives: async ({ drawn: there = true } = {}) => { if (there) slate = ['Buy paint']; await give() } }
+}
+const said = (part) => words().split(part).length - 1
+// (on another page of the app nobody waits for a chat that may come)
+const elsewhere = (t) => { win.history.pushState({}, '', '/slates'); t.after(() => win.history.pushState({}, '', '/canvas/x')) }
+for (const [way, from, to] of [['the plain chat gives way to the board\'s', plain, beside], ['the board\'s chat gives way to the plain one', beside, plain]]) {
+  test(`${way} while a pasted diagram is brought in: the words beside it are asked once, and all of it is said once`, async (t) => {
+    const at = await importing(t, from, to, { text: KANBAN + '\n\nmake this nicer' })
+    await at.swap()
+    await later(60)
+    await at.gives()
+    await settle(() => named('canvasConversation.preview').length === 1)
+    assert.equal(named('canvasConversation.preview')[0][2], 'make this nicer')
+    await at.answer().comes({ id: 'p1', reply: 'Which color do you want?' })
+    await settle(() => /Which color do you want\?/.test(words()))
+    await later(200)
+    assert.deepEqual([named('slates.importMermaid').length, named('canvasConversation.preview').length, said('Added the board.')], [1, 1, 1])
+    assert.ok(!box().disabled && !box().readOnly)
+  })
+
+  test(`${way} once the pasted diagram is drawn, before its words are asked: they are asked once all the same`, async (t) => {
+    const at = await importing(t, from, to, { text: KANBAN + '\n\nmake this nicer' })
+    await at.gives({ drawn: false })
+    await later(200)
+    slate = ['Buy paint']
+    await at.swap()
+    await settle(() => named('canvasConversation.preview').length === 1)
+    await at.answer().comes({ id: 'p1', reply: 'Which color do you want?' })
+    await settle(() => /Which color do you want\?/.test(words()))
+    assert.deepEqual([named('slates.importMermaid').length, named('canvasConversation.preview').length, said('Added the board.')], [1, 1, 1])
+  })
+
+  test(`${way} in the very moment the words beside a pasted diagram are sent: asked once, and the answer is shown`, async (t) => {
+    const at = await importing(t, from, to, { text: KANBAN + '\n\nmake this nicer' })
+    await at.gives()
+    for (let i = 0; i < 400 && !named('canvasConversation.preview').length; i++) await later(5)
+    await at.swap()
+    await at.answer().comes({ id: 'p1', reply: 'Which color do you want?' })
+    await settle(() => /Which color do you want\?/.test(words()))
+    assert.deepEqual([named('slates.importMermaid').length, named('canvasConversation.preview').length], [1, 1])
+  })
+
+  test(`${way} while a pasted diagram without a word is brought in: what came in is said once, and no agent is asked`, async (t) => {
+    const at = await importing(t, from, to, { text: KANBAN })
+    await at.swap()
+    await at.gives()
+    await settle(() => said('Added the board.'))
+    await later(300)
+    assert.deepEqual([named('slates.importMermaid').length, named('canvasConversation.preview').length, said('Added the board.')], [1, 0, 1])
+  })
+
+  test(`${way} while the importer looks at a diagram it can not read: that is said, and the agent draws it once`, async (t) => {
+    const at = await importing(t, from, to, { text: 'flowchart TD\n  A[Order] -->', reads: false })
+    await at.swap()
+    await later(60)
+    await at.gives({ drawn: false })
+    await settle(() => named('canvasConversation.preview').length === 1)
+    await at.answer().comes()
+    await settle(() => button(LANDED_WORDS.undo))
+    assert.equal(said('up to line 2'), 1)
+    assert.deepEqual(['slates.importMermaid', 'canvasConversation.preview', 'canvasConversation.land'].map((name) => named(name).length), [1, 1, 1])
+  })
+
+  test(`${way} while a pasted diagram is brought in, and they press Stop there: the words are not asked`, async (t) => {
+    const at = await importing(t, from, to, { text: KANBAN + '\n\nmake this nicer' })
+    await at.swap()
+    await settle(() => document.querySelector('button[aria-label^="Stop"]'))
+    await act(async () => document.querySelector('button[aria-label^="Stop"]').click())
+    await at.gives()
+    await settle(() => /on the slate before you stopped/.test(words()))
+    assert.deepEqual([named('slates.importMermaid').length, named('canvasConversation.preview').length], [1, 0])
+  })
+
+  test(`${from === plain ? 'the plain' : 'the board\'s'} chat is gone while a pasted diagram is brought in, and no other one comes: nothing is asked, and the talk says so when they are back`, async (t) => {
+    const at = await importing(t, from, [null, () => null, {}], { text: KANBAN + '\n\nmake this nicer' })
+    elsewhere(t)
+    await at.swap()
+    await at.gives()
+    await later(1200)
+    assert.equal(named('canvasConversation.preview').length, 0)
+    const host = document.body.appendChild(document.createElement('div')), root = createRoot(host)
+    t.after(async () => { await act(async () => root.unmount()); host.remove() })
+    await act(async () => root.render(React.createElement(MemoryRouter, null, React.createElement(from[1], from[2]))))
+    await later(300)
+    assert.equal(said('was not sent, because you left'), 1, words())
+    assert.deepEqual([named('slates.importMermaid').length, named('canvasConversation.preview').length], [1, 0])
+  })
+}
+
+for (const [name, from] of [['plain', plain], ['board', beside]]) test(`${name === 'plain' ? 'the plain' : 'the board\'s'} chat: Stop, another question and its answer, then they leave while the importer still works: what was said stands there when they are back`, async (t) => {
+  const at = await importing(t, from, [null, () => null, {}], { text: KANBAN + '\n\nmake this nicer' })
+  await settle(() => document.querySelector('button[aria-label^="Stop"]'))
+  await act(async () => document.querySelector('button[aria-label^="Stop"]').click())
+  await later(50)
+  await act(async () => getDefaultStore().set(agentStarterRun, { nonce: Math.random(), shareId: 'share1', text: 'what is a kanban?', quiet: false }))
+  await settle(() => named('canvasConversation.preview').length + named('nativeCanvas.preview').length === 1)
+  await at.answer().comes({ id: 'p1', reply: 'A board of columns.' })
+  await settle(() => /A board of columns/.test(words()))
+  await later(100)
+  elsewhere(t)
+  await at.swap()
+  await at.gives()
+  await later(1200)
+  const host = document.body.appendChild(document.createElement('div')), root = createRoot(host)
+  t.after(async () => { await act(async () => root.unmount()); host.remove() })
+  await act(async () => root.render(React.createElement(MemoryRouter, null, React.createElement(from[1], from[2]))))
+  await later(300)
+  assert.deepEqual([said('what is a kanban?'), said('A board of columns.'), said('was not sent, because you left')], [1, 1, 0], words())
+  assert.equal(named('slates.importMermaid').length, 1)
+})
+
+test('a chat that is gone when its next question goes out hands that over too: the chat that comes takes it, once', async (t) => {
+  localStorage.clear(); getDefaultStore().set(answerOnItsWay, null)
+  const { default: useHandOver, useTaken } = await import('../web/app/imports/ui/components/useHandOver.js')
+  let hand = null, took = []
+  const First = () => { hand = useHandOver('share1'); return null }, Next = () => { useTaken('share1', true, (one) => took.push(one.text)); return null }
+  const root = createRoot(document.body.appendChild(document.createElement('div')))
+  t.after(() => act(async () => root.unmount()))
+  await act(async () => root.render(React.createElement(First)))
+  await act(async () => root.render(React.createElement(Next)))
+  let going = null
+  await act(async () => { going = hand.begin({ text: 'make this nicer', answer: Promise.resolve({ reply: 'Which color?' }) }) })
+  await later(20)
+  assert.deepEqual(took, ['make this nicer'])
+  assert.equal(await hand.overtaken(going), true, 'the chat that is gone says nothing of it')
+})
 
 test('the chat is gone and no other one comes: the drawing is on the slate all the same', async (t) => {
   const at = await swapped(t, plain, [null, () => null, {}])

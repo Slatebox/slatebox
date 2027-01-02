@@ -12,7 +12,8 @@ import { paperHere } from '../../imports/api/common/design/paper.mjs'
 import { growthStep } from '../growth/meteor.js'
 import { WELCOME_KEYS } from '../../imports/api/common/first-slate-route.mjs'
 import { textTalk } from '../start/text-talk-meteor'
-import { firstSlateContent } from '../first-slate-board.mjs'
+import { firstSlateDrawn, whereStopped } from '../first-slate-board.mjs'
+import { pastedLayout } from '../pasted-layout.mjs'
 import { createWorkshopSlate } from './creative-slates'
 import { Slates } from '../../imports/api/common/models'
 import { designHere } from '../../imports/api/common/design/flag.mjs'
@@ -98,8 +99,8 @@ Meteor.methods({
     const plan = planOfAnswer(answer.welcome ? { via: 'skip' } : answer)
     let content
     try {
-      content = firstSlateContent(plan)
-    } catch (error) { throw new Meteor.Error('invalid-answer', error.message) }
+      content = await firstSlateDrawn(plan, { layOut: pastedLayout((await import('../actions/mount')).deps.layOutDiagram, user._id) })
+    } catch (error) { throw new Meteor.Error(['diagram-unread', 'diagram-not-drawn'].includes(error.code) ? error.code : 'invalid-answer', error.message) }
     const shareId = await createWorkshopSlate(user, content, 'first-' + user._id + '-' + answer.requestId, 'first-run')
     // What they answered, and nothing else about them.
     const start = { job: plan.job ?? null, with: plan.with ?? null, via: viaOfAnswer(answer), resolved: plan.key, at: new Date(), v: FIRST_SLATE_VERSION }
@@ -145,6 +146,9 @@ Meteor.methods({
       // empty: what they typed is said in the talk, never drawn on the slate (owner, 2026-12-26)
       nodes: [], nativeCanvasDrawing: true,
     }
+    // a pasted diagram whose importer stopped somewhere: the talk opens with that line, and the agent tries (pasted-diagram.mjs)
+    const stopped = answer.job ? '' : whereStopped(brief)
+    if (stopped) content.options.startTalk.stopped = stopped
     const slateId = 'first-' + user._id + '-' + answer.requestId
     // (before the slate is made: one that is not here any more is said first, and asking again finds them on this slate)
     if (answer.files?.length) await filesOfMessage(answer.files, { userId: user._id, slateId })

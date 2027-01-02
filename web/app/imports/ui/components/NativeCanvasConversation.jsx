@@ -38,6 +38,8 @@ import {againSaid,answersIt,choicesIn,openIn,stepTook,tookIn} from '../../api/co
 import {PANE_WORDS,askedLast,askedWhatYouDo,eitherAnswer,filesAlong,filesSent,fitWhole,keepRows,bringsBack,otherThing,saidLeft,stopsIt,typedAnswer,wholeOf,withLeftOut} from '../../api/common/ask-pane.mjs'
 import {fileQuestion,placesApart} from '../../api/common/chat-files.mjs'
 import {askedFirst} from '../../api/common/pasted.mjs'
+import {pastedShown} from '../../api/common/pasted-diagram.mjs'
+import {drawnHere,importPasted,pasteIn,pasteLeft} from '../../api/common/chat-intents/pasted-import.mjs'
 import {firstRunGreeting} from '../../api/common/first-slate-starters.mjs'
 import {talkKey} from '../../api/common/unsaved-here.mjs'
 import {drawingReadHere} from '../../api/common/drawings-here.mjs'
@@ -460,11 +462,14 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
   // shown: what the person typed, where the message says what was picked with it ("Make a flyer: …"): the talk shows their words only.
   // While a preview waits, what is written changes it: it is sent with the preview's id (`view.revise`), and the preview that is
   // shown stays, and can be kept, until the new one is there.
-  async function ask(message,{to=null,replace=null,notFeedback=false,outside=false,byAgent=false,waits=0,quiet=false,batch=null,attached=null,press=false,fresh=false,sends=null,shownFiles=false,along=false,alone=false,anew=false,under=null,beside=null,shown=message}={}) {
+  async function ask(message,{to=null,replace=null,notFeedback=false,outside=false,byAgent=false,waits=0,quiet=false,batch=null,attached=null,press=false,fresh=false,sends=null,shownFiles=false,along=false,alone=false,anew=false,under=null,beside=null,shown=message,tried=false}={}) {
     if(inFlight.current || !message.trim()) return
     const revising=fresh ? null : draftNow.current
+    // a diagram they pasted goes to its importer (tried: it could not read it, and the agent does; under: another chat's, its answer on its way: the importer's, or the agent's)
+    const paste=under ? under.paste ?? null : !canEdit || tried || attached || byAgent ? null : pasteIn(message===batch?.pasted ? '' : message,batch)
+    if(paste) shown=pastedShown(paste) // eslint-disable-line no-param-reassign
     if(revising) {
-      const thing=press || (batch && placesApart(message,batch.files)) ? 'go on' : otherThing(message,[revising.title,previewHeading(revising)].join(' '))
+      const thing=press || paste || (batch && placesApart(message,batch.files)) ? 'go on' : otherThing(message,[revising.title,previewHeading(revising)].join(' '))
       if(thing) {
         const kind=revising.format==='design' && revising.title ? 'the '+String(revising.title).toLowerCase() : 'this'
         remember({id:replace || 'turn-'+Date.now(),message:shown,...(shown!==message && {sent:message}),reply:PANE_WORDS.either(kind),either:{next:thing==='go on' ? thing : 'make the '+thing,options:{to,notFeedback,outside,quiet,batch}}})
@@ -472,6 +477,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
         return replyAnswer(PANE_WORDS.either(kind))
       }
     }
+    if(paste) return putPasted(paste,{message,replace,batch,under})
     // going on with what landed is their word that it stays: what waited for that (the save card, Bring a teammate) may ask now
     if(!anew) {if(['here','changed'].includes(landed.on?.phase)) markAgentKept(shareId);landed.over()}
     keptQuiet.current=false
@@ -861,6 +867,63 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
     if(again==='alone') return ask(message,{shown,to,replace:id,outside,quiet,press,fresh,sends,alone:true})
     return again ? ask(message,{shown,to,replace:id,outside,quiet,attached:row.files?.some(file=>file.id) ? row.files : null,shownFiles:row.shownFiles===true,sends:wholeOf(revising,message)}) : undefined
   }
+  // A pasted diagram, on the slate at once as its importer draws it: no agent, nothing counted, one step to undo. The words beside
+  // it are asked next, about the drawing that stands. What the importer cannot read is said with its line, and the agent tries.
+  // Stop does not reach the importer: its turn says so (cancel), then what came of it, and Try again has the diagram's own text.
+  // A chat that takes this one's place meanwhile goes on with that very import (under), often because of it: a kanban becomes a board.
+  const pasting=useRef(null)
+  function pasteStopped(row,out,{message,batch}) {
+    if(!historyNow.current.some(({id})=>id===row.id)) return
+    if(out?.ok) remember({...row,sent:out.then || message,reply:PANE_WORDS.pasteLanded(out.then,out.board),stopped:true,...(out.then && {next:{kind:'retry'}})})
+    else {
+      if(batch) batch.back(chatFiles)
+      remember({...row,reply:PANE_WORDS.stopped,failed:true,stopped:true,...(!batch && {next:{kind:'retry'}})})
+    }
+  }
+  async function putPasted(paste,{message,replace=null,batch=null,under=null}) {
+    if(['here','changed'].includes(landed.on?.phase)) markAgentKept(shareId)
+    landed.over()
+    inFlight.current=true;setBusy('asking');setError('');setRefusal(null)
+    tellWorked()
+    const turn=++asked.current, id=replace || 'turn-'+Date.now(), row={id,message:pastedShown(paste),pasted:true,...(!batch && {sent:message})}, had=under?.had ?? readNodes()
+    unwrite(message)
+    remember({...row,reply:'',pending:true})
+    pendingTurn.current=id
+    pasting.current=id
+    const answer=under ? under.answer : importPasted(paste,(...args)=>Meteor.callAsync(...args),{shareId,onKeeping})
+    const going=hand.begin({text:message,shown:row.message,paste,batch,had,answer})
+    let out
+    try {
+      out=await answer
+      if(await hand.overtaken(going)) return undefined
+      if(out.ok && out.then) await drawnHere(readNodes,had)
+      if(await hand.overtaken(going)) return undefined
+    } finally {if(pasting.current===id) pasting.current=null;if(turn===asked.current) {inFlight.current=false;setBusy(null)}}
+    hand.done(going)
+    if(turn!==asked.current) {pasteStopped(row,out,{message,batch});return undefined}
+    // they left the chat, and no other one came: what became of it stands there when they are back, and nothing more is asked
+    if(left.current) {
+      remember({...row,reply:pasteLeft(out),...(!out.ok && {failed:true})})
+      return undefined
+    }
+    if(isGuestRefusal(out.refused)) {
+      forget(id)
+      setRefusal({...out.refused,message:batch ? batch.pasted : message,shown:row.message})
+      return {text:out.refused.reason,ok:false}
+    }
+    if(out.refused) {
+      const reply=plainError(out.refused)
+      remember({...row,reply,failed:true})
+      setText(now=>now.trim() || batch ? now : message)
+      return {text:reply,ok:false}
+    }
+    if(out.ok) {
+      remember({...row,reply:out.reply})
+      return out.then ? ask(out.then,{to:'slatebox',quiet:true,alone:true}) : replyAnswer(out.reply)
+    }
+    remember({...row,reply:out.reply+' '+PANE_WORDS.agentTries})
+    return ask(batch ? [paste.title, paste.words || PANE_WORDS.drawDiagram].filter(Boolean).join('\n') : message,{to:'slatebox',batch,quiet:true,tried:true})
+  }
   // A preview that another took the place of (it was changed, or something else was made) is named in the turn that made it.
   const settleDraft=old=>{
     const at=old && historyNow.current.find(turn=>turn.id===old.turn)
@@ -876,7 +939,8 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
     inFlight.current=false;setBusy(null)
     // Its turn says so, with their words to send again or to change.
     const waiting=historyNow.current.find(turn=>turn.id===pendingTurn.current && turn.pending)
-    if(waiting) remember({...waiting,pending:false,waitsFor:undefined,reply:draftNow.current && !gone ? PANE_WORDS.stoppedChange : PANE_WORDS.stopped,failed:true,stopped:true,next:{kind:'retry'}})
+    if(waiting && pasting.current===waiting.id) remember({...waiting,pending:false,reply:PANE_WORDS.stoppedPaste,stopped:true})
+    else if(waiting) remember({...waiting,pending:false,waitsFor:undefined,reply:draftNow.current && !gone ? PANE_WORDS.stoppedChange : PANE_WORDS.stopped,failed:true,stopped:true,next:{kind:'retry'}})
     pendingTurn.current=null
     requestAnimationFrame(()=>input.current?.focus())
   }
@@ -1175,7 +1239,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
     ask(starterRun.text,{to:'slatebox',outside:true,quiet:starterRun.quiet===true,...(sent.length && {attached:sent,shownFiles:true,along:true})})
   }, [starterRun?.nonce, busy, Boolean(draft)])
   // What the chat before this one was waiting for (a board taken off this slate meanwhile).
-  useTaken(shareId,!busy && !inFlight.current && !draft,one=>{setView(null);ask(one.text,{to:'slatebox',outside:one.quiet,quiet:one.quiet,shown:one.shown,under:one,...(one.files?.length && {attached:one.files,shownFiles:one.shownFiles,along:true})})})
+  useTaken(shareId,!busy && !inFlight.current && !draft,one=>{setView(null);ask(one.text,{to:'slatebox',outside:one.quiet,quiet:one.quiet,shown:one.shown,under:one,batch:one.batch ?? null,...(one.files?.length && {attached:one.files,shownFiles:one.shownFiles,along:true})})})
   // Talking with the agent: what it asks Slatebox goes through this conversation's own submit, and
   // "yes, keep it" presses Keep (or No on a removal), as the buttons above the box do.
   async function voiceRun({text:said='',confirm}={}) {
@@ -1272,6 +1336,8 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
   function send(said,sent=null) {
     const words=said.trim(), batch=joined(askedFiles?.batch,sent)
     if(askedFiles) remember({...askedFiles,answers:undefined,batch:undefined})
+    // a long paste that is a diagram is drawn, never asked about
+    if(batch && canEdit && pasteIn(words,batch)) return ask(words || batch.pasted,{batch})
     if(batch && !words) {
       // a file is the answer to a question of Slatebox's that waits; else it is asked what to do with it, here, with no request spent
       if(goal || (!askedFiles && !history.at(-1)?.either && /\?\s*$/.test(history.at(-1)?.reply || ''))) return ask(PANE_WORDS.hereIs(batch.names),{batch})
@@ -1489,7 +1555,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
             : turn.next?.kind==='retry' ? <Box {...buttonsInSight()} sx={{display:'flex',flexWrap:'wrap',gap:.5}}>
               <Button size="small" data-turn-next="retry" disabled={Boolean(busy)} onClick={()=>again(turn,{to:turn.next.agentId || 'slatebox'})}>Try again</Button>
               {/* The person's words back in the box, to say it another way (never lost to a failed turn). */}
-              <Button size="small" data-turn-next="edit" disabled={Boolean(busy)} onClick={()=>{setText(turn.message);requestAnimationFrame(()=>input.current?.focus())}}>Edit request</Button>
+              <Button size="small" data-turn-next="edit" disabled={Boolean(busy)} onClick={()=>{setText(turn.message);if(turn.pasted) setText(turn.sent ?? '');requestAnimationFrame(()=>input.current?.focus())}}>Edit request</Button>
             </Box>
             : null}>{turn.reply}{turn===last && turn.reply && !turn.agent && turn.attach?.type!=='design' && design.stillWait(turn.id) && <Typography component="span" variant="body2" data-designs-wait="" sx={{display:'block',lineHeight:1.5}}>{design.stillWait(turn.id)}</Typography>}{turn.quiet && turn.reply && !turn.failed && !turn.waiting && turn.reply!==PANE_WORDS.discarded && <OpenPoint words={openPoint(began)} />}{turn.signIn && turn===last && <Box {...buttonsInSight()} sx={{mt:1}}><SignInToAsk shareId={shareId} words={text.trim() || turn.message} /></Box>}</ChatTurn>}
       </Box>})}

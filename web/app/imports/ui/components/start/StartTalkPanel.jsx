@@ -116,6 +116,8 @@ export default function StartTalkPanel({ shareId, startTalk, onClose, onBuilt })
         {/* their words from /new: the opening line of this talk — shown as sent only when it
             ran at once (from our pages). Otherwise the words sit in the composer below, waiting for a click. */}
         {autoRun && !turns.some((turn) => turn.role === 'user') && brief && <ChatTurn who="you">{brief}</ChatTurn>}
+        {/* a diagram they pasted, and the line its importer stopped at */}
+        {startTalk?.stopped && <ChatTurn who="slatebox" data-start-talk-stopped="">{startTalk.stopped} {PANE_WORDS.agentTries}</ChatTurn>}
         {turns.map((turn, index) => {
           if (turn.role === 'status') return <Box component="li" key={turn.id} role="status" data-start-talk-status="" sx={{ listStyle: 'none', my: .5, typography: 'caption', color: 'text.secondary', textAlign: 'center' }}>{turn.content}</Box>
           // an answer the page sent for them when a question's wait ran out: said as Slatebox's line, never as theirs

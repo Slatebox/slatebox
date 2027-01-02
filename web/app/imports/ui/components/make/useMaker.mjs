@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { gap, readMake } from '../../../api/common/make/read.mjs'
 import { makeOf } from '../../../api/common/make/list.mjs'
 import { asksPair } from '../../../api/common/make/pair.mjs'
+import { pastedDiagram } from '../../../api/common/pasted-diagram.mjs'
 import { tooLongBy } from '../../../api/common/words-limit.mjs'
 import { designHere } from '../../../api/common/design/flag.mjs'
 
@@ -30,6 +31,7 @@ export default function useMaker({ door, text, inputRef, act }) {
   const submit = () => {
     if (long) return focus()
     const words = text.trim()
+    if (pastedDiagram(words)) return act.say(words)
     const read = readMake(words, { tag: door.tag })
     const row = makeOf(read.kinds[0])
     if (!row && !words) return door.enter === 'empty' ? act.empty() : undefined
@@ -47,6 +49,7 @@ export default function useMaker({ door, text, inputRef, act }) {
   // conversation it opens. → what does it, or null: more words than are read at once, and they belong in the box again.
   const sent = (words, tag = null) => {
     if (tooLongBy(words)) return null
+    if (pastedDiagram(words)) return () => act.say(words)
     const read = readMake(words, { tag }), row = makeOf(read.kinds[0])
     if (!row || (row.when === 'designs' && !designHere())) return () => act.say(words, row?.id)
     if (act.both && asksPair(words, { tag })) return () => act.both(words, row.id)

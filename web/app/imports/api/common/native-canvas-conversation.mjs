@@ -10,6 +10,7 @@ import {workshopFromTeamBrief} from './team-map-brief.mjs'
 
 import {workshopFromLaneBrief} from './native-lane-brief.mjs'
 import {WORDS_SAID,MESSAGE_MAX,fitsWords} from './words-limit.mjs'
+import {pastedDiagram} from './pasted-diagram.mjs'
 
 const playWords = /\b(?:interactive|playable|play through)\b/i
 const existing = /\b(?:this|these|existing|current|it|my (?:drawing|diagram))\b/i
@@ -48,6 +49,8 @@ export function isRecipeRequest(message) {
 }
 
 export function nativeRequestKind(message) {
+  // a diagram's own text is a drawing, whatever its notes say ("workshop", "play")
+  if (pastedDiagram(message)) return 'draw'
   if (library?.catalogAddRequest(String(message ?? '').trim())) return 'component'
   if (isRecipeRequest(message)) return 'recipe'
   if (/^(?:make|create|build|start|add)\s+(?:an?\s+)?(?:interactive\s+)?(?:lane\s+)?workshop\b/i.test(message.trim())) return 'lanes'
@@ -60,6 +63,8 @@ function noteText(node) { return String(node.options?.text || '').trim() }
 // risks”, a question) rather than steps typed out or lines pasted in, which are drawn as they stand.
 export function needsDrafting(message) {
   const words=typeof message==='string' ? message.trim():''
+  // (diagram text comes here only when its importer could not read it: the agent's then, never notes of its lines)
+  if(pastedDiagram(message)) return true
   if(!words || /[→\n]|->/.test(words) || noteRequest(words) || noteRequestProblem(words)) return false
   if(/^(?:draw|map|diagram|show|build|create)\s+(?:(?:a|the)\s+)?(?:flow(?:chart)?|diagram|path)\s+from\s+/i.test(words)) return false
   if(/,?\s+(?:then|followed by)\s+/i.test(words)) return false
@@ -67,7 +72,7 @@ export function needsDrafting(message) {
 }
 
 // What is drawn as it is typed, whoever types it: steps with arrows between them, or a path from one thing to another.
-export const drawnAsTyped=message=>/→|->/.test(message) || /^(?:draw|map|diagram|show|build|create|make)\s+(?:(?:a|the)\s+)?(?:flow(?:chart)?|diagram|path|mind ?map)\b/i.test(String(message).trim())
+export const drawnAsTyped=message=>!pastedDiagram(message) && (/→|->/.test(message) || /^(?:draw|map|diagram|show|build|create|make)\s+(?:(?:a|the)\s+)?(?:flow(?:chart)?|diagram|path|mind ?map)\b/i.test(String(message).trim()))
 // Whether the direct path would draw the request itself as one note: a description of a board or a
 // drawing ("A board where ideas go in piles of five") read as a single step. With no AI to draft it,
 // that note is never what was asked for, so the person is told why it can't be drafted instead.

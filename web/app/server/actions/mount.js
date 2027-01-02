@@ -244,6 +244,7 @@ export const deps = {
       generateShareId: generateSlateShareId,
       appOrigin,
       madeAndGone: (receiptId) => deletedSlates.madeAndGone(receiptId),
+      layOutDiagram: (...job) => deps.layOutDiagram(...job),
     }),
     saveCore: slateSaveCore,
     operationRuns: receiptsOfEdits,

@@ -57,6 +57,7 @@ import { isCreditNote as isIconCredits } from '../../imports/api/common/vendor-i
 import { isPictureCredits } from '../../imports/api/common/picture-credit.mjs'
 import { drawingLanguage } from '../../imports/api/common/plan-language.mjs'
 import { INFOGRAPHIC_PREFIX } from '../../imports/api/common/infographics/prefix.mjs'
+import { pastedDiagram } from '../../imports/api/common/pasted-diagram.mjs'
 
 const isCreditNote = (id) => isIconCredits(id) || isPictureCredits(id)
 
@@ -76,9 +77,9 @@ export const sessionPrincipal = (userId, connectionId, teamId) => ({
 
 // The AI gate, unchanged: a model drafts only for an account that may generate, and only for
 // a request that reads as prose (typed steps and pasted arrows are drawn directly). page: a page of a design is in view, where
-// a few letters are a change to it ("bolder", "thinner"), never a note of those words.
+// a few letters are a change to it ("bolder", "thinner"), never a note of those words. Diagram text that got here is what its importer could not read.
 export const aiQualifies = ({ canGenerate, message, page = false, board = null }) =>
-  Boolean(canGenerate) && typeof message === 'string' && message.trim().length >= (page ? 2 : 10) && (plannedBrief(board, message) || !/[→]|->/.test(message))
+  Boolean(canGenerate) && typeof message === 'string' && message.trim().length >= (page ? 2 : 10) && (plannedBrief(board, message) || !/[→]|->/.test(message) || Boolean(pastedDiagram(message)))
 /** Whether this is the drawing the start talk's plan asked for, in the agent's words: "basket → payment" in it is prose, no typed steps. */
 const plannedBrief = (board, message) => Boolean(message.trim()) && board?.options?.startTalk?.drawBrief === message.trim()
 

@@ -82,7 +82,7 @@ const { act } = await import('app:react')
 const { createRoot } = await import('app:react-dom/client')
 const { MemoryRouter } = await import('app:react-router')
 const { getDefaultStore } = await import('app:jotai')
-const { agentStarterRun, conversationHolds } = await import('../web/app/imports/ui/jotai/atoms.js')
+const { agentStarterRun, answerOnItsWay, conversationHolds } = await import('../web/app/imports/ui/jotai/atoms.js')
 await import('../web/app/imports/ui/studioParts.js') // drawings are on: the studio's part is beside the page's (withStudio.mjs)
 const { default: Panel } = await import('../web/app/imports/ui/components/NativeCanvasConversation.jsx')
 
@@ -875,3 +875,61 @@ for (const [where, View, given] of panels) test(`${where}: ready-made designs ar
   await settle(() => !use())
   assert.deepEqual(waits(), [], 'put away, and no longer said to wait')
 })
+
+// A pasted diagram is saved by its importer in one go, which Stop does not reach: what is said is true at every moment, and
+// Try again has the diagram's own text (pasted-diagram.mjs, both panels' putPasted).
+const PASTED = 'graph TD\nA[Late parcel]-->B[Ask the carrier]\nB-->C[Refund]'
+for (const [where, View, given] of panels) {
+  const openTalk = async (t) => {
+    // (an import the test before left under way is not this one's to go on with: useHandOver.js)
+    getDefaultStore().set(answerOnItsWay, null)
+    calls.length = 0; localStorage.clear(); sessionStorage.clear(); forgetWordsHere()
+    let nodes = '[]', answer, refuse
+    answers['slates.importMermaid'] = () => new Promise((resolve, reject) => { answer = () => { nodes = '["drawn"]'; resolve({ ok: true, message: 'Imported a Mermaid flowchart: 3 notes, 2 lines.', warnings: [], revision: 7 }) }; refuse = () => reject(Object.assign(new Error('no'), { error: 'rate_limited', reason: 'Wait a moment.' })) })
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const root = createRoot(host)
+    t.after(async () => { delete answers['slates.importMermaid']; await act(async () => root.unmount()); host.remove() })
+    await act(async () => root.render(React.createElement(MemoryRouter, null, React.createElement(View, { ...given, canEdit: true, readNodes: () => nodes, onKeeping: (p) => { p.catch(() => {}) } }))))
+    await settle(() => document.querySelector('textarea[aria-label="Message Slatebox"]'))
+    return { answer: () => act(async () => answer()), refuse: () => act(async () => refuse()) }
+  }
+  const stop = async () => { await act(async () => document.querySelector('button[aria-label^="Stop"]').click()) }
+
+  test(`${where}: a pasted diagram stopped too late is said to be there, and Try again sends only what was asked about it`, async (t) => {
+    const importer = await openTalk(t)
+    await say('Make this nicer:\n' + PASTED)
+    await settle(() => named('slates.importMermaid').length === 1)
+    await stop()
+    assert.match(words(), /already on its way/)
+    assert.doesNotMatch(words(), /Nothing was added/)
+    assert.equal(button('Try again'), undefined, 'not twice while the first may still land')
+    await importer.answer()
+    await settle(() => /on the slate before you stopped/.test(words()))
+    assert.equal(named('canvasConversation.preview').length, 0, 'the words wait')
+    await act(async () => button('Try again').click())
+    await settle(() => named('canvasConversation.preview').length === 1)
+    assert.equal(named('canvasConversation.preview')[0][2], 'Make this nicer')
+    assert.equal(named('slates.importMermaid').length, 1)
+  })
+
+  test(`${where}: stopped, and the importer took nothing: that is said, and Try again has the whole text`, async (t) => {
+    const importer = await openTalk(t)
+    await say('Make this nicer:\n' + PASTED)
+    await settle(() => named('slates.importMermaid').length === 1)
+    await stop()
+    await importer.refuse()
+    await settle(() => /Nothing was added/.test(words()))
+    await act(async () => button('Try again').click())
+    await settle(() => named('slates.importMermaid').length === 2)
+    assert.equal(named('slates.importMermaid')[1][1].mermaid, PASTED)
+  })
+
+  test(`${where}: a question about a pasted diagram goes to the agent whole, and nothing is drawn first`, async (t) => {
+    await openTalk(t)
+    await say('What does this do?\n' + PASTED)
+    await settle(() => named('canvasConversation.preview').length === 1)
+    assert.equal(named('canvasConversation.preview')[0][2], 'What does this do?\n' + PASTED)
+    assert.equal(named('slates.importMermaid').length, 0)
+  })
+}

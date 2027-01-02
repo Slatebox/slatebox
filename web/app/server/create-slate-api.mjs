@@ -1,4 +1,5 @@
-import { nativeFlowchartFromBrief } from '../imports/api/common/native-diagram-brief.mjs'
+import { slateFromBrief } from '../imports/api/common/brief-slate.mjs'
+import { pastedLayout } from './pasted-layout.mjs'
 import { summarizeSlate } from 'slateboxjs/operations'
 import { withoutPictureCredits } from '../imports/api/common/picture-credit.mjs'
 import { createHash } from 'node:crypto'
@@ -29,7 +30,7 @@ const unavailable = () =>
     'The slate created by this request is no longer available.'
   )
 
-function readCreation(body) {
+async function readCreation(body, layOut) {
   if (!body || typeof body !== 'object' || Array.isArray(body) || typeof body.brief !== 'string' ||
       Object.keys(body).some(key => !['kind', 'brief', 'source'].includes(key))) {
     throw invalid('Supply a brief, an optional kind, and an optional diagram source.')
@@ -39,9 +40,9 @@ function readCreation(body) {
     if ('source' in body && typeof source !== 'string') throw invalid('Supply a named diagram source.')
     let content
     try {
-      // A flowchart in layers (the Mermaid layout), its decisions as diamonds, named by its title row.
-      content = nativeFlowchartFromBrief(brief, source ?? null)
-    } catch (error) { throw invalid(error.message) }
+      // A flowchart in layers (the Mermaid layout), its decisions as diamonds, named by its title row; Mermaid as it is.
+      content = await slateFromBrief(brief, source ?? null, { layOut })
+    } catch (error) { throw error.status === 503 ? new WorkshopOperationError(503, 'unavailable', error.message) : invalid(error.message) }
     // A valid legacy map brief cannot contain a NUL. Keep its prior fingerprint
     // byte-for-byte while separating diagram intents, including source selection.
     return {kind, content, fingerprintInput:'diagram\0' + JSON.stringify([source ?? null, brief.trim()])}
@@ -70,6 +71,8 @@ export function createPrivateSlateOperation({
   appOrigin,
   // (receiptId) → whether the slate made with this receipt was deleted for good: its receipt went with it (deleted-slates/core.mjs)
   madeAndGone = async () => false,
+  // deps.layOutDiagram (server/actions/mount.js): a large diagram's layout
+  layOutDiagram = null,
   now = Date.now,
 }) {
   // placement: where the slate goes, already checked by the action (server/projects/place.mjs):
@@ -79,7 +82,7 @@ export function createPrivateSlateOperation({
       throw invalid(
         'Supply an Idempotency-Key of 1–128 printable characters without spaces.'
       )
-    const {kind, content, fingerprintInput} = readCreation(body)
+    const {kind, content, fingerprintInput} = await readCreation(body, pastedLayout(layOutDiagram, token.userId))
     // A slate made in a project is a different request from the same brief made outside one.
     const intent = createHash('sha256').update(placement?.projectId ? `${fingerprintInput}\0project:${placement.projectId}` : fingerprintInput).digest('hex')
     const receiptKey = { tokenId: token._id, idempotencyKey: key }

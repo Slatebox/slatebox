@@ -74,10 +74,10 @@ test('preserves pasted notes and rejects an incomplete or oversized brief', () =
 test('collaboration and budget examples use the same Create slate URL', async () => {
   const { nativeSlateStarters } = await import('../web/app/imports/api/common/creativeSlates.mjs')
   const open = (brief, source) => nativeSlateStarters.get('diagram').readFragment('#' + new URLSearchParams({brief, source}))
-  const investigation = open('Sign-in is down. Which customers still have access, and what should support tell everyone else?', 'sign-in-outage')
+  const investigation = await open('Sign-in is down. Which customers still have access, and what should support tell everyone else?', 'sign-in-outage')
   assert.equal(investigation.nodes.length, 6)
   assert.equal(investigation.options.briefSource, 'sign-in-outage')
-  const budget = open('Compare two launch experiments', 'pilot-budget')
+  const budget = await open('Compare two launch experiments', 'pilot-budget')
   assert.equal(budget.creative.model.kind, 'workshop')
   assert.equal(budget.creative.revision, 0)
   assert.equal(budget.options.creationBrief, 'Compare two launch experiments')

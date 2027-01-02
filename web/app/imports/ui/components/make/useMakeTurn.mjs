@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useAtom } from 'jotai'
 import { handsOver, makeAtom, typesNext } from '../../jotai/make.mjs'
+import { pasteIn } from '../../../api/common/chat-intents/pasted-import.mjs'
 import { makeOf } from '../../../api/common/make/list.mjs'
 import { designHere } from '../../../api/common/design/flag.mjs'
 import { makeMessage } from '../../../api/common/make/message.mjs'
@@ -24,6 +25,8 @@ export default function useMakeTurn({ ready, askGoal, addEntry, openPicture, sen
     if ((make.files || String(make.text ?? '').trim()) && !globalThis.matchMedia?.('(pointer: coarse)')?.matches) toBox?.()
     const row = makeOf(make.make), words = String(make.text ?? '').trim()
     if (make.all) setAll(true)
+    // a diagram they pasted: drawn by its importer, whatever its notes name
+    else if (pasteIn(words, make.files)) ask(words, make.files ?? null)
     // files, or words nobody read as a kind: sent as they are, as from the message box
     else if (make.files && !(row && words)) ask(words, make.files)
     else if (row?.opens === 'picture') openPicture()

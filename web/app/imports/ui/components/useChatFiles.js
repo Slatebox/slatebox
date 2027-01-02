@@ -26,7 +26,7 @@ export function pastedFiles(event) {
  * shareId: the slate, or null before there is one. before(): done before the first of them goes up (a visitor becomes a guest). refuse(file) → why this person may not attach it, or null: asked before anything
  * goes up. onOpen: the paperclip was pressed or a file came (a countdown stops).
  * → { items: [{ key, name, size, kind, picture, share, state: 'going' | 'ready' | 'failed', attachment }], error, accept, add, remove, retry, onOpen, take, receive }
- * take() → the files of the message being sent, and they leave the box: { files: [{ name, kind }], asks: what a paste among them asks for (pasted.mjs) or '', ready: () => Promise<Attachment[]>, missing: () => [the names
+ * take() → the files of the message being sent, and they leave the box: { files: [{ name, kind }], pasted: the words of the one paste they are, asks: what a paste among them asks for (pasted.mjs) or '', ready: () => Promise<Attachment[]>, missing: () => [the names
  *   of those that did not go up, why one of them can never be taken or ''], back: (to) => void }: with the words again, in the box of `to` (a useChatFiles) where the message was
  *   handed to another page's box (the start page's to the slate's).
  */
@@ -123,7 +123,7 @@ export default function useChatFiles({ shareId = null, refuse = null, onOpen = n
     put(now.current.filter((item) => item.state === 'failed'))
     setError('')
     return {
-      files: sent.map(({ name, kind }) => ({ name, kind })), names: names(sent), asks: sent.map(({ pasted }) => askInPaste(pasted)).find(Boolean) ?? '', done: sent.every((item) => item.state === 'ready'),
+      files: sent.map(({ name, kind }) => ({ name, kind })), names: names(sent), pasted: sent.length === 1 ? sent[0].pasted ?? '' : '', asks: sent.map(({ pasted }) => askInPaste(pasted)).find(Boolean) ?? '', done: sent.every((item) => item.state === 'ready'),
       ready: () => Promise.all(parts.map(({ done }) => done)),
       missing: () => [notUp(parts.map(({ item, failed }) => ({ ...item, state: failed ? 'failed' : 'ready' }))), parts.find(({ never }) => never)?.why ?? ''],
       back: (to = null) => (to?.receive ?? receive)(parts),

@@ -24,6 +24,7 @@ export function useTaken(shareId, free, take) {
 
 /**
  * begin({ text, shown, quiet, files, shownFiles, via, answer }) → what is under way, as the next chat has to say it; answer: the promise
+ *   (paste, batch, had: a pasted diagram at its importer, the files it came in, and what stood on the slate before it)
  * overtaken(one) → whether another chat goes on with it (asked once its answer is there, and once it is on the slate)
  * leaves(id, stop): this chat goes while it follows a design that is made in steps (its answer was the run's id): the next chat goes on
  * with that run, else stop()
@@ -44,7 +45,11 @@ export default function useHandOver(shareId) {
     return gone.current && one.taken
   }
   return {
-    begin: (asked) => { now.current = { ...asked, shareId, who: Meteor.userId(), at: Date.now(), page: window.location.pathname, taken: false }; return now.current },
+    begin: (asked) => {
+      now.current = { ...asked, shareId, who: Meteor.userId(), at: Date.now(), page: window.location.pathname, taken: false }
+      if (gone.current) setOne(now.current) // (it was gone already, between two steps of one request)
+      return now.current
+    },
     done: (one = now.current) => { if (one) one.over = Date.now(); if (now.current === one) now.current = null },
     /** It was done here, and is not after all: the chat that came meanwhile goes on with what came of it (answer, a promise: a preview that waits, a refusal). */
     again: (one, answer) => { if (!one) return; Object.assign(one, { over: null, at: Date.now(), answer }); if (gone.current) setOne(one); else now.current = one },

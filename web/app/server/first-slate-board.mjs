@@ -11,6 +11,8 @@ import { catalogSamples } from 'slateboxjs/workshops/samples'
 import { businessBoardFromBrief } from '../imports/api/common/business-board-brief.mjs'
 import { workshopFromLaneBrief } from '../imports/api/common/native-lane-brief.mjs'
 import { nativeFlowchartFromBrief } from '../imports/api/common/native-diagram-brief.mjs'
+import { drawPastedMermaid, readPastedMermaid } from '../imports/api/common/brief-slate.mjs'
+import { asksAbout, pastedDiagram } from '../imports/api/common/pasted-diagram.mjs'
 import { componentSet } from '../imports/api/common/component-add.mjs'
 import { workshopOrigin } from '../imports/api/common/workshop-look.mjs'
 import { FIRST_SLATE_VERSION } from '../imports/api/common/first-slate.mjs'
@@ -102,17 +104,32 @@ export function firstWorkshop(plan, { today } = {}) {
   return validateWorkshop(plan.title ? { ...board, title: plan.title } : board)
 }
 
+/** The sentence that says where the importer stopped in a Mermaid diagram among these words, or ''. */
+export function whereStopped(text) {
+  const found = pastedDiagram(text)
+  if (found?.kind !== 'mermaid' || asksAbout(found.words)) return ''
+  try { readPastedMermaid(found); return '' } catch (error) { return error.message }
+}
+
+/** The slate a plan makes (firstSlateContent), a diagram they pasted drawn first: layOut is pasted-layout.mjs's. */
+export async function firstSlateDrawn(plan, { today, layOut } = {}) {
+  return firstSlateContent(plan, { today, pasted: plan.board?.kind === 'diagram' ? await drawPastedMermaid(plan.board.pasted, { layOut }) : null })
+}
+
 /**
  * The slate a first-run plan makes: its name, the board or the typed steps, near the corner of the slate,
- * and options.firstRun (the job, the starters Ask Slatebox opens with, who Share invites).
+ * and options.firstRun (the job, the starters Ask Slatebox opens with, who Share invites). pasted: a diagram's, as it was drawn.
  */
-export function firstSlateContent(plan, { today } = {}) {
+export function firstSlateContent(plan, { today, pasted = null } = {}) {
   const firstRun = { key: plan.key, job: plan.job ?? null, with: plan.with ?? null, starters: plan.starters, share: plan.share ?? null, v: FIRST_SLATE_VERSION }
   const brief = plan.creationBrief ? { creationBrief: plan.creationBrief } : {}
   // No board (their words, read as nothing structured): an empty slate named after them. The words are said in Ask Slatebox
   // (options.creationBrief), never drawn on the slate (owner, 2026-12-26).
   if (!plan.board) return { options: { name: plan.title || 'Untitled slate', ...brief, firstRun }, nodes: [], nativeCanvasDrawing: true }
-  const workshop = firstWorkshop(plan, { today })
+  // Mermaid they pasted: as its importer draws it, and what it could not keep is said beside it
+  if (pasted?.warnings.length) brief.creationBrief += `\n${pasted.warnings.join(' ')}`
+  if (pasted?.slate) return { options: { ...pasted.slate.options, ...brief, firstRun }, nodes: pasted.slate.nodes }
+  const workshop = pasted ? validateWorkshop(pasted.workshop) : firstWorkshop(plan, { today })
   if (!workshop) {
     // Typed steps: the drawing as they wrote it, a note per step.
     const drawing = nativeFlowchartFromBrief(plan.board.brief)

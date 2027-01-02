@@ -98,7 +98,7 @@ export function doorData(on) {
 export function newShellEarlyScript(data = null, own = null) {
   return `<script>(function(){var d=document,el=d.getElementById("sb-new");if(!el||el.hidden||!el.querySelector)return;`
     + 'var f=el.querySelector("form[data-new-say]"),n=f&&f.querySelector("input");if(!n||!n.addEventListener)return;'
-    + `var D=${json(data)},W=${json(EARLY_WORDS)},K=${json(SHELL_KEPT)},X=${json(EXAMPLE)},hint="",left=false,sent=null,make=null,group="all",late;`
+    + `var D=${json(data)},W=${json(EARLY_WORDS)},K=${json(SHELL_KEPT)},X=${json(EXAMPLE)},hint,left,sent=null,make=null,group="all",late;`
     + 'try{if(n.getAttribute("data-short")&&matchMedia("(max-width:599.95px)").matches)n.placeholder=n.getAttribute("data-short")}catch(x){}hint=n.placeholder||"";'
     + 'function q(s){return el.querySelector(s)}'
     // (an address may name anything, "constructor" too: only what the page's own list holds)
@@ -107,11 +107,11 @@ export function newShellEarlyScript(data = null, own = null) {
     + 'function taken(){return el.hasAttribute("data-sb-taken")}'
     + 'function show(s,on){var p=q(s);if(p)p.hidden=!on}'
     + 'function mark(k,v){if(v===null)el.removeAttribute(k);else el.setAttribute(k,v)}'
-    + 'function now(id){return !D||D.makes[id][4]===1}'
+    + 'function now(id){return !D||D.makes[id][4]}'
     + 'function tiles(){return [].slice.call(el.querySelectorAll?el.querySelectorAll("[data-new-make],[data-new-job]"):[])}'
     + 'function idOf(a){return a.getAttribute("data-new-make")||a.getAttribute("data-new-job")}'
     // something waits for the app: past WAIT the page says that it takes long
-    + `function waits(){clearTimeout(late);if(sent!==null||(make&&now(make)))late=setTimeout(function(){if(!el.hidden&&!taken()&&!d.getElementById("sb-stopped"))say(W.slow)},${SHELL_SEND_WAIT_MS})}`
+    + `function waits(){clearTimeout(late);if(sent!==null||make&&now(make))late=setTimeout(function(){if(!el.hidden&&!taken()&&!d.getElementById("sb-stopped"))say(W.slow)},${SHELL_SEND_WAIT_MS})}`
     + 'function say(t){put("[data-new-lost] p",t+(sent!==null||make||n.value?" "+W.kept:""));show("[data-new-lost]",true)}'
     + 'function draw(line){mark("data-sb-sent",sent);mark("data-sb-make",make);mark("data-sb-group",group==="all"?null:group);'
     + 'show("[data-new-sent]",sent!==null);put("[data-new-words]",sent||"");put("[data-new-wait]",sent===null?"":taken()?W.going:W.sent);'
@@ -122,7 +122,7 @@ export function newShellEarlyScript(data = null, own = null) {
     // stands picked with the cursor in the box, as in the app, and pressed again it is let go
     + 'function pick(id){if(sent!==null){draw(taken()?W.going:W.first);return}make=make===id&&!now(id)?null:id;draw();if(make&&!now(make))n.focus()}'
     // a filter: its choices, small, from the page's own list
-    + 'function filter(id){if(!D||(id!=="all"&&!has(D.groups,id))||id===group)return;group=id;if(make&&(sent===null))make=null;'
+    + 'function filter(id){if(!D||(id!=="all"&&!has(D.groups,id))||id===group)return;group=id;if(sent===null)make=null;'
     + '[].forEach.call(el.querySelectorAll("[data-new-group]"),function(a){var on=a.getAttribute("data-new-group")===id;a.setAttribute("aria-pressed",String(on));if(on)a.setAttribute("aria-current","page");else a.removeAttribute("aria-current")});'
     + 'var u=q("ul:not([data-new-under])"),v=q("[data-new-under]");if(!u||!v)return;u.hidden=id!=="all";v.hidden=id==="all";show("[data-new-fresh]",id!=="all");show("[data-new-more]",id!=="all");v.textContent="";'
     + 'if(id!=="all"){var ids=D.groups[id];v.className=ids.length===1?"sb-new-lone":"sb-new-small";ids.forEach(function(m){v.appendChild(tile(m,ids.length===1))})}draw()}'
@@ -140,24 +140,26 @@ export function newShellEarlyScript(data = null, own = null) {
     // mid-word in an input method: the app's box waits for the word (shellHandover.mjs)
     + 'n.addEventListener("compositionstart",function(){n.setAttribute("data-composing","")});'
     + 'n.addEventListener("compositionend",function(){n.removeAttribute("data-composing")});'
+    // this box holds one line: what was pasted keeps its own for the app (shellHandover.mjs asPasted)
+    + 'n.onpaste=function(e){mark("data-sb-paste",e.clipboardData.getData("text"))};'
     // Enter: the message stands as sent, and the box is free for the next one
-    + 'f.addEventListener("submit",function(e){if(el.hidden)return;e.preventDefault();var t=n.value.replace(/^\\s+|\\s+$/g,"");if(!t)return;'
+    + 'f.addEventListener("submit",function(e){if(el.hidden)return;e.preventDefault();var t=n.value.trim();if(!t)return;'
     + 'if(sent!==null){put("[data-new-wait]",(taken()?W.going:W.sent)+" "+W.next);return}'
     + 'sent=t;n.value="";if(make&&now(make))make=null;draw()});'
     + 'function edit(){if(taken())return;n.value=sent+(n.value?" "+n.value:"");sent=null;draw();n.focus();try{n.setSelectionRange(n.value.length,n.value.length)}catch(x){}}'
     + 'var E=q("[data-new-edit]"),A=q("[data-new-again]"),C=q("[data-new-clip]");if(C)C.addEventListener("click",function(){draw(W.clip)});if(E)E.addEventListener("click",edit);'
     // Try again, and a page of another release: everything comes back
     + 'function keep(){if(el.hidden||n.isConnected===false)return;left=true;try{if(n.value)sessionStorage.setItem("sb.startWords",n.value);'
-    + 'if(sent!==null||make||group!=="all")sessionStorage.setItem(K,JSON.stringify({sent:sent,make:make,group:group,ask:el.getAttribute("data-sb-ask"),at:+new Date()}))}catch(x){}}'
+    + 'if(sent!==null||make||group!=="all")sessionStorage.setItem(K,JSON.stringify({sent:sent,make:make,group:group,ask:el.getAttribute("data-sb-ask"),at:+new Date}))}catch(x){}}'
     + 'function again(){if(navigator.onLine===false){say(W.offline);return}keep();location.reload()}'
     + 'if(A)A.addEventListener("click",again);addEventListener("sb:reload",keep);'
     // the app's files did not come (client/main.html): said here, over nothing, and by itself once there is a connection again
-    + 'var gone=false;window.sbNew={keep:keep,taken:function(){el.setAttribute("data-sb-taken","");clearTimeout(late);show("[data-new-lost]",false);draw()},lost:function(){if(el.hidden)return false;gone=true;say(navigator.onLine===false?W.offline:W.lost);return true}};'
+    + 'var gone;window.sbNew={keep:keep,taken:function(){mark("data-sb-taken","");clearTimeout(late);show("[data-new-lost]",false);draw()},lost:function(){if(el.hidden)return false;gone=true;say(navigator.onLine===false?W.offline:W.lost);return true}};'
     + 'addEventListener("offline",function(){if(!el.hidden&&!gone)say(W.offline)});'
     + 'addEventListener("online",function(){if(el.hidden)return;show("[data-new-lost]",false);if(gone)again()});'
     + 'try{var k=JSON.parse(sessionStorage.getItem(K)||"null"),t=sessionStorage.getItem("sb.startWords");sessionStorage.removeItem(K);'
     + 'if(t&&!n.value){n.value=t;n.focus()}'
-    + 'if(k&&1800000>(+new Date())-k.at){filter(k.group);if(typeof k.sent==="string"&&k.sent)sent=k.sent;if(k.make&&(D?has(D.makes,k.make):tiles().some(function(a){return idOf(a)===k.make})))make=k.make;if(k.ask)el.setAttribute("data-sb-ask",k.ask)}'
+    + 'if(k&&18e5>new Date-k.at){filter(k.group);if(typeof k.sent==="string"&&k.sent)sent=k.sent;if(k.make&&(D?has(D.makes,k.make):tiles().some(function(a){return idOf(a)===k.make})))make=k.make;if(k.ask)mark("data-sb-ask",k.ask)}'
     // a link to a filter or a choice, or a page of ours a visitor came from (list.mjs groupLink, makeLink)
     + 'else if(D){var s=new URLSearchParams(location.search),r=(s.get("ref")||"").toLowerCase(),g=(s.get("group")||"").toLowerCase(),m=(s.get("make")||"").toLowerCase();if(has(D.old,g))g=D.old[g];'
     + 'if(!has(D.groups,g)&&g!=="all"){g="all";D.refs.forEach(function(x){if(r.indexOf(x[0])===0)g=x[1]})}filter(g);if(has(D.makes,m)&&!now(m))make=m}'
@@ -171,6 +173,6 @@ export function newShellEarlyScript(data = null, own = null) {
     // left or reloaded before the app had it: the words are in the box when they come back, and wait there
     + 'addEventListener("pagehide",function(){if(el.hidden||taken()||sent===null||left)return;try{sessionStorage.setItem("sb.startWords",all())}catch(x){}});'
     + 'addEventListener("pageshow",function(e){if(e.persisted)try{sessionStorage.removeItem("sb.startWords")}catch(x){}});'
-    + 'draw();el.setAttribute("data-sb-hold","")'
+    + 'draw();mark("data-sb-hold","")'
     + '})()</script>'
 }

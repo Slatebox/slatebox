@@ -1,4 +1,5 @@
-import { nativeFlowchartFromBrief, readCreationBrief } from './native-diagram-brief.mjs'
+import { readCreationBrief } from './native-diagram-brief.mjs'
+import { slateFromBrief } from './brief-slate.mjs'
 import { createBudgetWorkshop, listeningRoom, normalizeListeningRoom, studioBoard } from 'slateboxjs/workshops/model'
 
 import { incidentTimeline, maxIncidentFragmentLength, readIncidentFragment } from './incident-timeline.mjs'
@@ -28,7 +29,7 @@ const listening = {
 }
 
 export const nativeSlateStarters = new Map([
-  ['diagram', {source:{options:{name:'Diagram'}}, maxLength:16000, readFragment(hash) {
+  ['diagram', {source:{options:{name:'Diagram'}}, maxLength:16000, async readFragment(hash, {layOut} = {}) {
     const {brief,source,play} = readCreationBrief(hash)
     if (play) throw new Error('Open this brief as an interactive slate.')
     if (source === 'pilot-budget') {
@@ -38,7 +39,7 @@ export const nativeSlateStarters = new Map([
         nodes: [], creative: { model, revision: 0 },
       }
     }
-    const drawn = nativeFlowchartFromBrief(brief, source)
+    const drawn = await slateFromBrief(brief, source, {layOut})
     // one question or request, no steps to draw: an empty slate. Ask Slatebox has the words (options.creationBrief).
     return source === null && drawn.nodes.length === 1 ? { ...drawn, nodes: [] } : drawn
   }}],

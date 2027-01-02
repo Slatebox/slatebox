@@ -67,6 +67,7 @@ import { lazy } from '../common/guarded'
 import { designHere } from '../../api/common/design/flag.mjs'
 import { PHONE_TAP, PHONE_TAP_MIN } from '../common/muiThemes'
 import { makeAtom } from '../jotai/make.mjs'
+import { asksAbout, pastedDiagram } from '../../api/common/pasted-diagram.mjs'
 import TooLong from '../components/TooLong'
 import { tooLongLine } from '../../api/common/words-limit.mjs'
 
@@ -265,6 +266,11 @@ export default function FirstSlate() {
       setAIContext(null)
       // the next message, begun meanwhile, is written on in Ask Slatebox there (shellHandover.mjs handNext)
       const goesOn = words => keepAskDraft(shareId, words)
+      // a diagram they pasted stands: the words beside it go to the agent now, about that drawing
+      const beside = answer.via === 'text' ? pastedDiagram(answer.text)?.words : ''
+      // (a kanban chart opens a board's own chat: there they stand in the box)
+      if (beside && /^\s*(?:kanban|quadrantChart)\b/m.test(answer.text)) goesOn(beside)
+      else if (beside) setMake({ make: null, text: beside, via: 'page', at: Date.now() })
       goesOn(nextWords()?.input.value || next.current)
       // made here: on a phone it opens editing (phoneView.mjs)
       openMadeSlateEditing(shareId)
@@ -273,6 +279,8 @@ export default function FirstSlate() {
     } catch (err) {
       // turned off since this page was opened: their words build a board, as on a server without the talk
       if (err?.error === 'turned-off' && answer.via === 'talk' && answer.text) { create({ ...answer, via: 'text' }); return }
+      // the importer could not read what they pasted: the talk says where it stopped, and the agent tries
+      if (err?.error === 'diagram-unread' && oneDoor && answer.via === 'text') { create({ ...answer, via: 'talk' }); return }
       setBuilding(null)
       // (this page says what went wrong and tries again: the served one goes, and what was begun after the message is kept)
       if (waits) { next.current = nextWords()?.input.value || next.current; const served = shellBox(); if (served) takeOver(served, null, readShell(served)) }
@@ -352,19 +360,28 @@ export default function FirstSlate() {
     keepStart({ via: 'empty' })
     navigate(to, { replace: true })
   }
+  // what is done in Ask Slatebox, beside a new slate
+  // (asks: sent before the page was here, so what is missing is asked for there, as for words from the card)
+  const hand = ({ asks = false, ...pick }) => { setMake({ ...pick, asks, via: asks ? 'card' : 'page', at: Date.now() }); keepStart({ via: 'empty' }, pick.make); navigate('/new?empty=1', { replace: true }); leaveShell({ lost: words => keepAskDraft(/^\/canvas\/([^/?#]+)/.exec(window.location.pathname)?.[1], words) }) }
   // Their own words: anything structured (a launch, pipeline or budget brief, columns, steps, a list) builds at once;
   // anything else opens an empty slate and a conversation with the agent beside it, their words its first message.
+  // A drawing's text from another tool (draw.io, Excalidraw) goes to its importer there.
+  const sayWords = (words, make = undefined) => {
+    const pasted = pastedDiagram(words)
+    if (pasted?.kind === 'file' && !asksAbout(pasted.words)) hand({ make: null, text: words })
+    else create({ text: words, make, via: oneDoor && textRoute(words) === 'talk' ? 'talk' : 'text' })
+  }
   const submitText = event => {
     event?.preventDefault()
     const words = text.trim()
     if (!words || long) return
-    create({ text: words, via: oneDoor && textRoute(words) === 'talk' ? 'talk' : 'text' })
+    sayWords(words)
   }
 
   // the page of jobs takes the served one over here; "What should we make?" does it itself, once it stands (DoorPage.jsx)
   const doors = designHere() && !linked && !talk
   useShell({ on: !fromLink && !doors, own: doors ? null : own, box, said, text, setText,
-    send: words => (tooLongLine(words) ? null : () => create({ text: words, via: oneDoor && textRoute(words) === 'talk' ? 'talk' : 'text' })),
+    send: words => (tooLongLine(words) ? null : () => sayWords(words)),
     then: read => { samePlace(read); const job = jobOf(read.make); return job ? () => pick(job) : null } })
   useEffect(() => { if (!doors) startPage.stands() }, [doors])
   // (a page of choices that does not come: its own line and Try again are under the served page, which then steps aside)
@@ -492,11 +509,10 @@ export default function FirstSlate() {
   if (designHere()) {
     const live = { onOpen: () => startEmpty('/new?empty=1'), sx: { card: rowCardSx, icon: iconBox, title: cardTitle, line: cardLine } }
     const act = {
-      say: (words, make) => create({ text: words, make, via: oneDoor && textRoute(words) === 'talk' ? 'talk' : 'text' }),
+      say: (words, make) => sayWords(words, make),
       both: oneDoor ? (words, make) => create({ text: words, make, via: 'talk' }) : null,
       board: row => create({ ...tileAnswer(row.id), via: 'card', make: row.id }),
-      // (asks: sent before the page was here, so what is missing is asked for there, as for words from the card)
-      hand: ({ asks = false, ...pick }) => { setMake({ ...pick, asks, via: asks ? 'card' : 'page', at: Date.now() }); keepStart({ via: 'empty' }, pick.make); navigate('/new?empty=1', { replace: true }); leaveShell({ lost: words => keepAskDraft(/^\/canvas\/([^/?#]+)/.exec(window.location.pathname)?.[1], words) }) },
+      hand,
       // (what is typed next goes in the slate's own message box; on a phone that would only bring the keyboard up over it)
       empty: () => { if (!phone) setMake({ make: null, text: '', box: true, via: 'page', at: Date.now() }); startEmpty('/new?empty=1') },
       design: ({ name, make, text: words, picture }) => create({ starter: name, make, text: words.trim() || null, via: 'card', picture }),

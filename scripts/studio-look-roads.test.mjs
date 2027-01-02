@@ -37,7 +37,7 @@ test('a slate a person opens with a board of their own, or with the budget, has 
   const stored = async (kind, query, n) => { const shareId = await meteor.call('creativeSlates.create', as, kind, query, String(n).repeat(17)); return db.slates.findOne({ shareId }) }
   assert.equal(plain().look, undefined)
   assert.equal(boardOf(await stored('workshop', 'draft:' + JSON.stringify(plain()), 1)).look, 'studio')
-  const budget = nativeSlateStarters.get('diagram').readFragment('#brief=Plan+a+pilot+budget&source=pilot-budget')
+  const budget = await nativeSlateStarters.get('diagram').readFragment('#brief=Plan+a+pilot+budget&source=pilot-budget')
   assert.match(boardOf(budget).title, /\$600 launch budget/)
   assert.equal(boardOf(budget).look, 'studio')
 })

@@ -31,9 +31,21 @@ export function backInBox(read, kept) {
   return { ...read, start: read.value.length, end: read.value.length, direction: 'none', focused: true }
 }
 
+/** Words with the lines they were pasted with: the served box holds one line, so a list or a diagram lost its own there. */
+export function asPasted(value, pasted) {
+  const bare = String(pasted ?? '').replace(/\s+/g, '')
+  if (!value || !/\S\s+\S/.test(String(pasted ?? ''))) return value
+  const from = value.replace(/\s+/g, '').indexOf(bare)
+  if (from < 0) return value
+  // (where that letter, blanks not counted, stands in the box: a paste may be megabytes, so it is counted and never one pattern)
+  const place = (nth) => { let at = 0; for (let left = nth; at < value.length; at += 1) if (!/\s/.test(value[at])) { if (!left) break; left -= 1 } return at }
+  const before = value.slice(0, place(from)), after = value.slice(place(from + bare.length - 1) + 1)
+  return `${before}${before.trim() ? '\n' : ''}${String(pasted).replace(/\r\n?/g, '\n').trim()}${after.trim() ? '\n' : ''}${after.trim()}`
+}
+
 /** What the served box holds, where its cursor is, and whether the person is in it, mid-word in an input method, or sent it. */
 export function readShell({ shell, input }, doc = globalThis.document) {
-  const value = String(input.value || '')
+  const pasted = shell.getAttribute?.('data-sb-paste'), value = asPasted(String(input.value || ''), pasted)
   const at = (n) => Math.min(Math.max(Number.isInteger(n) ? n : value.length, 0), value.length)
   return {
     value,
@@ -42,7 +54,7 @@ export function readShell({ shell, input }, doc = globalThis.document) {
     direction: input.selectionDirection || 'none',
     focused: doc?.activeElement === input,
     composing: input.hasAttribute('data-composing'),
-    sent: shell.getAttribute?.('data-sb-sent') || null,
+    sent: asPasted(shell.getAttribute?.('data-sb-sent'), pasted) || null,
     make: shell.getAttribute?.('data-sb-make') || null,
     group: shell.getAttribute?.('data-sb-group') || null,
     ask: shell.getAttribute?.('data-sb-ask') || null,
@@ -71,7 +83,7 @@ export function ownWords({ search = '', doc = globalThis.document, opened = () =
   return { words, take: () => { const is = shell.hasAttribute('data-sb-own'); for (const name of ['data-sb-own', 'data-sb-own-words']) shell.removeAttribute(name); return is } }
 }
 
-const EARLY = ['data-sb-sent', 'data-sb-make', 'data-sb-group', 'data-sb-hold', 'data-sb-ask', 'data-sb-taken']
+const EARLY = ['data-sb-sent', 'data-sb-make', 'data-sb-group', 'data-sb-hold', 'data-sb-ask', 'data-sb-taken', 'data-sb-paste']
 const gone = (shell) => { for (const name of EARLY) shell.removeAttribute(name); shell.hidden = true }
 
 /** The app's box takes the served one's place: the cursor where it was (only for someone who was in it), the served box hidden. */

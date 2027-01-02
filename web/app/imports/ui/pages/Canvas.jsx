@@ -174,6 +174,7 @@ import { arrivalLineShows, arrivedByDrill, browserStorage, markWelcomeSeen, shar
 import useConversationPreview from '../components/useConversationPreview'
 import { rememberView, stayAtPreview } from '../../api/client/kept-view.mjs'
 import takeKeptDrawing from '../common/keptDrawing.mjs'
+import { showImported } from '../common/showImported.mjs'
 import { cardsPredateLook } from '../../api/common/workshop-look.mjs'
 // A board's conversation (its lane, rule and map sentences) loads only on a slate that holds a board.
 // A slate opened from the person's own words on /new: Ask Slatebox is a conversation with the agent first (start/StartTalkPanel).
@@ -791,19 +792,9 @@ export default function Canvas() {
   const setSignOffCount = useSetAtom(signOffCount)
   const manageNow = useAtomValue(canManageSlate)
   const [importOpen, setImportOpen] = useAtom(importDiagramDialog)
-  // An import lands beside what the slate holds; once its notes are drawn (the operation runs
-  // replay them here), the view widens to show them.
-  const revealImported = (ids) => {
-    const started = Date.now()
-    const check = () => {
-      const engine = slate.current?.v2 ?? slate.current
-      if (!engine) return
-      const drawn = ids.every((nid) => engine.nodes?.allNodes?.some((n) => n.options?.id === nid))
-      if (drawn) engine.fitToContent?.()
-      else if (Date.now() - started < 8000) setTimeout(check, 150)
-    }
-    check()
-  }
+  const revealImported = (ids) => showImported(() => slate.current?.v2 ?? slate.current, ids)
+  // (a diagram pasted into the chat: pasted-import.mjs)
+  const revealPasted = (asked) => asked.then(kept => { if (kept?.imported?.length) revealImported(kept.imported) }, () => {})
   const [currentAIContext, setAIContext] = useAtom(createSlateWithAIContent)
   const [localAIContext, setLocalAIContext] = React.useState(null)
   const effectiveAIContext = localAIContext?.aid
@@ -3326,7 +3317,7 @@ export default function Canvas() {
           ? <React.Suspense fallback={<ConversationRoom />}><WorkshopConversation key={id} shareId={id} board={current} boards={boards} onChangeBoard={changeBoard} onDeleteBoard={canChangeBoards ? boardAway.remove : null} library={libraryRequest}
               isOwner={Boolean(viewer.userId && viewer.userId === (nativeBoard?.userId ?? slate.current?.userId))}
               firstRun={nativeBoard?.options?.firstRun ?? null} creationBrief={nativeBoard?.options?.firstRun ? nativeBoard.options.creationBrief ?? null : null} planned={nativeBoard?.options?.startTalk?.drawBrief ?? null}
-              onKeeping={asked => expectOwnRuns(slate.current, asked, kept => kept?.revisions)}
+              onKeeping={asked => { expectOwnRuns(slate.current, asked, kept => kept?.revisions); revealPasted(asked) }}
               onKept={kept => {
                 // an agent change kept by this person: no Make your own slate on this board (own-slate-step.mjs)
                 // (one that landed by itself is nothing they did: useLanded.jsx)
@@ -3354,6 +3345,7 @@ export default function Canvas() {
                 const over=()=>setTimeout(()=>setKeepingOwn(n=>n-1),400)
                 there.then(over,over)
                 expectOwnRuns(slate.current, asked, kept=>kept?.revisions)
+                revealPasted(asked)
               }}
               onCanvasKey={kind=>canvasStep(slate.current, kind, showTools)}
               onKeep={kept=>{
