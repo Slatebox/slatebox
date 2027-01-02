@@ -119,3 +119,29 @@ test('collaborators.init: the team reads its own names for people who gave none;
     assert.doesNotMatch(JSON.stringify(details), /quiet|person@/)
   }
 })
+
+// Everyday walk, 2026-12-24: the owner saw the editor they had invited as "Rose Crane (guest)".
+test('collaborators.init: whoever shares the project, or reads the comments in the team, sees those people by the name they know', async () => {
+  await db.users.insertMany([
+    { _id: 'invited', emails: [{ address: 'pia.long.name@example.com' }] },
+    { _id: 'wrote', emails: [{ address: 'gus.writer.long@example.com' }] },
+    { _id: 'visitor', emails: [{ address: 'eva.visitor@example.com' }] },
+    { _id: 'pupil', orgId: 'team1', classroom: { student: true }, profile: { firstName: 'Pia' } },
+  ])
+  await db.projects.insertOne({ _id: 'drive1', rootId: 'drive1', parentId: null, ownerId: 'owner' })
+  await db.projectAccess.insertMany([
+    { _id: 'g1', projectId: 'drive1', kind: 'user', userId: 'invited', role: 'editor' },
+    { _id: 'g2', projectId: 'drive1', kind: 'user', userId: 'pupil', role: 'viewer' },
+  ])
+  await db.slates.insertOne({ _id: 'shared1', shareId: 'share-shared', userId: 'owner', projectId: 'drive1', options: { id: 'room-shared', name: 'Shared', isUnlisted: true } })
+  await db.slateAccess.insertOne({ _id: 'shared1', slateId: 'shared1', type: 'unlisted', owningUserId: 'owner', accessKey: 'key-shared', slateAccessPermissionId: 'EDIT' })
+  await db.comments.insertOne({ _id: 'c1', slateId: 'shared1', createdByUserId: 'wrote', text: 'Hi', timestamp: new Date() })
+  const on = (userId) => init(userId ? { userId } : {}, { id: 'v', shareId: 'share-shared' })
+  const [invited, wrote, visitor] = [await on('invited'), await on('wrote'), await on('visitor')]
+  for (const one of [invited, wrote, visitor]) assert.equal(one.userName, 'Guest', 'an account is never given a made-up name')
+  const owner = await on('owner')
+  assert.deepEqual(owner.teamNames, { [invited.personKey]: 'pia.long.name', [wrote.personKey]: 'gus.writer...' })
+  assert.doesNotMatch(JSON.stringify(owner), /eva|example\.com/)
+  // nobody else learns of them: not the invited editor, a student, the link's visitor or a guest
+  for (const one of [invited, wrote, visitor, await on('pupil'), await on(null)]) assert.equal(one.teamNames, undefined)
+})

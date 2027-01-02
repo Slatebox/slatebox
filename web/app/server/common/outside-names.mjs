@@ -26,7 +26,7 @@ export function outsideName(account, slate) {
 
 /**
  * The name a person's own page tells everyone on the slate (collaborator-details.mjs): it reaches every screen there, so
- * it is the one for outside. '' for someone with no name who is not of the team: they are named as a guest is.
+ * it is the one for outside. '' for someone with no name who is not of the team: they are "Guest".
  */
 export const pointerName = (account, slate) => {
   const name = outsideName(account, slate)
@@ -239,8 +239,9 @@ export async function publishShownComments(sub, { name, cursor, shown = null, fo
 
 /**
  * For someone in the team: who on a slate is only "Teammate" to the others, by the key their page tells
- * (person-key.mjs) → the name the team sees. people: the team's accounts without a name.
+ * (person-key.mjs) → the name the team sees. people: the team's accounts without a name, and those this person knows by
+ * another list (known-names.mjs; knownAs: as that list calls them).
  */
 export const teamNamesByKey = (people, keyOf) =>
   Object.fromEntries(people.filter((user) => user.isAnonymous !== true && !shownName(user))
-    .map((user) => [keyOf(user._id), user.emails?.[0]?.address?.split('@')[0]]).filter(([, name]) => name))
+    .map((user) => [keyOf(user._id), user.knownAs || user.emails?.[0]?.address?.split('@')[0]]).filter(([, name]) => name))

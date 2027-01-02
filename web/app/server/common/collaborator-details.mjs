@@ -61,7 +61,8 @@ export default function collaboratorDetails({ user, userId, id, shareId, setting
   const accountName = isAnonymous ? '' : pointerName(person, slate)
   return {
     isAnonymous,
-    userName: accountName || guestNameFor(personKey),
+    // (someone with an account is never given a made-up guest's name: "Guest" where nobody may be told theirs)
+    userName: accountName || (isAnonymous ? guestNameFor(personKey) : 'Guest'),
     personKey,
     // the team's own names for people who are only "Teammate" to the others
     ...(teammates.length > 0 && { teamNames: teamNamesByKey(teammates, keyOf) }),

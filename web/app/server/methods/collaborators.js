@@ -13,7 +13,9 @@ import { RELAY_TOKEN_SHORT_SECONDS } from '../common/relay-token.mjs'
 import { personKeyFor } from '../common/person-key.mjs'
 import { seesTeamList } from '../common/slate-people.mjs'
 import { withMembers } from '../teams/memberships.mjs'
-import { Slates } from '../../imports/api/common/models'
+import { Comments, ProjectAccess, Slates } from '../../imports/api/common/models'
+import { createKnownNames } from '../common/known-names.mjs'
+import { projectAccess } from '../projects/access-meteor'
 import { guestIdOf } from '../common/guest-id.mjs'
 import { growthArrive } from '../growth/meteor'
 import { slateLive } from '../teams/from-slate-meteor'
@@ -69,17 +71,31 @@ const namelessIn = (orgId) => Meteor.users.find(
   { fields: { isAnonymous: 1, emails: 1 }, limit: 500 }
 ).fetchAsync()
 
+// ... and people outside it whom this person already reads by that name: in Share project, on their comments (known-names.mjs)
+const knownNames = createKnownNames({
+  projectRole: (user, projectId) => projectAccess.roleFor(user, projectId),
+  async projectPeople(projectId) {
+    const drive = await projectAccess.driveOf(projectId)
+    if (!drive) return []
+    const rows = await ProjectAccess.find({ projectId: drive._id, kind: 'user', role: { $ne: 'none' } }, { fields: { userId: 1 } }).fetchAsync()
+    return [drive.ownerId, ...rows.map((row) => row.userId)]
+  },
+  commenters: async (slateId) => (await Comments.find({ slateId }, { fields: { createdByUserId: 1 }, sort: { timestamp: -1 }, limit: 500 }).fetchAsync()).map((row) => row.createdByUserId),
+  nameless: (ids) => Meteor.users.find({ _id: { $in: ids }, isAnonymous: { $ne: true }, 'profile.firstName': NO_NAME, 'profile.lastName': NO_NAME }, { fields: { isAnonymous: 1, emails: 1 } }).fetchAsync(),
+})
+
 const method = {}
 // A token is a credential: neither method logs its answer.
 method[CONSTANTS.methods.collaborators.init] = async function init({ id, guestSecret, shareId, routeKey, readOnly, projectKey, learn } = {}) {
   const ask = askOf(this?.connection, { id, guestSecret, shareId, routeKey, readOnly, projectKey, learn })
   const user = await Meteor.userAsync()
   const access = await accessFor(user, ask)
-  const slate = access?.slateId ? await Slates.findOneAsync({ _id: access.slateId }, { fields: { userId: 1, orgId: 1 } }) : null
+  const slate = access?.slateId ? await Slates.findOneAsync({ _id: access.slateId }, { fields: { userId: 1, orgId: 1, projectId: 1 } }) : null
+  const teammates = readOnly === true ? [] : [...await knownNames(user, slate), ...(seesTeamList(user, slate?.orgId) ? await namelessIn(slate.orgId) : [])]
   const details = collaboratorDetails({
     user,
     slate,
-    teammates: seesTeamList(user, slate?.orgId) && readOnly !== true ? await namelessIn(slate.orgId) : [],
+    teammates,
     userId: Meteor.userId(),
     id: ask.visitor,
     shareId,
