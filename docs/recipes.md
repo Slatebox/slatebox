@@ -184,7 +184,9 @@ once, for 10 minutes.
 
 Turning sync on, changing it, turning it off and each yes are in the activity log
 (`recipe.repo_sync_changed`, `recipe.repo_sync_confirmed`). Each sync is a run of the recipe's
-keeper, listed in its Runs with the files written, held and waiting.
+keeper, listed in its Runs with the files written, held and waiting. A team's log names the
+repository only for a recipe in a project shared with the whole team. For a member's own recipe it
+says "a repository of theirs" and the kind of recipe, never which repository.
 
 Connecting a cloud, with a key, a role or a sign-in, and disconnecting one are there too
 (`recipe.cloud_connected`, `recipe.cloud_disconnected`): who, and the cloud's name, nothing else.

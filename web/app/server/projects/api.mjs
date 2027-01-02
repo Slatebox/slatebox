@@ -19,6 +19,7 @@
 //   createSlate(userId, projectId, { name, source }) -> { slateId, shareId, revision }
 //   moveSlate(userId, shareId, projectId) -> void
 //   removeSlate(userId, shareId) -> boolean             a slate the account owns, to the trash (Delete)
+//   openToTeam(projectId) -> boolean                      the whole team was let in (a grant to its team, folders as the drive)
 //   isRecipesPaused(projectId) -> boolean                 the drive's switch (folders read the drive)
 //   setRecipesPaused(userId, projectId, paused) -> void   manager or above
 //   onDeleted(fn(projectId)) -> void                      a drive was deleted
@@ -132,6 +133,11 @@ export function createProjectsApi(core, { hooks = null } = {}) {
       } catch {
         return false
       }
+    },
+    async openToTeam(projectId) {
+      const c = live()
+      const drive = typeof projectId === 'string' ? await c.access.driveOf(projectId) : null
+      return Boolean(drive?.orgId && await c.stores.projectAccess.findOne({ projectId: drive._id, kind: 'team', orgId: drive.orgId }, { projection: { _id: 1 } }))
     },
     async isRecipesPaused(projectId) {
       const drive = await live().access.driveOf(projectId)

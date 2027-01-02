@@ -19,6 +19,7 @@ import { installActions } from './install-actions.mjs'
 import { setRecipeHooks } from '/server/recipes-hooks.mjs'
 import { createPublicView } from './public-view.mjs'
 import { createKeptSlates } from './kept-slates.mjs'
+import { createRecipeLog } from './team-log.mjs'
 import slackDecisionLog from '../../recipes/slack-decision-log/index.mjs'
 import slackTimeline from '../../recipes/slack-timeline/index.mjs'
 import slackConcepts from '../../recipes/slack-concepts/index.mjs'
@@ -180,7 +181,11 @@ export function registerRecipes(api, context) {
     const { startRecipes } = await import('./meteor.js')
     started = startRecipes({
       via: context.via, isUnlocked: context.isUnlocked || (() => true), projects: context.projects, recipeFor: builtins.recipeFor, catalog: builtins.catalog, vendorFactories: builtins.vendorFactories,
-      audit: (entry) => api.audit(auditEntry(entry), { coalesce: Boolean(entry.coalesce) }).catch?.(() => {}),
+      // a member's own recipe never names its repository in the team's log (team-log.mjs)
+      audit: createRecipeLog({
+        entryOf: auditEntry, openToTeam: (projectId) => context.projects.openToTeam(projectId), labelOf: (instance) => builtins.recipeFor(instance)?.manifest?.label || null,
+        write: async (entry, options) => api.audit(entry, options).catch?.(() => {}),
+      }),
     })
     // The app tells recipes when a person loses access (removed from a team, unshared, account deleted).
     // and of every slate save (a recipe's sync map: slate_saved runs, slate-saves.mjs)
