@@ -24861,7 +24861,7 @@
       "post": {
         "operationId": "createInfographic",
         "summary": "Make an infographic",
-        "description": "Make an infographic as real notes: from a plan (planId from infographics.plan and the variant picked: v1, v2 or v3), from content you planned (content), or in one step from a brief, text, urls or a slate's notes (one agent request; the first look unless variant names another). styleId, layout and frame change the look. On shareId it is placed beside what the slate holds as your edit (an agent's edit is a suggestion people keep or discard; mode propose makes a person's one too); without shareId it is a new private slate. Every number comes from the fact sheet; numbers no source holds are refused (409 needs_approval) until the person says yes: pass their ids as approve. mode preview places nothing.",
+        "description": "Make an infographic as real notes: from a plan (planId from infographics.plan and the variant picked: v1, v2 or v3), from content you planned (content), or in one step from a brief, text, urls or a slate's notes (one agent request; the first look unless variant names another). styleId, layout and frame change the look. On shareId it is placed beside what the slate holds as your edit (an agent's edit is a suggestion people keep or discard; mode propose makes a person's one too); without shareId it is a new private slate. Every number comes from the fact sheet; a number no source holds is drawn with the mark \"No source yet\" until the person says yes: pass their ids as approve, and the marks come off. mode preview places nothing.",
         "x-required-scope": "slates:write",
         "x-slatebox": {
           "action": "infographics.create",
@@ -25576,7 +25576,7 @@
       "post": {
         "operationId": "planInfographic",
         "summary": "Plan an infographic",
-        "description": "Plan an infographic from what the person said (brief), text, up to 3 public https pages (urls) or a slate's notes (shareId with noteIds, or fromSlate). The agent writes a fact sheet, every number with the source that says it (a number no source holds is flagged unsourced and is used only once the person approves it), and the content (title, key message, sections: stat, bar, ring, segmented, process, timeline, comparison, funnel); code lays out three looks and checks them. Draws nothing. Returns planId (30 minutes), the fact sheet, unsourced fact ids and the variants; land one with infographics.create({ planId, variant }). Counts as one agent request.",
+        "description": "Plan an infographic from what the person said (brief), text, up to 3 public https pages (urls) or a slate's notes (shareId with noteIds, or fromSlate). The agent writes a fact sheet, every number with the source that says it (a number no source holds is flagged unsourced and is drawn with the mark \"No source yet\" until the person approves it), and the content (title, key message, sections: stat, bar, ring, segmented, process, timeline, comparison, funnel); code lays out three looks and checks them. Draws nothing. Returns planId (30 minutes), the fact sheet, unsourced fact ids and the variants; land one with infographics.create({ planId, variant }). Counts as one agent request.",
         "x-required-scope": "slates:write",
         "x-slatebox": {
           "action": "infographics.plan",
@@ -67346,7 +67346,7 @@
       "patch": {
         "operationId": "updateInfographic",
         "summary": "Re-lay out an infographic slate from its facts",
-        "description": "An infographic is a slate: after it is made, edit it with the normal slate tools (get_slate, edit_slate). Use this only to re-lay out the whole page from its facts, changed as data: replace, add, remove or reorder sections (each { id, kind, heading?, data }, numbers as { fact } references), change the title or key message, pick another styleId, layout or frame, or say it in words (instructions; one agent request). The page is laid out again and ALWAYS comes back as a suggestion people keep or discard (never applied on its own). newFacts adds numbers the person gave. Numbers no source holds need the person's yes (approve). On a slate with several infographics it changes the one made last; change the others with edit_slate.",
+        "description": "An infographic is a slate: after it is made, edit it with the normal slate tools (get_slate, edit_slate). Use this only to re-lay out the whole page from its facts, changed as data: replace, add, remove or reorder sections (each { id, kind, heading?, data }, numbers as { fact } references), change the title or key message, pick another styleId, layout or frame, or say it in words (instructions; one agent request). The page is laid out again and ALWAYS comes back as a suggestion people keep or discard (never applied on its own). newFacts adds numbers the person gave. Numbers no source holds are drawn with a mark, which the person's yes (approve) takes off. On a slate with several infographics it changes the one made last; change the others with edit_slate.",
         "x-required-scope": "slates:write",
         "x-slatebox": {
           "action": "infographics.update",
