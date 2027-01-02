@@ -35,6 +35,8 @@ const NO_SAVE = () => {}
  */
 // below MUI's sm breakpoint (a phone): the player's Back and Next fill the stage's foot
 export const PHONE_NOTE = '@media (max-width:599.98px)'
+// What Back, the stop's number and the longest word on Next take at the foot's right, in px.
+const FOOT_ROOM = 580
 
 /** What a stop keeps of a low stage, however tall the keyboard's row over it (as CourseSlatePlayer.jsx). */
 const KEEPS_FOR_STOP = 200
@@ -296,9 +298,12 @@ export default function CoursePreviewPlayer({ preview, onTry, onLeave }) {
       {/* below sm the stage is short and Back and Next fill its foot: the note lay over them there, and under the course
           bar over each stop's title (TEST 2026-12-06 at 390), so a phone goes without it (the bar's close says "Leave the
           preview"); it never takes a tap */}
-      <Box data-preview-note="" sx={{ position: 'absolute', left: 12, bottom: 12, zIndex: 5, px: 1.25, py: 0.5, borderRadius: 1, fontSize: 12.5, bgcolor: palette.bg2, color: palette.muted || palette.ink, opacity: 0.92, pointerEvents: 'none',
-        [PHONE_NOTE]: { display: 'none' } }}>
-        {BUILDER_WORDS.previewNote}
+      {/* beside Ask Slatebox the stage is narrow: the note has the room left of Back and Next only, wraps there, and goes where that is too little */}
+      <Box data-preview-note="" sx={{ position: 'absolute', left: 12, right: FOOT_ROOM, bottom: 12, zIndex: 5, containerType: 'inline-size', pointerEvents: 'none', [PHONE_NOTE]: { display: 'none' } }}>
+        <Box sx={{ width: 'fit-content', maxWidth: '100%', boxSizing: 'border-box', px: 1.25, py: 0.5, borderRadius: 1, fontSize: 12.5, bgcolor: palette.bg2, color: palette.muted || palette.ink, opacity: 0.92,
+          '@container (max-width: 219.98px)': { display: 'none' } }}>
+          {BUILDER_WORDS.previewNote}
+        </Box>
       </Box>
       {failed && (
         <Box role="alert" sx={{ position: 'absolute', top: barHeight + 24, left: '50%', transform: 'translateX(-50%)', zIndex: 7, px: 2, py: 1, borderRadius: 1.5, bgcolor: palette.bg2, color: palette.ink, border: `1px solid ${palette.accent}` }}>

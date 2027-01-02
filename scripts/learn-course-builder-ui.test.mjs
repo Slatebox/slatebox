@@ -642,6 +642,9 @@ test('the preview note never lies over the player\'s Back and Next or a stop\'s 
   const note = src.slice(src.indexOf('data-preview-note'), src.indexOf('BUILDER_WORDS.previewNote'))
   assert.match(note, /bottom: 12/, 'desktop keeps the note at the foot')
   assert.match(note, /pointerEvents: 'none'/, 'the note never takes a tap')
+  // beside Ask Slatebox it lay over Back (1440, 2027-01-02): it ends before the buttons, and goes where no room is left
+  assert.match(note, /right: FOOT_ROOM, bottom: 12, zIndex: 5, containerType: 'inline-size'/)
+  assert.match(note, /'@container \(max-width: 219\.98px\)': \{ display: 'none' \}/)
   assert.match(note, /\[PHONE_NOTE\]: \{ display: 'none' \}/, 'below sm the short stage goes without it (it lay over Back and Next, then over each title)')
 })
 
