@@ -20,6 +20,10 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Fixed
+
+- Long typed text in the chat and a long pasted diagram are read faster.
+
 ## [2.105.0] - 2027-01-02
 
 ### Highlights
