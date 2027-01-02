@@ -24,3 +24,29 @@ export function commentReturn({ pathname, projectKey = null } = {}) {
   const key = cleanProjectKey(projectKey)
   return { place: `/canvas/${slate}${key ? `?p=${key}` : ''}`, signUp: `/signup?slate=${slate}` }
 }
+
+// A comment asked for before there was an account to write it with: kept in this tab for half an hour, for this slate only,
+// so its box opens by itself once the account is there (useCommentStart.js).
+export const COMMENT_WISH_KEY = 'slatebox:comment-asked'
+export const COMMENT_WISH_MS = 30 * 60 * 1000
+
+/** Whether a comment is started at once ('add'), or an account is asked for first ('ask'), before any note is placed. */
+export const commentStep = (account) => (account === 'none' || account === 'guest' ? 'ask' : 'add')
+
+export function keepCommentWish(storage, shareId, now = Date.now()) {
+  if (!shareId) return
+  try { storage?.setItem?.(COMMENT_WISH_KEY, JSON.stringify({ slate: shareId, at: now })) } catch { /* storage blocked: they press Comment again */ }
+}
+
+export function dropCommentWish(storage) {
+  try { storage?.removeItem?.(COMMENT_WISH_KEY) } catch { /* nothing was kept */ }
+}
+
+/** Reads the wish once: true when a comment was asked for on this slate a short while ago. */
+export function takeCommentWish(storage, shareId, now = Date.now()) {
+  let kept = null
+  try { kept = JSON.parse(storage?.getItem?.(COMMENT_WISH_KEY) ?? 'null') } catch { /* not ours */ }
+  if (!shareId || kept?.slate !== shareId) return false
+  dropCommentWish(storage)
+  return Number.isFinite(kept.at) && kept.at <= now && now - kept.at <= COMMENT_WISH_MS
+}

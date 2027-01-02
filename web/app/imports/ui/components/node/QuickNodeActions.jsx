@@ -66,10 +66,10 @@ export default function QuickNodeActions({
   commentAccessOnly,
   slate,
   onNodeCreated,
+  onComment,
   selectedNotes,
   onShapeNotes,
   onDraw,
-  onStartComment = null,
 }) {
 
   const [actionMenuOpen, setActionMenuOpen] = React.useState(false)
@@ -156,9 +156,11 @@ export default function QuickNodeActions({
       setActionMenuOpen(false)
       return
     }
-    // Someone who may only comment writes it first: the server puts the bubble on the slate (comments.start).
-    if (shape.key === 'comment' && onStartComment) {
-      onStartComment()
+    // Someone who may only comment writes it first: the server puts the bubble on the slate (the page's onComment decides).
+    if (shape.key === 'comment') {
+      setActionMenuOpen(false)
+      setActionMenuPinned(false)
+      onComment()
       return
     }
     const node = createNode(shape)

@@ -66,6 +66,8 @@ export const BROWSER_STORAGE = Object.freeze([
   e('slatebox:answers:', 'local', 'person', true, ['sign-out', 'gone', 'expiry', 'taken'], { by: 'forgetWordsHere' }),
   // where somebody last looked on a slate that opens at its beginning (api/client/last-view.mjs): boxes, no words
   e('slatebox:last-view', 'local', 'person', false, ['sign-out', 'session-end']),
+  // a comment asked for before there was an account to write it with: the slate, no words (components/comment-account.mjs)
+  e('slatebox:comment-asked', 'session', 'slate', false, ['taken', 'expiry', 'tab']),
   // a guest's session, until their slates have come over to the account that took over (api/common/guest-owed.mjs)
   e('slatebox:guest-owed:', 'local', 'person', false, ['sign-out', 'expiry'], { by: 'forgetGuestsHere' }),
   // how tall the parts of a slate list were (ui/components/slates/listRoom.mjs), so the page keeps their room as it loads: heights

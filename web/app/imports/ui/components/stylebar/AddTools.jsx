@@ -39,8 +39,9 @@ const StickyIcon = () => (
  * `holding`: a visitor has just joined a board and this screen's write access to the room is on its way: "+ Add"
  * waits (busy), and a tap already in the open sheet adds its note the moment the access lands, so nothing is made
  * while the room would not take it (launch check 2026-12-05: a phone's first note after Join to edit never went live).
+ * `onComment`: Comment, which asks for an account first where there is none (useCommentStart.js).
  */
-export default function AddTools({ slate, onAdded, commentOnly = false, canComment = false, selectedNotes, onShapeNotes, onDraw, simple = false, holding = false, onStartComment = null }) {
+export default function AddTools({ slate, onAdded, onComment, commentOnly = false, canComment = false, selectedNotes, onShapeNotes, onDraw, simple = false, holding = false }) {
   const [open, setOpen] = React.useState(false)
   const [maker, setMaker] = React.useState(false)
   const [targets, setTargets] = React.useState([])
@@ -49,12 +50,16 @@ export default function AddTools({ slate, onAdded, commentOnly = false, canComme
   const add = (shape) => {
     setOpen(false)
     // someone who may only comment: the server puts the bubble on the slate once it is written (comments.start)
-    if (shape.key === 'comment' && onStartComment) {
-      onStartComment()
+    if (shape.key === 'comment' && commentOnly) {
+      onComment?.()
       return
     }
     if (holding) {
       setWaiting(shape)
+      return
+    }
+    if (shape.key === 'comment') {
+      onComment?.()
       return
     }
     const node = addNote(slate, shape)

@@ -480,7 +480,7 @@ test('the canvas wires Edit and Done into the bar under it, through the engine\'
   assert.match(canvas, /if \(!phoneView \|\| selectionFrame\?\.kind !== 'node' \|\| selectionFrame\.ids\?\.length !== 1\) return/)
   assert.match(canvas, /if \(!tapped\?\.options\?\.isComment\) return/)
   assert.match(canvas, /handleNodeCreated\(addNote\(slate\.current, \{ key: 'comment' \}\)\)/)
-  assert.match(canvas, /comment=\{viewComment \? addViewComment : null\}/)
+  assert.match(canvas, /comment=\{viewComment \? startComment : null\}/)
   // no welcome dialog for a phone visitor (canvas-welcome.mjs arrivalLineShows: the banner says it)
   assert.doesNotMatch(canvas, /PHONE_CANVAS_(EDIT_)?WELCOME/)
   assert.match(canvas, /arrivalLineShows\(\{ phone: onPhoneRef\.current \}\)/)

@@ -303,6 +303,7 @@ import MadeWithSlatebox from '../components/MadeWithSlatebox'
 import { offersReport, slateReportsHere } from '../../api/common/slate-reports/offer.mjs'
 import { waitsForReport } from '../components/report/report-hold.mjs'
 import ViewerCopyCard from '../components/ViewerCopyCard'
+import useCommentStart from '../components/useCommentStart'
 import { huddleShownTo } from '../../api/common/huddle-visitor.mjs'
 import { copyAllowed, viewerCanCopy } from '../../api/common/viewer-copy.mjs'
 import { premadeBoard } from '../../api/common/own-slate-step.mjs'
@@ -918,7 +919,7 @@ export default function Canvas() {
   const openCommentsNow = React.useRef(openComments)
   openCommentsNow.current = openComments
   // "Comment" for someone who may comment and not edit: written first, on a bubble that is only a mark on this page.
-  const startComment = () => { if (slate.current) openComments(null, bubblePlace(slate.current)) }
+  const writeCommentFirst = () => { if (slate.current) openComments(null, bubblePlace(slate.current)) }
   const commentDraft = commentDrawerOpts.open ? commentDrawerOpts.draft : null
   React.useEffect(() => (commentDraft
     ? showDraftBubble(slate.current?.v2?.canvas, { ...commentDraft, path: BUBBLE_PATH, color: BUBBLE_COLOR })
@@ -2634,13 +2635,16 @@ export default function Canvas() {
   // In view mode a commenter (the comment role, or an editor with an account, as "+ Add" offers it) still adds a
   // comment: the comment note, its thread open in the drawer, as "+ Add" makes it.
   // (offerEdit: a phone in view mode, for someone the sharing lets comment or edit.)
-  const viewComment = Boolean(phoneMode.offerEdit && boardLoaded && !asEmbed && !creativeKind && Meteor.userId() &&
+  const viewComment = Boolean(phoneMode.offerEdit && boardLoaded && !asEmbed && !creativeKind &&
     (accessLevel.current.isCommentOnly || mayStartComments(Meteor.user())))
-  const addViewComment = () => {
+  const addComment = () => {
     if (!slate.current) return
-    if (accessLevel.current.isCommentOnly) { startComment(); return }
+    if (accessLevel.current.isCommentOnly) { writeCommentFirst(); return }
     handleNodeCreated(addNote(slate.current, { key: 'comment' }))
   }
+  // Comment, wherever it is pressed: without an account it is asked for first, before anything is on the slate.
+  const startComment = useCommentStart({ shareId: id, ready: boardLoaded, add: addComment, may: Boolean(!asEmbed && !overlayKind && (phoneMode.offerEdit || !viewOnly)),
+    own: Boolean(Meteor.userId() && Meteor.userId() === slate.current?.userId), projectKey: projectKeyRef.current })
   // Agent chat works in view mode too (the owner, 2026-12-01): what it proposes is kept through the conversation.
   const canShowConversation = boardLoaded && (workshopSlate ? Boolean(lead.editable && lead.ready) : !creativeKind && nativeBoard.canConverse)
   // Somebody not signed in who may edit this slate by its link: in the conversation's place, that signing in brings it
@@ -3358,9 +3362,9 @@ export default function Canvas() {
         <Guarded what="The bar under your slate" again={id}>
         {narrow && !asEmbed && !overlayKind && (canShowConversation || askAfterSignIn || showHuddle || (addInBar && showTools) || phoneModeControl) &&
           <CanvasBottomBar conversation={canShowConversation || askAfterSignIn} huddle={showHuddle} mode={phoneModeControl}
-            comment={viewComment ? addViewComment : null}
-            add={addInBar && showTools ? <AddTools slate={slate.current} onAdded={handleNodeCreated} selectedNotes={shapeableNotes} onShapeNotes={shapeNotes} commentOnly={commentOnly}
-              canComment={mayStartComments(Meteor.user())} onStartComment={commentOnly ? startComment : null} simple={onPhone} onDraw={onPhone ? null : () => setDrawAsked(true)} holding={holdAdd} /> : null} />}
+            comment={viewComment ? startComment : null}
+            add={addInBar && showTools ? <AddTools slate={slate.current} onAdded={handleNodeCreated} onComment={startComment} selectedNotes={shapeableNotes} onShapeNotes={shapeNotes} commentOnly={commentOnly}
+              canComment={mayStartComments(Meteor.user())} simple={onPhone} onDraw={onPhone ? null : () => setDrawAsked(true)} holding={holdAdd} /> : null} />}
         </Guarded>
       </Grid>
       {overlayKind && <div style={{ position: 'fixed', inset: asEmbed ? '0' : '64px 0 0', zIndex: 2, display: 'flex', flexDirection: 'column', background: theme.palette.background.default }}>
@@ -3386,11 +3390,11 @@ export default function Canvas() {
           <QuickNodeActions
             slate={slate?.current}
             onNodeCreated={handleNodeCreated}
+            onComment={startComment}
             selectedNotes={shapeableNotes}
             onShapeNotes={shapeNotes}
             isMU={accessLevel.current.isMU}
             commentAccessOnly={commentOnly}
-            onStartComment={commentOnly ? startComment : null}
             // Draw (the Pen) is in the + menu where the Pen can open: a board loaded, and edit access.
             onDraw={boardLoaded && !commentOnly && slate.current?.v2 ? () => setDrawAsked(true) : null}
           />
