@@ -33,6 +33,7 @@ import AlertTitle from '@mui/material/AlertTitle'
 import DeveloperAccess from '../components/profile/DeveloperAccess'
 import PhoneDevices from '../components/profile/PhoneDevices'
 import AISettings from '../components/profile/AISettings'
+import YourName from '../components/profile/YourName'
 import AboutYou from '../components/profile/AboutYou'
 import { slateReportsHere } from '../../api/common/slate-reports/offer.mjs'
 import { lazyQuiet } from '../common/guarded'
@@ -362,6 +363,7 @@ export default function Profile() {
                   </AccountActions>
                 </AccountSection>
               )}
+              {!user.isAnonymous && <YourName key={user._id} user={user} />}
               <AccountSection title="Change email">
                 <TextField
                   autoComplete="email"

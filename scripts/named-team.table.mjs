@@ -163,7 +163,7 @@ export const OTHERS = Object.freeze([
       recipes: 'checkRepoSync draft preview', rosters: 'heldOwnLists missingDistricts unattended', selfhost: 'findSlates leftSlates movedBanner status upgradePrices',
       signInMethods: 'list', slateAccess: 'get pictureGoes projectReach recipients', slates: 'canKeepNativeEdit getEmbedCode getSnapshots kinds movedHere', smartComponents: 'draft',
       teams: 'invitation mine pageShows', tips: 'interests', trail: 'get visitor',
-      users: 'allowedInPrivateBeta classesEndWithAccount extractUserAndOrgNamesByResetToken get getSlateAccessUrl isMasterUser search verificationMailAvailable',
+      users: 'allowedInPrivateBeta classesEndWithAccount extractUserAndOrgNamesByResetToken get getSlateAccessUrl isMasterUser nameKeptBy search verificationMailAvailable',
       utils: 'base64StringFromRemoteUrl getCloudLink urlExists', videoHelpGuideLikes: 'get', videoHelpGuides: 'get', voice: 'status',
       wallet: 'charges quote', workshops: 'recent',
       projects: 'openLinks waitsFor',

@@ -99,6 +99,7 @@ import { namePart, shownName, shownProfile } from '../../imports/api/common/pers
 import { nameInMail } from '../email/name-in-mail.mjs'
 import { requireNamedTeam } from '../teams/named-team-meteor'
 import { KEPT_NAME_FIELDS, nameKeptBy } from '../common/name-kept-by.mjs'
+import { KEPT_NAME_WORDS } from '../../imports/api/common/kept-name-words.mjs'
 
 
 async function sendVerification(userId) {
@@ -459,6 +460,11 @@ method[CONSTANTS.methods.users.extractUserAndOrgNamesByResetToken] = async (
     : null
 }
 
+// Who keeps the caller's name when they do not (common/name-kept-by.mjs): 'school', 'company' or null.
+method[CONSTANTS.methods.users.nameKeptBy] = async function ownNameKeptBy() {
+  return this.userId ? nameKeptBy(await Meteor.users.findOneAsync(this.userId, { fields: KEPT_NAME_FIELDS }), directoryOn) : null
+}
+
 // A person updates their own names and call settings. A team member with canEditUsers may also
 // update another member of the same team, including the address. The team is never changed
 // here: organizations.create puts its creator in the new team.
@@ -491,12 +497,14 @@ method[CONSTANTS.methods.users.update] = async function updateUser(opts) {
     if (sent !== true) return "The user's email is updated. Email delivery is disabled on this instance."
     return `The user's email is updated - a verification email was sent to ${opts.email}.`
   }
+  // a name a class list or a company's directory keeps would be written over: it stays, and the person hears where to change it
+  const kept = self && (opts.firstName != null || opts.lastName != null) ? await nameKeptBy(user, directoryOn) : null
   const set = {}
-  for (const key of ['firstName', 'lastName', 'audioMutedOnStart', 'transcribeOnStart']) {
+  for (const key of [...(kept ? [] : ['firstName', 'lastName']), 'audioMutedOnStart', 'transcribeOnStart']) {
     if (opts[key] !== undefined && opts[key] !== null) set[`profile.${key}`] = typeof opts[key] === 'string' ? namePart(opts[key]) : opts[key]
   }
   if (Object.keys(set).length > 0) await Meteor.users.updateAsync({ _id: user._id }, { $set: set })
-  return `The user was successfully updated`
+  return kept ? KEPT_NAME_WORDS[kept] : `The user was successfully updated`
 }
 
 // The mail for an invitation to a team, to the address the inviter typed. Its link opens the invitation (pages/TeamInvitation.jsx):

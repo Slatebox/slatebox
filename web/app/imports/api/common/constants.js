@@ -282,6 +282,7 @@ const CONSTANTS = {
       removeUnconfirmedAddress: 'users.removeUnconfirmedAddress',
       get: 'users.get',
       update: 'users.update',
+      nameKeptBy: 'users.nameKeptBy',
       resetPassword: 'users.resetPassword',
       resendEnrollment: 'users.resendEnrollment',
       invite: 'users.invite',

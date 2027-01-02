@@ -1,5 +1,6 @@
-// The name a person's published work credits (users.setCreditName), through the server's own method (scripts/meteor-stubs.mjs):
-// a name a class list or a company's directory keeps is never written over.
+// A person's own name (users.update, users.nameKeptBy) and the one their published work credits (users.setCreditName),
+// through the server's own methods (scripts/meteor-stubs.mjs): they change it themselves, unless a class list or a company's
+// directory would write it over.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -11,10 +12,12 @@ process.chdir(join(fileURLToPath(new URL('..', import.meta.url)), 'web/app'))
 meteor.mock('server/cloud-lock-meteor', { cloudOn: () => true, paymentsOn: () => false, requireCloudLicense() {} })
 await import('../web/app/server/methods/users.js')
 const models = await import('../web/app/imports/api/common/models.js')
+const { KEPT_NAME_WORDS } = await import('../web/app/imports/api/common/kept-name-words.mjs')
 const { db } = meteor
 const call = (name, userId, ...args) => meteor.call(name, { userId, connection: { id: 'c' } }, ...args)
 const person = (over = {}) => db.users.insertOne({ _id: 'ana', isAnonymous: false, profile: { firstName: 'Ana', lastName: 'Lima', transcribeOnStart: true }, emails: [{ address: 'ana@example.test', verified: true }], ...over })
 const profile = async () => (await db.users.findOne({ _id: 'ana' })).profile
+const rename = (more = {}) => call('users.update', 'ana', { userId: 'ana', firstName: ' Anna\nMaria ', lastName: 'W'.repeat(300), ...more })
 
 beforeEach(() => meteor.resetDb())
 
@@ -52,4 +55,38 @@ test('the account page says whom to ask about removing an account in a team, and
   assert.match(page, /email === Meteor\.user\(\)\?\.emails\?\.\[0\]\?\.address/)
   assert.match(page, /\{accountRemovalWords\(user, \{ canLeave: canLeaveTeam\(\) \}\)\}/)
   assert.doesNotMatch(page, /userHasClaim/, 'a claim is read later: unread, it counted as yes for everyone')
+})
+
+test('a person changes their own name: one line, at most 100 letters a part', async () => {
+  await person({ orgId: 'team', services: { sso: { issuer: 'sso:one', subject: 's' } } })
+  assert.equal(await call('users.nameKeptBy', 'ana'), null, 'a company sign-in alone never writes the name again')
+  assert.match(await rename(), /successfully/)
+  assert.deepEqual(await profile(), { firstName: 'Anna Maria', lastName: 'W'.repeat(100), transcribeOnStart: true })
+  assert.equal(await call('users.nameKeptBy', null), null)
+})
+
+test('a name a class list keeps stays, says where it comes from, and the other settings are saved', async () => {
+  await person({ createdByRoster: true, classroom: { student: true } })
+  assert.equal(await call('users.nameKeptBy', 'ana'), 'school')
+  assert.equal(await rename({ transcribeOnStart: false }), KEPT_NAME_WORDS.school)
+  assert.deepEqual(await profile(), { firstName: 'Ana', lastName: 'Lima', transcribeOnStart: false })
+  assert.match(await call('users.update', 'ana', { userId: 'ana', transcribeOnStart: true }), /successfully/)
+  await db.users.updateOne({ _id: 'ana' }, { $set: { classroom: {} } })
+  assert.equal(await call('users.nameKeptBy', 'ana'), null, 'a teacher the roster made keeps their own')
+})
+
+test("a name a company's directory keeps stays for as long as the directory still writes", async () => {
+  await person({ orgId: 'team', scim: { orgId: 'team', userName: 'ana' } })
+  await models.ScimTokens.insertAsync({ _id: 'other', orgId: 'elsewhere', revokedAt: null })
+  await models.ScimTokens.insertAsync({ _id: 'tok', orgId: 'team', revokedAt: null })
+  assert.equal(await call('users.nameKeptBy', 'ana'), 'company')
+  assert.equal(await rename(), KEPT_NAME_WORDS.company)
+  assert.equal((await profile()).firstName, 'Ana')
+  await db.users.updateOne({ _id: 'ana' }, { $set: { orgId: 'elsewhere' } })
+  assert.equal(await call('users.nameKeptBy', 'ana'), null, 'the directory of a team they left reaches them no more')
+  await db.users.updateOne({ _id: 'ana' }, { $set: { orgId: 'team' } })
+  await models.ScimTokens.updateAsync('tok', { $set: { revokedAt: 1 } })
+  assert.equal(await call('users.nameKeptBy', 'ana'), null)
+  assert.match(await rename(), /successfully/)
+  assert.equal((await profile()).firstName, 'Anna Maria')
 })
