@@ -84,6 +84,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - Opening a slate, and Undo, no longer announce every note to a screen reader. Undo and Redo are said once, to the one who pressed them.
 - Enter acts on the note that has the keyboard's focus, not on the one selected before. The focus is no longer lost when a note is
   deleted or an undo draws the slate again, also when a colleague does it, and Tab goes on from where the note was.
+- After Duplicate or Paste by keyboard the focus goes to the copy, so Enter writes in the copy.
 - Two notes can be joined by keyboard: choose Line, go to the other note with Tab and press Enter. Escape gives the line up.
 - A selected note says so, the field its words are typed in has a name, and lines are no longer read out as drawings without one.
 - The Add menu reads out the names people see, such as Sticky Note.
