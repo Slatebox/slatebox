@@ -1,10 +1,11 @@
-// Where the bill, a delivery or the finished prints go: "Invoice to: Ann Lee, 9 Quarry Road", "Lieferung an Familie Brandt, Ahornweg 5". It is said
-// to whoever makes the page and is on none: not the label, not the name, not the street. The reply names it. "Delivery to your door", "We deliver to
-// Oak Hill" and "Send your photos to: ..." are for the guests.
+// Where the bill or the finished prints go: "Invoice to: Ann Lee, 9 Quarry Road", "Rechnung an Familie Brandt, Ahornweg 5". It is said to whoever makes
+// the page and is on none: not the label, not the name, not the street. The reply names it. "Send your photos to: ..." is for the guests.
+// "Deliver to: the fire station, 9 Quarry Road" is mostly for them too: its street stands on the page, and the reply names who is before it.
 //
 //   billsIn(words)        [{ said, label, values: [{ value, sort }] }], in their order
 //   withoutBills(design)  the design as its page owes it to them: without those
 //   billsOf(words)        those, each value only where it stands nowhere else in their words
+//   isDelivery(text)      whether it begins like a delivery
 import { numbersWithWords } from '../number-words.mjs'
 
 // a page that is a bill or a form itself has such a line
@@ -16,19 +17,20 @@ const BILL = `(?:(?:send|address|make(?: out)?) (?:the |your )?(?:invoice|bill) 
   |(?:la )?factura (?:a nombre de|a|para)|facturar a|(?:dirección|datos) de facturación
   |(?:a )?fatura (?:em nome de|para|a)|faturar (?:para|a)|nota fiscal (?:em nome de|para)|(?:endereço|morada|dados) de (?:faturação|faturamento|cobrança)
   |(?:la )?fattura (?:intestata a|a nome di|a|per)|fatturare a|(?:indirizzo|dati) di fatturazione)`
-const PRINTS = `(?:(?:send|mail|post|ship|deliver) (?:(?:(?:all )?(?:the|my|our) |all )(?:finished |printed |final )?(?:prints?|print-?outs?|copies|posters?|flyers?|fliers?|leaflets?|cards?|invitations?|invites?)|(?:finished |printed )?(?:prints|print-?outs|copies)) to|(?:the )?(?:finished )?prints (?:go )?to
-  |(?:(?:schick(?:e|t|en)?|send(?:e|et|en)|liefer(?:e|t|n)) (?:sie )?(?:bitte )?)?(?:die|alle) (?:fertigen |gedruckten )?(?:drucke|ausdrucke|plakate|flyer|karten|einladungen|exemplare|abzüge) (?:bitte )?an
-  |(?:veuillez )?(?:envoye[rz]|livre[rz]|expédie[rz]) (?:tou(?:te)?s )?les (?:impressions|tirages|affiches|flyers|tracts|cartes|invitations|exemplaires|copies)(?: imprimée?s| finie?s)? (?:à|chez)
-  |(?:env[ií]a|env[ií]en|enviar|manda|mandar|entregar) (?:tod[oa]s )?l[oa]s (?:impresiones|copias|carteles|folletos|volantes|tarjetas|invitaciones)(?: impres[oa]s| terminad[oa]s)? a
-  |(?:envie|enviar|mande|mandar|entregue|entregar) (?:tod[oa]s )?[oa]s (?:impressões|cópias|cartazes|folhetos|panfletos|cartões|convites)(?: impress[oa]s| pront[oa]s)? (?:para|ao?|à)
-  |(?:spedire|spedisci|inviare|invia|mandare|manda|consegnare) (?:tutt[ei] )?(?:le|i|gli) (?:stampe|copie|locandine|volantini|cartoline|inviti|biglietti)(?: stampat[ei])? a)`
-// (these only with a street)
-const SENT = `(?:ship(?:ping)? to|(?:shipping|delivery) address|deliver to|lieferung(?: bitte)? an|liefern(?: bitte)? an|liefer(?:adresse|anschrift)|versand(?:adresse| an)|zustellung an|livrer à|adresse de (?:livraison|expédition)|expédier à
-  |entregar a|envío a|dirección de (?:envío|entrega)|entregar (?:em|para)|envio para|(?:endereço|morada) de (?:entrega|envio)|consegnare a|spedire a|(?:indirizzo|dati) di (?:consegna|spedizione))`
-// (and these only with a colon and a street: "Delivery to Oak Hill, 12 Mill Lane" is for the guests)
-const DELIVERY = '(?:delivery to|livraison (?:à|chez)|entrega (?:a|para)|consegna a)'
+const PRINTS = `(?:(?:send|mail|post|ship|deliver) (?:(?:all )?(?:the|my|our) |all )?(?:(?:finished |printed |final )(?:prints?|print-?outs?|copies|posters?|flyers?|fliers?|leaflets?|cards?|invitations?|invites?)|prints|print-?outs|copies) to|(?:the )?(?:finished )?prints (?:go )?to
+  |(?:(?:schick(?:e|t|en)?|send(?:e|et|en)|liefer(?:e|t|n)) (?:sie )?(?:bitte )?)?(?:die|alle) (?:(?:fertigen |gedruckten )(?:plakate|flyer|karten|einladungen)|(?:fertigen |gedruckten )?(?:drucke|ausdrucke|exemplare|abzüge)) (?:bitte )?an
+  |(?:veuillez )?(?:envoye[rz]|livre[rz]|expédie[rz]) (?:tou(?:te)?s )?les (?:(?:affiches|flyers|tracts|cartes|invitations)(?: imprimée?s| finie?s)|(?:impressions|tirages|exemplaires|copies)(?: imprimée?s| finie?s)?) (?:à|chez)
+  |(?:env[ií]a|env[ií]en|enviar|manda|mandar|entregar) (?:tod[oa]s )?l[oa]s (?:(?:carteles|folletos|volantes|tarjetas|invitaciones)(?: impres[oa]s| terminad[oa]s)|(?:impresiones|copias)(?: impres[oa]s| terminad[oa]s)?) a
+  |(?:envie|enviar|mande|mandar|entregue|entregar) (?:tod[oa]s )?[oa]s (?:(?:cartazes|folhetos|panfletos|cartões|convites)(?: impress[oa]s| pront[oa]s)|(?:impressões|cópias)(?: impress[oa]s| pront[oa]s)?) (?:para|ao?|à)
+  |(?:spedire|spedisci|inviare|invia|mandare|manda|consegnare) (?:tutt[ei] )?(?:le|i|gli) (?:(?:locandine|volantini|cartoline|inviti|biglietti)(?: stampat[ei])|(?:stampe|copie)(?: stampat[ei])?) a)`
+// (posters that nobody called finished may be what the guests send in)
+const LOOSE = `(?:send|mail|post|ship|deliver|return) (?:all )?(?:the |my |our )?(?:posters?|flyers?|fliers?|leaflets?|cards?|invitations?|invites?) to|(?:schick(?:e|t|en)?|send(?:e|et|en)|liefer(?:e|t|n)) (?:sie )?(?:bitte )?(?:die|alle) (?:plakate|flyer|karten|einladungen) (?:bitte )?an|(?:envoye[rz]|livre[rz]) les (?:affiches|flyers|tracts|cartes|invitations) (?:à|chez)|(?:enviar|env[ií]a|envíen|entregar) l[oa]s (?:carteles|folletos|volantes|tarjetas|invitaciones) a|(?:envie|enviar|entregar) [oa]s (?:cartazes|folhetos|panfletos|cartões|convites) (?:para|ao?|à)|enviar (?:a|para)|(?:spedire|inviare) (?:le|i|gli) (?:locandine|volantini|cartoline|inviti|biglietti) a`
+const SENT = `(?:ship(?:ping)? to|(?:shipping|delivery) address|deliver to|lieferung(?: bitte)? an|liefern(?: bitte)? an|liefer(?:adresse|anschrift)|versand(?:adresse| an)|zustellung an|delivery to|livraison (?:à|chez)|livrer à|adresse de (?:livraison|expédition)|expédier à
+  |entregar a|entrega (?:a|para)|envío a|dirección de (?:envío|entrega)|entregar (?:em|para)|envio para|(?:endereço|morada) de (?:entrega|envio)|consegna(?:re)? a|spedire a|(?:indirizzo|dati) di (?:consegna|spedizione))`
 const flat = (one) => one.replace(/\n\s*/g, '')
-const LABEL = new RegExp(`(?<=^|[,.;!?\\n()–—]\\s*|\\s-\\s+)(?:(?:and|und|y|e|et|please|bitte|por favor|svp),? )?(?:(?<bill>${flat(BILL)}|${flat(PRINTS)})|(?<sent>${flat(SENT)})|(?<delivery>${DELIVERY}))(?!\\p{L})(?<colon>\\s*:)?\\s*`, 'giu')
+const POLITE = '(?:(?:and|und|y|e|et|please|bitte|por favor|svp),? )?'
+const DELIVERED = new RegExp(`^${POLITE}(?:${flat(SENT)}|${LOOSE})(?!\\p{L})`, 'iu'), LABEL = new RegExp(`(?<=^|[,.;!?\\n()–—]\\s*|\\s-\\s+)${POLITE}(?:${flat(BILL)}|${flat(PRINTS)})(?!\\p{L})(?<colon>\\s*:)?\\s*`, 'giu')
+export const isDelivery = (text) => DELIVERED.test(String(text))
 const END = /[;!?\n()]|(?<!(?<![\p{L}.])(?:mrs?|ms|m|dra?|st|sra?|mme|mlle|sig|prof|fr|hr|str|ave|rd))\.(?=\s|$)/iu
 const MAIL = /[^\s,;:()]+@[^\s,;:()]+\.\p{L}{2,}/u, PHONE = /\+?\(?\d[\d\s().\-/]{5,}\d/u
 // "Flat 3", "c/o Kim", "Green Thumb Ltd" may stand between the name and the street; "55437 Springfield" behind it
@@ -38,18 +40,17 @@ const streetIn = (text) => numbersWithWords(text).find(({ kind }) => kind === 's
 export function billsIn(words) {
   const text = String(words ?? ''), out = []
   for (const found of text.matchAll(LABEL)) {
-    const from = found.index + found[0].length, end = END.exec(text.slice(from)), rest = text.slice(from, end ? from + end.index : undefined), { bill, colon } = found.groups
+    const from = found.index + found[0].length, end = END.exec(text.slice(from)), rest = text.slice(from, end ? from + end.index : undefined), { colon } = found.groups
     if (out.some(({ at, said }) => found.index < at + said.length)) continue
     const pieces = [...rest.matchAll(/[^,]+/gu)].map(({ 0: piece, index }) => ({ text: piece.trim(), end: index + piece.trimEnd().length })), first = pieces[0]
-    if (!first?.text || (found.groups.delivery && !colon)) continue
+    if (!first?.text) continue
     let last = pieces.slice(0, 3).findIndex(({ text: piece }) => streetIn(piece))
     if (last === 2 && !BETWEEN.test(pieces[1].text)) last = -1
-    if (last < 0 && (!bill || !(colon || /^\p{Lu}/u.test(first.text)))) continue
+    if (last < 0 && !(colon || /^\p{Lu}/u.test(first.text))) continue
     // ("Bill to Ban Plastic" is a title)
-    if (last < 0 && !colon && /^(?:the )?bills?(?!\p{L})/iu.test(found[0])) continue
-    // ("bill to follow", "deliver to homes near 9 Quarry Road")
+    if (!colon && /^(?:(?:and|please),? )?(?:the )?bills? to/iu.test(found[0])) continue
+    // ("bill to follow")
     if (!colon && last !== 0 && !/^\p{Lu}/u.test(first.text)) continue
-    if (!colon && last === 0 && !bill && !/^(?:\p{Lu}|\d)/u.test(first.text)) continue
     const street = last < 0 ? null : streetIn(pieces[last].text)
     last = Math.max(last, 0)
     while (pieces[last + 1] && (MAIL.test(pieces[last + 1].text) || (street && TOWN.test(pieces[last + 1].text)))) last += 1

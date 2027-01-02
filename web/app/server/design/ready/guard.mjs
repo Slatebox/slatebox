@@ -10,6 +10,7 @@
 //   placedIn(content, family, missing)  the content with what is missing set where such a thing goes, in their own words, and what found no place
 //
 // ctx: { design (designContext), foreign: they asked for another language than they wrote in }. Pure.
+import { isDelivery } from './bills.mjs'
 import { isHeading, reasonOf } from './award.mjs'
 import { exactIn } from '../../exec/design-words.mjs'
 import { besideClaims, safetyMadeUp } from '../safety.mjs'
@@ -518,6 +519,9 @@ export function placedIn(content, family, missing, { forUs = [], off = [] } = {}
     while (ends.length && !labelled(ends.at(-1).text) && toUs(ends.at(-1).text)) ends.pop()
     const last = ends.at(-1), opens = ends.length === 1 && (namesPaper(last.text.split(':')[0]) || designNamed(last.text)), piece = opens ? last.text.replace(/^[^:]*:\s*/, '') : last?.text ?? '', before = street.before.slice(0, last?.end ?? 0)
     if (!piece || (opens && !labelled(piece))) return { piece, own: true }
+    // ("deliver to: Fire Station" in a list may be for the guests or for us: the street stands, and these words are named. In a sentence of its own it
+    // stands as they wrote it)
+    if (isDelivery(piece) && !toUs(piece)) return /,\s*$/.test(street.before.slice(0, last.end - last.text.length)) ? { piece, own: true } : { piece, clause: `${piece}${piece.endsWith(':') ? '' : ','} ${street.said}` }
     // ("keep this off the poster: Joe Park": a label that speaks to us is no label of the page)
     if (labelled(piece)) return toUs(piece) || [WISH, KEPT_SO].some((said) => said.test(piece.split(':')[0])) ? { piece } : { piece, clause: `${piece}${piece.endsWith(':') ? '' : ','} ${street.said}` }
     const its = ['title', 'who', 'name', 'role', 'company', ...(family === 'business' ? ['host'] : [])].some((key) => standsAsOwn(ownWords(key), before))

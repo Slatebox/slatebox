@@ -311,13 +311,13 @@ test('a private address is on no page, and the reply says that they asked for it
   for (const said of ['the address is a private home, 9 Quarry Road', 'my address is not private, 9 Quarry Road']) { const one = await made(HEAD.en + said, 'poster', 'en', { ...SWAP.en, address: '9 Quarry Road' }); assert.ok(onPage(one, '9 Quarry Road'), `${said}: ${one.lines.join(' / ')}`) }
 })
 
-test('where the bill, a delivery or the prints go is on no page, and the reply names it', async () => {
+test('where the bill or the finished prints go is on no page, and the reply names it', async () => {
   const WHO = { en: ['Ann Lee', '9 Quarry Road'], de: ['Familie Brandt', 'Ahornweg 5'], fr: ['Mme Morel', '14 rue des Lilas'], es: ['Ana Ruiz', 'calle Luna 22'], pt: ['Dona Rosa', 'rua das Flores 31'], it: ['Anna Conti', 'Via Verdi 17'] }
   for (const [lang, labels] of [
-    ['en', ['Invoice to:', 'Invoice to', 'Bill to:', 'Billing address:', 'Ship to:', 'Deliver to:', 'Delivery address:', 'Delivery to:', 'Send the prints to:', 'Send the finished posters to', 'Please send the invoice to']],
-    ['de', ['Rechnung an:', 'Rechnung an', 'Rechnung bitte an', 'Rechnungsadresse:', 'Lieferung an:', 'Lieferung an', 'Lieferadresse:', 'Bitte schickt die fertigen Plakate an']], ['fr', ['Facture à :', 'Facture à', 'Adresse de facturation :', 'Livrer à :', 'Livraison à :', 'Envoyez les affiches à']],
-    ['es', ['Factura a:', 'Factura a nombre de', 'Dirección de facturación:', 'Entregar a:', 'Dirección de entrega:', 'Enviar los carteles a']], ['pt', ['Fatura para:', 'Fatura em nome de', 'Endereço de cobrança:', 'Entrega para:', 'Endereço de entrega:', 'Enviar os cartazes para']],
-    ['it', ['Fattura a:', 'Fattura intestata a', 'Indirizzo di fatturazione:', 'Consegna a:', 'Indirizzo di consegna:', 'Spedire le locandine a']],
+    ['en', ['Invoice to:', 'Invoice to', 'Bill to:', 'Billing address:', 'Send the prints to:', 'Send the finished posters to', 'Please send the invoice to']],
+    ['de', ['Rechnung an:', 'Rechnung an', 'Rechnung bitte an', 'Rechnungsadresse:', 'Bitte schickt die fertigen Plakate an']], ['fr', ['Facture à :', 'Facture à', 'Adresse de facturation :', 'Envoyez les affiches imprimées à']],
+    ['es', ['Factura a:', 'Factura a nombre de', 'Dirección de facturación:', 'Enviar los carteles impresos a']], ['pt', ['Fatura para:', 'Fatura em nome de', 'Endereço de cobrança:', 'Enviar os cartazes impressos para']],
+    ['it', ['Fattura a:', 'Fattura intestata a', 'Indirizzo di fatturazione:', 'Spedire le locandine stampate a']],
   ]) for (const label of labels) for (const [head, tail] of [[HEAD[lang], ''], [HEAD[lang].replace(/, $/, '. '), '.'], [HEAD[lang], lang === 'de' ? ', Eintritt frei' : lang === 'en' ? ', free coffee' : '']]) {
     const [name, street] = WHO[lang], said = `${head}${label} ${name}, ${street}${tail}`
     // the writer leaves it out, and it sets all of it
@@ -334,8 +334,22 @@ test('where the bill, a delivery or the prints go is on no page, and the reply n
   // who is named elsewhere too stays there
   const both = await made('Poster for the seed swap, June 6, 4 pm, hosted by Ann Lee. Invoice to: Ann Lee, 9 Quarry Road', 'poster', 'en', { ...SWAP.en, host: 'Ann Lee' }); assert.ok(onPage(both, 'Ann Lee') && !onPage(both, 'Quarry') && !onPage(both, 'Invoice'), both.lines.join(' / '))
 })
+test('the street of a delivery stands on the page, and the reply names who is before it', async () => {
+  for (const [lang, street, all] of [
+    ['en', '9 Quarry Road', ['deliver to: Fire Station', 'deliver to Union Hall', 'delivery address: Ann Lee', 'ship to: Ann Lee', 'delivery to: Oak Hill and Springfield', 'send the cards to Ann Lee', 'send the posters to Ann Lee']],
+    ['de', 'Ahornweg 5', ['Lieferung an Jan Brandt', 'Lieferung an: Feuerwehr', 'Lieferung an Firmen', 'Lieferung an Sonn- und Feiertagen', 'Lieferadresse: Jan Brandt', 'schickt die Plakate an Jan Brandt']], ['fr', '14 rue des Lilas', ['livrer à : Mairie', 'livraison à : Mme Morel']],
+    ['es', 'calle Luna 22', ['entregar a: Cruz Roja', 'dirección de entrega: Ana Ruiz', 'enviar los carteles a Ana Ruiz']], ['pt', 'rua das Flores 31', ['entregar em: Igreja São José', 'endereço de entrega: Igreja São José', 'enviar os cartazes para Dona Rosa']], ['it', 'Via Verdi 17', ['consegnare a: Parrocchia San Paolo', 'indirizzo di consegna: Anna Conti', 'spedire le locandine a Anna Conti']],
+  ]) for (const before of all) for (const more of [{}, { address: street }]) {
+    const said = `${HEAD[lang]}${before}, ${street}`, one = await made(said, 'poster', lang, { ...SWAP[lang], ...more }), page = one.lines.join(' / ')
+    assert.ok(onPage(one, street) && !onPage(one, before), `${said}: ${page}`); assert.ok(one.left.some((text) => before.endsWith(text)), `${said}: ${JSON.stringify(one.left)}`)
+    // in a sentence of its own it stands there as they wrote it
+    const own = await made(`${HEAD[lang].replace(/, $/, '. ')}${before[0].toUpperCase()}${before.slice(1)}, ${street}.`, 'poster', lang, { ...SWAP[lang], ...more }); assert.ok(onPage(own, street) && (more.address || onPage(own, before.slice(1))), `${said}: ${own.lines.join(' / ')}`)
+  }
+  // a title is no bill
+  const title = await made(`${HEAD.en}Bill to Ban Plastic, 9 Quarry Road`, 'poster', 'en', SWAP.en); assert.ok(onPage(title, '9 Quarry Road'), title.lines.join(' / '))
+})
 test('what is brought or sent by the guests or to them stays as it was', () => {
-  for (const said of ['Flyer: pizza, delivery to your door, 9 Quarry Road', 'We deliver to Oak Hill, 9 Quarry Road', 'Delivery to Oak Hill and Springfield, 12 Mill Lane', 'Free delivery to homes near 12 Mill Lane', 'Send your photos to: Ann Lee, 9 Quarry Road', 'Send your posters to Ann Lee, 9 Quarry Road', 'Send cards to Mia, 9 Quarry Road', 'Poster: Bill to Ban Plastic, June 6', 'Bill to Ban Plastic, June 6', 'bill to follow, 9 Quarry Road', 'Pay your bill at 9 Quarry Road', 'Bills due June 6, 9 Quarry Road', 'Invoice templates, 9 Quarry Road',
+  for (const said of ['Flyer: pizza, delivery to your door, 9 Quarry Road', 'We deliver to Oak Hill, 9 Quarry Road', 'Delivery to Oak Hill and Springfield, 12 Mill Lane', 'Free delivery to homes near 12 Mill Lane', 'Send your photos to: Ann Lee, 9 Quarry Road', 'Send your posters to Ann Lee, 9 Quarry Road', 'Send cards to Mia, 9 Quarry Road', 'Toy drive, deliver to: Fire Station, 9 Quarry Road', 'Lieferung an Firmen, Ahornweg 5', 'Send all cards to: Ann Lee, 9 Quarry Road', 'Entregar em: Igreja São José, rua das Flores 31', 'Bill to Ban Plastic, 9 Quarry Road', 'Poster: Bill to Ban Plastic, June 6', 'Bill to Ban Plastic, June 6', 'bill to follow, 9 Quarry Road', 'Pay your bill at 9 Quarry Road', 'Bills due June 6, 9 Quarry Road', 'Invoice templates, 9 Quarry Road',
     'Lieferung an die Haustür, Ahornweg 5', 'Wir liefern nach Oberau, Ahornweg 5', 'Schickt eure Fotos an: Ann Lee, Ahornweg 5', 'Karten an der Abendkasse, Ahornweg 5', 'Livraison à domicile, 14 rue des Lilas', 'Envoyez vos photos à : Mme Morel, 14 rue des Lilas', 'Entrega a domicilio, calle Luna 22', 'Envía tus fotos a: Ana Ruiz, calle Luna 22', 'Entrega para toda a cidade, rua das Flores 31', 'Envie suas fotos para: Dona Rosa, rua das Flores 31', 'Consegna a domicilio, Via Verdi 17', 'Inviate le vostre foto a: Anna Conti, Via Verdi 17']) assert.deepEqual(billsIn(said), [], said)
   const design = { words: 'Poster for the seed swap, June 6' }; assert.equal(withoutBills(design, { id: 'poster' }), design); assert.deepEqual(billsOf(design.words, { id: 'poster' }), [])
   assert.equal(billsOf('Invoice for hedges, $40. Bill to: Ann Lee, 9 Quarry Road', { id: 'invoice' }).length, 0)
