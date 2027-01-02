@@ -89,8 +89,11 @@ for (const [width, height] of [[1440, 900], [1280, 720], [1024, 768]]) {
     for (const one of ['pill', 'comment', 'undo', 'here', 'rise']) assert.deepEqual(got[one], before[one], `${one} stays in place as the slate is drawn`)
     assert.equal(got.undo.b, got.here.b, 'Undo and Redo in line with who is here')
     // answered: the room goes, and the controls stand at the foot again
-    await page.evaluate(() => document.querySelector('.sb-cookie').remove())
-    await page.waitForTimeout(100)
+    // (with the next picture that is drawn: a machine that draws six a second needs longer for it than a fixed moment)
+    await page.evaluate(() => new Promise((done) => {
+      document.querySelector('.sb-cookie').remove()
+      requestAnimationFrame(() => requestAnimationFrame(done))
+    }))
     const after = await look(page)
     assert.deepEqual([after.foot, height - after.pill.b, height - after.undo.b, height - after.here.b, height - after.comment.b, after.covered], [height, 21, 21, 21, 8, []])
     assert.equal(after.rise, got.rise, 'what stands on Undo and Redo keeps its distance')
