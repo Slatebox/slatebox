@@ -10,7 +10,7 @@
 //   askedBoard  a badge check's board as this attempt asks it (learn.checkCard boards)
 //
 // UI copy: short, kind, plain; US spelling; "agent" not "AI".
-import { retryClock, seeded } from './assessment.mjs'
+import { agentWords, retryClock, seeded } from './assessment.mjs'
 import { stepsWords } from './course-finish.mjs'
 
 const list = (value) => (Array.isArray(value) ? value : [])
@@ -46,6 +46,7 @@ export const CARD_WORDS = Object.freeze({
   teamMeta: 'You get a copy to share, and it counts for everyone who takes part.',
   teamGuest: 'You need a free account to share it.',
   notPassed: 'Not passed yet',
+  byAgent: 'Your own try is open',
   passed: 'Passed',
   again: 'Look at these again',
   againOne: 'Look at this again',
@@ -58,6 +59,7 @@ export const CARD_WORDS = Object.freeze({
   why: 'We don’t say which answers were wrong until you pass. That keeps the badge worth having. Then you see every answer and why.',
   checkLater: 'Do this check later',
   onward: 'Go on with the course',
+  whyOwn: 'The badge stands for what you know, so it counts only answers you gave yourself. You see every answer, and why, once you pass.',
   answers: 'Every answer, and why',
   reopenLine: 'You can open this again from this stop.',
   next: 'Go on',
@@ -153,6 +155,7 @@ export function dayClock(at, now = Date.now(), locale = 'en-US') {
 /**
  * The card of a badge check, from learn.checkCard's answer. `progress` the course's, for the pass.
  * → a pass:  { kind: 'passed', headline, line, answers: [{ key, question, right: [..], yours: [..] | null, note, reason }], earned }
+ *   an agent's answers reached the pass mark: { kind: 'review' } too, with no stops, and the person's own attempt open
  *   else:    { kind: 'review', headline, line, heading, rows: [{ stopId, title, meta, done, ask, first }], why, wait, start: { label, open } | null, exit }
  *   or null: nothing to say (no attempt graded yet)
  */
@@ -169,7 +172,8 @@ export function checkCard(card, { progress = null, now = Date.now() } = {}) {
       answers: list(card.answers).map((a, i) => ({ key: `${a.componentId || ''}:${a.question ?? i}:${i}`, question: a.prompt, right: list(a.right), yours: list(a.yours).length ? list(a.yours) : null, note: missedWords(a), reason: a.reason || '' })),
     }
   }
-  const stops = list(card.review?.stops)
+  const agent = view.agent || null
+  const stops = agent ? [] : list(card.review?.stops)
   const left = card.review?.optional ? 0 : stops.filter((s) => !s.done).length
   // (its number counts every attempt so far: after the wait the count of three starts again, the numbers go on)
   const attempt = Math.max(1, whole(view.attempt) || whole(view.used) + 1)
@@ -182,10 +186,11 @@ export function checkCard(card, { progress = null, now = Date.now() } = {}) {
       : `Attempt ${attempt} is ready. ${list(card.boards).some((b) => b.form) ? 'Some of its questions are new.' : list(card.boards).some((b) => b.order) ? 'Its answers are in a new order.' : ''}`.trim()
   const first = stops.findIndex((s) => !s.done)
   return {
-    kind: 'review', headline: CARD_WORDS.notPassed, line: `You got ${last.percent}%. The pass mark is ${view.passMark}%. ${tries}`,
+    kind: 'review', headline: agent ? CARD_WORDS.byAgent : CARD_WORDS.notPassed,
+    line: agent ? `${agentWords(agent)} ${tries}` : `${last.byAgent ? 'An agent answered this check: ' : 'You got '}${last.percent}%. The pass mark is ${view.passMark}%. ${tries}`,
     heading: stops.length > 1 ? (card.review.all ? CARD_WORDS.againAll : CARD_WORDS.again) : CARD_WORDS.againOne,
     rows: stops.map((s, i) => ({ stopId: s.stopId, title: s.title, done: Boolean(s.done), ask: s.ask || null, meta: s.done ? CARD_WORDS.done : s.ask ? CARD_WORDS.stopMeta : CARD_WORDS.stopMetaPlain, first: i === first && left > 0 })),
-    left, optional: Boolean(card.review?.optional), why: CARD_WORDS.why, wait, start: locked ? null : { label: `Start attempt ${attempt}`, open: left === 0 }, exit: locked ? CARD_WORDS.onward : CARD_WORDS.checkLater,
+    left, optional: Boolean(card.review?.optional), why: agent ? CARD_WORDS.whyOwn : CARD_WORDS.why, wait, start: locked ? null : { label: `Start attempt ${attempt}`, open: left === 0 }, exit: locked ? CARD_WORDS.onward : CARD_WORDS.checkLater,
   }
 }
 

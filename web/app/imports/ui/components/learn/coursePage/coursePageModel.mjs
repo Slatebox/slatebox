@@ -189,7 +189,8 @@ export function pathTrack({ content = null, script = null, progress = null } = {
         when: content?.steps?.[step.stepId]?.when || null,
         optional: step.required === false,
         state,
-        best: own?.best ? (own.best.percent ?? (own.best.max ? Math.round((own.best.score / own.best.max) * 100) : null)) : null,
+        // (an agent's score is not the learner's)
+        best: own?.best && own.best.via !== 'agent' ? (own.best.percent ?? (own.best.max ? Math.round((own.best.score / own.best.max) * 100) : null)) : null,
       }
     }),
   }))

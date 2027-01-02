@@ -15,8 +15,9 @@ import { applyPlanToJSON } from 'slateboxjs/operations'
 import { gradeQuiz, readPlacements, validateWorkshop } from 'slateboxjs/workshops/model'
 import { LIBRARY_COURSES } from '../web/app/imports/api/common/learn/library-courses/index.mjs'
 import { answerOfBoard } from '../web/app/imports/api/common/learn/component-taking.mjs'
+import { checkCard } from '../web/app/imports/api/common/learn/course-cards.mjs'
 import { groupSecretKey } from '../web/app/imports/api/common/learn/course-script.mjs'
-import { assessmentNarrative } from '../web/app/imports/api/common/learn/assessment.mjs'
+import { assessmentNarrative, assessmentVerdict, assessmentWords } from '../web/app/imports/api/common/learn/assessment.mjs'
 import { COURSE_PACK_PREFIX, coursePackContent, seedCoursePack } from '../web/app/server/learn/course-pack.mjs'
 import { createCoursePublisher } from '../web/app/server/learn/course-publish.mjs'
 import { createCheckQuestions, createCompiledFallback } from '../web/app/server/learn/course-compiled.mjs'
@@ -373,7 +374,134 @@ test('an agent that answers a check as a whole hears how to go on, finds each qu
   for (const c of w.group()) for (const key of Object.values(c.keys)) assert.ok(!said.includes(JSON.stringify(key).slice(1, -1)), c.id)
   let last
   for (const [i, componentId] of told.details.componentIds.entries()) last = await w.svc.respond(bot, { itemId: ITEM, stepId: step.id, componentId, answer: answerFor(w.group()[i]) })
-  assert.deepEqual([last.group.checkStepId, last.group.answered, last.group.of, last.group.complete, last.group.passed], [step.id, ids.length, ids.length, true, true])
+  assert.deepEqual([last.group.checkStepId, last.group.answered, last.group.of, last.group.complete, last.group.passed], [step.id, ids.length, ids.length, true, false])
+  assert.deepEqual(last.assessment.agent, { percent: 100, attempt: 1 }, 'it reached the pass mark, and passes nothing for its person')
+})
+
+// ---- whose attempt it is ------------------------------------------------------------------------------------------------
+
+const attemptsOf = async (w, key = 'user:hal') => (await w.mine(key)).map((d) => [d.n, d.via, d.score === d.max])
+const stepOf = async (w, who) => (await w.svc.state(who, { itemId: ITEM })).progress.steps.find((s) => s.stepId === CHECK)
+const OWN_LINE = 'An agent answered this check: 100%. Take it yourself for the badge. You have 2 attempts left.'
+
+test('a check an agent passed is not passed: no answer is shown to either, the card says whose it was, and the person\'s own attempt is open and counts', async () => {
+  const w = await world(), hal = person('hal'), bot = agent('hal'), found = answersOf(w)
+  await start(w, hal)
+  const out = await attempt(w, bot, true)
+  assert.deepEqual([out.correct, out.group.passed, out.group.percent, out.assessment.passed, out.assessment.left], [false, false, 100, false, 2])
+  const now = await card(w, hal), state = await w.svc.state(hal, { itemId: ITEM })
+  assert.deepEqual([now.state, now.answers, now.review, now.last.byAgent, now.assessment.agent], ['ready', null, null, true, { percent: 100, attempt: 1 }])
+  for (const heard of [out, now, state, await w.svc.state(bot, { itemId: ITEM })]) assert.deepEqual(found(heard), [])
+  assert.ok(w.group().every((c) => !state.components[c.id]), 'their own attempt starts empty')
+  const shown = checkCard(now, { progress: state.progress })
+  assert.deepEqual([shown.headline, shown.line, shown.rows, shown.wait.split('.')[0], shown.start], ['Your own try is open', OWN_LINE, [], 'Attempt 2 is ready', { label: 'Start attempt 2', open: true }])
+  assert.deepEqual(await attemptsOf(w), [[1, 'agent', true]])
+  assert.deepEqual([(await stepOf(w, hal)).done, (await stepOf(w, hal)).best.via], [false, 'agent'], 'a list of results says the same')
+  // (the certificate, and the course owner's results)
+  const course = { ...(await w.items.findOne({ _id: ITEM })).course, path: w.version.content.course?.path || RW.steps }
+  const certify = async () => (await w.t.learn.certificates.certify({ drive: { _id: courseKey(ITEM), name: RW.title, libraryCourse: { itemId: ITEM } }, course: { ...course, path: course.path.map((p) => ({ ...p, slateId: checkSlateId(ITEM, p.stepId) })) }, learner: { userId: 'hal', guestId: null, key: 'user:hal' }, steps: {}, via: 'app' })).refused
+  const results = async () => (await w.svc.results(person('owner'), { itemId: ITEM })).steps.find((s) => s.stepId === 'c-' + CHECK).passed
+  assert.deepEqual([await certify(), await results()], ['agent_attempt', 0])
+  // (a) their own right answers are an attempt of theirs, and pass it
+  const mine = await attempt(w, hal, true)
+  assert.deepEqual([mine.group.passed, mine.assessment.passed, mine.assessment.agent], [true, true, undefined])
+  assert.deepEqual(await attemptsOf(w), [[1, 'agent', true], [2, 'app', true]])
+  assert.equal((await stepOf(w, hal)).done, true)
+  assert.notEqual(await certify(), 'agent_attempt')
+  assert.ok(await results() > 0)
+  const passed = await card(w, hal)
+  assert.deepEqual([passed.state, passed.last.attempt, passed.last.byAgent, passed.answers.length], ['passed', 2, undefined, w.group().length])
+  // from then on an agent's answers change nothing of it
+  await attempt(w, bot, false)
+  assert.deepEqual([(await card(w, hal)).state, (await attemptsOf(w)).length, (await stepOf(w, hal)).done], ['passed', 2, true])
+})
+
+test('one answer of an agent makes the attempt the agent\'s, whoever gave the last one; answered over by the person, it is theirs', async () => {
+  const w = await world(), hal = person('hal'), bot = agent('hal'), boards = w.group()
+  await start(w, hal)
+  // (d) all but the last by the agent, the last by the person
+  let out
+  for (const [i, c] of boards.entries()) out = await respond(w, i < boards.length - 1 ? bot : hal, c, answerFor(c))
+  assert.deepEqual([out.group.percent, out.group.passed, out.group.byAgent, out.assessment.passed], [100, false, true, false])
+  assert.deepEqual([await attemptsOf(w), (await stepOf(w, hal)).done], [[[1, 'agent', true]], false])
+  // (the strip, in the moment before the card comes)
+  assert.equal(assessmentWords(out.assessment, { graded: assessmentVerdict({ state: 'submitted', group: out.group }) }), 'An agent answered this check: 100%. Take it yourself for the badge. 2 attempts left.')
+  // the other way around: the agent answers over one the person had answered
+  for (const c of boards.slice(0, -1)) await respond(w, hal, c, answerFor(c))
+  await respond(w, bot, boards[0], answerFor(boards[0]))
+  assert.equal((await respond(w, hal, boards.at(-1), answerFor(boards.at(-1)))).group.passed, false)
+  assert.deepEqual((await attemptsOf(w)).at(-1), [2, 'agent', true])
+  // and the person over the agent's, before the last one: answered whole themselves
+  await respond(w, bot, boards[0], answerFor(boards[0], false))
+  for (const c of boards) out = await respond(w, hal, c, answerFor(c))
+  assert.deepEqual([out.group.passed, (await attemptsOf(w)).at(-1)], [true, [3, 'app', true]])
+})
+
+test('the limits stay: an agent\'s attempts use the person\'s up, and one that reached the pass mark leaves them their own', async () => {
+  const w = await world(), hal = person('hal'), bot = agent('hal')
+  await start(w, hal)
+  for (let i = 0; i < 2; i += 1) { await attempt(w, bot, false); await lookBack(w, hal) }
+  assert.match(checkCard(await card(w, hal)).line, /^An agent answered this check: 0%\. The pass mark is 80%\. You have 1 attempt left\.$/)
+  const third = await attempt(w, bot, true)
+  assert.deepEqual([third.assessment.locked, third.assessment.used, third.assessment.left], [false, 2, 1])
+  const missed = await attempt(w, hal, false)
+  assert.deepEqual([missed.assessment.locked, missed.assessment.left, missed.assessment.agent], [true, 0, undefined], 'missed by the person: the wait is as long as ever')
+  assert.equal((await refusal(attempt(w, hal, true)))?.code, 'cool_off')
+  w.tick(24 * HOUR)
+  await lookBack(w, hal)
+  assert.equal((await attempt(w, hal, true)).group.passed, true)
+})
+
+test('what the server before this one kept: an agent\'s pass is no pass, and an attempt begun there is finished here', async () => {
+  const w = await world(), hal = person('hal'), bot = agent('hal'), found = answersOf(w), boards = w.group()
+  await start(w, hal)
+  await attempt(w, bot, true)
+  // as it was kept: every row says the group passed, with its truth given; then the person answered one again, as practice
+  for (const row of w.responses.docs.filter((r) => r.attemptN)) await w.responses.updateOne({ _id: row._id }, { $set: { correct: true, group: { ...row.group, passed: true }, release: { ...boards.find((c) => c.id === row.componentId).release, truth: row.heldTruth } } })
+  assert.equal((await w.svc.results(person('owner'), { itemId: ITEM })).steps.find((step) => step.stepId === 'c-' + CHECK).passed, 0)
+  const one = w.responses.docs.find((r) => r.componentId === boards[0].id)
+  await w.responses.updateOne({ _id: one._id }, { $set: { via: 'app', attemptN: 2 } })
+  const state = await w.svc.state(hal, { itemId: ITEM })
+  assert.deepEqual([(await card(w, hal)).state, found(state), boards.filter((c) => state.components[c.id]).length], ['ready', [], 0])
+  for (const [i, c] of boards.entries()) assert.equal((await respond(w, hal, c, answerFor(c))).group.answered, i + 1, 'practice is no answer of the new attempt')
+  assert.deepEqual(await attemptsOf(w), [[1, 'agent', true], [2, 'app', true]])
+  // an attempt of the person's own, half done there (rows as they are kept on both)
+  const v = await world(), ina = person('ina')
+  await start(v, ina)
+  await respond(v, ina, v.group()[0], answerFor(v.group()[0]))
+  const row = v.responses.docs.find((r) => r.attemptN)
+  assert.deepEqual([row.via, row.attemptN, row.group], ['app', 1, undefined])
+  let out
+  for (const c of v.group().slice(1)) out = await respond(v, ina, c, answerFor(c))
+  assert.equal(out.group.passed, true)
+})
+
+test('a guest\'s answers brought into an account: with the account\'s own they are the person\'s, with its agent\'s the agent\'s', async () => {
+  for (const [last, passed] of [[person('ann'), true], [agent('ann'), false]]) {
+    const w = await world(), gina = guest('gina'), ann = person('ann'), boards = w.group()
+    await start(w, gina)
+    await start(w, ann)
+    for (const c of boards.slice(0, -1)) await respond(w, gina, c, answerFor(c))
+    await w.t.learn.attempts.claimGuest('gina', 'ann')
+    await w.t.learn.progress.claimGuest('gina', 'ann')
+    await w.svc.claimGuest('gina', 'ann')
+    const out = await respond(w, last, boards.at(-1), answerFor(boards.at(-1)))
+    assert.deepEqual([out.group.complete, out.group.passed], [true, passed])
+    assert.deepEqual(await attemptsOf(w, 'user:ann'), [[1, passed ? 'app' : 'agent', true]])
+  }
+})
+
+test('on a later attempt with other questions an agent hears that only its person can take it', async () => {
+  const w = await world({ entry: pooled() }), hal = person('hal'), bot = agent('hal')
+  await start(w, hal)
+  await attempt(w, hal, false)
+  await lookBack(w, hal)
+  const step = w.version.content.script.steps.find((s) => s.kind === 'eraCheck' && s.pathStepId === CHECK)
+  const whole = await refusal(w.svc.respond(bot, { itemId: ITEM, stepId: step.id, answer: { placements: [] } }))
+  assert.deepEqual([whole.code, whole.message], ['answer_each_question', 'This check is answered one question at a time. This attempt asks other questions than the course slate shows, and only your person can take it, in the course.'])
+  const other = (await card(w, hal)).boards.find((b) => b.form), c = w.group().find((g) => g.id === other.componentId)
+  const words = async (who) => (await refusal(respond(w, who, c, answerFor(c)))).message
+  assert.deepEqual([await words(bot), await words(hal)], ['This attempt asks other questions than the course slate shows, and only your person can take it, in the course.', 'This attempt asks another question here. Reload this page to see it.'])
 })
 
 // ---- other questions ----------------------------------------------------------------------------------------------------

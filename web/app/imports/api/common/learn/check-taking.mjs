@@ -267,7 +267,7 @@ export function checkStripWords({ index = 0, count = 0, attempt = null, answered
     // whole, and until then how many of its questions are left
     if (attempt.scoreText === undefined && attempt.max === undefined && !practice) {
       const g = attempt.group
-      if (g?.complete && Number.isFinite(g.percent)) return `${where} · Score ${g.percent}% · ${g.passed ? 'Passed' : 'Not passed'}`
+      if (g?.complete && Number.isFinite(g.percent)) return `${where} · Score ${g.percent}% · ${g.passed ? 'Passed' : g.byAgent ? 'Answered by an agent' : 'Not passed'}`
       if (g && g.of > g.answered) return `${where} · Answered, ${g.of - g.answered} left`
       if (attempt.correct === true) return `${where} · Passed`
       return `${where} · Answered`

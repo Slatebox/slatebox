@@ -359,8 +359,8 @@ export function createEnrollments({
     // the learner's checks, read afresh from their attempts (as courses.mjs refresh does for a project course)
     // (a pass made outside the badge-check rules, during a cool-off, never counts as the best: assessment.mjs)
     const tried = await attempts.mine(slate._id, 'main', learner)
-    const within = passedWithinRules(tried, assessmentPolicy(course, pathStep))
-    const mineAll = tried.filter((a) => a.state === 'submitted' && (percentOf(a.score, a.max) < passMarkOf(course, pathStep) || within(a)))
+    const within = passedWithinRules(tried, assessmentPolicy(course, pathStep)), withAgents = passedWithinRules(tried, assessmentPolicy(course, pathStep), { agents: true })
+    const mineAll = tried.filter((a) => a.state === 'submitted' && (percentOf(a.score, a.max) < passMarkOf(course, pathStep) || withAgents(a)))
     const best = (list) => list.reduce((top, a) => (!top || percentOf(a.score, a.max) > percentOf(top.score, top.max) ? a : top), null)
     const any = best(mineAll)
     const own = best(mineAll.filter((a) => a.via === 'app'))
@@ -411,6 +411,8 @@ export function createEnrollments({
       return null
     }
   }
+  // (an attempt's other questions are read from learn.checkCard, which is the person's alone)
+  const OTHER_QUESTIONS = 'This attempt asks other questions than the course slate shows, and only your person can take it, in the course.'
   const boardsOf = (components, component) => (component.checkStepId
     ? [...components.values()].filter((c) => c.checkStepId === component.checkStepId).sort((a, b) => (a.place ?? 0) - (b.place ?? 0)) : [component])
   const placesOf = (boards) => (boards.length === 1 && !boards[0].checkStepId ? boards[0].model?.quiz?.questions?.length || 0 : boards.length)
@@ -475,11 +477,15 @@ export function createEnrollments({
     // failed once is answered whole again, never re-graded by one board moved (each move would use up an attempt).
     // A row from before attempts were numbered counts as this attempt's, unless its group was graded: then that attempt is over.
     const rows = (await responses.find({ _id: { $in: members.map((m) => `${doc._id}:${m.id}`) } }).toArray())
-      .filter((r) => attemptN === null || passedBefore || (r.attemptN === undefined && !r.group) || r.attemptN === attemptN)
+      .filter((r) => attemptN === null || passedBefore || (!r.group && (r.attemptN === undefined || r.attemptN === attemptN)))
     const rowOf = (id) => rows.find((r) => r._id === `${doc._id}:${id}`) || null
     const pathStepId = component.pathStepId || members.find((m) => m.pathStepId)?.pathStepId || null
     const pathStep = course.path.find((p) => p.stepId === pathStepId)
-    const group = gradeGroup(members, rowOf, passMarkOf(course, pathStep))
+    const marked = gradeGroup(members, rowOf, passMarkOf(course, pathStep))
+    // a badge check is passed by an attempt its learner answered whole: one answer of an agent makes it the agent's,
+    // whoever gave the last one
+    const byAgent = Boolean(pathStep) && !passedBefore && rows.some((r) => r.via === 'agent')
+    const group = byAgent ? { ...marked, passed: false, byAgent: true } : marked
     if (!group.complete) return { group }
     if (passedBefore) {
       // practice after a pass: the group's recorded grade, the gate and the certificate stay as they were
@@ -490,7 +496,7 @@ export function createEnrollments({
     let progressOut = null
     let assessment = null
     if (pathStep) {
-      const out = await recordCheckAttempt({ item, version, course, doc, learner, via, at, pathStepId, placements: [], boards: members, grader: () => ({ score: group.score, max: group.max, perQuestion: group.perQuestion }) })
+      const out = await recordCheckAttempt({ item, version, course, doc, learner, via: byAgent ? 'agent' : via, at, pathStepId, placements: [], boards: members, grader: () => ({ score: group.score, max: group.max, perQuestion: group.perQuestion }) })
       credential = out.credential
       progressOut = out.progress
       assessment = out.assessment
@@ -527,7 +533,7 @@ export function createEnrollments({
     if (win?.locked) throw coolingOff(win)
     if (standing) {
       holdForReview(standing, script)
-      component = await askedNow({ item, version, hidden, component, standing, answer })
+      component = await askedNow({ item, version, hidden, component, standing, answer, via })
     }
     const clean = readComponentAnswer(component, answer, grade)
     if (component.kind === 'rating') {
@@ -562,7 +568,8 @@ export function createEnrollments({
     // a check group board's truth waits until its group has passed (gradeCheckGroup): kept as heldTruth, never sent
     const grouped = Boolean(component.checkStepId && record.score !== undefined)
     const heldTruth = grouped && truth && component.revealTruth !== false ? structuredClone(truth) : null
-    const passedBefore = grouped && (await responses.find({ enrollmentId: doc._id, 'group.checkStepId': component.checkStepId, 'group.passed': true }).toArray()).length > 0
+    // (a badge check's pass is its attempts': a group an agent passed, as kept until 2.106, is not its learner's)
+    const passedBefore = grouped && (!badge || win.passed) && (await responses.find({ enrollmentId: doc._id, 'group.checkStepId': component.checkStepId, 'group.passed': true }).toArray()).length > 0
     // the attempt this answer belongs to (every submitted attempt at the path check counts toward the number)
     const attemptN = grouped && win ? win.attempt : null
     let release = releaseFor(component, { answered: true, perQuestion: record.perQuestion, truth: grouped && !passedBefore ? null : truth })
@@ -579,7 +586,7 @@ export function createEnrollments({
       firstAt: had?.firstAt || new Date(at), answeredAt: new Date(at),
     }
     // a board answered in a new attempt at a badge check leaves the last attempt's grade behind
-    const stale = attemptN !== null && had?.group && had.attemptN !== attemptN && !passedBefore
+    const stale = attemptN !== null && had?.group && !passedBefore
     await responses.updateOne({ _id }, { $set: row, ...(stale && { $unset: { group: '' } }) }, { upsert: true })
     let group = null
     if (grouped) {
@@ -616,7 +623,7 @@ export function createEnrollments({
       stepId: component.stepId, componentId, interactionId, kind, correct: group ? (group.complete ? group.passed : null) : row.correct ?? null,
       ...(shown && { ...shown }),
       ...(release && { release }), ...(release?.reveal && { reveal: release.reveal.text }),
-      ...(group && { group: { checkStepId: group.checkStepId, answered: group.answered, of: group.of, complete: group.complete, ...(group.complete && { score: group.score, max: group.max, percent: group.percent, passed: group.passed }) } }),
+      ...(group && { group: { checkStepId: group.checkStepId, answered: group.answered, of: group.of, complete: group.complete, ...(group.complete && { score: group.score, max: group.max, percent: group.percent, passed: group.passed, ...(group.byAgent && { byAgent: true }) }) } }),
       ...(assessment && { assessment }),
       ...(delight && { delight }), ...(paired && { paired }),
       ...(progressOut && { progress: { ...progressOut, credential } }),
@@ -625,7 +632,7 @@ export function createEnrollments({
 
   // The board a badge check's attempt asks at this place. An answer to another of its questions (an old page, a second
   // tab, an agent reading the slate) is refused, never graded against this one's answer.
-  async function askedNow({ item, version, hidden, component, standing, answer }) {
+  async function askedNow({ item, version, hidden, component, standing, answer, via }) {
     const group = boardsOf(component.checkStepId ? await componentsFor(item, version, hidden) : new Map(), component)
     const n = standing.passing ? standing.passing.form || 1 : standing.win.attempt
     const { boards, picks } = await boardsAt(item, version, hidden, component.pathStepId, group, n)
@@ -633,7 +640,7 @@ export function createEnrollments({
     if (!picks) return board
     const here = new Set((board.model?.cards || []).map((c) => c.id))
     const named = namedCards(answer)
-    if (named.length && !named.some((id) => here.has(id))) throw fail(409, 'other_question', 'This attempt asks another question here. Reload this page to see it.')
+    if (named.length && !named.some((id) => here.has(id))) throw fail(409, 'other_question', via === 'agent' ? OTHER_QUESTIONS : 'This attempt asks another question here. Reload this page to see it.')
     return board
   }
 
@@ -715,16 +722,15 @@ export function createEnrollments({
     for (const r of mine) {
       const c = r.componentId ? all0.get(r.componentId) : null
       const view = c && isAssessment(c) && c.pathStepId ? assessments[c.pathStepId] : null
-      const groupPassed = Boolean(r.group?.passed)
-      if (view && !view.passed && !groupPassed) {
+      if (view && !view.passed) {
         // a badge check not passed yet: a board answered in an earlier attempt starts the next one empty; one answered in
         // this attempt shows where the learner put it, and nothing about whether it is right (a row from before attempts were
-        // numbered is an earlier attempt's once its group was graded)
-        if (c.checkStepId && (Number.isInteger(r.attemptN) ? r.attemptN < view.attempt : r.group)) continue
+        // numbered is an earlier attempt's once its group was graded, and so is one given after an agent's pass)
+        if (c.checkStepId && (r.group || (Number.isInteger(r.attemptN) && r.attemptN < view.attempt))) continue
         const response = r.text === undefined ? responseOfRow(r) : null
         components[r.componentId] = {
           stopId: r.stopId, kind: r.kind, component: r.component, ...(response && { response }), ...(r.placements && { placements: r.placements }),
-          correct: c.checkStepId ? (r.group ? false : null) : r.correct ?? null, at: iso(r.answeredAt), ...(r.group && { group: r.group }), ...(r.form && { form: r.form }),
+          correct: c.checkStepId ? null : r.correct ?? null, at: iso(r.answeredAt), ...(r.form && { form: r.form }),
           ...(!c.checkStepId && r.score !== undefined && { score: r.score, max: r.max, percent: r.percent, perQuestion: [] }),
         }
         continue
@@ -1073,7 +1079,7 @@ export function createEnrollments({
         pathStepId, title: course.path.find((p) => p.stepId === pathStepId)?.title || '',
         state: win.passed ? 'passed' : win.locked ? 'locked' : left.length ? 'review' : 'ready',
         assessment: assessmentView(win),
-        last: last ? { attempt: graded.indexOf(last) + 1, score: last.score, max: last.max, percent: percentOf(last.score, last.max), at: iso(last.submittedAt) } : null,
+        last: last ? { attempt: graded.indexOf(last) + 1, score: last.score, max: last.max, percent: percentOf(last.score, last.max), at: iso(last.submittedAt), ...(last.via === 'agent' && { byAgent: true }) } : null,
         review: offered.length ? { left: 0, optional: true, all: true, stops: offered.map((stopId) => ({ stopId, title: stopTitle(script, stopId), done: false, ask: null })) } : stops.length ? {
           left: left.length, ...(missed.review.wide && { all: true }),
           stops: stops.map((s) => {
@@ -1241,8 +1247,10 @@ export function createEnrollments({
         const first = [...components.values()].find((c) => isAssessment(c) && c.checkStepId && c.pathStepId === step.pathStepId)
         if (first) {
           // (an agent hears how to go on: the boards' ids in the order they are asked. They are on the course slate for everybody who takes it, and no answer is in them)
-          const componentIds = boardsOf(components, first).map((c) => c.id)
-          throw fail(409, 'answer_each_question', via === 'agent'
+          const boards = boardsOf(components, first), componentIds = boards.map((c) => c.id)
+          const { win } = await standingOf(item, course, learner, step.pathStepId)
+          const others = via === 'agent' && !win.passed && (await boardsAt(item, version, hidden, step.pathStepId, boards, win.attempt)).boards.some((b) => b.form)
+          throw fail(409, 'answer_each_question', others ? `This check is answered one question at a time. ${OTHER_QUESTIONS}` : via === 'agent'
             ? `This check is answered one question at a time. Call learn.respond once for each, with this stepId and the question's own componentId, in this order: ${componentIds.join(', ')}. What each one asks is on the course slate, on the board with that componentId (learn.course names the slates). Ask your person first: an attempt counts as one of theirs, and yours earns no certificate.`
             : 'This check is answered one question at a time, on the course slate. Open the course to take it.', { componentIds })
         }
@@ -1250,7 +1258,7 @@ export function createEnrollments({
           const standing = await standingOf(item, course, learner, step.pathStepId)
           if (standing.win.locked) throw coolingOff(standing.win)
           holdForReview(standing, script)
-          const asked = await askedNow({ item, version, hidden, component: { id: null, pathStepId: step.pathStepId, model: board, keys }, standing, answer })
+          const asked = await askedNow({ item, version, hidden, component: { id: null, pathStepId: step.pathStepId, model: board, keys }, standing, answer, via })
           board = asked.model
           keys = asked.keys
         }
@@ -1346,6 +1354,8 @@ export function createEnrollments({
       const rows = [...latest.values()]
       const facts = await progress.everyone(courseKey(item._id))
       const factsOf = new Map(facts.map((doc) => [doc.learner, doc]))
+      // (a badge check an agent passed, as kept until 2.106, is not passed: assessment.mjs)
+      const rightOf = (r) => (r.group && r.via === 'agent' && r.correct ? false : r.correct ?? null)
       const people = all.map((enrollment, i) => {
         const derived = deriveProgress(course, factsOf.get(enrollment.learner)?.steps || {})
         const theirs = rows.filter((r) => r.enrollmentId === enrollment._id)
@@ -1353,10 +1363,10 @@ export function createEnrollments({
           label: `Learner ${i + 1}`, guest: Boolean(enrollment.guestId), version: enrollment.version, at: enrollment.at || null,
           percent: derived.percent, complete: derived.complete, seen: (enrollment.seen || []).length,
           minutes: Math.round(Object.values(enrollment.times || {}).reduce((sum, ms) => sum + ms, 0) / 60000),
-          answers: Object.fromEntries(theirs.map((r) => [r.interactionId, r.private ? { wrote: true } : { answer: r.kind === 'eraCheck' ? null : r.answer, correct: r.correct ?? null, ...(r.kind === 'eraCheck' && { percent: r.percent }), msOnStep: r.msOnStep ?? null }])),
+          answers: Object.fromEntries(theirs.map((r) => [r.interactionId, r.private ? { wrote: true } : { answer: r.kind === 'eraCheck' ? null : r.answer, correct: rightOf(r), ...(r.kind === 'eraCheck' && { percent: r.percent }), msOnStep: r.msOnStep ?? null }])),
         }
       })
-      const steps = resultsSummary(script, all, rows.map((r) => ({ ...r, stepId: r.stepId })))
+      const steps = resultsSummary(script, all, rows.map((r) => ({ ...r, stepId: r.stepId, correct: rightOf(r) })))
       // round 2's components: an estimate's median error, a ranking's Borda order, a spread (aggregates only, never who)
       const components = {}
       for (const c of (await componentsFor(item, version, await hiddenOf(item, version.n)).catch(() => new Map())).values()) {

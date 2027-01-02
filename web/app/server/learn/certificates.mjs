@@ -633,10 +633,10 @@ export function createCertificates({ store, users, attempts, record = async () =
       const mark = passMarkOf(course, step)
       // where the badge-check rules hold, only a pass within them (never one made during a cool-off: assessment.mjs)
       const withinRules = enforced ? passedWithinRules(docs, assessmentPolicy(course, step)) : () => true
-      const passed = (doc) => percentOf(doc.score, doc.max) >= mark && new Date(doc.submittedAt || 0).getTime() >= since && withinRules(doc)
-      const own = docs.filter((doc) => doc.via === 'app' && passed(doc))
+      const reached = (doc) => percentOf(doc.score, doc.max) >= mark && new Date(doc.submittedAt || 0).getTime() >= since
+      const own = docs.filter((doc) => doc.via === 'app' && reached(doc) && withinRules(doc))
       if (!own.length) {
-        if (docs.some((doc) => doc.via !== 'app' && passed(doc))) {
+        if (docs.some((doc) => doc.via !== 'app' && reached(doc))) {
           return refuse({ refused: 'agent_attempt', message: `"${step.title || 'A knowledge check'}" was passed only by an agent's practice. Take it yourself to earn the certificate.`, stepId: step.stepId })
         }
         return refuse({ refused: since ? 'renew_checks' : 'not_passed', message: since ? 'Pass the knowledge checks again to renew the certificate.' : 'Pass every knowledge check first.', stepId: step.stepId })

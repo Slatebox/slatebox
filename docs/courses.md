@@ -204,6 +204,8 @@ course version. The achievement type is always `CertificateOfCompletion`, never 
 
 A knowledge check that counts for a library course's badge says only the score until it is passed. The pass mark, the
 three attempts and the wait after the third are the server's rules (`imports/api/common/learn/assessment.mjs`).
+A badge check is passed only by an attempt whose every answer the learner gave. One answer of an agent makes the attempt the
+agent's: it uses up one of the three, shows its score and no answers, and the learner's own attempt is open.
 
 - **After an attempt that does not pass**, `learn.checkCard` names the one to three stops that teach what was missed,
   each with one short practice question (`learn.checkPractice`). The next attempt opens once each stop is done. It never

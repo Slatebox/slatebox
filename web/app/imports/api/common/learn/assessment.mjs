@@ -55,7 +55,9 @@ const passes = (doc, passMark) => percentOf(doc?.score, doc?.max) >= passMark
 
 /**
  * Where a learner stands on one badge check, from their attempts at it (learnAttempts docs) and its rules, at `now`:
- *   passed    an attempt of theirs passed (from then on, answering again is practice)
+ *   passed    an attempt they answered whole themselves passed (from then on, answering again is practice)
+ *   agent     { percent, attempt } while it is not passed and the last attempt, one an agent answered in, reached the
+ *             pass mark: their own attempt is open
  *   used      attempts counted in the window now open
  *   of        attempts a window allows
  *   left      attempts left in it (0 during a cool-off)
@@ -65,26 +67,30 @@ const passes = (doc, passMark) => percentOf(doc?.score, doc?.max) >= passMark
  *   best      the best percent so far, or null
  * Only attempts the server counted (`counted`, stamped when graded under these rules) use up a window: attempts from
  * before the rules, and answers after a pass, never lock anyone out. Every attempt counts, whoever made it (an agent
- * answering for its person uses the person's attempts, so no agent can practice on a badge check for them).
+ * answering for its person uses the person's attempts, so no agent can practice on a badge check for them), but only
+ * the person's own passes the check.
  */
 export function attemptWindow(docs = [], policy = assessmentPolicy(), now = Date.now()) {
-  const { submitted, valid, used: usedThen, lockedUntil: lockedThen } = replay(docs, policy)
+  const { submitted, valid, agents, used: usedThen, lockedUntil: lockedThen } = replay(docs, policy)
   let used = usedThen
   let lockedUntil = lockedThen
   if (lockedUntil !== null && now >= lockedUntil) { used = 0; lockedUntil = null }
   const passed = valid.size > 0
   const locked = !passed && lockedUntil !== null
+  const last = submitted.reduce((top, doc) => (!top || (time(doc.submittedAt) || 0) >= (time(top.submittedAt) || 0) ? doc : top), null)
+  const agent = !passed && last && agents.has(last._id ?? last) ? { percent: percentOf(last.score, last.max), attempt: submitted.length } : null
   const best = submitted.length ? Math.max(...submitted.map((doc) => percentOf(doc.score, doc.max))) : null
   return {
     passed, used, of: policy.attempts, left: locked ? 0 : Math.max(0, policy.attempts - used), locked,
     retryAt: locked ? new Date(lockedUntil).toISOString() : null, attempt: submitted.length + 1, best,
-    passMark: policy.passMark, coolOffHours: policy.coolOffHours,
+    passMark: policy.passMark, coolOffHours: policy.coolOffHours, ...(agent && { agent }),
   }
 }
 
 /**
  * The learner's attempts replayed in the order they were submitted, under the rules: which passes count for the badge
- * (`valid`, attempt ids), the attempts used in the last window and when its cool-off ends. A counted attempt submitted
+ * (`valid`, attempt ids), which reached the pass mark with an agent's answers in them (`agents`: they pass nothing, and
+ * leave the person an attempt of their own), the attempts used in the last window and when its cool-off ends. A counted attempt submitted
  * while a cool-off was running (two tabs submitting at once, or a guest's attempts brought into an account that was in
  * its cool-off then: claimGuest) uses up nothing and never passes the check. An attempt from before the rules (no
  * `counted`) that passed still passes, so no earlier pass is taken away.
@@ -92,7 +98,9 @@ export function attemptWindow(docs = [], policy = assessmentPolicy(), now = Date
 function replay(docs, policy) {
   const submitted = (Array.isArray(docs) ? docs : []).filter((doc) => doc?.state === 'submitted')
   const valid = new Set()
-  for (const doc of submitted) if (doc.counted !== true && passes(doc, policy.passMark)) valid.add(doc._id ?? doc)
+  const agents = new Set()
+  const pass = (doc) => (doc.via === 'agent' ? agents : valid).add(doc._id ?? doc)
+  for (const doc of submitted) if (doc.counted !== true && passes(doc, policy.passMark)) pass(doc)
   const counted = submitted.filter((doc) => doc.counted === true && Number.isFinite(time(doc.submittedAt))).sort((a, b) => time(a.submittedAt) - time(b.submittedAt))
   let used = 0
   let lockedUntil = null
@@ -104,26 +112,32 @@ function replay(docs, policy) {
       lockedUntil = null
     }
     used += 1
-    if (passes(doc, policy.passMark)) valid.add(doc._id ?? doc)
-    else if (used >= policy.attempts) lockedUntil = at + policy.coolOffMs
+    if (passes(doc, policy.passMark)) {
+      pass(doc)
+      if (doc.via === 'agent') used = Math.min(used, policy.attempts - 1)
+    } else if (used >= policy.attempts) lockedUntil = at + policy.coolOffMs
   }
-  return { submitted, valid, used, lockedUntil }
+  return { submitted, valid, agents, used, lockedUntil }
 }
 
 /**
  * Whether one attempt passed a badge check within its rules (attemptWindow's replay): what the certificate and the
- * learner's progress accept. `docs` are all the learner's attempts at the check.
+ * learner's progress accept. `docs` are all the learner's attempts at the check. agents: true also names the ones an
+ * agent answered in (kept as the best score, marked as an agent's).
  */
-export function passedWithinRules(docs = [], policy = assessmentPolicy()) {
-  const { valid } = replay(docs, policy)
-  return (doc) => valid.has(doc?._id ?? doc)
+export function passedWithinRules(docs = [], policy = assessmentPolicy(), { agents: also = false } = {}) {
+  const { valid, agents } = replay(docs, policy)
+  return (doc) => valid.has(doc?._id ?? doc) || (also && agents.has(doc?._id ?? doc))
 }
 
 /** What the browser is told of a window (learn.respond, learn.course): never anything about the answers. */
 export const assessmentView = (win) => (win ? {
   passed: win.passed, used: win.used, of: win.of, left: win.left, locked: win.locked, retryAt: win.retryAt, passMark: win.passMark, coolOffHours: win.coolOffHours,
-  attempt: win.attempt,
+  attempt: win.attempt, ...(win.agent && { agent: win.agent }),
 } : null)
+
+/** What is said of a check whose last attempt an agent answered in, and which reached the pass mark (view.agent). */
+export const agentWords = (agent) => `An agent answered this check: ${agent.percent}%. Take it yourself for the badge.`
 
 const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`
 
@@ -153,6 +167,7 @@ export function retryClock(retryAt, locale = undefined) {
  *   mid-attempt      "Badge check: attempt 2 of 3, pass mark 80%."
  *   just failed      "Not passed: 50%. You need 80%. 2 attempts left. Review the lessons, then start attempt 2."
  *   cool-off         "Not passed: 50%. You have used all 3 attempts. Your next attempt opens in 23 hours (Dec 9, 11:05 AM)."
+ *   an agent's       "An agent answered this check: 90%. Take it yourself for the badge. 2 attempts left."
  *   passed           "Passed: 90%. The badge counts this check."
  */
 export function assessmentWords(shown, { graded = null, now = Date.now(), clock = retryClock } = {}) {
@@ -162,6 +177,7 @@ export function assessmentWords(shown, { graded = null, now = Date.now(), clock 
   if (!Number.isFinite(view.left)) view.left = Math.max(0, view.of - view.used)
   const mark = `pass mark ${view.passMark}%`
   if (view.passed || graded?.passed) return `Passed${graded ? `: ${graded.percent}%` : ''}. The badge counts this check.`
+  if (view.agent && graded && !view.locked) return `${agentWords(view.agent)} ${plural(view.left, 'attempt')} left.`
   const score = graded && Number.isFinite(graded.percent) ? `Not passed: ${graded.percent}%. You need ${view.passMark}%. ` : ''
   if (view.locked) {
     const when = clock(view.retryAt)
