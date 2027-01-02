@@ -6,6 +6,7 @@ import CssBaseline from '@mui/material/CssBaseline'
 import { createTheme, ThemeProvider } from '@mui/material/styles'
 import NotFound from './NotFound'
 import PresentPublishedSlate from '../components/PresentPublishedSlate'
+import libraryApi from '../../api/client/library'
 import readLibraryItem from '../components/library/libraryItemRead'
 import { loadingLabel } from '../components/library/playLoading.mjs'
 import { libraryPlayRow } from '../components/presentations/libraryPlay.mjs'
@@ -106,6 +107,8 @@ const theme = createTheme({
 async function libraryDeck(slug) {
   const answer = await readLibraryItem(slug)
   let content = answer?.version?.content
+  // (a smart component: its board as the server draws it, step by step)
+  if (answer?.item?.kind === 'component') content = { deck: (await libraryApi.play({ itemId: answer.item.id })).presentation }
   // (its steps can stand up in 3D, where nothing would hide a note its board still hides)
   if (solidsHere() && content?.deck) content = await import('../../api/common/hidden-copy.mjs').then((m) => m.libraryContentAsShown(content))
   const presentation = libraryPlayRow(content)

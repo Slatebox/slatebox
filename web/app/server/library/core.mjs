@@ -32,7 +32,7 @@ import {
   BOARDS_ONLY, BUILTIN_AUTHOR, INTEGRATION_CATEGORIES, KIND_LABELS, LIBRARY_CATEGORIES, LIBRARY_KINDS, LIBRARY_LICENSE, LIBRARY_LIMITS, LISTED_KINDS, QUEUE_STATUSES, QUEUE_WAITING, READY_FIRST,
   UNNAMED_AUTHOR, canReadItem, categoryLabel, categoryLockSentence, libraryError, readIntegrationFields, readMessage, readMeta, reviewStateOf, slugify, transition,
   secretInPath, secretInPathSentence, audienceOf, listedKinds, LIBRARY_AUDIENCES, TEAM_STATUSES, COURSE_QUEUE_STATUSES, licenseOnCopy,
-  OPEN_PUBLISH_KINDS, OPEN_PUBLISH_FORMATS, looksFirstWords, courseLooksFirstWords, opensAtOnce, OPEN_FEATURE_ACTIONS, isOpenPublished, isIndexedItem, openListingShape,
+  OPEN_PUBLISH_KINDS, OPEN_PUBLISH_FORMATS, looksFirstWords, courseLooksFirstWords, opensAtOnce, OPEN_FEATURE_ACTIONS, isOpenPublished, isIndexedItem, openListingShape, playsAsBoard,
 } from '../../imports/api/common/library-model.mjs'
 import { openPublishChecks } from './open-publish.mjs'
 import { changedByHand } from '../../imports/api/common/kept-steps.mjs'
@@ -58,6 +58,7 @@ import { copyDocument } from '../actions/slate-copy.mjs'
 import { leftOutWords } from '../../imports/api/common/copy-left-out.mjs'
 import { contentForCopy, keptFromCopy } from '../common/copy-for-reader.mjs'
 import { contentForReader } from './content-for-reader.mjs'
+import { boardPlay } from './board-play.mjs'
 import { soundOfItem } from './gallery-sounds.mjs'
 import { privateSlateDocument } from '../private-slate-document.mjs'
 import { componentPlacing, componentSet } from '../../imports/api/common/component-add.mjs'
@@ -99,7 +100,7 @@ export function previewOf(content) {
   if (content.kind === 'integration') return { kind: 'integration', notes: 0, tools: content.probe?.tools?.length ?? 0 }
   // a recipe's card face: its trigger, when it repeats in words, and the integrations it reads and posts through
   if (content.kind === 'recipe') return { kind: 'recipe', notes: 0, trigger: content.spec?.when?.kind || (content.spec?.engine ? 'builtin' : null), repeat: recipeRepeat(content.spec), integrations: content.integrations || [], lines: (content.card || []).map((l) => l.text).slice(0, 4) }
-  if (content.kind === 'component') return { kind: 'component', boardKind: boardKindOf(content.workshop), notes: content.workshop?.cards?.length ?? 0 }
+  if (content.kind === 'component') return { kind: 'component', boardKind: boardKindOf(content.workshop), notes: content.workshop?.cards?.length ?? 0, ...(playsAsBoard(content) && { plays: true }) }
   // a course's card: its overview's notes, and how many steps and checks its path holds
   if (content.kind === 'course') return { kind: 'course', notes: content.slate?.nodes?.length ?? 0, steps: content.course?.path?.length ?? 0, checks: (content.course?.path || []).filter((step) => step.kind === 'check').length }
   const board = slateBoards(content.slate)[0]
@@ -568,6 +569,22 @@ export function createLibraryCore(deps) {
       ? threadFor((await events.find({ itemId: item._id }, { sort: { at: -1, _id: -1 }, limit: 100 }).toArray()).reverse(), reviewer)
       : null
     return { item: withQuickRun(detail(item, privileged), item.status === 'published' ? quickRunUrlOf(item, version?.content) : null), version: versionShape(version, { whole: privileged }), ...(thread && { thread }) }
+  }
+
+  // Play on a smart component: its board, step by step (board-play.mjs), of the version its page shows and as a reader of the page
+  // has it, for its author too. Kept for the versions asked last; nothing is stored.
+  const boardPlays = new Map()
+  async function play(principal, { itemId }) {
+    const { item, teamMember } = await readableItem(principal, itemId)
+    if (item.kind !== 'component') return { presentation: null }
+    const version = await visibleVersion(item, false, pinnedOf(item, {}), teamMember)
+    const key = version._id ?? `${item._id}:${version.n}`
+    if (!boardPlays.has(key)) {
+      const made = boardPlay(contentForReader(version.content), item.title)
+      if (boardPlays.size >= 40) boardPlays.delete(boardPlays.keys().next().value)
+      boardPlays.set(key, made)
+    }
+    return { presentation: boardPlays.get(key) }
   }
 
   /** What a presentation of the library sounds like, for whoever may read it as it was published; null: nothing. */
@@ -1862,7 +1879,7 @@ export function createLibraryCore(deps) {
 
   return {
     catalog: packaged.catalog, package: packaged.package, importPackage: packaged.importPackage, remoteCatalog: packaged.remoteCatalog, upstreamUpdate: packaged.upstreamUpdate,
-    isReviewer, list, get, sound, stats, export: exportPage, mine, fork, addToProject, branch, canBuildDrafted, buildDrafted, saveDraft, saveMade, submit, takeOutOn, withdraw, wouldTakeOut, discard, comment, setAudience,
+    isReviewer, list, get, play, sound, stats, export: exportPage, mine, fork, addToProject, branch, canBuildDrafted, buildDrafted, saveDraft, saveMade, submit, takeOutOn, withdraw, wouldTakeOut, discard, comment, setAudience,
     review: {
       queue, open, refine, update, approve, feature,
       requestChanges: (principal, input) => decide(principal, input, 'review.requestChanges', 'changes_requested', 'sent back'),

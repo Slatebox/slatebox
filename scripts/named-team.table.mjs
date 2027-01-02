@@ -173,6 +173,7 @@ export const OTHERS = Object.freeze([
       nativeCanvas: 'bring',
       personal: 'ideas.line',
       sharedLinks: 'forPlayer',
+      library: 'play',
     },
   },
 ])

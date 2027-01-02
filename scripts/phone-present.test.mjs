@@ -184,8 +184,12 @@ test('the SVG player on a phone: a board step lights its lane, and the columns p
   const lit = litWithGround(litIds, boxes, { labels, off: cut })
   // the step's lane stays lit as the ground of its cards; the neighbor lanes' headings are not lit as the row's labels
   assert.deepEqual([...lit].sort(), ['card-a1', 'card-a2', 'head-a', 'lane-a'])
-  // Revert check: without `off` the next lane's heading, past the right edge, is lit with the row (the walk's bug).
-  assert.ok(litWithGround(step, boxes, { labels }).has('head-b'))
+  // the next lane's heading lies on a panel of its own, so on a wide screen it isn't lit with the row either
+  assert.ok(!litWithGround(step, boxes, { labels }).has('head-b'))
+  // Revert check: where no panel lies under the headings, without `off` the next one, past the right edge, is lit with the row (the walk's bug).
+  const bare = new Map([...boxes].filter(([id]) => !id.startsWith('lane-')))
+  assert.ok(litWithGround(step, bare, { labels }).has('head-b'))
+  assert.ok(!litWithGround(step, bare, { labels, off: cut }).has('head-b'))
   // A wide screen is not a phone: the player lights the step as before.
   assert.equal(isPhoneScreen({ w: 1440, h: 900 }), false)
   // a rotated single note is straightened by the camera and measured turned the same way

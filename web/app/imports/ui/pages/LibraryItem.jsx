@@ -20,7 +20,7 @@ import LinkIcon from '@mui/icons-material/Link'
 import MailOutlineIcon from '@mui/icons-material/MailOutline'
 import OpenInFullIcon from '@mui/icons-material/OpenInFull'
 import libraryApi from '../../api/client/library'
-import { categoryLabel } from '../../api/common/library-model.mjs'
+import { categoryLabel, playsAsBoard } from '../../api/common/library-model.mjs'
 import LibraryStill, { rememberContent } from '../components/library/gallery/LibraryStill'
 import LibraryLiveSlate from '../components/library/LibraryLiveSlate'
 import { loadingLabel } from '../components/library/playLoading.mjs'
@@ -382,6 +382,9 @@ export default function LibraryItem() {
                 )}
                 {item.kind === 'component' && !phonePlan && (
                   <Button variant="outlined" startIcon={<CallSplitIcon />} component={RouterLink} to={`/new#build=${encodeURIComponent(item.id)}`} data-library-branch>Branch off</Button>
+                )}
+                {item.kind === 'component' && item.publishedVersion && playsAsBoard(content) && (
+                  <Button variant="outlined" component={RouterLink} to={playPath(item)} startIcon={<PlayArrowIcon aria-hidden />} aria-label={`Play ${item.title}`} data-library-play-board="">Play</Button>
                 )}
                 {chip && deck && !phoneView && (
                   <Button variant="outlined" component={RouterLink} to={deck.play} startIcon={<PlayArrowIcon aria-hidden />} aria-label={deck.playLabel} data-library-play-top="">Play</Button>

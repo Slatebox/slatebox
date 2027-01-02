@@ -45,7 +45,7 @@ test('its picture is the board itself: four columns, example points with weights
   assert.equal(workshopLaneCaption(board, 'pros'), '+4')
   assert.equal(workshopLaneCaption(board, 'cons'), '−2')
   assert.equal(workshopCardText(board, board.cards[0]), 'Faster to launch\nweight 3')
-  assert.deepEqual(previewOf(content), { kind: 'component', boardKind: 'lanes', notes: 5 })
+  assert.deepEqual(previewOf(content), { kind: 'component', boardKind: 'lanes', notes: 5, plays: true })
   // No all-caps placeholder in anything it seeds (AGENTS.md prompt-content hygiene).
   assert.doesNotMatch(JSON.stringify(board), /\b[A-Z]{4,}(?:\s+[A-Z]{2,})+\b/)
 })

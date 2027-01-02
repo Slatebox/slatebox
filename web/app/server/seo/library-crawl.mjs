@@ -71,7 +71,7 @@ export const crawlCandidates = () => ({ status: 'published', kind: { $in: [...LI
 /** The fields isCrawlable and the entries read. */
 export const CRAWL_FIELDS = Object.freeze({
   _id: 1, slug: 1, kind: 1, format: 1, origin: 1, status: 1, title: 1, summary: 1, description: 1, authorName: 1, category: 1,
-  publishedAt: 1, updatedAt: 1, publishedVersion: 1, pinnedVersion: 1, listing: 1, course: 1,
+  publishedAt: 1, updatedAt: 1, publishedVersion: 1, pinnedVersion: 1, listing: 1, course: 1, 'preview.plays': 1,
 })
 
 /**
@@ -81,13 +81,14 @@ export const CRAWL_FIELDS = Object.freeze({
  *   course        with a quick run (`quick`: course-quick.mjs offersQuick) and settings.public.learn.quickFirst on
  *                 (`quickFirst`), "Quick run, about 10 minutes" then Full course; with a quick run and it off, Full
  *                 course then the quick run (coursePageModel.mjs courseActions); without one, Start course
- *   component     Add to a slate; a slate or infographic, Open a copy (galleryCopy.mjs's ?copy=1)
+ *   component     Add to a slate, then Play where its board plays (library-model.mjs playsAsBoard); a slate or infographic, Open a copy (galleryCopy.mjs's ?copy=1)
  * → [{ label, href }]
  */
 export function itemActions(item, appOrigin, { quick = false, quickFirst = false } = {}) {
   const app = clean(appOrigin)
   const copy = { label: actionLabel(item.kind), href: `${app}/library/${item.slug}?copy=1` }
   if (item.kind === 'presentation') return [{ label: 'Play', href: `${app}${playPath(item)}` }, copy]
+  if (item.kind === 'component' && item.preview?.plays === true) return [copy, { label: 'Play', href: `${app}${playPath(item)}` }]
   if (item.kind !== 'course') return [copy]
   const full = `${app}${playPath(item)}`
   if (!quick) return [{ label: actionLabel('course'), href: full }]

@@ -7,6 +7,7 @@ import { VIEWER_FIELDS } from '../common/slate-people.mjs'
 import { staffReach } from '../roster/staff-reach-meteor'
 import express from 'express'
 import { Meteor } from 'meteor/meteor'
+import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
 import { Mongo, MongoInternals } from 'meteor/mongo'
 import { Random } from 'meteor/random'
 import {
@@ -73,6 +74,7 @@ import { seatIssued } from '../common/relay-seats-meteor'
 import { mountHttp } from './http.mjs'
 import { createSlateViews, viewParentActive } from '../mcp/slate-view.mjs'
 import { mountDdp } from './ddp.mjs'
+import { boardPlayMethod, PLAY_LIMITS } from '../library/board-play-method.mjs'
 import { mountMermaidFiles } from './mermaid-file.mjs'
 import { createExportFiles, exportCanRead, exportParentActive, mountExportFiles } from './export-files.mjs'
 import { createMeteorExec, ensureExecCollections } from '../exec/meteor'
@@ -736,6 +738,10 @@ export function mountActions(app) {
   }
   const inApp = noticingFirstAction(registry)
   mountDdp(inApp, { ...ddp })
+  // Play on a smart component's page
+  Meteor.methods({ 'library.play': boardPlayMethod({ library: deps.library, ...ddp }) })
+  DDPRateLimiter.addRule({ type: 'method', name: 'library.play', connectionId: () => true }, PLAY_LIMITS.connection, 60000)
+  DDPRateLimiter.addRule({ type: 'method', name: 'library.play', clientAddress: () => true }, PLAY_LIMITS.address, 60000)
   // Import a diagram's file, as itself beside the method's own input (server/diagram-import/road.mjs).
   app.post('/sbupload/import', importRoad({
     signedInUser, registry: inApp, scopes: API_TOKEN_SCOPES, place: deps.importPlace,

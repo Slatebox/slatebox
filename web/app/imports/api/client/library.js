@@ -44,6 +44,8 @@ const libraryApi = {
   get: (input) => call('library.get', input),
   /** @returns {Promise<{components: {builtin: number, community: number, total: number}, slates: number, presentations: number, categories: object, updatedAt?: string}>} */
   stats: () => call('library.stats', {}),
+  /** A smart component as its page plays it (server/library/board-play-method.mjs, a method of the page's own). @param {{itemId: string}} input @returns {Promise<{presentation: object|null}>} */
+  play: (input) => call('library.play', input),
   /** @param {{status?: LibraryStatus}} [input]
    *  @returns {Promise<{items: Array<LibraryItemDetail & {events: object[]}>}>} the caller's own items */
   mine: (input) => call('library.mine', input),

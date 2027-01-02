@@ -44,11 +44,16 @@ export function litWithGround(lit, boxes, { labels = null, off = null } = {}) {
     // A worn style's own note (a heading, a caption: sb-stage-*) lights no row: a compare step's heading in a row of
     // the slate lit the slate's note at the row's end ("41 minutes, never again" on checkout-postmortem's compare).
     const cells = [...out].filter((id) => !id.startsWith('sb-stage-')).map((id) => boxes.get(id)).filter(valid)
+    // A label on a ground of its own that isn't lit belongs to that ground (the sum under the next lane's heading), not to a
+    // row that runs past it. (A ground with nothing but labels on it is a column of row names: those are the rows' own.)
+    const filled = [...boxes].filter(([id, box]) => !labels.has(id) && valid(box))
+    const grounds = filled.filter(([id, box]) => filled.some(([other, inner]) => other !== id && holds(box, inner)))
+    const elsewhere = (box, cell) => grounds.some(([id, ground]) => !out.has(id) && holds(ground, box) && !holds(ground, cell))
     labels.forEach((raw) => {
       const id = String(raw)
       const box = boxes.get(id)
       // a label the screen cuts (`off`: a phone's litOnScreen) is a neighbor, not part of a lit row
-      if (!out.has(id) && !off?.has(id) && valid(box) && cells.some((cell) => sameRow(box, cell))) out.add(id)
+      if (!out.has(id) && !off?.has(id) && valid(box) && cells.some((cell) => sameRow(box, cell) && !elsewhere(box, cell))) out.add(id)
     })
   }
   const shown = [...out].map((id) => boxes.get(id)).filter(valid)

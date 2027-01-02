@@ -183,6 +183,10 @@ const BADGE_KINDS = new Set(['slate'])
 export const PRESENTATION_BADGE = 'Has a presentation'
 /** Whether a library card says "Has a presentation" and offers Play: a slate or infographic published with its deck. */
 export const hasPresentation = (item) => Boolean(item && BADGE_KINDS.has(item.kind) && item.preview?.presentation === true)
+// Boards on which each person answers, votes or writes for themselves, or that give a task (their callout): for doing, not for watching.
+const FOR_DOING = new Set(['answer', 'tally', 'write'])
+/** Whether a smart component's page offers Play (its board, step by step: server/library/board-play.mjs). */
+export const playsAsBoard = (content) => Boolean(content?.workshop && !content.workshop.quiz && !content.workshop.callout && !(content.workshop.behaviour?.rules || []).some((rule) => FOR_DOING.has(rule?.kind)))
 // hidden: a public course reports hid while an administrator checks it (server/learn/course-moderation.mjs)
 export const LIBRARY_STATUSES = Object.freeze(['draft', 'submitted', 'in_review', 'changes_requested', 'published', 'rejected', 'unpublished', 'hidden'])
 // imported: copied into this install from a library package (server/library/package-import.mjs), from Slatebox Cloud's

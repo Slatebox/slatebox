@@ -61,6 +61,22 @@ test('a lit row keeps its dark backdrop and its label lit; the other rows dim to
   assert.deepEqual([...litWithGround(['s-source'], null)], ['s-source'])
 })
 
+test('a label on the panel of the lane beside it stays with that lane: a budget\'s sums, one lane at a time', () => {
+  const box = (x, y, width, height) => ({ x, y, width, height })
+  const boxes = new Map([
+    ['column-product', box(40, 88, 318, 292)], ['lane-product', box(46, 94, 308, 32)], ['sum-product', box(46, 128, 308, 40)],
+    ['column-sales', box(361, 88, 318, 292)], ['lane-sales', box(366, 94, 308, 32)], ['sum-sales', box(366, 128, 308, 40)],
+  ]), labels = new Set(['sum-product', 'sum-sales'])
+  assert.deepEqual([...litWithGround(['lane-product', 'sum-product'], boxes, { labels })].sort(), ['column-product', 'lane-product', 'sum-product'])
+  // a column of row names, in a color of its own, is no lane: the name of the lit row is lit with it
+  const table = new Map([['names', box(0, 0, 220, 330)], ['ours', box(230, 0, 260, 330)], ...['price', 'hosting'].flatMap((row, i) => [[row, box(10, 15 + i * 105, 200, 90)], [`${row}-ours`, box(240, 15 + i * 105, 240, 90)]])])
+  assert.deepEqual([...litWithGround(['hosting-ours'], table, { labels: new Set(['price', 'hosting']) })].sort(), ['hosting', 'hosting-ours', 'names', 'ours'])
+  // on one ground, or on the bare slate, the label at a note's side is lit with it as before
+  const bare = new Map([['note', box(0, 0, 100, 40)], ['beside', box(110, 0, 60, 40)]])
+  assert.ok(litWithGround(['note'], bare, { labels: new Set(['beside']) }).has('beside'))
+  assert.ok(litWithGround(['note'], new Map([...bare, ['ground', box(-10, -10, 300, 100)]]), { labels: new Set(['beside']) }).has('beside'))
+})
+
 test('the focused row stays readable: its words keep their contrast on the dimmed slate (pixel sums)', () => {
   const nodes = chart()
   const ids = nodes.map((n) => n.options.id)
