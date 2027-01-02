@@ -9,7 +9,7 @@ export const OTHER_QUESTIONS = Object.freeze({
         ['Google buys DeepMind', 2014, 'deepmind-f1'], ['Lee Sedol loses four games to one', 2016, 'alphago-f1'],
       ], 'DeepMind started in 2010 and Google bought it in 2014. AlexNet won in 2012, and Lee Sedol lost to AlphaGo in 2016.'),
       place('Put each moment on its year.', [
-        ['The lab behind AlphaGo is founded', 2010, 'deepmind-f1'], ['Krizhevsky, Sutskever and Hinton win ImageNet', 2012, 'alexnet-f1'],
+        ['The lab behind AlphaGo is founded', 2010, 'deepmind-f1'], ['Krizhevsky\'s team wins ImageNet', 2012, 'alexnet-f1'],
         ['Goodfellow posts the maker and judge idea', 2014, 'gans-f1'], ['AlphaGo plays its match in Seoul', 2016, 'alphago-f1'],
       ], 'DeepMind, the lab behind AlphaGo, dates from 2010, AlexNet\'s win from 2012, the GAN paper from 2014 and the Seoul match from 2016.'),
     ],
@@ -41,7 +41,7 @@ export const OTHER_QUESTIONS = Object.freeze({
     ],
     [
       place('Which month does each of these belong to?', [
-        ['The full GPT-2 model is released', '2019-11', 'gpt2-f1'], ['GPT-3, with 175 billion parameters, appears', '2020-05', 'gpt3-f1'], ['Former OpenAI members found Anthropic', '2021-01', 'anthropic-f1'],
+        ['The full GPT-2 model is released', '2019-11', 'gpt2-f1'], ['The GPT-3 paper comes out', '2020-05', 'gpt3-f1'], ['Former OpenAI members found Anthropic', '2021-01', 'anthropic-f1'],
       ], 'All of GPT-2 came in November 2019, GPT-3 with its 175 billion parameters in May 2020, and Anthropic in January 2021.'),
       place('Put each release on its month.', [
         ['OpenAI releases only part of GPT-2', '2019-02', 'gpt2-f1'], ['OpenAI releases all of GPT-2', '2019-11', 'gpt2-f1'], ['The paper on few-shot learners introduces GPT-3', '2020-05', 'gpt3-f1'],

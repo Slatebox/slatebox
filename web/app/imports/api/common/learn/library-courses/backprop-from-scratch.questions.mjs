@@ -113,7 +113,7 @@ export const OTHER_QUESTIONS = Object.freeze({
     ],
     [
       flow('What is each part of one training step good for? Put the parts in the demo\'s order.', [
-        ['First', 'Run the model and compute the loss.', 'Measure how wrong the model is', 'bp-f24'],
+        ['First', 'Run the model and compute the loss.', 'Measure the model\'s error', 'bp-f24'],
         ['Then', 'model.zero_grad()', 'Wipe out the old gradients', 'bp-f25'],
         ['Next', 'total_loss.backward()', 'Work out every new gradient', 'bp-f24'],
         ['Finally', 'p.data -= learning_rate * p.grad', 'Nudge the parameters', 'bp-f24'],

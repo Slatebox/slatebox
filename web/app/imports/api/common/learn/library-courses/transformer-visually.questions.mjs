@@ -150,7 +150,7 @@ export const OTHER_QUESTIONS = Object.freeze({
         ['First', 'Token embedding plus position embedding.', 'An index becomes C numbers', 'tv-f4'],
         ['Then', 'One block after another.', 'C numbers stay C numbers', 'tv-f35'],
         ['Next', 'Layer norm, then a linear layer without a bias.', 'C numbers become a score per token', 'tv-f40'],
-        ['Finally', 'Softmax.', 'The scores become shares of 1', 'tv-f41'],
+        ['Finally', 'Softmax.', 'Scores become shares of 1', 'tv-f41'],
       ], ['The vocabulary gets a new word'], 'Embedding gives C numbers, the blocks keep that length, the linear layer gives one score per vocabulary token, and softmax makes probabilities.'),
       flow('What does the model do at each station of a token\'s trip?', [
         ['First', 'The input embedding.', 'Add two learned columns', 'tv-f4'],

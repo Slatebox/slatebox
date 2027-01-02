@@ -54,7 +54,7 @@ export const OTHER_QUESTIONS = Object.freeze({
       ], 'Respond contains, cleans out and notifies. Recover checks backups, restores or rebuilds, and gives public updates on recovery.'),
       tree('Your team splits the work by function. Who takes each task?', 'Two crews', [
         ['The Respond crew', ['Coordinate the people handling the incident', 'rw-f23'], ['Notify the partners it affected', 'rw-f11'], ['Turn off the breached accounts', 'rw-f9']],
-        ['The Recover crew', ['Replace compromised files with clean ones', 'rw-f14'], ['Look for signs of compromise in the backups', 'rw-f15']],
+        ['The Recover crew', ['Replace compromised files with clean ones', 'rw-f14'], ['Check the backups for compromise', 'rw-f15']],
       ], 'Coordinating, notifying and disabling breached accounts are Respond. Checking backups and replacing files are Recover.'),
     ],
     [

@@ -114,7 +114,7 @@ export const OTHER_QUESTIONS = Object.freeze({
       ], ['The page shakes, nothing else'], 'A visible label, tied to the input. Then an error in words at the field, and a fix when one is known.'),
     ],
     [
-      match('Which success criterion does each fix help to meet?', ['Focus visible', 'Labels or instructions', 'Contrast (minimum)'], [
+      match('Which criterion does each fix help to meet?', ['Focus visible', 'Labels or instructions', 'Contrast (minimum)'], [
         ['Write "City" at an empty box', 'Labels or instructions', 'fm-f1'], ['Make the body text darker, up to 4.5:1', 'Contrast (minimum)', 'ct-f1'], ['Bring back the ring around the current link', 'Focus visible', 'kb-f3'],
       ], 'A name for the box is a label, darker text raises the contrast, and the ring shows where the focus is.'),
       match('What people say about your page: which success criterion does each remark point to?', ['Contrast (minimum)', 'Focus visible', 'Labels or instructions'], [

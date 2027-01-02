@@ -103,7 +103,7 @@ export const OTHER_QUESTIONS = Object.freeze({
     ],
     [
       place('In which year did each of these come out?', [
-        ['The first paper on the Transformer', 2017, 'g-f31'], ['"Language Models are Few-Shot Learners"', 2020, 'g-f32'], ['The paper on InstructGPT', 2022, 'g-f35'],
+        ['The first paper on the Transformer', 2017, 'g-f31'], ['The paper on GPT-3', 2020, 'g-f32'], ['The paper on InstructGPT', 2022, 'g-f35'],
       ], 'June 2017, May 2020 and March 2022.'),
       place('Three steps toward today\'s assistants. When was the paper on each one submitted?', [
         ['Attention without recurrence', 2017, 'g-f31'], ['GPT-3, a few-shot learner', 2020, 'g-f32'], ['GPT-3, fine-tuned with people\'s help', 2022, 'g-f35'],
