@@ -5,7 +5,7 @@ import { goalMessage, infographicAsk, makeRequest, namedTopic } from '../start-g
 import { plainDesign } from '../design/request.mjs'
 import { startAsk } from '../design/say.mjs'
 import { readMake } from './read.mjs'
-import { isNamed, ordersOther, spelledOut, topicFirst } from './topic-first.mjs'
+import { isNamed, nameLang, ordersOther, spelledOut, topicFirst } from './topic-first.mjs'
 
 // a kind whose own name reads as something else in a sentence, by the name designs are asked for (design/request.mjs)
 const ASKED_AS = { post: 'social post', card: 'greeting card', story: 'Instagram story', logo: 'logo', shirt: 't-shirt design', 'photo-page': 'photo book page', size: 'design' }
@@ -13,14 +13,21 @@ const a = (label) => `${/^[aeiou]/i.test(label) ? 'an' : 'a'} ${label.replace(/^
 const A_TALK = /^(?:an? |my |our |the )?(?:talk|speech|keynote|lecture|presentation|slides|deck|slide ?show)(?: (?:about|on|for|of)|:) (?=\S)/i
 /** A kind by its name alone, as a request: "Make an invitation". */
 export const bareMessage = (row) => `Make ${a(ASKED_AS[row.id] ?? row.label)}`
-export function makeMessage(row, text) {
+// (said in the language they write in, or were asked in: the English sentence would have it made in English)
+const ABOUT = { de: ['Präsentation über', 'Infografik über'], es: ['Presentación sobre', 'Infografía sobre'], pt: ['Apresentação sobre', 'Infográfico sobre'], fr: ['Présentation sur', 'Infographie sur'], it: ['Presentazione su', 'Infografica su'] }
+/** The words a pick and its answer go out as. lang: what they were asked in, where that is known. */
+export function makeMessage(row, text, { lang = null } = {}) {
+  const goes = messageFor(row, text), its = ABOUT[nameLang(text) ?? lang]
+  return its && goes !== String(text).trim() ? goes.replace(/^Make an? (presentation|infographic) about /, (all, kind) => `${its[kind === 'presentation' ? 0 : 1]} `) : goes
+}
+function messageFor(row, text) {
   const typed = String(text ?? '').trim(), words = row?.opens === 'topic' ? spelledOut(typed) : typed
   if (!row || !words) return words
   // ("open my presentation", "delete flyer": something else than making one, for the agent to read as it stands)
   if (ordersOther(words, row.id, [row.label, ...row.words])) return typed
   const first = topicFirst(words, row.id)
   // (how it should be stays with it: "vertical coffee infographic")
-  if (first) return first.whole ? (row.id === 'infographic' ? `Make ${/^[aeiou]/i.test(first.whole) ? 'an' : 'a'} ${first.whole}` : goalMessage(row.id, first.whole)) : goalMessage(row.id, first.topic)
+  if (first) return first.whole ? (row.id === 'infographic' && !nameLang(typed) ? `Make ${/^[aeiou]/i.test(first.whole) ? 'an' : 'a'} ${first.whole}` : goalMessage(row.id, first.whole)) : goalMessage(row.id, first.topic)
   // The page reads "back to school night flyer, September 9" as a flyer; the conversation it is sent to reads fewer sentences.
   // So the words go as they were typed only where it reads the same thing in them, and with the kind's name before them otherwise.
   // A presentation goes as it was typed where the conversation makes one of it. Else its topic does: "a talk about our retro" is about the retro.

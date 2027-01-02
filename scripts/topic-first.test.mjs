@@ -14,7 +14,7 @@ import { infographicAsk, makeRequest } from '../web/app/imports/api/common/start
 function typed(said) { const read = readMake(said), row = makeOf(read.kinds[0]); return { kind: row?.id ?? null, asks: row ? toAsk(row, read) : null, goes: row ? makeMessage(row, said) : said } }
 
 test('an infographic by its topic first is drawn about it, with no question', () => {
-  for (const [said, about] of [['global warming infographic', 'global warming'], ['climate infographic', 'climate'], ['coffee infographic please', 'coffee'], ['make me a global warming infographic', 'global warming'], ['Our Q3 results infographic.', 'Our Q3 results'], ['Klimawandel Infografik', 'Klimawandel'], ['Klimawandel-Infografik', 'Klimawandel']]) {
+  for (const [said, about] of [['global warming infographic', 'global warming'], ['climate infographic', 'climate'], ['coffee infographic please', 'coffee'], ['make me a global warming infographic', 'global warming'], ['Our Q3 results infographic.', 'Our Q3 results']]) {
     const { kind, asks, goes } = typed(said)
     assert.deepEqual([kind, asks, goes, infographicAsk(goes)], ['infographic', null, `Make an infographic about ${about}`, true], said)
   }
@@ -28,6 +28,11 @@ test('a presentation by its topic first, or as a PowerPoint, is one about it, wi
     assert.deepEqual([kind, asks, made?.kind], ['presentation', null, 'presentation'], said)
     if (about instanceof RegExp) assert.match(made.brief, about, said); else assert.equal(made.brief, about, said)
   }
+  for (const [said, goes] of [['Klimawandel Präsentation', 'Präsentation über Klimawandel'], ['Erneuerbare Energien Präsentation', 'Präsentation über Erneuerbare Energien'], ['Klimawandel Infografik', 'Infografik über Klimawandel'], ['Klimawandel-Infografik', 'Infografik über Klimawandel']]) {
+    assert.deepEqual([typed(said).asks, typed(said).goes], [null, goes], said)
+    if (/Präs/.test(said)) assert.match(makeRequest(goes, { empty: true }).draw, /in German\.$/); else assert.ok(infographicAsk(goes), said)
+  }
+  for (const said of ['can you make a volcano presentation?', 'could you make me a volcano presentation?']) assert.equal(typed(said).goes, 'Make a presentation about volcano', said)
   for (const [said, tongue] of [['PowerPoint über Bienen', 'German'], ['powerpoint sobre abejas', 'Spanish'], ['powerpoint sobre a história das abelhas, uma aula', 'Portuguese'], ['PowerPoint sur les abeilles', 'French'], ['powerpoint sulle api', 'Italian']]) assert.match(makeRequest(said, { empty: true }).draw, new RegExp(`in ${tongue}\\.$`), said)
 })
 

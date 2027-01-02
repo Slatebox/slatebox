@@ -70,12 +70,14 @@ function wishIn(text, id) {
   const behind = tokens(after), ends = ORDERS.has(behind.at(-1)) && behind.length <= 2 && !/^(?:about|on|of|for)$/.test(behind[0]) && (behind.length === 1 || SMALL.has(behind[0]) || ASKING.has(behind[0]))
   if (QUESTION.test(all.join(' ')) || ORDERS.has(said[asks]) || ends || (said.includes('help') && said.includes('with'))) return { does: true }
   if (nothingLeft(said)) return { none: true }
-  if (!TOPIC_FIRST.test(name[0]) || !/^(?:,? ?(?:please|pls|bitte))?[\s.!]*$/iu.test(after) || /[\n.!?:;]/.test(before)) return null
+  if (!TOPIC_FIRST.test(name[0]) || !/^(?:,? ?(?:please|pls|bitte))?[\s.!?]*$/iu.test(after) || /[\n.!?:;]/.test(before)) return null
   // the words that ask for it stand in front; what follows them, up to its name, is what it is about
   const parts = before.split(/\s+/), asking = (part) => { const its = tokens(part); return its.length > 0 && its.every((word) => ASKING.has(word)) }
   let from = 0
   while (from < parts.length && asking(parts[from])) from += 1
   const left = tokens(parts.slice(from).join(' '))
+  // ("volcano presentation?" alone may ask anything; "can you make a volcano presentation?" asks for one)
+  if (from === 0 && after.includes('?')) return null
   if (left.length === 0 || left.length > 7 || (from > 0 && EITHER.has(tokens(parts[from - 1]).at(-1)))) return null
   // ("rehearse a", "boss wants a": nothing asks or points in the middle of what something is about)
   const last = left.at(-1)
@@ -92,6 +94,9 @@ function wishIn(text, id) {
 export function topicFirst(text, id) { const wish = wishIn(text, id); return wish?.topic || wish?.whole ? wish : null }
 /** Whether they ask for one and say nothing of what it is about: "can I have a presentation", "investor pitch deck", "presentación corta". */
 export const namesNoTopic = (text, id) => Boolean(wishIn(text, id)?.none)
+const IN_ITS = [['de', /präsentation|infografik/i], ['es', /presentación|infografía/i], ['pt', /apresentaç|infográfico/i], ['fr', /présentation|infographie/i], ['it', /presentazione|infografica/i]]
+/** The language a presentation or an infographic is named in, where that is not English, or null. */
+export const nameLang = (text) => IN_ITS.find(([, name]) => name.test(String(text ?? '').slice(0, 400)))?.[0] ?? null
 /** Whether its name stands in the words. */
 export const isNamed = (text, id) => Boolean(NAME[id]?.test(String(text ?? '')))
 /** Whether some words do something with one there is, or ask about it: "open my presentation", "Flyer löschen", "how do I share a deck". names: what else it is called. */

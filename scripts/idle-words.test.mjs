@@ -1,6 +1,7 @@
 // A sentence that says nothing of the thing asked for: known for one in six languages, and nothing of theirs is taken for it.
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { makeRequest } from '../web/app/imports/api/common/start-goals.mjs'
 import { chosenFrom, idleIn, withoutIdle } from '../web/app/imports/api/common/idle-words.mjs'
 import { firstAsk, paneNext } from '../web/app/imports/api/common/make/pane.mjs'
 
@@ -59,5 +60,13 @@ test('an answer to the three chooses one of them, in six languages, and is never
       assert.match(paneNext(again.ask, 'glaciers').send, /glaciers/); assert.deepEqual(paneNext(again.ask, IDLE[lang][0]), { stop: true })
     }
     for (const said of ['glaciers', 'the second world war', 'the first moon landing', 'yes to recycling', 'history of tea', 'the last dinosaurs', 'how bees and volcanoes meet']) { assert.equal(chosenFrom(ask.topics, said), null, said); assert.ok(paneNext(ask, said).send.includes(said), said) }
+  }
+})
+
+test('what was asked in their language is made in it', () => {
+  const TO = { de: 'German', es: 'Spanish', pt: 'Portuguese', fr: 'French', it: 'Italian' }
+  for (const [lang, [name, topic]] of Object.entries({ de: ['Präsentation', 'Vulkane'], es: ['presentación', 'volcanes'], pt: ['apresentação', 'vulcões'], fr: ['présentation', 'les volcans'], it: ['presentazione', 'vulcani'] })) {
+    const ask = firstAsk(name, { on: true }), { send } = paneNext(ask, topic)
+    assert.ok(send.endsWith(topic), send); assert.match(makeRequest(send, { empty: true }).draw, new RegExp(`in ${TO[lang]}\\.$`), send)
   }
 })

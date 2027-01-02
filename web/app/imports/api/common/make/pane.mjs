@@ -71,6 +71,6 @@ export const onlyNames = (row, first) => !String(first).toLowerCase().replace(ne
 /** The answer, with what was said before it. */
 export function paneMessage(goal, text) {
   const row = makeOf(goal.id), words = String(text ?? '').trim()
-  if (!goal.first || (row?.opens === 'topic' && words && onlyNames(row, goal.first))) return makeMessage(row, words || goal.first)
-  return makeMessage(row, words ? `${goal.first.replace(/[.\s]+$/, '')}. ${words}` : goal.first)
+  if (!goal.first || (row?.opens === 'topic' && words && onlyNames(row, goal.first))) return makeMessage(row, words || goal.first, goal)
+  return makeMessage(row, words ? `${goal.first.replace(/[.\s]+$/, '')}. ${words}` : goal.first, goal)
 }
