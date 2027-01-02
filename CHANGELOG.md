@@ -20,6 +20,73 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Added
+
+- **Badge checks help you with what you missed.** After an attempt that doesn't pass, a card names the one to three stops that teach it.
+  **Take me there** opens the stop, one short practice question follows, and you are back at the check. The next attempt opens once you
+  have looked at them, with no waiting before the second and the third. The wait after three attempts stays. You can also leave the check
+  for later and go on with the course.
+- **The next attempt can ask other questions.** Course authors may write more than one question for the same fact. Where a course has only
+  one, its choices come in another order. The library's own courses have three for every question.
+- **After you pass, every question comes with its answer and its reason,** also the ones you missed earlier.
+- **The end of a course says where you stand:** first whether you earned the badge, then what is left, with a button for each step and about
+  how long it takes, and that your place is saved. A guest can sign up right there, and everything comes along. The quick run says what it
+  counts for.
+- **Your badges are on your profile.** Profile has a **Badges** tab, and My courses shows them too: open one to share it, or add it to
+  LinkedIn.
+- **A team exercise counts for its library course too.** Run it in your copy of the course with enough people, and it is done for everyone
+  who took part and takes that course.
+- **A tall video can be made for the whole screen of a phone.** Choose **Tall**, then **Made for: A phone, full screen**. Its titles and
+  its steps in 3D are larger than in one for TikTok or Reels, which keeps room for their buttons.
+
+### Changed
+
+- **Videos of presentations are much smaller files.** 77 seconds take about 23 MB where the browser can keep every picture equally good (it
+  was 85 MB), and they look the same. The dialog says about how large the file gets before it is made.
+- **Tall and square videos keep cards whole.** The camera turns to a card, or steps back, where its edge was cut off. The dialog names what
+  still is, beside its step. In wide ones the slow drift of the camera keeps a card whole too.
+- A tall video of a presentation with a timetable uses the words and the camera that the timetable has for a phone.
+- **Courses count steps, not percent.** The course bar, the end of the course and My courses say "5 of 7 steps", so your progress never looks
+  like a grade.
+- **One button answers a course's question, always in the same place.** It says what is missing ("Choose an answer"), turns into **Submit**
+  (or **Check** in practice), and then into **Next**. Each answer to choose has a circle, and a press turns it into a check mark; dragging
+  still works. You can change your mind until you press the button.
+- **A course says why an answer is right,** in its author's words, under the result: at once when you are right, with the last hint when you
+  are not, and in a badge check once it is passed. The question's frame grows with it, on a computer and on a phone.
+- **Sign in with words typed on the start page, and you come back to them.** They stand in the box again, ready to send. If you had typed
+  nothing, you come to your own slates, as before.
+- **An agent asks you before it takes something of yours out of the library.** It says what happens to the people who have it.
+
+### Fixed
+
+- Security fixes: update as soon as you can.
+- **What you ask to keep private stays off the page** of a design.
+- A design keeps its numbers' meaning: "4 evenings" stands on the page, or the reply says that it does not, and an invitation keeps the age you
+  give as you wrote it. A street stands where you wrote it, and the reply names any other street that is not on the page.
+- A line that says who gets the bill or the finished prints ("Bill to: …") stays off the page of a design, and the reply names it.
+- A sign for a stand or a shop that tells when it is open and how to pay is made from one of the finished designs, like a flyer or a poster.
+- On an Italian or a Dutch page the words over the facts ("Prezzo", "Prijs") are in its language.
+- **Words typed in the Security panel are saved** when you close it, choose another item or leave the page right after typing. When somebody
+  else wrote in the same field meanwhile, theirs stays on the slate, yours stays in the box, also after a reload, and you choose.
+- The Security panel shows the check "No trust boundary yet" too, "Show on the line" never empties a line's label, and STRIDE prompts asked
+  for twice are there once.
+- A label typed on a line stays when you move a slider, choose another line or leave the page right after typing.
+- **A change you decline stays declined** until there is something new in it. **Save to repo now** asks again.
+- Notes a recipe adds to a slate no longer lie under a board.
+- Sync to GitHub no longer offers an empty file for a slate whose first drawing still waits to be kept, and says what it waits for.
+- A presentation that goes from 3D back to the flat slate sets out smoothly on slates with many notes, with its sound on as without.
+- **Presentations keep their titles without 3D.** In a browser without 3D graphics, a step made for 3D shows its title in full, beside what it
+  is about.
+- **A presentation is made also when its 3D can't be worked out,** and of a slate with a loose line. Its steps then play in 2D, and whoever
+  asked for 3D reads why. Before, the whole request failed.
+- **Your team is there from the moment you sign in.** For an instant after a sign-in the team was gone from the page again.
+- On a phone, the zoom buttons and the card about two people no longer lie over an open panel of the bar: they come back when it closes.
+- My library shows a picture without a word over it, and drops a reviewer's request once it is met.
+- Answering a course with the keyboard: the question stays in sight, one press of Enter counts or the page says why not, and the answer row
+  can be read in every course's colors.
+- Courses on a phone: quick runs show their whole title, Submit stays on the screen with a long question and large text, and an open question
+  stays when you turn your phone.
+
 ## [2.104.0] - 2027-01-02
 
 ### Highlights
