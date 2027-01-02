@@ -26,6 +26,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
   question. Each number without a source wears a small "No source yet" mark, and the reply says how many there are. Say "use them as they
   are" and the marks come off, "take them out" and the page is laid out without them, or give a source. These answers take a second and
   cost nothing.
+- **The clear page comes first.** An infographic opens as a page of readable sections, with a picture that fits its topic or none. Ask for
+  a poster, a drawing or a diagram in words and the agent draws one as another look.
 - **Ask Slatebox waits with Slatebox's own mark** instead of three dots, and says what it is doing and about how long it takes. An
   infographic tells its step while it is drawn.
 
@@ -33,6 +35,9 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 - A topic and the word are enough: "global warming infographic" on an empty slate is drawn, where it could end in "I found nothing to change".
 - One number that could not be matched to its source, or one written with a decimal comma, no longer costs the whole infographic.
+- A bar is as long as its number says, however the number is written (1.200.000, 37,4 Milliarden, $1.2 trillion). Where that is not sure,
+  the page shows the number without a bar.
+- The foot of a page never says that its numbers have a source when they have none.
 
 ## [2.105.1] - 2027-01-02
 
