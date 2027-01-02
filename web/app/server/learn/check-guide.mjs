@@ -14,7 +14,9 @@
 // The review is kept on the failed attempt itself (learnAttempts.review), so it follows a guest into their account:
 //   { v: 1, wide?, stops: [{ stopId, ask: { factIds: [a, b, c], right } | null }], done: { [stopId]: Date } }
 import { createHash } from 'node:crypto'
+import { validateWorkshop } from 'slateboxjs/workshops/model'
 import { axisText } from 'slateboxjs/workshops/rules'
+import { answerStage } from '../../imports/api/common/learn/answer-view.mjs'
 import { teachingStep } from '../../imports/api/common/learn/assessment.mjs'
 import { FREE_CHOICES } from '../../imports/api/common/learn/course-cards.mjs'
 import { factIdsOf, teachText } from '../../imports/api/common/learn/course-teach.mjs'
@@ -335,7 +337,9 @@ export function poolProblems(question, where) {
     if (Object.hasOwn(GROUP_TYPES, String(other.type))) groupQuestionProblems(other, at, (_code, message) => out.push(message))
     if (out.length) return
     try {
-      groupMembers({ id: 'check', kind: 'eraCheck', title: 'Check', questions: [other] }, new Map())[0].build({ checks: new Map() })
+      const { model } = groupMembers({ id: 'check', kind: 'eraCheck', title: 'Check', questions: [other] }, new Map())[0].build({ checks: new Map() })
+      // as the player draws it: a column's words are its question's there, and the engine refuses some (< and > among them)
+      validateWorkshop(answerStage(model))
     } catch (error) { out.push(`${at}: ${error?.message || 'it does not make a board.'}`) }
   })
   return out

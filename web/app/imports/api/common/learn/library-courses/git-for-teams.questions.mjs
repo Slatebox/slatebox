@@ -102,8 +102,9 @@ export const OTHER_QUESTIONS = Object.freeze({
   ],
   'check-conflicts': [
     [
-      match('Which marker stands in each place?', ['=======', '>>>>>>>', '<<<<<<< HEAD'], [
-        ['Just before your own change', '<<<<<<< HEAD', 'con-f3'], ['Between the two changes', '=======', 'con-f3'], ['After the change that came in', '>>>>>>>', 'con-f3'],
+      // (the markers are its cards: a column's name can't hold < or >)
+      match('Where does each conflict marker stand?', ['Between the two changes', 'After the change that came in', 'Just before your own change'], [
+        ['<<<<<<< HEAD', 'Just before your own change', 'con-f3'], ['=======', 'Between the two changes', 'con-f3'], ['>>>>>>>', 'After the change that came in', 'con-f3'],
       ], 'Your change comes after <<<<<<< HEAD, ======= separates the two, and >>>>>>> ends the change that came in.'),
       match('A file reads: <<<<<<< HEAD, Monday, =======, Tuesday, >>>>>>>. What is each part?', ['The change that came in', 'Your change', 'The line between the two'], [
         ['Monday', 'Your change', 'con-f3'], ['Tuesday', 'The change that came in', 'con-f3'], ['=======', 'The line between the two', 'con-f3'],

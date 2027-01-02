@@ -447,6 +447,10 @@ test('the author’s other questions are checked: the same kind, the same facts,
   assert.match(poolProblems({ ...q, alternates: [{ type: 'single', prompt: 'x', choices: ['a', 'b'], answer: 'a', factId: 'a-f1' }] }, 'Check')[0], /of the same kind/)
   assert.match(poolProblems({ ...q, alternates: [{ type: 'truefalse', prompt: 'Two.', factId: 'a-f1' }] }, 'Check')[0], /true or false/)
   assert.match(poolProblems({ ...q, alternates: [] }, 'Check')[0], /list of 1 to/)
+  // a question whose columns the board refuses would leave the last question's board on the page under its own words
+  const pairs = (names) => ({ type: 'match', prompt: names.join(' '), targets: names, pairs: names.map((target, i) => ({ item: `Item ${i + 1}`, target })), factId: 'a-f1' })
+  assert.deepEqual(poolProblems({ ...pairs(['One', 'Two']), alternates: [pairs(['Three', 'Four'])] }, 'Check'), [])
+  assert.match(poolProblems({ ...pairs(['One', 'Two']), alternates: [pairs(['<<<<<<< HEAD', '>>>>>>>'])] }, 'Check')[0], /plain text/)
   assert.deepEqual([1, 2, 3, 4].map((n) => formFor([{ alternates: [1, 2] }, {}], n)), [[0, 0], [1, 0], [2, 0], [0, 0]])
   const entry = pooled()
   entry.steps.find((s) => s.stepId === CHECK).questions.find((x) => x.alternates).alternates[0].factId = 'nowhere-f9'
