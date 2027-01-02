@@ -1383,7 +1383,11 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
   }
   useEffect(() => {
     if (!filming) return undefined
-    const key = (event) => event.stopPropagation() // (the presenter listens on the window: presentations/BasePresent.jsx, useTalkSound)
+    const key = (event) => {
+      event.stopPropagation() // (the presenter listens on the window: presentations/BasePresent.jsx, useTalkSound)
+      // the line that was pressed in the settings went with them: until the dialog takes the focus it is on nothing, and the dialog hears no key
+      if (event.key === 'Escape' && event.target === document.body) void closeVideoDialog()
+    }
     const leaves = (event) => { event.preventDefault(); void closeVideoDialog() }
     document.addEventListener('keydown', key)
     document.addEventListener(PRESENTER_ESCAPE, leaves)

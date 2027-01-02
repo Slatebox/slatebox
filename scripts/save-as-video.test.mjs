@@ -72,6 +72,22 @@ test('while the dialog is open no key reaches the talk, and leaving full screen 
   } finally { window.removeEventListener('keydown', listen) }
 })
 
+test('Escape closes the dialog also while the focus is on nothing, as just after a press in the settings, which went with their panel', async () => {
+  const talk = await open(), heard = [], listen = (event) => heard.push(event.key)
+  window.addEventListener('keydown', listen)
+  const key = (name) => act(async () => { document.body.dispatchEvent(new window.KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true })) })
+  try {
+    await press(await until(() => button(SAVE_VIDEO), 'the row'))
+    await until(() => talk.given.length, 'the dialog')
+    await settle()
+    await key('Escape')
+    await settle()
+    assert.deepEqual(heard, [], 'the talk does not hear it')
+    await key('ArrowLeft')
+    assert.deepEqual(heard, ['ArrowLeft'], 'the dialog has gone')
+  } finally { window.removeEventListener('keydown', listen) }
+})
+
 test('a video on its way already: it is said over the stage, and nothing opens', async () => {
   const talk = await open({ making: true })
   await press(await until(() => button(SAVE_VIDEO), 'the row'))
