@@ -125,11 +125,11 @@ export function defineAction(definition) {
   // The exec gate names "removes" as the reason to hold only for those (destructive stays the hint).
   if (definition.removes != null && (typeof definition.removes !== 'function' || !definition.destructive))
     fail(id, 'removes is a function, on a destructive action')
-  // peek(principal, input, ctx): what a destructive call would do to the slate as it stands, read without
+  // peek(principal, input, ctx): what a write would do to the slate (or the library item) as it stands, read without
   // saving ({ edit, removes, say? }). The exec gate holds the call only when it removes something (or widens access,
   // where say is what the person agrees to, in words; or a link of theirs that stops, say naming it), and the person's agreement names that edit (registry.peek).
-  if (definition.peek != null && (typeof definition.peek !== 'function' || !definition.destructive))
-    fail(id, 'peek is a function, on a destructive action')
+  if (definition.peek != null && (typeof definition.peek !== 'function' || kind !== 'write'))
+    fail(id, 'peek is a function, on a write')
   const confirm = Boolean(definition.confirm)
   const idempotent = kind === 'read' ? true : Boolean(definition.idempotent)
   const modes = kind === 'read' ? [] : definition.modes || ['save']

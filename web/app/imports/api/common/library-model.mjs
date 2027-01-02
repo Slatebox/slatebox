@@ -152,6 +152,22 @@ export function isIndexedItem(item) {
   return true
 }
 /** What anyone reads of an item published at once: where it stands with the library and the index. */
+/** Said to the author of a course an administrator took out, by the publish action and in My library. */
+/** What the author of a presentation or infographic reads when an administrator looks first; update: something of it is public now. */
+export const looksFirstWords = (update) => (update
+  ? 'An administrator decided about this content before, so an administrator looks at this update first. What is public now stays as it is until then.'
+  : 'An administrator decided about this content before, so an administrator looks at it before it is public.')
+/** The same for a course whose change is, word for word, a course an administrator took out. */
+export const COURSE_SAME_WORDS = 'An administrator took out a course of yours with these same words, so this change isn’t published. What was public before stays as it is.'
+/** Why a course waits in review for the catalog when an administrator's decision is the reason (its author reads it), or null. */
+export const courseLooksFirstWords = (course) => {
+  if (course?.catalog?.state !== 'in_review') return null
+  const why = course.catalog.near ? 'This course is very like one of yours an administrator took out' : course.catalog.decidedBy ? 'An administrator set this course to link only before' : null
+  return why && `${why}, so an administrator looks at it before the catalog lists it. Until then anyone with the link can play it.`
+}
+export const COURSE_HELD_WORDS = 'An administrator took this course out, so it can\u2019t be published again. To ask about it, open its thread in My library and write to the reviewer.'
+/** Whether an administrator set it to link only: from then on the checks alone never list it. */
+export const keptLinkOnly = (listing) => Boolean(listing?.decidedBy) && (listing.catalog ?? listing.state) !== 'listed'
 export const openListingShape = (item, { privileged = false } = {}) => {
   const listing = item?.listing || {}
   return {
@@ -159,6 +175,7 @@ export const openListingShape = (item, { privileged = false } = {}) => {
     catalog: ['listed', 'in_review', 'link_only'].includes(listing.catalog) ? listing.catalog : 'listed',
     indexable: Boolean(listing.indexable), staffPick: Boolean(listing.staffPick),
     ...(privileged && Array.isArray(listing.notes) && listing.notes.length && { notes: listing.notes.slice(0, 12) }),
+    ...(privileged && keptLinkOnly(listing) && { kept: true }),
   }
 }
 // The kinds whose card may say it has a presentation. A presentation item is one already, and its card keeps its own look.
@@ -389,10 +406,12 @@ export function transition(item, action, role) {
     if (!to) return null
     return { status: 'published', reviewStatus: to === 'published' ? null : to }
   }
-  // Withdrawing an update takes back only the update: the published version stays live. An update a
-  // reviewer has open can't be taken back (write to the reviewer instead).
+  // Withdrawing an update takes back only the update: the published version stays live. While a reviewer
+  // has the update open, withdrawing takes the whole item out: what is public is its author's to take back. The same where there is
+  // no update to take back: what waited was the published version itself, and it was turned down or sent back.
   if (updating && action === 'withdraw') {
-    return role === 'author' && ['submitted', 'changes_requested', 'rejected'].includes(item.reviewStatus) ? { status: 'published', reviewStatus: null } : null
+    const whole = item.reviewStatus === 'in_review' || (item.pendingVersion === item.publishedVersion && item.reviewStatus !== 'submitted')
+    return role === 'author' ? { status: whole ? 'unpublished' : 'published', reviewStatus: null } : null
   }
   // A new update replaces the waiting one only once it is no longer waiting on a reviewer: never while
   // it is submitted or in review (that would wipe the reviewer's refinements).
@@ -400,10 +419,18 @@ export function transition(item, action, role) {
     if (role !== 'author' || (item?.pendingVersion && ['submitted', 'in_review'].includes(item?.reviewStatus))) return null
     return { status, reviewStatus: 'submitted' }
   }
-  const to = nextStatus(status, action, role)
+  let to = nextStatus(status, action, role)
   if (!to) return null
+  // what stands on an administrator's decision goes back to it, never to a draft
+  if (action === 'withdraw' && to === 'draft' && item?.held) to = item.held.status
   return { status: to, reviewStatus: PENDING_STATUSES.includes(to) ? to : null }
 }
+
+/**
+ * An administrator's decision that stands until an administrator approves the item: { status, at?, message? }, or null.
+ * An item published at once otherwise waits for review while one stands.
+ */
+export const decisionOn = (item) => item?.held || (['rejected', 'changes_requested'].includes(item?.status) ? { status: item.status } : null)
 
 /** The state a reviewer sees an item in: its waiting version's state, or its own status. */
 export const reviewStateOf = (item) => item?.reviewStatus || item?.status || null

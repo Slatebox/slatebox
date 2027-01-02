@@ -42,17 +42,18 @@
 //     minutes, policy: { sensitive: [] }, rubric: { scores } | null, suggested: { topic, tags }, itemId?, publishedAt? }
 import { draftMark, strongest } from '../classroom/class-mark.mjs'
 import { createHash } from 'node:crypto'
-import { BUILTIN_AUTHOR, LIBRARY_LICENSE, libraryError, slugify } from '../../imports/api/common/library-model.mjs'
-import { courseQuality, failingItems, qualityBar, QUALITY_LIMITS, RUBRIC_KEYS, scriptArtifacts, teachItem } from '../../imports/api/common/learn/course-quality.mjs'
+import { BUILTIN_AUTHOR, COURSE_HELD_WORDS, COURSE_SAME_WORDS, courseLooksFirstWords, keptLinkOnly, LIBRARY_LICENSE, libraryError, slugify } from '../../imports/api/common/library-model.mjs'
+import { courseQuality, courseText, minhashSignature, signatureSimilarity, failingItems, qualityBar, QUALITY_LIMITS, RUBRIC_KEYS, scriptArtifacts, teachItem } from '../../imports/api/common/learn/course-quality.mjs'
 import { BUILDER_KINDS, detailForPerson } from './public-builder.mjs'
 import { checkBadge, checkText, claimedAuthority, contentSensitive } from '../../imports/api/common/learn/course-policy.mjs'
-import { cleanScript, validateScript } from '../../imports/api/common/learn/course-script.mjs'
+import { cleanScript, splitScript, validateScript } from '../../imports/api/common/learn/course-script.mjs'
 import { offersQuick, quickRunPath, withQuick } from '../../imports/api/common/learn/course-quick.mjs'
 import {
   CATALOG_WORDS, COURSE_VERSION_BYTES, COURSE_VISIBILITY, isPublicCourse, publicCourseShape, readPublishChoices,
 } from '../../imports/api/common/learn/public-course-model.mjs'
 import { checkSize, contentHash } from '../library/snapshot.mjs'
 import { previewOf } from '../library/core.mjs'
+import { createDecisions } from '../library/decisions.mjs'
 import { contentForReader } from '../library/content-for-reader.mjs'
 import { compiledCourse, compiledRecord, coursePackContent } from './course-pack.mjs'
 // the course's source kept with its answers, so the published version travels as a library package (course-import.mjs)
@@ -82,6 +83,8 @@ const DRAFT_ID = /^[A-Za-z0-9_-]{1,64}$/
  * domains }; a guest has none), so typing a post's byline is not enough. → a failing checklist item, or null
  */
 export const CREDITS_ITEM = 'credits_reviewed'
+// A course very like one of the author's that an administrator took out: link only until an administrator has looked.
+const DECIDED_ITEM = Object.freeze({ id: 'looked_at', label: 'An administrator has looked at it', pass: false, severity: 'error', detail: 'It is very like a course of yours an administrator took out.' })
 export function creditsItem(draft, publisher, verified = null) {
   if (draft?.mode !== 'resources') return null
   const found = creditReview(draft.resources, { credit: draft.attestation?.credit || '', publisher, own: draft.attestation?.by === 'own-slates', verified })
@@ -231,6 +234,13 @@ export function createPublicCoursePublisher(deps) {
     return rows.filter((row) => Array.isArray(row.course?.signature)).map((row) => ({ id: row._id, title: row.title, signature: row.course.signature }))
   }
 
+  // how near it is to a course of theirs an administrator took out (library/decisions.mjs), asked at every publish, check and change of who
+  // finds it. A version keeps its script without the answers (splitScript), so the words are read that way.
+  const decisions = createDecisions({ items, events, versionOf: (item, n) => versions.findOne({ itemId: item._id, n }) })
+  const nearDecided = (principal, item, script, signature = minhashSignature(courseText(script))) => decisions.askCourse({
+    authorId: principal.userId, item, text: courseText(script), like: (other) => signatureSimilarity(signature, other), limit: QUALITY_LIMITS.duplicate,
+  })
+
   // the one sharing rule (sharing/sharing-refusal.mjs): a student account (Slatebox Classes) publishes nothing public
   function refuseStudent(user) {
     const refusal = sharingRefusal({ user, kind: 'publish' })
@@ -254,7 +264,9 @@ export function createPublicCoursePublisher(deps) {
     // an earlier publish of this draft: the same item, a new version only when something changed
     const existing = draft.itemId ? await items.findOne({ _id: draft.itemId }) : null
     if (existing && (!isPublicCourse(existing) || existing.authorId !== principal.userId)) throw fail(409, 'draft_conflict', 'This draft belongs to a course that is not yours to publish.')
-    if (existing && existing.status === 'unpublished') throw fail(409, 'course_withdrawn', 'This course was taken down. Start a new course to publish again.')
+    if (existing && existing.status === 'unpublished') throw fail(409, 'course_withdrawn', existing.held ? COURSE_HELD_WORDS : 'This course was taken down. Start a new course to publish again.')
+    const decided = await nearDecided(principal, existing, splitScript(draft.entry.script).script, minhashSignature(courseText(draft.entry.script)))
+    if (decided === 'same') throw fail(409, 'course_withdrawn', existing ? COURSE_SAME_WORDS : COURSE_HELD_WORDS)
 
     // sources checked more than 24 hours ago are checked again; nothing unconfirmed is published
     const nowMs = now()
@@ -306,7 +318,8 @@ export function createPublicCoursePublisher(deps) {
     // saved (a course that does not compile is refused just below, as before)
     const taught = teachingOf(entry, existing?.slug)
     if (taught) quality.items = [...quality.items, taught]
-    const bar = qualityBar(quality, { alsoListing: [...inferredSensitive(draft, verdict), ...(credits ? [CREDITS_ITEM] : [])] })
+    if (decided === 'near') quality.items = [...quality.items, DECIDED_ITEM]
+    const bar = qualityBar(quality, { alsoListing: [...inferredSensitive(draft, verdict), ...(credits ? [CREDITS_ITEM] : []), DECIDED_ITEM.id] })
     if (!bar.usable || strict.length) {
       const untaught = bar.blocking.find((item) => item.id === 'teach-before-test')
       const words = [...bar.blocking.filter((item) => item !== untaught).map((item) => item.label), ...strict.slice(0, 3).map((p) => p.message)]
@@ -344,7 +357,7 @@ export function createPublicCoursePublisher(deps) {
     const meta = { title: entry.title, summary: entry.summary, description: entry.description || '', synonyms: [] }
     const current = existing?.publishedVersion ? await versions.findOne({ itemId: existing._id, n: existing.publishedVersion }) : null
     const changed = !current || current.contentHash !== hash
-    const listing = listingOf({ bar, asked: choices.visibility, rubric: draft.rubric, existing, input, changed, now: at() })
+    const listing = listingOf({ bar, asked: choices.visibility, rubric: draft.rubric, existing, input, changed, allowed: decided === 'allowed', now: at() })
     const id = existing?._id || newId()
     // made from a class slate: the course, its slates and every copy of it say so, for the server alone (classroom/outside-search.mjs)
     const ofClass = { fromClassSlate: strongest(draftMark(draft), existing?.fromClassSlate) }
@@ -427,11 +440,16 @@ export function createPublicCoursePublisher(deps) {
     if (!principal?.userId || item.authorId !== principal.userId) throw fail(403, 'author_required', 'Only its author can do this.')
     if (visibility === 'public') refuseStudent(await loadUser(principal.userId))
     // a course under the quality bar asks for the catalog instead: it waits in review (link only until it is listed)
-    const belowBar = item.course?.gate?.meetsBar === false && item.course?.catalog?.state !== 'listed'
+    const kept = keptLinkOnly(item.course?.catalog)
+    const own = visibility === 'public' ? (await versions.findOne({ itemId: item._id, n: item.publishedVersion }))?.content?.script : null
+    const decided = own ? await nearDecided(principal, item, own, item.course?.signature) : null
+    if (decided === 'same') throw fail(409, 'course_withdrawn', COURSE_SAME_WORDS)
+    const belowBar = (item.course?.gate?.meetsBar === false && item.course?.catalog?.state !== 'listed') || kept || decided === 'near'
     if (visibility === 'public' && belowBar) {
-      const notes = Array.isArray(item.course?.gate?.below) ? item.course.gate.below : []
+      const below = Array.isArray(item.course?.gate?.below) ? item.course.gate.below : []
+      const notes = decided === 'near' && !below.some((note) => note.startsWith(DECIDED_ITEM.label)) ? [`${DECIDED_ITEM.label}: ${DECIDED_ITEM.detail}`, ...below] : below
       if (item.course?.catalog?.state !== 'in_review') {
-        await items.updateOne({ _id: item._id }, { $set: { 'course.catalog': { state: 'in_review', requestedAt: at(), notes, ...(item.course?.gate?.rubric && { rubric: item.course.gate.rubric }) }, ...(item.reviewStatus !== 'reported' && { reviewStatus: 'catalog_review' }), updatedAt: at() } })
+        await items.updateOne({ _id: item._id }, { $set: { 'course.catalog': { state: 'in_review', requestedAt: at(), notes, ...(decided === 'near' && { near: true }), ...(kept && { decidedAt: item.course.catalog.decidedAt ?? null, decidedBy: item.course.catalog.decidedBy }), ...(item.course?.gate?.rubric && { rubric: item.course.gate.rubric }) }, ...(item.reviewStatus !== 'reported' && { reviewStatus: 'catalog_review' }), updatedAt: at() } })
         await events.insertOne({ _id: newId(), itemId: item._id, at: at(), actor: { kind: 'author', userId: principal.userId, name: item.authorName }, type: 'catalog_requested', message: catalogNote(notes) })
       }
       const next = await items.findOne({ _id: item._id })
@@ -508,7 +526,10 @@ export function createPublicCoursePublisher(deps) {
     if (credits) checklist.push(credits)
     const taught = teachingOf(entry, existing?.slug)
     if (taught) checklist.push(taught)
-    const bar = qualityBar({ items: checklist }, { alsoListing: [...inferredSensitive(draft, verdict), ...(credits ? [CREDITS_ITEM] : [])] })
+    const decided = await nearDecided(principal, existing, splitScript(entry.script).script, minhashSignature(courseText(entry.script)))
+    if (existing?.held || decided === 'same') add('decided_before', existing && !existing.held ? COURSE_SAME_WORDS : COURSE_HELD_WORDS, false)
+    else if (decided === 'near') checklist.push(DECIDED_ITEM)
+    const bar = qualityBar({ items: checklist }, { alsoListing: [...inferredSensitive(draft, verdict), ...(credits ? [CREDITS_ITEM] : []), DECIDED_ITEM.id] })
     const ready = bar.usable
     return {
       draftId: draft._id, ready, meetsBar: bar.meetsBar, ...(!bar.meetsBar && bar.usable && { listing: { state: 'in_review_on_publish', words: 'You can publish it now and share it by link with your team. It is under the bar for the public catalog, so asking for the catalog sends it to review.', below: bar.below.map((item) => item.label) } }),
@@ -604,17 +625,23 @@ export function inferredSensitive(draft, verdict) {
  *   existing  the published item, if any; input: what publish was sent (visibility given or not); changed: a new version
  * → { visibility, catalog: { state, requestedAt?, notes?, rubric? }, notes, decided (the author chose now, or the bar moved) }
  */
-export function listingOf({ bar, asked, rubric = null, existing = null, input = {}, changed = true, now = new Date() }) {
+export function listingOf({ bar, asked, rubric = null, existing = null, input = {}, changed = true, allowed = false, now = new Date() }) {
   const notes = catalogNotes(bar, rubric)
   const chose = input.visibility !== undefined || !existing
   const wasListed = existing?.course?.catalog?.state === 'listed' || (existing && !existing.course?.catalog && (existing.course?.visibility || 'public') === 'public')
   const wants = chose ? asked : wasListed || existing?.course?.catalog?.state === 'in_review' ? 'public' : 'unlisted'
-  if (wants !== 'public') return { visibility: 'unlisted', catalog: { state: 'link_only' }, notes, decided: chose }
-  if (bar.meetsBar) return { visibility: 'public', catalog: { state: 'listed' }, notes, decided: chose || !wasListed }
+  // set to link only by an administrator: they are asked before the catalog lists it, however good it is now, and that they said so is kept
+  const kept = keptLinkOnly(existing?.course?.catalog)
+  const by = kept ? { decidedAt: existing.course.catalog.decidedAt ?? null, decidedBy: existing.course.catalog.decidedBy } : {}
+  if (wants !== 'public') return { visibility: 'unlisted', catalog: { state: 'link_only', ...by }, notes, decided: chose }
+  // listed by an administrator although it is very like one taken out: that is kept for as long as it is
+  const yes = allowed && existing?.course?.catalog ? { near: true, decidedAt: existing.course.catalog.decidedAt ?? null, decidedBy: existing.course.catalog.decidedBy } : {}
+  const gone = !allowed && existing?.course?.catalog?.near === true
+  if (bar.meetsBar && !kept) return { visibility: 'public', catalog: { state: 'listed', ...yes }, notes, decided: chose || !wasListed || gone }
   // a reviewer listed it and the course is the same: their listing stands (publishing it again unchanged never de-lists it)
   if (!changed && existing?.course?.catalog?.state === 'listed' && existing.course.catalog.decidedBy) return { visibility: 'public', catalog: { ...existing.course.catalog }, notes, decided: false }
   // under the bar: link only, in review for the catalog (a reviewer's listing stands until the course changes)
-  return { visibility: 'unlisted', catalog: { state: 'in_review', requestedAt: now, notes, ...(rubric?.scores && { rubric: { scores: { ...rubric.scores }, mean: rubric.mean ?? null } }) }, notes, decided: true }
+  return { visibility: 'unlisted', catalog: { state: 'in_review', requestedAt: now, notes, ...(bar.below?.some((item) => item.id === DECIDED_ITEM.id) && { near: true }), ...by, ...(rubric?.scores && { rubric: { scores: { ...rubric.scores }, mean: rubric.mean ?? null } }) }, notes, decided: true }
 }
 
 /** The bar's notes a reviewer reads: each item under the bar, and the quality review's own findings. */
@@ -669,7 +696,7 @@ const catalogNote = (notes) => `Asked for the public catalog while under the qua
 export function listingAnswer(item) {
   const course = item?.course || {}
   const state = course.catalog?.state || ((course.visibility || 'public') === 'unlisted' ? 'link_only' : 'listed')
-  return { state, words: CATALOG_WORDS[state] || CATALOG_WORDS.link_only }
+  return { state, words: courseLooksFirstWords(course) || CATALOG_WORDS[state] || CATALOG_WORDS.link_only }
 }
 
 // A fix in plain words for a course-format problem (course-script.mjs validateScript, the builder's finalScript)

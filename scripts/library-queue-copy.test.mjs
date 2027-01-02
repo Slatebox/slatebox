@@ -1,6 +1,7 @@
 // What the review queue, the review panel, My library and the publish dialog say and offer, from an
 // item's status (QUEUE). The same functions the pages call (components/library/libraryCopy.mjs,
 // review/refineTurns.mjs, previewSlate.mjs).
+import { FEATURE_ACTIONS } from "../web/app/imports/api/common/learn/public-course-model.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -91,3 +92,16 @@ test("a slate from the library credits its author: a copy names it, a board says
   assert.match(header, /data-library-credit/);
   assert.match(header, /key: 'origin', label: credit\.text/);
 });
+
+test("a thread's line says every event in words, never by its code name", () => {
+  const files = ['library/core.mjs', 'learn/public-publish.mjs', 'learn/course-moderation.mjs', 'learn/course-pack.mjs']
+  const types = new Set()
+  for (const file of files) {
+    const source = readFileSync(new URL(`../web/app/server/${file}`, import.meta.url), 'utf8')
+    for (const [, one] of source.matchAll(/log\((?:item|found), '([a-z_]+)'/g)) types.add(one)
+    for (const [, one] of source.matchAll(/events\.insertOne\(\{[^\n]*?type: '([a-z_]+)'/g)) types.add(one)
+  }
+  for (const action of FEATURE_ACTIONS) { types.add(`listing_${action}`); types.add(`course_${action}`) }
+  assert.ok(types.size > 25, [...types].join(' '))
+  for (const type of types) assert.doesNotMatch(eventLine({ type, actor: { name: 'Ada' } }), /_|Ada (?:hidden|visibility|reported|unshared)$/, type)
+})

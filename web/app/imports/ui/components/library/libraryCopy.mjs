@@ -1,6 +1,6 @@
 // The words the library's review queue, review panel, My library and the publish dialog say, from
 // an item's status and its thread. Pure, so the tests read the same sentences the pages show.
-import { CATEGORY_LABELS, INTEGRATION_AUTH_LABELS, INTEGRATION_CATEGORIES, INTEGRATION_CATEGORY_LABELS, KIND_LABELS, LIBRARY_CATEGORIES, LIBRARY_LIMITS, opensAtOnce, transition, wholeWords } from '../../../api/common/library-model.mjs'
+import { CATEGORY_LABELS, INTEGRATION_AUTH_LABELS, INTEGRATION_CATEGORIES, INTEGRATION_CATEGORY_LABELS, KIND_LABELS, LIBRARY_CATEGORIES, LIBRARY_LIMITS, COURSE_HELD_WORDS, decisionOn, opensAtOnce, transition, wholeWords } from '../../../api/common/library-model.mjs'
 
 export const QUEUE_TABS = Object.freeze([
   { id: 'waiting', label: 'Waiting' },
@@ -98,7 +98,7 @@ export function authorStatus(item) {
     case 'changes_requested': return { id: 'changes_requested', label: 'Needs changes', tone: 'warning' }
     case 'published': return { id: 'published', label: 'Published', tone: 'success' }
     case 'rejected': return { id: 'rejected', label: 'Not accepted', tone: 'error' }
-    case 'unpublished': return { id: 'unpublished', label: 'Taken out of the library', tone: 'default' }
+    case 'unpublished': return { id: 'unpublished', label: item.held ? 'An administrator took this out' : 'Taken out of the library', tone: item.held ? 'warning' : 'default' }
     default: return { id: 'draft', label: 'Draft', tone: 'default' }
   }
 }
@@ -130,7 +130,7 @@ const canBeSent = (item) => item.kind !== 'course' && !(['slate', 'presentation'
 export function takeBackWords(item) {
   const next = transition(item, 'withdraw', 'author')
   if (!next) return null
-  if (next.status === 'draft') return { button: 'Withdraw', ask: null }
+  if (next.status === 'draft' || item.status !== 'published') return { button: 'Withdraw', ask: null }
   if (next.status === 'published') return { button: item.listing?.catalog === 'in_review' ? 'Keep it link only' : 'Withdraw the update', ask: null }
   const course = item.kind === 'course'
   return {
@@ -146,6 +146,9 @@ export function takeBackWords(item) {
     },
   }
 }
+
+/** What the author of a course an administrator took out reads: that it stays out, and where to write. */
+export const COURSE_OUT_LINE = COURSE_HELD_WORDS
 
 /** The line at the top of My library: which kinds are public at once and which wait for an administrator. */
 export const MINE_LINE = 'What you saved or sent to the library. Presentations, infographics and courses are public as soon as you publish them. An administrator reviews everything else before it is published.'
@@ -189,12 +192,25 @@ const EVENT_WORDS = Object.freeze({
   unpublished: 'took it out of the library',
   comment: 'wrote',
   migrated: 'moved it into the library',
+  auto_published: 'published it',
+  catalog_requested: 'asked for it to be listed',
+  visibility: 'changed who can find it',
+  shared_with_team: 'shared it with the team',
+  unshared: 'took it back from the team',
+  reported: 'reported it',
+  hidden: 'hid it while it is checked',
+  sources_failed: 'found sources that no longer hold',
+})
+// What an administrator decides about something public (listing_… for a presentation or an infographic, course_… for a course).
+const DECISION_WORDS = Object.freeze({
+  index: 'let search engines and agents find it', indexed: 'let search engines and agents find it', staff_pick: 'made it a staff pick', unindex: 'took it out of search',
+  hide: 'hid it while it is checked', restore: 'brought it back', list: 'listed it in the library', keep_link_only: 'kept it link only',
 })
 
 /** One line of the thread: who did what. */
 export function eventLine(event) {
   const who = event.actor?.kind === 'ai' ? 'Slatebox AI' : event.actor?.name || 'Slatebox'
-  const what = EVENT_WORDS[event.type] || event.type
+  const what = EVENT_WORDS[event.type] || DECISION_WORDS[/^(?:listing|course)_(.+)$/.exec(event.type)?.[1]] || 'changed it'
   return `${who} ${what}${event.version ? ` (version ${event.version})` : ''}`
 }
 
@@ -218,15 +234,19 @@ export const OPEN_PUBLISH_LINE = `Published at once: it shows in the library und
 /** The publish dialog's line for a kind (and a slate's format: an infographic slate is published at once). */
 export const publishLineFor = (kind, format = null) => (publishesAtOnce(kind, format) ? OPEN_PUBLISH_LINE : PUBLISH_LINE)
 /** Whether it is public the moment its author publishes it, or waits for an administrator (the server decides by the same rule). */
+export const sentAtOnce = (item) => publishesAtOnce(item.kind, item.format) && !decisionOn(item)
 export const publishesAtOnce = (kind, format = null) => kind === 'infographic' || opensAtOnce({ kind, format })
 /** What the publish dialog says and asks: nobody is told that a review comes first where none does. */
-export function publishWordsFor(kind, format = null) {
-  const atOnce = publishesAtOnce(kind, format), what = atOnce && kind !== 'presentation' ? 'infographic' : kindLabel(kind)
+export function publishWordsFor(kind, format = null, existing = null) {
+  const opens = publishesAtOnce(kind, format), held = opens ? decisionOn(existing) : null, kept = !held && existing?.listing?.kept
+  const atOnce = opens && !held, what = opens && kind !== 'presentation' ? 'infographic' : kindLabel(kind)
   return {
-    atOnce, what, line: publishLineFor(kind, format),
-    lead: atOnce
+    atOnce, what, line: atOnce ? OPEN_PUBLISH_LINE : PUBLISH_LINE,
+    lead: atOnce && kept
+      ? 'People with its link can open it as soon as you publish it. An administrator set it to link only before, so an administrator looks at it before it is in the library.'
+      : atOnce
       ? `It is public as soon as you publish it. Anyone can find it in the library, or open it with its link if it misses a check. They can open a copy of your ${what} and change it as their own.`
-      : `An administrator reviews everything before it is public. People can then open a copy of your ${what} and change it as their own.`,
+      : `${held ? 'An administrator decided about this one before, so an administrator looks at it again before it is public.' : 'An administrator reviews everything before it is public.'} People can then open a copy of your ${what} and change it as their own.`,
     updateTitle: atOnce ? `Publish an update of this ${what}` : `Send an update of this ${what}`,
     note: atOnce ? 'Note for the administrator (optional)' : 'Note for the reviewer (optional)',
     send: atOnce ? 'Publish' : 'Send for review', sending: atOnce ? 'Publishing…' : 'Sending…',
@@ -259,7 +279,7 @@ export function queueCardLine(counts) {
 /** What the publish dialog says once library.submit answered: a presentation or infographic is out at once, or link only in review. */
 export function publishedWords(answer) {
   if (answer?.listing?.state === 'listed') return 'Published. It is in the library under New now.'
-  if (answer?.listing?.state === 'in_review') return 'Published link only for now: anyone with the link can open it, and it is in review for the library.'
+  if (answer?.listing?.state === 'in_review') return answer.listing.words || 'Published link only for now: anyone with the link can open it, and it is in review for the library.'
   return 'Sent for review. You will hear back here and by email.'
 }
 

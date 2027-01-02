@@ -36,6 +36,7 @@ export const SETUP_OF = Object.freeze({
   'invite-connected': ['an-outside-agent'],
   'learn-course-finish-line': ['own-server-plain'],
   'library-journey': ['own-server-plain'],
+  'library-states': ['own-server-plain'],
   'oauth-new-person': ['sign-in'],
   'places-discover': ['test-address'],
   'selfhost-options': ['own-server', 'own-server-as-cloud'],

@@ -20,7 +20,7 @@ import ImportPackageDialog from '../components/library/packages/ImportPackageDia
 import { copyPath } from '../components/library/packages/packageCopy.mjs'
 import libraryApi from '../../api/client/library'
 import { INTEGRATION_CONSENT_LINE, categoryLabel } from '../../api/common/library-model.mjs'
-import { KindTitle, MINE_LINE, publishesAtOnce, takeBackWords, authorActions, authorStatus, diffLines, eventLine, groupMine } from '../components/library/libraryCopy.mjs'
+import { COURSE_OUT_LINE, KindTitle, MINE_LINE, sentAtOnce, takeBackWords, authorActions, authorStatus, diffLines, eventLine, groupMine } from '../components/library/libraryCopy.mjs'
 
 // My library (/library/mine): what you saved or sent to the shared library, grouped by where each
 // stands (drafts, waiting, needs changes, published, not accepted), with each one's thread with the
@@ -127,17 +127,20 @@ function MineRow({ item, onChanged }) {
           {item.provenance?.forkedFrom ? ` · copy of ${item.provenance.forkedFrom.title}` : ''}
         </Typography>
         <Typography variant="body2">{shown.summary}</Typography>
+        {item.held?.message && item.status === 'unpublished' && item.lastMessage?.by !== 'reviewer' && <Typography variant="body2" sx={{ color: 'warning.main' }}>Reviewer: {item.held.message}</Typography>}
         {item.lastMessage && (
           <Typography variant="body2" sx={{ color: item.lastMessage.by === 'reviewer' ? 'warning.main' : 'text.secondary' }} data-testid="mine-last-message">
             {item.lastMessage.by === 'reviewer' ? 'Reviewer' : 'You'}: {item.lastMessage.text}
           </Typography>
         )}
+        {item.waiting && <Typography variant="body2" data-testid="mine-waiting">{item.waiting}</Typography>}
+        {item.kind === 'course' && item.held && item.status === 'unpublished' && <Typography variant="body2">{COURSE_OUT_LINE}</Typography>}
         {problem && <Alert severity="error">{problem}</Alert>}
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, pt: SPACE.hair }}>
           {item.sourceShareId && <Button size="small" component={RouterLink} to={`/canvas/${item.sourceShareId}`}>Open the slate</Button>}
           {item.status === 'published' && <Button size="small" component={RouterLink} to={item.kind === 'integration' ? '/integrations' : `/library/${item.slug}`}>{item.kind === 'integration' ? 'See it in Connect an integration' : 'See it in the library'}</Button>}
           {can.submit && (item.status !== 'draft' || item.kind === 'component') && <Button size="small" variant="contained" onClick={submitAgain} disabled={busy} data-testid="mine-submit">
-            {publishesAtOnce(item.kind, item.format) ? (item.status === 'published' ? 'Publish the update' : 'Publish it again') : item.status === 'published' ? 'Send the update' : item.status === 'draft' ? 'Submit for review' : 'Send it again'}
+            {sentAtOnce(item) ? (item.status === 'published' ? 'Publish the update' : 'Publish it again') : item.status === 'published' ? 'Send the update' : item.status === 'draft' ? 'Submit for review' : 'Send it again'}
           </Button>}
           {item.kind === 'course' && item.status === 'unpublished' && <Button size="small" component={RouterLink} to="/courses/new">Build a new course</Button>}
           {can.withdraw && <Button size="small" onClick={() => (back.ask ? setLeaving(true) : takeBack())} disabled={busy} data-testid="mine-take-back">{back.button}</Button>}

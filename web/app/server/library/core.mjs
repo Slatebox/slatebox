@@ -32,7 +32,7 @@ import {
   BOARDS_ONLY, BUILTIN_AUTHOR, INTEGRATION_CATEGORIES, KIND_LABELS, LIBRARY_CATEGORIES, LIBRARY_KINDS, LIBRARY_LICENSE, LIBRARY_LIMITS, LISTED_KINDS, QUEUE_STATUSES, QUEUE_WAITING, READY_FIRST,
   UNNAMED_AUTHOR, canReadItem, categoryLabel, categoryLockSentence, libraryError, readIntegrationFields, readMessage, readMeta, reviewStateOf, slugify, transition,
   secretInPath, secretInPathSentence, audienceOf, listedKinds, LIBRARY_AUDIENCES, TEAM_STATUSES, COURSE_QUEUE_STATUSES, licenseOnCopy,
-  OPEN_PUBLISH_KINDS, OPEN_PUBLISH_FORMATS, opensAtOnce, OPEN_FEATURE_ACTIONS, isOpenPublished, isIndexedItem, openListingShape,
+  OPEN_PUBLISH_KINDS, OPEN_PUBLISH_FORMATS, looksFirstWords, courseLooksFirstWords, opensAtOnce, OPEN_FEATURE_ACTIONS, isOpenPublished, isIndexedItem, openListingShape,
 } from '../../imports/api/common/library-model.mjs'
 import { openPublishChecks } from './open-publish.mjs'
 import { changedByHand } from '../../imports/api/common/kept-steps.mjs'
@@ -45,6 +45,7 @@ import { INFOGRAPHICS_HIDDEN } from '../../imports/api/common/infographics/flag.
 import { nativeLibraryContent } from '../migrations/infographic-native.mjs'
 import { LIBRARY_FORMAT, LIBRARY_TAG } from '../../imports/api/common/infographics/contract.mjs'
 import { linkCredit, readRecord } from '../../imports/api/common/infographics/model.mjs'
+import { createDecisions } from './decisions.mjs'
 import { checkSize, contentHash, snapshotDeck, snapshotRecipe, snapshotSlate, snapshotWorkshop } from './snapshot.mjs'
 import { libraryContentForReader } from '../../imports/api/common/makers-words.mjs'
 import { checkProposal, localRefinement } from './refine.mjs'
@@ -318,7 +319,7 @@ export function createLibraryCore(deps) {
   const authorActor = async (principal) => ({ kind: 'author', userId: principal.userId, name: await displayName(principal.userId) })
   const reviewerActor = async (principal) => ({ kind: 'reviewer', userId: principal.userId, name: await displayName(principal.userId) })
   // What one review round leaves on an item (a recipe reviewer's change and its facts): cleared when the round ends.
-  const REVIEW_LEFTOVERS = Object.freeze({ reviewSpec: '', reviewSpecVersion: '', reviewCheck: '' })
+  const REVIEW_LEFTOVERS = Object.freeze({ reviewSpec: '', reviewSpecVersion: '', reviewCheck: '', waiting: '' })
   const lastMessage = (by, text) => (text ? { lastMessage: { at: at(), by, text: text.slice(0, 300) } } : {})
 
   async function versionOf(item, n) {
@@ -326,6 +327,7 @@ export function createLibraryCore(deps) {
     // read, previewed, copied or reviewed: never the words its author made the slate from (contentHash stays the stored one's)
     return row?.content ? { ...row, content: libraryContentForReader(row.content) } : row
   }
+  const { standingOn, askFirst } = createDecisions({ items, events, versionOf })
   // A recipe under review: the reviewer's kept change when it was made to this very version, else the version as sent.
   const reviewedSpec = (item, version) => (item.reviewSpec && version && item.reviewSpecVersion === version.n ? item.reviewSpec : version?.content?.spec)
   // The version a caller sees: the public see the published one; the item's team also the one shared
@@ -432,6 +434,8 @@ export function createLibraryCore(deps) {
         ...(item.draftMeta && { draftMeta: item.draftMeta }),
         ...(item.sourceShareId && { sourceShareId: item.sourceShareId }),
         ...(item.reviewShareId && { reviewShareId: item.reviewShareId }),
+        ...((item.waiting || courseLooksFirstWords(item.course)) && { waiting: item.waiting || courseLooksFirstWords(item.course) }),
+        ...(item.held && { held: { status: item.held.status, ...(item.held.message && { message: item.held.message }) } }),
         ...(item.lastMessage && { lastMessage: { ...item.lastMessage, at: new Date(item.lastMessage.at).toISOString() } }),
         ...(item.pendingIntegration && { pendingIntegration: integrationShape(item.pendingIntegration) }),
         ...(item.integration?.integrationId && { integrationId: item.integration.integrationId }),
@@ -620,7 +624,8 @@ export function createLibraryCore(deps) {
     for (const item of rows) {
       const selectorFor = { itemId: item._id, ...(!reviewer && { type: { $nin: [...REVIEWER_ONLY_EVENTS] } }) }
       const thread = await events.find(selectorFor, { sort: { at: -1, _id: -1 }, limit: LIBRARY_LIMITS.mineEvents }).toArray()
-      out.push({ ...detail(item, true), events: threadFor(thread.reverse(), reviewer) })
+      const held = await standingOn(item)
+      out.push({ ...detail(item.held || held?.status !== 'unpublished' ? item : { ...item, held }, true), events: threadFor(thread.reverse(), reviewer) })
     }
     // Before publishing a slate (the publish dialog, an agent): what its presentation would be.
     if (input.shareId) return { items: out, presentation: (await presentationOffer(principal, input)).presentation }
@@ -1222,7 +1227,11 @@ export function createLibraryCore(deps) {
     const openKind = opensAtOnce(item) && (item.origin ?? 'user') === 'user'
     if (openKind && !created && item.status === 'hidden') throw fail(423, 'item_checking', ITEM_CHECKING_WORDS)
     if (openKind && !created && reviewStateOf(item) === 'in_review') throw fail(409, 'invalid_transition', 'It is being reviewed now.')
-    const next = openKind ? { status: 'published', reviewStatus: null } : transition(created ? null : item, 'submit', 'author')
+    // what an administrator decided stands: then it waits for review as a slate does
+    const ask = openKind ? await askFirst(item, content) : null
+    const held = created ? null : await standingOn(item)
+    const opens = openKind && ask !== 'review'
+    const next = opens ? { status: 'published', reviewStatus: null } : transition(created ? null : item, 'submit', 'author')
     if (!next) throw fail(409, 'invalid_transition', reviewStateOf(item) === 'in_review' ? 'It is being reviewed now.' : 'It is already waiting for review.')
     const given = readMeta(input, { kind: item.kind, partial: true })
     const meta = { ...metaOf(item), ...(item.draftMeta || {}), ...given }
@@ -1233,7 +1242,7 @@ export function createLibraryCore(deps) {
     if (item.kind === 'integration' && !meta.category) throw fail(400, 'category_required', `Choose a category: ${INTEGRATION_CATEGORIES.map(categoryLabel).join(', ')}.`, { field: 'category' })
     checkSize(content)
     if (await madeFromEnded(item)) throw classEnded()
-    if (openKind) return openPublish(principal, { item, created, content, meta, note, actor })
+    if (opens) return openPublish(principal, { item, created, content, meta, note, actor, ask })
     // Today's allowance is taken atomically, just before anything is written: parallel submits can't beat it.
     await spend(principal, 'submit')
     if (created) await items.insertOne({ ...item, ...meta, status: 'draft' })
@@ -1241,16 +1250,17 @@ export function createLibraryCore(deps) {
     const updating = item.status === 'published'
     const set = {
       ...(updating ? { pendingMeta: meta } : meta), status: next.status, reviewStatus: next.reviewStatus, pendingVersion: version.n, versionCount: version.n,
-      submittedAt: at(), updatedAt: at(), authorName: actor.name, ...lastMessage('author', note),
+      submittedAt: at(), updatedAt: at(), authorName: actor.name, ...lastMessage('author', note), ...(held && !item.held && { held }),
       ...(item.status !== 'published' && { preview: previewOf(content) }),
       // A published integration keeps its public address details until the update is approved.
       ...(integrationFields && (updating ? { pendingIntegration: integrationFields } : { integration: integrationFields })),
     }
     // Sent by its owner: no longer the untouched copy a migration made (the queue's "From Community slates").
-    await items.updateOne({ _id: item._id }, { $set: set, $unset: { draft: '', draftMeta: '', migrationPristine: '', ...(integrationFields && { reviewProbe: '' }), ...REVIEW_LEFTOVERS } })
+    const waiting = openKind ? looksFirstWords(updating) : null
+    await items.updateOne({ _id: item._id }, { $set: { ...set, ...(waiting && { waiting }) }, $unset: { draft: '', draftMeta: '', migrationPristine: '', ...(integrationFields && { reviewProbe: '' }), ...Object.fromEntries(Object.entries(REVIEW_LEFTOVERS).filter(([key]) => !(waiting && key === 'waiting'))) } })
     await log(item, 'submitted', actor, { version: version.n, ...(note && { message: note }) })
     await notOfEnded(item)
-    return { itemId: item._id, slug: item.slug, status: next.status, reviewStatus: next.reviewStatus, version: version.n }
+    return { itemId: item._id, slug: item.slug, status: next.status, reviewStatus: next.reviewStatus, version: version.n, ...(waiting && { listing: { state: 'in_review', words: waiting } }) }
   }
 
   /**
@@ -1262,7 +1272,7 @@ export function createLibraryCore(deps) {
    * pending): an administrator opens it, refines it with the agent and approves it into the listing, or lists it or
    * keeps it link only from the queue. Publishing again adds a version and takes back its indexing.
    */
-  async function openPublish(principal, { item, created, content, meta, note, actor }) {
+  async function openPublish(principal, { item, created, content, meta, note, actor, ask = null }) {
     const author = await loadUser(principal.userId)
     const parentId = item.provenance?.forkedFrom?.itemId || item.provenance?.branchedFrom?.itemId
     const parent = parentId ? await items.findOne({ _id: parentId }) : null
@@ -1271,10 +1281,13 @@ export function createLibraryCore(deps) {
     await spend(principal, 'submit')
     if (created) await items.insertOne({ ...item, ...meta, status: 'draft' })
     const version = await writeVersion(item, { source: 'submit', content, createdBy: principal.userId, meta })
+    // set to link only by an administrator: they are asked before it is listed, whatever the checks say
+    const kept = ask === 'link'
+    if (kept) checks.notes = ['An administrator set it to link only before.', ...checks.notes]
     const listed = checks.notes.length === 0
     const listing = listed
       ? { visibility: 'public', catalog: 'listed', indexable: false, indexedBy: null, staffPick: false, checkedAt: at() }
-      : { visibility: 'unlisted', catalog: 'in_review', indexable: false, indexedBy: null, staffPick: false, notes: checks.notes, requestedAt: at() }
+      : { visibility: 'unlisted', catalog: 'in_review', indexable: false, indexedBy: null, staffPick: false, notes: checks.notes, requestedAt: at(), ...(kept && { decidedAt: item.listing?.decidedAt ?? at(), decidedBy: item.listing?.decidedBy ?? 'earlier' }) }
     const reviewStatus = listed ? 'auto_published' : 'submitted'
     const set = {
       ...meta, status: 'published', reviewStatus, publishedVersion: version.n, publishedCount: publishedCountOf(item) + 1, versionCount: version.n,
@@ -1300,6 +1313,16 @@ export function createLibraryCore(deps) {
     if (isPublicCourse(item)) await courses()?.setReadable?.(item._id, false)
   }
 
+  /** What withdrawing would do, without doing it: { removes, say?, edit? } (the action's peek). */
+  async function wouldTakeOut(principal, input) {
+    const item = await authoredItem(principal, input.itemId)
+    if (transition(item, 'withdraw', 'author')?.status !== 'unpublished' || item.status !== 'published') return { removes: 0 }
+    const after = item.kind === 'course'
+      ? 'Learners can\u2019t open it any more, and this build can\u2019t be published again. Certificates already earned stay valid.'
+      : 'Nobody finds it there any more, and its page stops opening. Copies people made stay theirs.'
+    return { removes: 1, edit: `${item._id}@${item.publishedVersion ?? 0}`, say: `Take \u201c${item.title}\u201d out of the library. ${after}` }
+  }
+
   async function withdraw(principal, input) {
     const item = await authoredItem(principal, input.itemId)
     const next = transition(item, 'withdraw', 'author')
@@ -1309,7 +1332,7 @@ export function createLibraryCore(deps) {
     if (isOpenPublished(item) && next.status === 'published' && item.listing?.catalog === 'in_review') set['listing.catalog'] = 'link_only'
     // A submission taken back is a draft again, with the content it was submitted with (an update
     // taken back too: the published version stays live, the update is the author's draft again).
-    if ((next.status === 'draft' || next.status === 'published') && item.pendingVersion) {
+    if (item.pendingVersion) {
       const pending = await versionOf(item, item.pendingVersion)
       if (pending && (item.kind === 'component' || item.kind === 'recipe')) set.draft = pending.content
     }
@@ -1321,7 +1344,7 @@ export function createLibraryCore(deps) {
 
   async function discard(principal, input) {
     const item = await authoredItem(principal, input.itemId)
-    if (!transition(item, 'discard', 'author')) throw fail(409, 'invalid_transition', 'Only a draft is discarded. Withdraw it first.')
+    if (item.held || !transition(item, 'discard', 'author')) throw fail(409, 'invalid_transition', 'Only a draft is discarded. Withdraw it first.')
     await items.deleteOne({ _id: item._id })
     if (item.sourceShareId) await slates.updateOne({ shareId: item.sourceShareId, 'library.itemId': item._id }, { $unset: { 'library.itemId': '' } })
     return { itemId: item._id, discarded: true }
@@ -1425,7 +1448,7 @@ export function createLibraryCore(deps) {
     throw fail(403, 'self_review', SELF_REVIEW_SENTENCE)
   }
   const refused = (item, action) =>
-    fail(409, 'invalid_transition', `It is ${String(reviewStateOf(item)).replace('_', ' ')}, so it can’t be ${action}.`, { status: item.status, reviewStatus: item.reviewStatus ?? null })
+    fail(409, 'invalid_transition', item.status === 'unpublished' && !item.held ? `Its author took it out, so it can’t be ${action}.` : `It is ${String(reviewStateOf(item)).replace('_', ' ')}, so it can’t be ${action}.`, { status: item.status, reviewStatus: item.reviewStatus ?? null })
 
   async function open(principal, input) {
     const item = await reviewItem(principal, input.itemId)
@@ -1697,8 +1720,8 @@ export function createLibraryCore(deps) {
       : await writeVersion(item, { source: 'review', content, createdBy: principal.userId, meta })
     // How many times it has been published (the review header's "published 2 times"); the version
     // number people see is publishedVersion, the version the author sent.
-    // a presentation or infographic published link only: approving lists it in the library (its version was already out)
-    const openInReview = isOpenPublished(item) && item.listing?.catalog === 'in_review'
+    // a presentation or infographic that isn't in the library (link only, or taken out): approving lists it
+    const openInReview = isOpenPublished(item) && (item.listing?.catalog !== 'listed' || Boolean(item.held))
     const publishedCount = publishedCountOf(item) + (openInReview && item.publishedVersion === item.pendingVersion ? 0 : 1)
     const diff = { ...(pending && Object.keys(metaDiff(pending.meta, meta)).length && { meta: metaDiff(pending.meta, meta) }), ...contentDiff(pending?.content, content) }
     await items.updateOne({ _id: item._id }, {
@@ -1706,7 +1729,8 @@ export function createLibraryCore(deps) {
         ...meta, status: 'published', reviewStatus: null, publishedVersion: version.n, publishedCount, versionCount: version.n, publishedAt: openInReview && item.publishedAt ? item.publishedAt : at(), updatedAt: at(), preview: previewOf(content), ...lastMessage('reviewer', message), ...(integrationSet && { integration: integrationSet }),
         ...(openInReview && { 'listing.visibility': 'public', 'listing.catalog': 'listed', 'listing.decidedAt': at(), 'listing.decidedBy': principal.userId }),
       },
-      $unset: { pendingVersion: '', pendingMeta: '', migrationPristine: '', ...(integrationSet && { pendingIntegration: '' }), ...(item.kind === 'recipe' && REVIEW_LEFTOVERS) },
+      // (what was asked for before is answered by this yes; the thread keeps it)
+      $unset: { ...(!message && { lastMessage: '' }), held: '', pendingVersion: '', pendingMeta: '', migrationPristine: '', ...(integrationSet && { pendingIntegration: '' }), waiting: '', ...(item.kind === 'recipe' && REVIEW_LEFTOVERS) },
     })
     await log(item, 'approved', await reviewerActor(principal), { version: version.n, ...(self && { selfReview: true }), ...(message && { message }), ...(Object.keys(diff).length && { diff }) })
     const published = await items.findOne({ _id: item._id })
@@ -1724,7 +1748,9 @@ export function createLibraryCore(deps) {
     const message = readMessage(input.message)
     const set = { status: next.status, reviewStatus: next.reviewStatus, updatedAt: at(), ...lastMessage('reviewer', message) }
     // a presentation or infographic published link only and turned down for the library: it stays link only
-    if (isOpenPublished(item) && item.listing?.catalog === 'in_review' && next.reviewStatus === 'rejected') set['listing.catalog'] = 'link_only'
+    if (isOpenPublished(item) && item.listing?.catalog === 'in_review' && next.reviewStatus === 'rejected') Object.assign(set, { 'listing.catalog': 'link_only', 'listing.decidedAt': at(), 'listing.decidedBy': principal.userId })
+    if (['unpublished', 'rejected'].includes(next.status) && principal.userId !== item.authorId) set.held = item.held?.status === 'unpublished' ? { ...item.held, message: message.slice(0, 300) } : { status: next.status, at: at(), message: message.slice(0, 300) }
+    if (next.status === 'unpublished' && isOpenPublished(item)) Object.assign(set, { 'listing.indexable': false, 'listing.indexedBy': null, 'listing.staffPick': false, 'listing.catalog': 'link_only' })
     const unset = {
       ...(next.status === 'unpublished' ? { pendingVersion: '', pendingMeta: '', pendingIntegration: '' } : next.reviewStatus === 'rejected' && (item.pendingMeta || item.pendingIntegration) ? { pendingMeta: '', pendingIntegration: '' } : {}),
       // a reviewer's leftovers never carry into the next round; an item turned down or taken down is no longer shared with its team either
@@ -1734,7 +1760,7 @@ export function createLibraryCore(deps) {
     await items.updateOne({ _id: item._id }, { $set: set, $unset: unset })
     if (item.kind === 'integration' && next.status === 'unpublished') await integrations()?.changed?.()
     if (next.status === 'unpublished') await courseTakenDown(item)
-    await log(item, type, await reviewerActor(principal), { message, ...(item.pendingVersion && { version: item.pendingVersion }) })
+    await log(item, type, await reviewerActor(principal), { message, ...((next.status === 'unpublished' ? item.publishedVersion : item.pendingVersion) && { version: next.status === 'unpublished' ? item.publishedVersion : item.pendingVersion }) })
     await notify({ item: { ...item, ...set }, type, message })
     return { itemId: item._id, status: next.status, reviewStatus: next.reviewStatus }
   }
@@ -1766,23 +1792,25 @@ export function createLibraryCore(deps) {
     if ((action === 'index' || action === 'staff_pick') && (unlisted || item.status !== 'published'))
       throw fail(409, unlisted ? 'unlisted' : 'item_checking', unlisted ? 'It is link only, so it is never indexed. List it first.' : 'Restore it first: it is hidden while it is being checked.')
     const actor = await reviewerActor(principal)
+    // an update that waits for an administrator goes on waiting, whatever is decided about what is public
+    const updating = !inReview && Boolean(item.pendingVersion)
     const set = { updatedAt: at() }
     const unset = {}
     // a decision closes the review: the item leaves the New and Catalog requests tabs
     const decided = () => { set.reviewStatus = null; Object.assign(unset, { pendingVersion: '', pendingMeta: '' }) }
-    if (action === 'index') { Object.assign(set, { 'listing.indexable': true, 'listing.indexedBy': 'admin' }); if (!inReview) set.reviewStatus = null }
-    if (action === 'staff_pick') { Object.assign(set, { 'listing.indexable': true, 'listing.indexedBy': 'admin', 'listing.staffPick': true }); if (!inReview) set.reviewStatus = null }
+    if (action === 'index') { Object.assign(set, { 'listing.indexable': true, 'listing.indexedBy': 'admin' }); if (!inReview && !updating) set.reviewStatus = null }
+    if (action === 'staff_pick') { Object.assign(set, { 'listing.indexable': true, 'listing.indexedBy': 'admin', 'listing.staffPick': true }); if (!inReview && !updating) set.reviewStatus = null }
     if (action === 'unindex') Object.assign(set, { 'listing.indexable': false, 'listing.indexedBy': null, 'listing.staffPick': false })
-    if (action === 'list') { Object.assign(set, { 'listing.visibility': 'public', 'listing.catalog': 'listed', 'listing.decidedAt': at(), 'listing.decidedBy': principal.userId }); decided() }
+    if (action === 'list') { Object.assign(set, { 'listing.visibility': 'public', 'listing.catalog': 'listed', 'listing.decidedAt': at(), 'listing.decidedBy': principal.userId }); decided(); unset.lastMessage = '' }
     if (action === 'keep_link_only') { Object.assign(set, { 'listing.catalog': 'link_only', 'listing.decidedAt': at(), 'listing.decidedBy': principal.userId, ...(note && { 'listing.reply': note }) }); decided() }
     if (action === 'hide') {
       if (item.status === 'hidden') return featureShape(item)
       Object.assign(set, { status: 'hidden', reviewStatus: 'reported', 'listing.indexable': false, 'listing.indexedBy': null, 'listing.hiddenAt': at() })
     }
     if (action === 'restore' && (await madeFromEnded(item))) throw classEnded()
-    if (action === 'restore') Object.assign(set, { status: 'published', reviewStatus: inReview ? 'submitted' : null, 'listing.hiddenAt': null })
+    if (action === 'restore') Object.assign(set, { status: 'published', reviewStatus: inReview || updating ? 'submitted' : null, 'listing.hiddenAt': null })
     await items.updateOne({ _id: item._id }, { $set: set, ...(Object.keys(unset).length && { $unset: unset }) })
-    await log(item, `listing_${action}`, actor, note ? { message: note } : {})
+    await log(item, `listing_${action}`, actor, { ...(note && { message: note }), ...(['list', 'keep_link_only'].includes(action) && item.publishedVersion && { version: item.publishedVersion }) })
     if (action === 'list' || action === 'keep_link_only' || action === 'hide') {
       const words = action === 'list' ? 'Your item is now listed in the public library.'
         : action === 'hide' ? `${ITEM_CHECKING_WORDS} ${note || 'An administrator is looking at it.'}`
@@ -1831,7 +1859,7 @@ export function createLibraryCore(deps) {
 
   return {
     catalog: packaged.catalog, package: packaged.package, importPackage: packaged.importPackage, remoteCatalog: packaged.remoteCatalog, upstreamUpdate: packaged.upstreamUpdate,
-    isReviewer, list, get, sound, stats, export: exportPage, mine, fork, addToProject, branch, canBuildDrafted, buildDrafted, saveDraft, saveMade, submit, takeOutOn, withdraw, discard, comment, setAudience,
+    isReviewer, list, get, sound, stats, export: exportPage, mine, fork, addToProject, branch, canBuildDrafted, buildDrafted, saveDraft, saveMade, submit, takeOutOn, withdraw, wouldTakeOut, discard, comment, setAudience,
     review: {
       queue, open, refine, update, approve, feature,
       requestChanges: (principal, input) => decide(principal, input, 'review.requestChanges', 'changes_requested', 'sent back'),

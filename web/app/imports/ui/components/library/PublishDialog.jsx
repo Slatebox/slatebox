@@ -55,7 +55,7 @@ export default function PublishDialog({ open = false, onClose, onSubmitted = nul
     return () => { live = false }
   }, [open, kind, shareId])
   const set = (field) => (event) => setFields((now) => ({ ...now, [field]: event.target.value }))
-  const words = publishWordsFor(kind, format)
+  const words = publishWordsFor(kind, format, existing)
   const ready = fields.title.trim() && fields.summary.trim()
 
   async function submit() {

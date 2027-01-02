@@ -140,6 +140,8 @@ export const libraryWithdraw = defineAction({
   input: object({ itemId: itemRef }, ['itemId']),
   output: statusOutput,
   tool: { name: 'withdraw_library_item', title: 'Withdraw a library item', description: 'Take back your library submission before review, or take your published item out of the library.' },
+  // An agent's call that takes the whole item out waits for the person; one that takes back an update or a submission does not.
+  peek: (principal, input, { deps }) => deps.library.wouldTakeOut(principal, input),
   handler: (principal, input, { deps }) => deps.library.withdraw(principal, input),
 })
 

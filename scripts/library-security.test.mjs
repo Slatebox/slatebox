@@ -73,8 +73,17 @@ test("withdrawing an update takes back only the update: the published version st
   assert.deepEqual([item(itemId).status, item(itemId).reviewStatus, item(itemId).pendingVersion], ["published", null, undefined]);
   assert.ok(item(itemId).draft, "the update is the author's draft again");
   assert.equal((await run(visitor, "library.get", { itemId })).item.title, "Weekly retro");
-  // An update a reviewer has open can't be taken back; with none waiting, withdraw takes the item out.
+  // Restated (lead, 2026-12-31): while a reviewer has the update open, withdrawing takes the item out; until then it was
+  // refused, and its author could not take back what was public.
   await run(ada, "library.submit", { kind: "component", itemId });
+  await run(root, "library.review.open", { itemId });
+  assert.equal((await run(ada, "library.withdraw", { itemId })).status, "unpublished");
+  await assert.rejects(run(visitor, "library.get", { itemId }), { status: 404 });
+  await assert.rejects(run(root, "library.review.approve", { itemId }), { status: 409 });
+  assert.ok(item(itemId).draft, "the update is the author's draft again");
+  // never public yet: it is with the reviewer, as before
+  const second = await run(ada, "library.submit", { kind: "component", itemId });
+  assert.equal(second.status, "submitted");
   await run(root, "library.review.open", { itemId });
   await assert.rejects(run(ada, "library.withdraw", { itemId }), { status: 409, message: "It is being reviewed now. Write to the reviewer instead." });
 });

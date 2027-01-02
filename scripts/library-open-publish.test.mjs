@@ -186,7 +186,10 @@ test('the button that takes something back says what the server will do with it,
   assert.deepEqual(takeBackWords(waits), { button: 'Withdraw the update', ask: null })
   assert.deepEqual(takeBackWords({ ...waits, listing: { catalog: 'in_review' } }), { button: 'Keep it link only', ask: null })
   assert.deepEqual(takeBackWords({ kind: 'slate', status: 'submitted', reviewStatus: 'submitted' }), { button: 'Withdraw', ask: null })
-  assert.equal(takeBackWords({ ...waits, reviewStatus: 'in_review' }), null)
+  assert.equal(takeBackWords({ ...waits, reviewStatus: 'in_review' }).button, 'Take it out of the library')
+  // taken out by an administrator and sent again: it waits, it isn't in the library, so nothing is asked and nothing said about leaving it
+  assert.deepEqual(takeBackWords({ kind: 'presentation', status: 'submitted', reviewStatus: 'submitted', publishedVersion: 1, held: { status: 'unpublished' } }), { button: 'Withdraw', ask: null })
+  assert.equal(takeBackWords({ kind: 'slate', status: 'in_review', reviewStatus: 'in_review' }), null)
   // the page asks these words and no others
   const page = readFileSync(new URL('../web/app/imports/ui/pages/MyLibrary.jsx', import.meta.url), 'utf8')
   assert.ok(page.includes('subtitle={MINE_LINE}') && page.includes('{back.button}') && !/Withdraw the update|reviews each one/.test(page))
@@ -273,7 +276,7 @@ test('nobody is promised a review that does not come first: the publish window s
   assert.equal(publishWordsFor('slate', 'infographic').what, 'infographic')
   // every door hands the window what it needs to know, and says nothing else itself
   const read = (path) => readFileSync(new URL(`../web/app/imports/ui/${path}`, import.meta.url), 'utf8')
-  assert.match(read('components/library/PublishDialog.jsx'), /publishWordsFor\(kind, format\)/)
+  assert.match(read('components/library/PublishDialog.jsx'), /publishWordsFor\(kind, format, existing\)/)
   assert.doesNotMatch(read('components/library/PublishDialog.jsx').replace(/^\/\/.*$/gm, ''), /for review|reviews everything|the reviewer/i)
   assert.match(read('components/slate/SlateSharing.jsx'), /<PublishStatus kind=\{libraryKind\} format=\{libraryFormat\}/)
   assert.doesNotMatch(read('components/PresentSlate.jsx'), /after a review/)

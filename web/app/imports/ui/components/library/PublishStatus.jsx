@@ -6,7 +6,7 @@ import Button from '@mui/material/Button'
 import Chip from '@mui/material/Chip'
 import Typography from '@mui/material/Typography'
 import libraryApi from '../../../api/client/library'
-import { authorStatus, canPublishAgain, publishedWords, publishesAtOnce } from './libraryCopy.mjs'
+import { authorStatus, canPublishAgain, publishedWords, publishesAtOnce, sentAtOnce } from './libraryCopy.mjs'
 import { lazy } from '../../common/guarded'
 
 const PublishDialog = lazy(() => import('./PublishDialog'))
@@ -44,7 +44,7 @@ export default function PublishStatus({ kind, format = null, shareId = null, nam
   }
   const status = item ? authorStatus(item) : null
   const canSend = canPublishAgain(item)
-  const atOnce = publishesAtOnce(kind, format)
+  const atOnce = item ? sentAtOnce({ ...item, format: item.format ?? format }) : publishesAtOnce(kind, format)
   const label = item?.status === 'published' ? (atOnce ? 'Publish an update' : 'Send an update to the library') : item ? (atOnce ? 'Publish it again' : 'Send it for review again') : 'Publish to the library'
   return (
     <Box data-testid="library-publish" sx={{ display: 'grid', gap: 1, justifyItems: 'start' }}>
