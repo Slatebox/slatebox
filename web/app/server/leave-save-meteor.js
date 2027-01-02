@@ -36,6 +36,11 @@ async function alreadyAnswered(userId, key) {
   return record?.state === 'done'
 }
 
+// The slate's revision a save of this person answered with (waited for like above), or null: refused, or never here.
+async function answeredRevision(userId, key) {
+  return await alreadyAnswered(userId, key) ? (await idempotency.get(userId, key))?.response?.revision ?? null : null
+}
+
 function run(method, userId, input, options) {
   const handler = Meteor.server.method_handlers[method]
   if (typeof handler !== 'function') throw new Meteor.Error('not-found', 'No such method.')
@@ -61,7 +66,7 @@ app.post(LEAVE_SAVE_PATH, async (req, res) => {
       host: req.get('host') || null,
       size: Number(req.get('content-length')) || 0,
     }, { userIdOfToken, slateExists: async id => Boolean(await Slates.findOneAsync({ _id: id }, { fields: { _id: 1 } })), run, allow, address: requestBucket(req),
-      alreadyAnswered })
+      alreadyAnswered, answeredRevision })
     res.status(answer.status).type('text/plain').setHeader('Cache-Control', 'no-store')
     res.send(answer.text)
   } catch (error) {

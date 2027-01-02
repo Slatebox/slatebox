@@ -31,7 +31,7 @@ function deskOf(shareId, tell) {
     })
     const unwatch = watchLeave(name, () => {
       const going = held.desk.leaving()
-      return going && { method: 'security.set', input: { shareId, ...going.input }, options: { idempotencyKey: going.key } }
+      return going && { method: 'security.set', input: { shareId, ...going.input }, options: { idempotencyKey: going.key, after: going.after } }
     })
     held.done = () => { if (held.desk.idle() && desks.get(name) === held) { unwatch(); desks.delete(name) } }
   }

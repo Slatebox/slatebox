@@ -17,7 +17,8 @@ const answer = (status, text) => ({ status, text })
 /**
  * request: { body (parsed JSON), headerToken, origin, host, size }
  * deps: { userIdOfToken(token) -> id|null, slateExists(id) -> bool, run(method, userId, input, options) -> result,
- *         allow(address) -> bool, address, alreadyAnswered(userId, idempotencyKey) -> bool }
+ *         allow(address) -> bool, address, alreadyAnswered(userId, idempotencyKey) -> bool,
+ *         answeredRevision(userId, idempotencyKey) -> the slate's revision that save answered, or null }
  * -> { status, text }
  */
 export async function handleLeaveSave(request, deps) {
@@ -55,8 +56,18 @@ export async function handleLeaveSave(request, deps) {
     // (replay 'rerun'), and a badge check run twice would use up a second attempt, so it is not run again here
     return answer(200, 'Saved.')
   }
+  const after = options && body.method === 'security.set' && typeof body.options.after === 'string' && body.options.after.length <= 64 ? body.options.after : null
   try {
-    await deps.run(body.method, userId, input, options)
+    try {
+      await deps.run(body.method, userId, input, options)
+    } catch (error) {
+      // Refused because the properties changed: by this person's own save, on its way as the page went, perhaps. Then their
+      // last words go on from what it answered. When somebody else changed them, before it (it was refused too) or since,
+      // they are refused again, and theirs stays.
+      const revision = error?.error === 'security_changed' && after && deps.answeredRevision ? await deps.answeredRevision(userId, after) : null
+      if (!(revision > input.expectedRevision)) throw error
+      await deps.run(body.method, userId, { ...input, expectedRevision: revision }, options)
+    }
     return answer(200, 'Saved.')
   } catch (error) {
     // a first request with this key is still running (the request the page sent as it went): ask again shortly (the

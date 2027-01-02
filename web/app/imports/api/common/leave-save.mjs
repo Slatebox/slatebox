@@ -40,7 +40,9 @@ export const LEAVE_SAVE_METHODS = Object.freeze(['slates.update', 'learn.respond
 export function leaveSaveBody({ method, input, options = null }) {
   if (!LEAVE_SAVE_METHODS.includes(method) || !input || typeof input !== 'object') return null
   const idempotencyKey = typeof options?.idempotencyKey === 'string' ? options.idempotencyKey : null
-  const text = JSON.stringify({ method, input, ...(idempotencyKey && { options: { idempotencyKey } }) })
+  // (after: the same person's save this one goes on from, still on its way perhaps: leave-save-server.mjs)
+  const after = typeof options?.after === 'string' ? options.after : null
+  const text = JSON.stringify({ method, input, ...(idempotencyKey && { options: { idempotencyKey, ...(after && { after }) } }) })
   return text.length > LEAVE_SAVE_MAX_BYTES ? null : text
 }
 

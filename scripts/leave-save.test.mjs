@@ -390,6 +390,36 @@ test('words of the Security panel go through the door for the person who typed t
   assert.ok(ran[0].userId)
 })
 
+test("a person's last words go on from their own save that was still on its way as the page went, never over somebody else's", async () => {
+  // the slate's properties were last changed at `changed`; the save on its way has the key 'first' and was made on revision 4
+  const world = (changed, first) => {
+    const slate = { changed }
+    const ran = []
+    const { deps } = door({
+      run: async (_method, _userId, input) => {
+        ran.push(input.expectedRevision)
+        if (slate.changed > input.expectedRevision) throw Object.assign(new Error('The security properties changed since you read them.'), { error: 'security_changed' })
+        slate.words = input.lines.l.notes
+      },
+      answeredRevision: async (userId, key) => (userId === 'u1' && key === 'first' ? first : null),
+    })
+    return { slate, ran, send: (options = { idempotencyKey: 'last', after: 'first' }) => handleLeaveSave({ body: { method: 'security.set', input: { shareId: 'sh1', lines: { l: { notes: 'All of it' } }, expectedRevision: 4 }, options }, headerToken: TOKEN }, deps) }
+  }
+  const mine = world(5, 5)
+  assert.equal((await mine.send()).status, 200)
+  assert.deepEqual([mine.slate.words, mine.ran], ['All of it', [4, 5]])
+  const before = world(5, null) // somebody else's came first, so the save on its way was refused
+  assert.equal((await before.send()).status, 409)
+  assert.equal(before.slate.words, undefined)
+  const since = world(6, 5) // mine went in at 5, somebody else's at 6
+  assert.equal((await since.send()).status, 409)
+  assert.equal(since.slate.words, undefined)
+  const alone = world(5, 5) // it names no save it goes on from
+  assert.equal((await alone.send({ idempotencyKey: 'last' })).status, 409)
+  const nobody = world(4, null)
+  assert.equal((await nobody.send()).status, 200)
+})
+
 test('a canvas leave save is a patch of a slate that exists, trimmed, with no keep proof; a visitor may send one', async () => {
   const { ran, deps } = door()
   assert.equal((await handleLeaveSave({ body: patchBody({ patch: undefined }), headerToken: TOKEN }, deps)).status, 400, 'never a whole slate')
@@ -715,7 +745,7 @@ test('course answers go through callKept, and the server mounts the door', () =>
   assert.match(glue, /app\.post\(LEAVE_SAVE_PATH/)
   assert.match(glue, /DDP\._CurrentMethodInvocation\.withValue\(invocation/)
   assert.match(glue, /async function alreadyAnswered\(userId, key\) \{[\s\S]*?idempotency\.get\(userId, key\)[\s\S]*?return record\?\.state === 'done'\n\}/)
-  assert.match(glue, /run, allow, address: requestBucket\(req\),\s+alreadyAnswered \}\)/)
+  assert.match(glue, /run, allow, address: requestBucket\(req\),\s+alreadyAnswered, answeredRevision \}\)/)
   const client = read('web/app/imports/api/client/leaveSave.js')
   assert.match(client, /keepalive: true/)
   assert.match(client, /'x-slatebox-login-token'/)

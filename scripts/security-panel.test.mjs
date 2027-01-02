@@ -6,6 +6,7 @@
 import './pay-sheet-render-hooks.mjs'
 import test, { beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
+import { handleLeaveSave } from '../web/app/server/leave-save-server.mjs'
 import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
 import { applySecurityPatch, securityReport } from '../web/app/imports/api/common/security/model.mjs'
@@ -37,17 +38,19 @@ const newServer = () => {
     slate.revision += 1
     return answer()
   }
-  return { slate, answer, change, sets: [], posts: [], hold: null, down: false }
+  return { slate, answer, change, sets: [], posts: [], answered: new Map(), hold: null, down: false }
 }
 globalThis.__paySheetTest = {
   settings: { public: {} }, userId: () => 'u1', user: () => ({ _id: 'u1' }), subscribe: () => ({ ready: () => true }), watch: () => () => {},
-  call: async (name, input) => {
+  call: async (name, input, options) => {
     if (server.down) throw refusal('offline', 'No connection.')
     if (name === 'security.get') return server.answer()
     assert.equal(name, 'security.set')
     server.sets.push(structuredClone(input))
     if (server.hold) await server.hold
-    return server.change(input)
+    const answer = server.change(input)
+    server.answered.set(options?.idempotencyKey, answer.revision)
+    return answer
   },
 }
 globalThis.fetch = async (url, { body }) => { server.posts.push({ url, body: JSON.parse(body) }); return { status: 200 } }
@@ -148,6 +151,56 @@ test('the page comes back after the leave door saved: writing goes on, and no on
   await wait(700)
   assert.equal(line().ports, '8443')
   none(host.querySelector('[role="alert"]'))
+})
+
+// The page goes with "Only from" on its way and "Only from the office" in the box. What it sent then reaches the door after
+// `meanwhile` and the save that was on its way.
+const goesWhileSaving = async (meanwhile) => {
+  let go
+  await show('line', LINE)
+  server.hold = new Promise((resolve) => { go = resolve })
+  await type('Notes for a reviewer', 'Only from')
+  await wait(620)
+  await type('Notes for a reviewer', 'Only from the office')
+  await act(async () => { win.dispatchEvent(new win.Event('pagehide')) })
+  const last = server.posts.map((p) => p.body).filter((b) => b.input.lines[LINE].notes === 'Only from the office')
+  assert.equal(last.length, 1)
+  await act(async () => { win.dispatchEvent(new win.Event('pagehide')) })
+  assert.equal(server.posts.length, 2, 'each of them once')
+  meanwhile()
+  const send = globalThis.__paySheetTest.call
+  globalThis.__paySheetTest.call = async (...args) => (args[0] === 'security.get' ? new Promise(() => {}) : send(...args)) // (the page is gone: it reads nothing more)
+  go()
+  await wait(10)
+  await door(last[0])
+  globalThis.__paySheetTest.call = send
+}
+const door = (body) => handleLeaveSave({ body, headerToken: 'a-login-token-of-this-person' }, {
+  userIdOfToken: async () => 'u1', slateExists: async () => true, alreadyAnswered: async (_u, key) => server.answered.has(key),
+  answeredRevision: async (_u, key) => server.answered.get(key) ?? null,
+  run: async (_method, _userId, input, options) => { server.answered.set(options.idempotencyKey, server.change(input).revision) },
+})
+
+test('the page goes while a save is on its way: the last words are on the slate all the same', async () => {
+  await goesWhileSaving(() => {})
+  assert.equal(line().notes, 'Only from the office')
+})
+
+test('the same, and somebody else has just written in that field: theirs stays, mine waits in the tab', async () => {
+  await goesWhileSaving(() => server.change({ lines: { [LINE]: { notes: 'Theirs' } } }))
+  assert.equal(line().notes, 'Theirs')
+  assert.match(sessionStorage.getItem(`slatebox:waits:u1:${server.share}:security`), /Only from the office/)
+})
+
+test('the page is hidden, comes back for a few more words and goes: those are on the slate too', async () => {
+  await show('line', LINE)
+  await type('Notes for a reviewer', 'Only from')
+  await act(async () => { win.dispatchEvent(new win.Event('pagehide')) })
+  await type('Notes for a reviewer', 'Only from the office')
+  await act(async () => { win.dispatchEvent(new win.Event('pagehide')) })
+  assert.equal(server.posts.length, 2)
+  for (const { body } of server.posts) await door(body)
+  assert.equal(line().notes, 'Only from the office')
 })
 
 test('a note deleted meanwhile: the person is told with their words, and the words on another item are saved all the same', async () => {

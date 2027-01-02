@@ -46,7 +46,8 @@ export function securityDesk({ set, get, say, newKey, keep = () => {}, kept = ()
   let report = null
   let timer = null
   let flight = null // what is on its way
-  let leaving = null // { text, key }: what the leave door was given last
+  let leaving = null // { text, key, after }: what the leave door was given last
+  let last = null // the key of the save made last, answered or not: what the leave door is given goes on from it
   let restored = false
   let jobs = 0
   let tail = Promise.resolve()
@@ -97,7 +98,7 @@ export function securityDesk({ set, get, say, newKey, keep = () => {}, kept = ()
     flight = going.map((e) => ({ ...e }))
     let again = tries
     try {
-      const answer = await set({ ...patchOf(flight), expectedRevision: report.revision }, newKey())
+      const answer = await set({ ...patchOf(flight), expectedRevision: report.revision }, (last = newKey()))
       report = answer
       again = 0
       for (const [k, e] of going.entries()) {
@@ -199,23 +200,24 @@ export function securityDesk({ set, get, say, newKey, keep = () => {}, kept = ()
     label(id) {
       flush()
       return queue(async () => {
-        try { read(await set({ lines: { [id]: {} }, labelLines: true }, newKey())) } catch (error) { say(`Not saved: ${error?.reason || error?.message}`, 'error') }
+        try { read(await set({ lines: { [id]: {} }, labelLines: true }, (last = newKey()))) } catch (error) { say(`Not saved: ${error?.reason || error?.message}`, 'error') }
       })
     },
     /**
-     * The page is being hidden: what it would send now → { input, key }, or null. With a save still on its way no revision is
-     * named: that save moves it on, and the person's last words would be refused for their own sake.
+     * The page is being hidden: what it would send now → { input, key, after }, or null. after: the person's own save made
+     * before it. Still on its way, that one moves the slate on, and the door lets these words go on from it; words somebody
+     * else wrote meanwhile are never written over (leave-save-server.mjs).
      */
     leaving() {
       // (what failed for now goes too: the server may be back)
       const going = all().filter((e) => e.waits && !e.clash && e.failed !== 'refused' && !same(sending(e), e.base) && !flight?.some((f) => f.kind === e.kind && f.id === e.id && f.field === e.field && same(sending(f), sending(e))))
       if (!going.length || !report) return null
       for (const e of going) e.sent = [...e.sent, sending(e)]
-      const input = { ...patchOf(going), ...(!flight && { expectedRevision: report.revision }) }
+      const input = { ...patchOf(going), expectedRevision: report.revision }
       const text = JSON.stringify(input)
-      if (leaving?.text !== text) leaving = { text, key: newKey() }
+      if (leaving?.text !== text) { leaving = { text, key: newKey(), after: last }; last = leaving.key }
       changed()
-      return { input, key: leaving.key }
+      return { input, key: leaving.key, after: leaving.after }
     },
   }
 }
