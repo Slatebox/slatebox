@@ -126,6 +126,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
   the dialog names what is left out.
 - Somebody with no agent who asks for an infographic or a presentation on an empty slate ("global warming infographic") is told how to get
   the agent, with the words kept for it. They got a note of those words, and read that it was drawn.
+- A presentation, a course, an infographic or a design asked for where there is no agent, or when its free use is up for the day ("make a presentation
+  about bees"), is told so. Slatebox's own words for it could land on the slate as notes, with a presentation made of them.
 - An infographic no longer prints a word like "placeholder" under a number, and a long number stands clear of its mark.
 
 ## [2.106.0] - 2027-01-02

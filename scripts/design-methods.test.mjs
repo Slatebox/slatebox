@@ -564,3 +564,45 @@ test('finished pages: a change whose words hold a number of pages is made as any
   assert.deepEqual([only.state, only.canvas], ['question', undefined], JSON.stringify(only).slice(0, 300)); assert.match(only.question, /This is one page/)
   assert.doesNotMatch((await change('add free tea', 'Free tea')).say ?? '', /one page/, 'said once, not with every change after it')
 })
+
+test('with no agent, nothing the page writes into a request lands on the slate: every way to make something, in each language it is asked in, whatever the topic holds', async () => {
+  const { MAKE } = await import('../web/app/imports/api/common/make/list.mjs')
+  const { bareMessage, makeMessage } = await import('../web/app/imports/api/common/make/message.mjs')
+  const { goalMessage, makeRequest } = await import('../web/app/imports/api/common/start-goals.mjs')
+  const { drawBriefOf } = await import('../web/app/server/start/talk-build.mjs')
+  meteor.methods.set('workshops.account', async () => ({ canGenerate: false }))
+  const TOPICS = ['bees', 'how bees make honey, then sell it', 'mix, followed by bake', 'order → pay → ship', 'order -> pay -> ship', 'Order\nPay\nShip', 'Bienen', 'wie Bienen Honig machen, dann schlafen', 'Bestellung → Zahlung → Versand', '- bees\n- honey', 'bees: they wake, then fly', 'order followed by pay', 'Bestellung\nZahlung\nVersand']
+  const TYPED = ['presentation about', 'make a presentation about', 'infographic about', 'make an infographic about', 'birthday invitation for', 'flyer for', 'course about', 'mind map about', 'Präsentation über', 'mach eine Präsentation über', 'Infografik über', 'Einladung zum Geburtstag von', 'Flyer für', 'Kurs über', 'Mindmap über']
+  // [what somebody typed, what the page sends for it]
+  const ways = [
+    ...MAKE.flatMap((row) => [[row.label, bareMessage(row)], ...TOPICS.flatMap((topic) => [null, 'de', 'es', 'pt', 'fr', 'it'].map((lang) => [topic, makeMessage(row, topic, { lang })]))]),
+    ...TOPICS.flatMap((topic) => ['presentation', 'infographic', 'course'].map((id) => [topic, goalMessage(id, topic)])),
+    ...TYPED.flatMap((words) => TOPICS.map((topic) => [`${words} ${topic}`, `${words} ${topic}`])),
+  ]
+  const flat = (text) => String(text ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+  const onSlate = (made) => [made.title, ...(made.labels ?? []), ...(made.canvas?.nodes ?? []).map((node) => (node.options ?? node).text)].filter(Boolean).flatMap((text) => String(text).split('\n')).map(flat).filter(Boolean)
+  // ... and the drawing the start conversation planned, in the agent's words
+  const PLANNED = ['a slate about onboarding: a title note, then four sections, each with key points', 'Ask → Build → Ship', 'columns of notes, one for each stage: intake, then review', 'three notes: intake, review, done', 'a list:\n- intake\n- review'].map((brief) => drawBriefOf({ boards: [{ kind: 'slate', brief }] }))
+  const there = { id: 'n1', text: 'Payroll', xPos: 5000, yPos: 5000, width: 160, height: 80 }
+  for (const [on, nodes] of [[true, []], [false, []], [true, [there]], [false, [there]]]) {
+    designs({ on })
+    const ours = new Map(); let told = 0, made = 0
+    const ask = async (typed, sent, drawBrief = null) => {
+      // (each is asked as if it were the first: nobody is told to wait, and every one is read)
+      await db['apiRateWindows'].deleteMany({})
+      await db.users.updateOne({ _id: 'ana' }, { $unset: { workshopDraftAvailableAt: '', workshopDraftBurst: '' } })
+      await db.slates.updateOne({ _id: 'd1' }, { $set: { nodes, 'options.startTalk': drawBrief && { state: 'built', drawBrief } } })
+      const out = await call('canvasConversation.preview', 'share1', sent).catch((error) => (/^(drafting-off|ai-unavailable|invalid-turn)$/.test(error.error) ? null : assert.fail(`${sent}: ${error.stack}`)))
+      if (!out) { told += 1; return }
+      made += 1
+      const not = onSlate(out).filter((text) => text !== 'payroll' && !flat(typed).includes(text))
+      if (not.length) ours.set(sent, not)
+    }
+    for (const [typed, sent] of ways) await ask(typed, makeRequest(sent, { empty: !nodes.length })?.draw ?? sent)
+    for (const brief of PLANNED) await ask('', brief, brief)
+    assert.deepEqual([...ours], [], `designs ${on}, ${nodes.length} on the slate`)
+    // (and it looked: some are told so, and steps and lines somebody typed for a flow are drawn)
+    assert.ok(told > 200 && made > 10, `${told} told, ${made} made`)
+  }
+  assert.equal(asked.length, 0)
+})

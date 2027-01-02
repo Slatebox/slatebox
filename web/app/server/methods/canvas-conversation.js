@@ -28,7 +28,7 @@ import { emptyForThem, isRequestName, landedBefore, landsAlone, landsByName, ref
 import { arrivals, landing } from '../exec/landing-meteor'
 import { growthStep } from '../growth/meteor.js'
 import { pageAdded } from '../exec/page-talk.mjs'
-import { aiQualifies, boardDigest as digest, createCanvasConversation, sessionAuthorization, sessionPrincipal, TurnRefused } from '../exec/conversation.mjs'
+import { aiQualifies, plannedBrief, boardDigest as digest, createCanvasConversation, sessionAuthorization, sessionPrincipal, TurnRefused } from '../exec/conversation.mjs'
 import { ChatUnavailable } from './ai/exec-chat.mjs'
 import { abortWords, agentOut, outWords } from './ai/abort-words.mjs'
 import settledDesign from '../../imports/api/common/design/settled.mjs'
@@ -56,6 +56,7 @@ import { asksInfographic, namesInfographic } from '../infographics/no-source.mjs
 import { hearingSteps } from '../infographics/steps.mjs'
 import { asksChange, doorAsk, startAsk } from '../../imports/api/common/design/say.mjs'
 import { namesAbout } from '../../imports/api/common/make/message.mjs'
+import { writtenByPage } from '../../imports/api/common/make/page-words.mjs'
 import { actionOf } from '../../imports/api/common/design/actions.mjs'
 import { resolvePresentationSlate } from './creative-slates'
 import { sharedSaveConditions } from './native-slate-save.mjs'
@@ -922,10 +923,13 @@ Meteor.methods(onSlates({
     const designNamed = Boolean(meant)
     // Nor what is made about a topic, by its bare name ("global warming infographic", "volcano presentation"), where nothing stands yet.
     const about = open && !does && !board.nodes?.length && namesAbout(message)
+    // Nor what the page itself wrote for a pick or an answer, or the drawing the start conversation planned: those words are ours, and a
+    // ", then" or an arrow in them is no typed step, whatever else they could be read as.
+    const ours = !design && !does && !attached && (writtenByPage(typed) || plannedBrief(board, typed))
     // Nor is anything said beside a page of a design ("seven", "Mia and Leo", "we moved it"): a note of it is never what was
     // meant. The page says what it can do by rule instead, and the words stay in the box (design/talk.mjs refused).
     const besidePage = designHere() && open && Boolean(view?.pageId) && !drawnAsTyped(message) && Boolean(designAt(board.nodes, { pageId: view.pageId }))
-    if (!canGenerate && !lines && (change || besidePage || wanted || read !== 'notes' || needsDrafting(message) || drawsRequestAsNote(message) || designNamed || about)) {
+    if (!canGenerate && (ours || !lines && (change || besidePage || wanted || read !== 'notes' || needsDrafting(message) || drawsRequestAsNote(message) || designNamed || about))) {
       const refusal = await noAgentHere({ picture: Boolean(wanted) || read !== 'notes' })
       throw new Meteor.Error(...refusalErrorArgs(refusal))
     }

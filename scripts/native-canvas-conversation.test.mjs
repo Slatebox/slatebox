@@ -332,7 +332,7 @@ test('a described board with no AI is refused with the real reason, never drawn 
     assert.equal(drawsRequestAsNote(message), false, message)
   // The method asks before drawing anything: the refusal (meter, AI off, not set up) comes first.
   const method = readFileSync(new URL('../web/app/server/methods/canvas-conversation.js', import.meta.url), 'utf8')
-  const gate = method.indexOf("if (!canGenerate && !lines && (change || besidePage || wanted || read !== 'notes' || needsDrafting(message) || drawsRequestAsNote(message) || designNamed || about)) {")
+  const gate = method.indexOf("if (!canGenerate && (ours || !lines && (change || besidePage || wanted || read !== 'notes' || needsDrafting(message) || drawsRequestAsNote(message) || designNamed || about))) {")
   assert.ok(gate > 0, 'the no-AI gate covers a described board')
   // Restated (chat that flows, 2026-12-26): a waiting preview changed by words has a call of its own, refused before it too.
   const revise = method.indexOf('async function revised('), refused = method.indexOf('if (!canGenerate) await refuse()\n', revise)

@@ -81,7 +81,7 @@ export const sessionPrincipal = (userId, connectionId, teamId) => ({
 export const aiQualifies = ({ canGenerate, message, page = false, board = null }) =>
   Boolean(canGenerate) && typeof message === 'string' && message.trim().length >= (page ? 2 : 10) && (plannedBrief(board, message) || !/[→]|->/.test(message) || Boolean(pastedDiagram(message)))
 /** Whether this is the drawing the start talk's plan asked for, in the agent's words: "basket → payment" in it is prose, no typed steps. */
-const plannedBrief = (board, message) => Boolean(message.trim()) && board?.options?.startTalk?.drawBrief === message.trim()
+export const plannedBrief = (board, message) => Boolean(message.trim()) && board?.options?.startTalk?.drawBrief === message.trim()
 
 // What Keep compares with what Preview saw: a change to the drawing in between refuses Keep.
 export const boardDigest = (board) =>
