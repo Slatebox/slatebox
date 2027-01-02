@@ -63,12 +63,13 @@ export function firstCheckIndex(tour, path = null) {
  * Whether the stop on screen asks a guest to sign in. `account` as startAsk; `chose` whether this browser already chose
  * to continue as a guest for this course; `stop` the tour stop on screen; `recalling` a quick recall (never asked: its
  * stops are the course's checks again, played later). The first badge check the learner reaches asks (the course's
- * first one, as the path goes); nothing before it does, and nothing after the choice.
+ * first one, as the path goes); nothing before it does, and nothing after the choice. A check already `passed` asks
+ * nothing (its answers are opened there, from where the ask would stand; the bar's own line says how to sign in).
  * → 'wait' | 'ask' | 'play'
  */
-export function checkAsk({ account = 'none', chose = false, stop = null, path = null, recalling = false } = {}) {
+export function checkAsk({ account = 'none', chose = false, stop = null, path = null, recalling = false, passed = false } = {}) {
   if (account === 'loading') return 'wait'
-  if (account === 'member' || chose || recalling) return 'play'
+  if (account === 'member' || chose || recalling || passed) return 'play'
   return isBadgeCheckStop(stop, path) ? 'ask' : 'play'
 }
 

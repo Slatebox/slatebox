@@ -62,6 +62,8 @@ test('the ask comes exactly at the first check, and says the progress is kept in
   for (const { entry, tour } of COURSES) {
     const first = firstCheckIndex(tour, entry.steps)
     for (const account of GUESTS) assert.equal(checkAsk({ account, stop: tour.steps[first], path: entry.steps }), 'ask', `${entry.slug}: ${tour.steps[first].id}`)
+    // passed already: its answers open there, and the next check not passed asks
+    for (const account of GUESTS) assert.equal(checkAsk({ account, stop: tour.steps[first], path: entry.steps, passed: true }), 'play', entry.slug)
   }
   // the owner's course: AI literacy at work asks at its Article 4 check, never before
   const lit = COURSES.find((c) => c.entry.slug === 'ai-literacy-at-work')
@@ -101,7 +103,7 @@ test('the page: no ask before enrolling; the player draws the ask beside the che
   assert.match(page, /if \(decision !== 'play'\) return undefined/)
   assert.match(page, /const decision = started \? 'play' : startAsk\(\{ account \}\)/, 'a visitor turning guest as they enroll does not restart it')
   const player = app('imports/ui/components/learn/CourseSlatePlayer.jsx')
-  assert.match(player, /const guestAsk = checkAsk\(\{ account, chose: choseGuest, stop, path: state\.course\?\.path, recalling \}\) === 'ask'/)
+  assert.match(player, /const guestAsk = checkAsk\(\{ account, chose: choseGuest, stop, path: state\.course\?\.path, recalling, passed: Boolean\(view\?\.passed\) \}\) === 'ask'/)
   assert.match(player, /\{guestAsk && mounted && !covered && \(\s*<GuestStartAsk [^\n]*signInTo=\{courseSignInPath\(slug, stop\?\.id\)\} createTo=\{courseSignupPath\(slug, stop\?\.id\)\} onGuest=\{onGuest\}/)
   // (the bar's lines come from course-bar-lines.mjs, which the server's first stop reads too: scripts/course-bar-lines.test.mjs)
   assert.match(player, /guest=\{guestAsk && mounted && phoneWindow \? null : barLines\.guest\}/, 'the guest line (stepping aside on a phone while the one-row ask says it)')

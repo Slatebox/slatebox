@@ -48,7 +48,7 @@ import learnApi from '../../../api/client/learn'
 import { courseSaver, placeLabel, stopPlace } from '../../../api/common/learn/course-bar.mjs'
 import { checkQuestions } from '../../../api/common/learn/check-taking.mjs'
 import { keyAnswerable, keysOnScreen } from '../../../api/common/learn/key-focus.mjs'
-import { courseAttempt, earlierOnBoard, isGraded, isRound2, revealChanges, round2Shown, writeRule } from '../../../api/common/learn/component-taking.mjs'
+import { answerOfBoard, courseAttempt, earlierOnBoard, isGraded, isRound2, revealChanges, round2Shown, writeRule } from '../../../api/common/learn/component-taking.mjs'
 import { COURSE_CHUNKS, kitsFor, warmCourseKits } from './courseKits'
 import { warmSlateFaces } from '../presentations/slateFaces.mjs'
 import { PlayLoading } from '../SlateLoading'
@@ -417,7 +417,7 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
       // what was sent is kept with the result: a round 2 answer (its response) or chips, so coming back to the stop
       // draws the board as the learner left it
       const answer = sent && typeof sent === 'object' ? (typeof sent.t === 'string' ? { response: sent } : Array.isArray(sent.placements) ? { placements: sent.placements } : {}) : {}
-      setComponents((had) => ({ ...had, [id]: { ...(had[id] || {}), ...answer, correct: result.correct ?? null, ...(result.score !== undefined && { score: result.score, max: result.max, perQuestion: result.perQuestion }), ...(result.release && { release: result.release }), ...(result.group && { group: result.group }) } }))
+      setComponents((had) => ({ ...had, [id]: { ...(had[id] || {}), ...answer, form: specs.current.get(id)?.form || null, correct: result.correct ?? null, ...(result.score !== undefined && { score: result.score, max: result.max, perQuestion: result.perQuestion }), ...(result.release && { release: result.release }), ...(result.group && { group: result.group }) } }))
       // a check group graded whole: every board of it says what the group says now (a board answered again, or one
       // answered before the group was done, never keeps "Not passed yet" after the group passed)
       if (result.group?.complete) setComponents((had) => regroupComponents(had, tour, result.group))
@@ -564,7 +564,8 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
         const { askedSize } = await COURSE_CHUNKS.layout()
         for (const node of json.nodes || []) { const own = boards.find((b) => b.asks && promptOf(b.id) === node?.options?.id); if (own) Object.assign(node.options, askedWords(own, node.options, askedSize)) }
       }
-      const saved = componentsRef.current
+      // (an answer to another question, asked at a later attempt, waits for that question: loadCard)
+      const saved = Object.fromEntries(boards.map((b) => [b.id, answerOfBoard(b, componentsRef.current[b.id])]))
       const own = boards.map((b) => {
         const written = writtenOf(b, saved[b.id])
         // a check is shown one question at a time everywhere on the slate (its plate is sized for one), not only at its stop
@@ -678,7 +679,7 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
       const saved = saved0
       for (const [id, mine] of Object.entries(saved)) {
         const b = specs.current.get(id)
-        if (b && Array.isArray(mine?.placements) && b.model?.quiz) {
+        if (answerOfBoard(b, mine) && Array.isArray(mine.placements) && b.model?.quiz) {
           try { dressed.show(ctl, b, answerStage(b.model, savedStage(mine))) } catch { /* the plain board stays */ }
         }
         const changes = revealChanges(mine?.release)
@@ -865,10 +866,21 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
       if (was === b.model) continue
       // the learner's own answers of this attempt stay on it; a graded attempt's are gone with it
       const mine = componentsRef.current[b.id]
-      const saved = mine && (card.assessment.passed || !gradedWhole(mine)) ? mine : null
+      const saved = mine && (card.assessment.passed || !gradedWhole(mine)) ? answerOfBoard(b, mine) : null
+      // the truth of the question it asks now, never the last one's (a board refuses a truth that names other cards)
+      if (isRound2(b.model)) b.release = saved?.release?.truth ? saved.release : null
       try {
-        if (b.model.quiz) answers.current?.show(presenter.current, b, answerStage(b.model, saved ? savedStage(saved) : { placements: [] }))
-        else presenter.current?.board?.(b.id)?.update(round2Shown(b.model, saved) || b.model)
+        const board = presenter.current?.board?.(b.id)
+        const answered = round2Shown(b.model, saved)
+        if (b.model.quiz) answers.current?.show(presenter.current, b, answered || answerStage(b.model, saved ? savedStage(saved) : { placements: [] }))
+        else {
+          // (a board not drawn yet is drawn from what its spec holds)
+          b.shown = answered
+          const axis = b.model.kind === 'axis' && !board?.pending
+          if (axis) board?.setRelease?.(null)
+          board?.update(answered || b.model)
+          if (axis && b.release) board?.setRelease?.({ truth: b.release.truth })
+        }
       } catch { /* the plain board stays */ }
       const prompt = promptOf(b.id), note = b.asks !== asked ? presenter.current?.slate?.nodes?.one?.(prompt) : null
       if (note) {
@@ -1062,7 +1074,7 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
   const keysShown = keysOnScreen(course.beat)
   // a guest: the ask just before the first badge check (checkAsk), and the guest line in the course bar
   const { slug } = state.item
-  const guestAsk = checkAsk({ account, chose: choseGuest, stop, path: state.course?.path, recalling }) === 'ask'
+  const guestAsk = checkAsk({ account, chose: choseGuest, stop, path: state.course?.path, recalling, passed: Boolean(view?.passed) }) === 'ask'
   // the ask's room over its stop, as the card shows, wraps or goes: a change refits the stop (a cut under reduced motion)
   useEffect(() => {
     const room = guestAsk && mounted ? askRoom(askBottom, barHeight) : 0

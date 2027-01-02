@@ -370,6 +370,16 @@ for (const [name, context] of [['1440', WIDE], ['390', PHONE]]) {
     const foot = await page.locator('[data-card-exit]').boundingBox()
     expect(foot.y + foot.height).toBeLessThanOrEqual(context.viewport.height)
     await shoot(page, `${name}-33-passed-third`)
+    // opened again: each question of that attempt with its own board on the slate, and its answers one press away, for a guest too
+    await page.click('[data-card-exit]')
+    for (const [i, stop] of c.checks(CHECK).entries()) {
+      await open(page, play(TABLETOP, stop.id))
+      await expect.poll(() => page.locator(`g[data-node-id^="${stop.spec.scope}:card-"]`).count(), { message: `question ${i + 1} is drawn again` }).toBeGreaterThan(0)
+      await expect(page.locator('[data-course-guest-ask]')).toHaveCount(0)
+      await shoot(page, `${name}-33-again-${i + 1}`)
+    }
+    await page.locator('[data-course-pill] button').click()
+    await waitCard(page, 'check-passed')
     // someone else misses three times: the wait says when, and the course goes on
     await page.goto(`${ORIGIN}/library/${TABLETOP}?uid=${id(false)}`)
     await open(page, play(TABLETOP, c.checks(CHECK)[0].id))

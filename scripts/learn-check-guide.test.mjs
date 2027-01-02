@@ -8,11 +8,13 @@
 //     control that finds the same words once they may be read
 //   - what was there before keeps working: old attempts, issued badges, an older version, a copy's team exercise
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import 'slateboxjs/workshops/behaviour'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { gradeQuiz, readPlacements, validateWorkshop } from 'slateboxjs/workshops/model'
 import { LIBRARY_COURSES } from '../web/app/imports/api/common/learn/library-courses/index.mjs'
+import { answerOfBoard } from '../web/app/imports/api/common/learn/component-taking.mjs'
 import { assessmentNarrative } from '../web/app/imports/api/common/learn/assessment.mjs'
 import { COURSE_PACK_PREFIX, coursePackContent, seedCoursePack } from '../web/app/server/learn/course-pack.mjs'
 import { createCoursePublisher } from '../web/app/server/learn/course-publish.mjs'
@@ -375,6 +377,15 @@ test('the published course asks its own other questions: the second attempt and 
   const w = await world({ entry: PUBLISHED })
   const ann = person('ann')
   await start(w, ann)
+  // which question an answer and its truth are of: the slate's own board refuses the truth of another one
+  const ofItsOwn = async (path, n, i) => {
+    const step = PUBLISHED.steps.find((s) => s.stepId === path), slates = w.group(path)[i], at = `${path}, attempt ${n}, ${slates.id}`
+    const saved = (await w.svc.state(ann, { itemId: ITEM })).components[slates.id]
+    assert.ok(saved, at)
+    assert.equal(answerOfBoard(componentForm(slates, { step, questions: step.questions, picks: formFor(step.questions, n), index: i }), saved), saved, at)
+    assert.equal(answerOfBoard(slates, saved), n === 1 ? saved : null, `${at}: on the slate's own question`)
+    return saved
+  }
   for (const step of PUBLISHED.steps.filter((s) => s.kind === 'check')) {
     const path = step.stepId
     const asked = (n) => w.group(path).map((c, index) => componentForm(c, { step, questions: step.questions, picks: formFor(step.questions, n), index }))
@@ -382,12 +393,29 @@ test('the published course asks its own other questions: the second attempt and 
     for (let n = 1; n <= last; n += 1) {
       const now = await card(w, ann, path)
       assert.deepEqual(now.boards.map((b) => b.prompt).filter(Boolean), n === 1 ? [] : step.questions.map((q) => q.alternates[n - 2].prompt), `${path}, attempt ${n}`)
+      await respond(w, ann, asked(n)[0], answerFor(asked(n)[0], n === last))
+      await ofItsOwn(path, n, 0)
       const out = await attempt(w, ann, n === last, path, asked(n))
       assert.equal(out.group.passed, n === last, `${path}, attempt ${n}`)
+      if (n === last) for (const i of asked(n).keys()) assert.ok((await ofItsOwn(path, n, i)).release, `${path}, attempt ${n}: its reason is there`)
       if (n < last) await lookBack(w, ann, path)
     }
     assert.ok((await card(w, ann, path)).answers.length >= step.questions.length * last, 'then every question of every attempt has its answer')
   }
+})
+
+test('the player draws a saved answer only on the board that asks its question: as the course opens, and once the card names the question', () => {
+  const player = readFileSync(new URL('../web/app/imports/ui/components/learn/CourseSlatePlayer.jsx', import.meta.url), 'utf8')
+  assert.match(player, /const saved = Object\.fromEntries\(boards\.map\(\(b\) => \[b\.id, answerOfBoard\(b, componentsRef\.current\[b\.id\]\)\]\)\)/)
+  assert.match(player, /if \(answerOfBoard\(b, mine\) && Array\.isArray\(mine\.placements\)/)
+  assert.match(player, /const saved = mine && \(card\.assessment\.passed \|\| !gradedWhole\(mine\)\) \? answerOfBoard\(b, mine\) : null/)
+  // an answer given now is kept with its question too
+  assert.match(player, /\.\.\.answer, form: specs\.current\.get\(id\)\?\.form \|\| null,/)
+  const first = { id: 'b', form: null }, other = { id: 'b', form: '1' }
+  assert.equal(answerOfBoard(first, { form: '1' }), null)
+  assert.equal(answerOfBoard(other, {}), null)
+  assert.equal(answerOfBoard(first, null), null)
+  assert.deepEqual([answerOfBoard(first, { correct: true }), answerOfBoard(other, { form: '1' })], [{ correct: true }, { form: '1' }])
 })
 
 test('the author’s other questions are checked: the same kind, the same facts, whole; leaving them out is fine', () => {

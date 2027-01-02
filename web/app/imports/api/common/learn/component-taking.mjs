@@ -213,6 +213,13 @@ export function round2Shown(model, saved) {
   try { return withTruth(applyResponse(model, saved.response), saved.release) } catch { return null }
 }
 
+/**
+ * A learner's saved answer, when it answers the question this board asks now, else null. A badge check's later attempt asks
+ * another question on the same board (`form`, learn.checkCard): an answer and a truth name the cards of their own question,
+ * and a board refuses the truth of another one.
+ */
+export const answerOfBoard = (board, saved) => (board && saved && (saved.form || null) === (board.form || null) ? saved : null)
+
 /** This learner's own earlier answer to a paired spectrum (learn.respond's or learn.course's `paired`), by chip id. */
 export function earlierOf(paired) {
   const at = paired?.at

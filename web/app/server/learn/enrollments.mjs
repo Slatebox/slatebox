@@ -723,7 +723,7 @@ export function createEnrollments({
         const response = r.text === undefined ? responseOfRow(r) : null
         components[r.componentId] = {
           stopId: r.stopId, kind: r.kind, component: r.component, ...(response && { response }), ...(r.placements && { placements: r.placements }),
-          correct: c.checkStepId ? (r.group ? false : null) : r.correct ?? null, at: iso(r.answeredAt), ...(r.group && { group: r.group }),
+          correct: c.checkStepId ? (r.group ? false : null) : r.correct ?? null, at: iso(r.answeredAt), ...(r.group && { group: r.group }), ...(r.form && { form: r.form }),
           ...(!c.checkStepId && r.score !== undefined && { score: r.score, max: r.max, percent: r.percent, perQuestion: [] }),
         }
         continue
@@ -736,6 +736,8 @@ export function createEnrollments({
           stopId: r.stopId, kind: r.kind, component: r.component, ...(response && { response }), ...(r.placements && { placements: r.placements }), ...(r.text !== undefined && { text: r.text }),
           correct: r.correct ?? null, at: iso(r.answeredAt), ...(r.score !== undefined && { score: r.score, max: r.max, percent: r.percent, perQuestion: r.perQuestion || [] }),
           ...(r.group && { group: r.group }), ...(r.release && { release: r.release }),
+          // (another question than the slate's own, asked at a later attempt: its answer and its truth are of that one)
+          ...(r.form && { form: r.form }),
         }
         continue
       }
