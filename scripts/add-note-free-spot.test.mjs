@@ -101,6 +101,27 @@ test('the view follows a note added with the + menu and a comment bubble, never 
   assert.match(src, /showSpot\(slate, \{ \.\.\.at, \.\.\.BUBBLE_SIZE \}\)/)
 })
 
+test('a comment bubble, small as it is, never lands on a note\'s words', () => {
+  const bubble = { width: 42, height: 39 }
+  const over = (a, b) => a.x < b.x + b.width && a.x + bubble.width > b.x && a.y < b.y + b.height && a.y + bubble.height > b.y
+  const mid = (width, height, more = {}) => ({ x: center.x - width / 2, y: center.y - height / 2, width, height, ...more })
+  // a sticky note, a default note, and a large note with words: beside each, in view
+  for (const note of [mid(96, 96), mid(160, 68), mid(240, 130), mid(420, 300, { written: true })]) {
+    const at = freeSpot({ center, ...bubble, notes: [note], view })
+    assert.equal(over(at, note), false, `${note.width} by ${note.height}: ${JSON.stringify(at)}`)
+    assert.ok(at.x >= view.x && at.y >= view.y && at.x + 42 <= view.x + view.width && at.y + 39 <= view.y + view.height)
+  }
+  // a frame with nothing written in its middle still holds it
+  assert.deepEqual(freeSpot({ center, ...bubble, notes: [mid(800, 500)], view }), { x: center.x - 21, y: center.y - 19.5 })
+  // which notes have words there: a frame's title stands at its top
+  const boxes = noteBoxes({ nodes: { allNodes: [
+    { options: { xPos: 0, yPos: 0, width: 9, height: 9, text: 'Read me' } },
+    { options: { xPos: 0, yPos: 0, width: 9, height: 9, text: 'Group', textYAlign: 'top' } },
+    { options: { xPos: 0, yPos: 0, width: 9, height: 9, text: ' ' } },
+  ] } })
+  assert.deepEqual(boxes.map((b) => b.written), [true, undefined, undefined])
+})
+
 test('noteBoxes reads the live place of each note', () => {
   const slate = { nodes: { allNodes: [
     { v2: { options: { x: 10, y: 20, width: 30, height: 40 } }, options: { xPos: 0, yPos: 0 } },

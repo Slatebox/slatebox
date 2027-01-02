@@ -1,3 +1,6 @@
+// the default note's size
+const NOTE = { width: 160, height: 68 }
+
 /**
  * Where a note added from the dock goes (addNote.js). It goes in the middle of the view; when a note already
  * covers that spot, it goes beside it instead, so a second Add never hides the first note (or the note under the
@@ -7,24 +10,27 @@
  *
  * Tries the middle first, then the spots one note-width or note-height away (right, below, left, above), then the
  * corners between them, then rings further out, and takes the first spot that lies wholly in the view and is clear
- * of every note (a frame the spot sits in does not count). When those spots are taken, the clear one in the view nearest
+ * of every note (a frame the spot sits in does not count; a note with words where the spot falls is no frame, however
+ * small the new one is: a comment bubble goes beside it, not on its words). When those spots are taken, the clear one in the view nearest
  * the middle; when the view is full, the nearest clear one outside it, and the view follows (spotInSight, addNote.js). It
  * was the middle until 2026-12-27: on a phone the tenth note hid the ninth, and the eleventh hid both.
  *
  * @param {{ center: {x: number, y: number}, width: number, height: number,
- *   notes?: Array<{x: number, y: number, width: number, height: number, over?: boolean}>,
+ *   notes?: Array<{x: number, y: number, width: number, height: number, over?: boolean, written?: boolean}>,
  *   view?: {x: number, y: number, width: number, height: number} | null, gap?: number, rings?: number }} spot
  * @returns {{x: number, y: number}} the new note's top-left corner, in canvas coordinates
  */
-export function freeSpot({ center, width, height, notes = [], view = null, gap = 20, rings = 3 }) {
+export function freeSpot({ center, width, height, notes = [], view = null, gap = 20, rings = Math.max(3, Math.ceil((3 * (NOTE.width + 20)) / (width + gap)) || 3) }) {
   const middle = { x: center.x - width / 2, y: center.y - height / 2 }
   if (!(width > 0) || !(height > 0)) return middle
   const boxes = notes.filter(
     (n) => n && [n.x, n.y, n.width, n.height].every(Number.isFinite) && n.width > 0 && n.height > 0
   )
   // A note at least twice as wide and tall that holds the spot whole is a frame or a background the new note sits
-  // in, not one it would hide. What lies over the slate (`over`) never is: a note would be under it.
-  const holds = (n, at) => !n.over && n.width >= 2 * width && n.height >= 2 * height &&
+  // in, not one it would hide. What lies over the slate (`over`) never is: a note would be under it. Beside something as
+  // small as a comment bubble every note is that large, so a frame is at least twice a default note too, and holds no words
+  // in its middle.
+  const holds = (n, at) => !n.over && !n.written && n.width >= 2 * Math.max(width, NOTE.width) && n.height >= 2 * Math.max(height, NOTE.height) &&
     at.x >= n.x && at.y >= n.y && at.x + width <= n.x + n.width && at.y + height <= n.y + n.height
   const clear = (at) => boxes.every(
     (n) => at.x >= n.x + n.width || at.x + width <= n.x || at.y >= n.y + n.height || at.y + height <= n.y || holds(n, at)
@@ -99,7 +105,7 @@ export function spotInSight(at, view, air = 24) {
 export function noteBoxes(slate) {
   return (slate?.nodes?.allNodes ?? []).map((n) => {
     const o = n?.v2?.options ?? n?.options ?? {}
-    return { x: o.x ?? o.xPos, y: o.y ?? o.yPos, width: o.width, height: o.height }
+    return { x: o.x ?? o.xPos, y: o.y ?? o.yPos, width: o.width, height: o.height, ...(String(o.text ?? '').trim() && !['top', 'bottom'].includes(o.textYAlign) && { written: true }) }
   })
 }
 
