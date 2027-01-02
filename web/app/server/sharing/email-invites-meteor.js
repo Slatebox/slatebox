@@ -8,7 +8,6 @@ import { Random } from 'meteor/random'
 import { Accounts } from 'meteor/accounts-base'
 import { Organizations, Slates } from '../../imports/api/common/models'
 import { shownName } from '../../imports/api/common/person-name.mjs'
-import { shortName } from '../../imports/api/common/short-name.mjs'
 import { createEmailInvites, inviteMailBlock } from './email-invites.mjs'
 import { apartFrom } from '../blocks/meteor'
 
@@ -50,7 +49,7 @@ export function meteorEmailInvites({ manageInvite, appOrigin }) {
       try {
         // it goes to someone outside: only a name they gave themselves, never the first part of their address
         const user = await Meteor.users.findOneAsync({ _id: userId }, { fields: { isAnonymous: 1, profile: 1 } })
-        return user && user.isAnonymous !== true && shownName(user) ? shortName(user) : ''
+        return user && user.isAnonymous !== true ? shownName(user) : ''
       } catch {
         return ''
       }

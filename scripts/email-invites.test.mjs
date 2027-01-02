@@ -20,6 +20,7 @@ import { emailInviteRefusal, hasVerifiedEmail, sharingRefusal } from '../web/app
 import { UNVERIFIED_REFUSALS } from '../web/app/imports/ui/components/teams/team-verify.mjs'
 import { createTeamTransfer } from '../web/app/server/team-export/transfer.mjs'
 import { readFileSync } from 'node:fs'
+import { shownName } from '../web/app/imports/api/common/person-name.mjs'
 
 const SCOPES = ['slates:read', 'slates:write', 'slates:share']
 const person = (userId) => ({ kind: 'person', userId, tokenId: null, tokenName: null, scopes: SCOPES })
@@ -382,4 +383,12 @@ test('a moved team (team-export transfer): on Cloud an unconfirmed mover confirm
   users.mover.emails[0].verified = false
   assert.equal((await transfer(false).inviteMoved('mover', 'imp1', { email: 'x@example.com' })).outcome, 'sent')
   assert.deepEqual(calls.slice(1), [['inviteRest'], ['inviteAddress', 'x@example.com']])
+})
+
+test('the mail says the whole name its sender gave themselves, not the ten letters a menu has room for', () => {
+  const real = readFileSync(new URL('../web/app/server/sharing/email-invites-meteor.js', import.meta.url), 'utf8')
+  assert.match(real, /user\.isAnonymous !== true \? shownName\(user\) : ''/)
+  assert.doesNotMatch(real, /shortName/)
+  const name = shownName({ profile: { firstName: 'Ada-Marie', lastName: "O'Neil Jr." } })
+  assert.equal(slateInviteMail({ inviterName: name, slateName: 'Q4.2 plan', role: 'read', url: 'https://app.example/s' }).subject, `Ada-Marie O'Neil Jr. invited you to "Q4.2 plan" on Slatebox`)
 })
