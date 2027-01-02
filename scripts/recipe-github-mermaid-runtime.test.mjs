@@ -626,6 +626,44 @@ test('the permission revoked while an edit waits: nothing is written, the waitin
   assert.equal(gh.github.writes().length, before, 'no write to GitHub after the permission is gone')
 })
 
+test('a declined change stays declined, whatever run asks, until what would be written is another', async () => {
+  const env = setup()
+  const { w, gh, tick, push } = env
+  const { slate, id, ana } = await synced(env, { grant: false })
+  const waiting = async () => (await w.service.get(ana, id)).waiting
+  const again = async () => { tick(60_000); await w.service.runNow(ana, id); const [done] = await w.drain(); assert.equal(done.state, 'done', why(done)); return done.run }
+  const add = (note, text) => w.slates.personEdit(slate.slateId, [{ kind: 'add_nodes', count: 1, ids: [note], shape: 'rectangle', text, x: 0, y: 600 }], 'ana')
+  const writesBefore = gh.github.writes().length
+  const [card] = await waiting()
+  await w.service.decideWrite(ana, card.cardId, 'decline')
+  // the next run has an id of its own and has read the file at a newer commit: what it would write is the same
+  await push({ 'README.md': '# Acme\n' }, 'Docs')
+  const run = await again()
+  assert.deepEqual(await waiting(), [])
+  assert.deepEqual(run.writes.map((x) => x.state), ['declined'], 'the run does not say that it waits for an approval')
+  // another drawing is another change: it asks, and a newer one takes its place while it waits
+  add('fraud', 'Fraud check')
+  await again()
+  assert.match((await waiting())[0].files[0].content, /Fraud check/)
+  add('tax', 'Tax rules')
+  await again()
+  const [newer] = await waiting()
+  assert.match(newer.files[0].content, /Tax rules/)
+  // the one it held when it was declined is the one that stays declined
+  await w.service.decideWrite(ana, newer.cardId, 'decline')
+  await again()
+  assert.deepEqual(await waiting(), [])
+  // as the database gives it back: a key that holds nothing is null there
+  await w.store.cards.updateOne({ _id: newer.cardId }, { $set: { 'body.sync': null } })
+  await again()
+  assert.deepEqual(await waiting(), [])
+  assert.equal(gh.github.writes().length, writesBefore)
+  // a person who asks for it by name gets it back
+  await w.service.saveNow(ana, id, { shareId: slate.shareId })
+  await w.drain()
+  assert.equal((await waiting()).length, 1)
+})
+
 test('a write refused is not remembered as made: the file it took out goes with the next run, even one a person\'s edit starts (Slatebox/slatebox#86)', async () => {
   const env = setup()
   const { w, gh, tick, branchFile } = env

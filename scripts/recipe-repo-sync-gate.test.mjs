@@ -1003,7 +1003,10 @@ for (const permission of [WEB, null]) {
     await run('n9')
     await run('n10')
     assert.equal(sentTo(t, WEB), '[]')
-    // and it goes once somebody says yes to it
+    // the same drawing is not asked again; another one is, and it goes once somebody says yes to it
+    assert.equal((await mine())[WEB], undefined)
+    await run('n11', 'spare-gateway')
+    assert.equal(sentTo(t, WEB), '[]')
     const again = (await mine())[WEB]
     assert.match(again.why.words, /^acme\/web is public/)
     await yes(again)

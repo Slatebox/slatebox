@@ -215,7 +215,10 @@ export function createPermissions({ store, clock = Date.now, audit = async () =>
       await cards.updateOne({ _id: existing._id }, { $set: { target: write.target, body: write.body, slates: slatesNamed(instance), runId: run?._id ?? null, updated: now, why } })
       return { ...existing, why, target: write.target, body: write.body }
     }
-    if (existing && ['done', 'declined'].includes(existing.state) && existing.bodyHash === hashOf(write.body)) return existing
+    if (existing?.state === 'done' && existing.bodyHash === hashOf(write.body)) return existing
+    // A declined change is not asked again until what it would write is another (against what its card held when it was
+    // declined: a newer body may have taken the first one's place), or somebody presses Save to repo now.
+    if (existing?.state === 'declined' && run?.trigger?.reason !== 'Save to repo now' && writtenOf(existing.body) === writtenOf(write.body)) return existing
     const doc = { _id: existing?._id || newId(), instanceId: instance._id, ownerId: instance.ownerId, key: write.key, kind: write.kind, target: write.target, body: write.body, bodyHash: hashOf(write.body), slates: slatesNamed(instance), state: 'waiting', runId: run?._id ?? null, created: now, updated: now, ...((why || existing?.why) && { why }) }
     if (existing) await cards.updateOne({ _id: existing._id }, { $set: doc })
     else {
@@ -342,7 +345,7 @@ export function createPermissions({ store, clock = Date.now, audit = async () =>
     async function toCard(hold = null) {
       const card = await propose(instance, { ...write, body }, run, hold && whyOf(hold))
       if (card.state === 'waiting') await emit({ type: 'approval.needed', instance, run, data: { cardId: card._id, kind: write.kind, target: targetLine(write.target) } }).catch(() => {})
-      return { kind: write.kind, target: targetLine(write.target), state: 'card', cardId: card._id }
+      return { kind: write.kind, target: targetLine(write.target), state: card.state === 'declined' ? 'declined' : 'card', cardId: card._id }
     }
   }
   const whyOf = (hold) => ({ code: hold.code, words: hold.words, ...(hold.fact && { fact: hold.fact }), ...(hold.mapped && { mapped: true }), ...(hold.own && { own: true }), ...(Array.isArray(hold.clouds) && { clouds: hold.clouds }), ...(hold.slates && { slates: hold.slates }) })
@@ -423,6 +426,13 @@ export function createPermissions({ store, clock = Date.now, audit = async () =>
 
 // (from, what each file came from, is not the change: a card declined before it was kept stays declined)
 const hashOf = (given) => hashText(given && typeof given === 'object' && 'from' in given ? (({ from: _from, ...body }) => body)(given) : given)
+// What a change would write, as text: without what every run says anew (its own id, the commits it read its files at). A
+// key that holds nothing is left out, as the database gives it back.
+const writtenOf = (given) => {
+  if (!given || typeof given !== 'object' || Array.isArray(given)) return JSON.stringify(given ?? null)
+  const { from: _from, trailer: _trailer, reads: _reads, ...written } = given
+  return JSON.stringify(written, (_key, value) => value ?? undefined)
+}
 const hashText = (body) => JSON.stringify(body ?? null).length + ':' + [...JSON.stringify(body ?? null)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7)
 
 /** A write's target in one short line (for cards, events and the log): "acme/api #42", "#general". */
