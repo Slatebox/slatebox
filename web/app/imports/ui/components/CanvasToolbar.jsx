@@ -54,6 +54,7 @@ import SettingsOutlined from '@mui/icons-material/SettingsOutlined'
 import VerifiedOutlined from '@mui/icons-material/VerifiedOutlined'
 import UploadFile from '@mui/icons-material/UploadFile'
 import HowToVote from '@mui/icons-material/HowToVote'
+import FormatListBulleted from '@mui/icons-material/FormatListBulleted'
 import LightbulbOutlined from '@mui/icons-material/LightbulbOutlined'
 import HubOutlined from '@mui/icons-material/HubOutlined'
 import FlagOutlined from '@mui/icons-material/FlagOutlined'
@@ -76,7 +77,7 @@ import { COPY_LINK_WORDS, COPY_SOURCE, copyByHand, copyLinkPlan, projectLinkOf, 
 import { copyAllowed } from '../../api/common/viewer-copy.mjs'
 import { originCredit } from './library/libraryCopy.mjs'
 import confirmService from '../common/confirm'
-import { builderHeaderSlot, chatAskAtom, collaborationUsers, connectAgentOpen, conversationArrival, conversationAvailable, conversationOpen, exportFormatAsked, globalMessage, huddleVisitorHidden, importDiagramDialog, isPresentOpen, isShareDialogOpen, mermaidDialog, presentersOnScreen, shareDialogAsk, signOffDialog, slateDrawnFor, slateOutputOpen, slateRoom } from '../jotai/atoms'
+import { builderHeaderSlot, chatAskAtom, collaborationUsers, connectAgentOpen, conversationArrival, conversationAvailable, conversationOpen, exportFormatAsked, globalMessage, huddleVisitorHidden, importDiagramDialog, isPresentOpen, isShareDialogOpen, isSlateDrawerOpen, mermaidDialog, presentersOnScreen, shareDialogAsk, signOffDialog, slateDrawnFor, slateOutputOpen, slateRoom, whichSlatePanelIsExpanded } from '../jotai/atoms'
 import { toggledConversation } from '../../api/common/conversation-toggle.mjs'
 import { ONE_IS_MADE, SAVE_VIDEO, saveAsVideo } from './presentations/saveAsVideo.mjs'
 import { PRESENT_LINK_WAIT_MS, presentedBoards } from './presentations/workshopScenes.mjs'
@@ -183,6 +184,7 @@ export default function CanvasToolbar({ slate, title: appTitle, privacy: appPriv
   const [renaming, setRenaming] = useState(false)
   const titleButton = useRef(null)
   const openMermaid = useSetAtom(mermaidDialog)
+  const openPanel = useSetAtom(isSlateDrawerOpen), choosePanel = useSetAtom(whichSlatePanelIsExpanded)
   const openSignOff = useSetAtom(signOffDialog)
   const openImport = useSetAtom(importDiagramDialog)
   const openVoting = useSetAtom(votingSetupOpen)
@@ -462,6 +464,8 @@ export default function CanvasToolbar({ slate, title: appTitle, privacy: appPriv
     // Mermaid: any slate as Mermaid text, and Mermaid drawn as notes. A guest and a reader use it too: the text is
     // theirs to copy; only opening a diagram as a slate of its own asks for an account (MermaidDialog).
     { key: 'mermaid', label: 'Mermaid', hint: manage ? 'Export or import a diagram' : 'Copy this slate as a diagram', icon: <AccountTree />, run: () => openMermaid('export') },
+    // The whole slate as a list, in the settings' place beside the canvas (SlateOutline): for everyone who may read it.
+    !overlayKind && { key: 'outline', label: 'Outline', hint: 'The whole slate as a list', icon: <FormatListBulleted />, run: () => { choosePanel('outline'); openPanel(true) } },
     // Your own agent on this slate over MCP (ConnectAgentSheet): for everyone, a guest and a reader too, on a phone too.
     { key: 'mcp', label: CONNECT_AGENT_WORDS.label, hint: CONNECT_AGENT_WORDS.hint, icon: <HubOutlined />, run: () => setConnectAgent(true) },
     manage && { key: 'export', label: 'Export', icon: <Download />, run: () => onOutput('export') },

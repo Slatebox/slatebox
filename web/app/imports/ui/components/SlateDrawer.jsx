@@ -24,13 +24,15 @@ import { lazyInside as lazy } from '../common/guarded'
 // panel first opens, never with the slate.
 const SlateStyle = lazy(() => import('./slate/SlateStyle'))
 SlateStyle.what = 'Slate style'
+const SlateOutline = lazy(() => import('./slate/SlateOutline'))
+SlateOutline.what = 'Outline'
 
 /**
- * The slate's settings: a panel beside the canvas under the header (under it on a narrow screen),
+ * The slate's settings, or its outline (the whole slate as a list, for everyone who may read it): a panel beside the canvas under the header (under it on a narrow screen),
  * in the same place as Ask Slatebox and never open with it (the canvas page closes one when the
  * other opens). It takes its room from the canvas, as Ask Slatebox does, so it covers none of the
  * canvas's controls. It holds no Export or Embed; those open from the slate menu. Its × and Escape
- * close it, and the keyboard goes back to the slate menu.
+ * close it, and the keyboard goes back to the slate menu (or to the link that opened the outline).
  */
 export default function SlateDrawer({
   slate,
@@ -54,16 +56,19 @@ export default function SlateDrawer({
     }
   }
 
-  const panel = useRef(null)
+  const outline = expandedPanel === 'outline', name = outline ? 'Outline' : 'Slate settings'
+  const panel = useRef(null), from = useRef(null)
   const wide = '@media (min-width:1000px)'
   const handleClose = () => {
     setSlateDrawerOpen(false)
-    requestAnimationFrame(() => document.querySelector('.sb-board-title')?.focus())
+    requestAnimationFrame(() => (from.current?.isConnected ? from.current : document.querySelector('.sb-board-title'))?.focus())
   }
   // Opened: the keyboard goes to it.
   useEffect(() => {
-    if (slateDrawerIsOpen) requestAnimationFrame(() => panel.current?.focus())
-  }, [slateDrawerIsOpen])
+    if (!slateDrawerIsOpen) return
+    from.current = document.activeElement?.closest('[data-open-outline]') ?? null
+    requestAnimationFrame(() => panel.current?.focus())
+  }, [slateDrawerIsOpen, outline])
 
   return (
     slateDrawerIsOpen ? <Paper
@@ -73,7 +78,7 @@ export default function SlateDrawer({
       ref={panel}
       tabIndex={-1}
       role="complementary"
-      aria-label="Slate settings"
+      aria-label={name}
       onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); handleClose() } }}
       sx={{
         position: 'relative',
@@ -90,9 +95,10 @@ export default function SlateDrawer({
       }}
     >
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', px: 2, pt: 1.5, pb: 1 }}>
-        <Typography component="h2" variant="h6">Slate settings</Typography>
-        <Tooltip title="Close"><IconButton aria-label="Close slate settings" onClick={handleClose} sx={{ mr: -1 }}><CloseIcon /></IconButton></Tooltip>
+        <Typography component="h2" variant="h6">{name}</Typography>
+        <Tooltip title="Close"><IconButton aria-label={`Close ${name.toLowerCase()}`} onClick={handleClose} sx={{ mr: -1 }}><CloseIcon /></IconButton></Tooltip>
       </Box>
+      {outline ? <Suspense fallback={null}><SlateOutline key={slate?.shareId} slate={slate} /></Suspense> : <>
       {/* An imported slate says where it came from; a board from Miro links back to the original. */}
       <ImportedFrom imported={importedFrom} sx={{ px: 2, pb: 1 }} />
       <Accordion
@@ -134,6 +140,7 @@ export default function SlateDrawer({
         <Suspense fallback={null}><SlateStyle slate={slate} /></Suspense>
         </AccordionDetails>
       </Accordion>
+      </>}
     </Paper> : null
   )
 }

@@ -28,6 +28,7 @@ const PAGE = `<!doctype html><body>
   <div role="dialog" id="dialog"><button id="dialogButton">OK</button></div>
   <aside aria-label="Ask Slatebox"><button id="askButton">Send</button></aside>
   <div role="complementary" aria-label="Slate settings"><button id="settingsButton">Grid</button></div>
+  <div role="complementary" aria-label="Outline"><button id="outlineButton">Approve</button></div>
   <div id="holder" tabindex="-1"><span id="inside">text</span></div>
   <div id="ownSlider" role="slider" tabindex="-1"></div>
   <div id="reachable" tabindex="0">reachable</div>
@@ -61,7 +62,7 @@ async function press(target) {
 }
 
 test('keepsKeyboard: fields, dialogs and the side panels keep the keyboard', () => {
-  for (const id of ['text', 'search', 'area', 'pick', 'editable', 'textbox', 'paneField', 'dialogButton', 'askButton', 'settingsButton', 'reachable']) {
+  for (const id of ['text', 'search', 'area', 'pick', 'editable', 'textbox', 'paneField', 'dialogButton', 'askButton', 'settingsButton', 'outlineButton', 'reachable']) {
     assert.equal(keys.keepsKeyboard($(id), canvas()), true, id)
   }
   assert.equal(keys.keepsKeyboard(null, canvas()), true, 'nothing focused')

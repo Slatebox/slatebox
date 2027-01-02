@@ -46,7 +46,7 @@ const count = (who) => says(who).filter((line) => line !== '-').length
 
 const SESSION = 'Run a session > Vote and timer, Private ideas'
 const VERSIONS = 'Versions and sign-off > Versions, Mark as reviewed'
-const FILES = 'Import and export > Export, Import a diagram, Mermaid, Embed'
+const FILES = 'Import and export > Export, Import a diagram, Mermaid, Outline, Embed'
 const MCP = 'Connect your agent (MCP)'
 const COPIES = 'Make a copy or course > Make a copy, Make a course from this slate'
 const STYLE = ['Rename', 'Slate style', 'Slate settings']
@@ -55,29 +55,29 @@ test('each person gets a short first level, with the lines they had', () => {
   const table = [
     ['the owner', { own: true, edit: true }, [...STYLE, '-', SESSION, VERSIONS, FILES, MCP, '-', COPIES, 'Delete slate…']],
     // the design studio's Photos by link stands with the files, so the first level stays as it was
-    ['the owner, Photos by link on', { own: true, edit: true, photos: true }, [...STYLE, '-', SESSION, VERSIONS, 'Import and export > Export, Import a diagram, Photos by link, Mermaid, Embed', MCP, '-', COPIES, 'Delete slate…']],
-    ['a guest who edits, Photos by link on', { user: GUEST, edit: true, photos: true }, [...STYLE, '-', SESSION, 'Import and export > Export, Mermaid, Embed', MCP, '-', 'Make a copy']],
+    ['the owner, Photos by link on', { own: true, edit: true, photos: true }, [...STYLE, '-', SESSION, VERSIONS, 'Import and export > Export, Import a diagram, Photos by link, Mermaid, Outline, Embed', MCP, '-', COPIES, 'Delete slate…']],
+    ['a guest who edits, Photos by link on', { user: GUEST, edit: true, photos: true }, [...STYLE, '-', SESSION, 'Import and export > Export, Mermaid, Outline, Embed', MCP, '-', 'Make a copy']],
     ['the owner, private', { own: true, edit: true, privacy: PRIVATE }, [...STYLE, '-', SESSION, VERSIONS, FILES, MCP, '-', COPIES, 'Delete slate…']],
     ['the owner of a board', { own: true, edit: true, board: true }, [...STYLE, '-', SESSION, VERSIONS, FILES, `Connect > ${MCP}, Linear cards`, '-', COPIES, 'Delete slate…']],
     ['the owner of a board, self-hosted with no enterprise code', { own: true, edit: true, board: true, enterprise: false }, [...STYLE, '-', SESSION, VERSIONS, FILES, MCP, '-', COPIES, 'Delete slate…']],
     ['an editor', { edit: true }, [...STYLE, '-', SESSION, VERSIONS, FILES, MCP, '-', COPIES]],
     ['an editor, private', { edit: true, privacy: PRIVATE }, [...STYLE, 'Copy link', '-', SESSION, VERSIONS, FILES, MCP, '-', COPIES]],
-    ['a guest who edits', { user: GUEST, edit: true }, [...STYLE, '-', SESSION, 'Import and export > Export, Mermaid, Embed', MCP, '-', 'Make a copy']],
-    ['a guest on their own slate', { user: GUEST, own: true, edit: true }, [...STYLE, '-', SESSION, 'Import and export > Export, Mermaid, Embed', MCP, '-', 'Make a copy', 'Delete slate…']],
-    ['someone who views, unlisted', {}, ['Versions', 'Import and export > Import a diagram, Mermaid', MCP, '-', 'Make a course from this slate']],
-    ['someone who views, public', { privacy: PUBLIC }, ['Versions', 'Import and export > Import a diagram, Mermaid', MCP, '-', COPIES]],
-    ['someone who views, public, copying off', { privacy: PUBLIC, copying: false }, ['Versions', 'Import and export > Import a diagram, Mermaid', MCP, '-', 'Make a course from this slate']],
-    ['someone who views, private', { privacy: PRIVATE }, ['Copy link', '-', 'Versions', 'Import and export > Import a diagram, Mermaid', MCP, '-', 'Make a course from this slate']],
-    ['a teammate who views', { team: true }, [VERSIONS, 'Import and export > Import a diagram, Mermaid', MCP, '-', 'Make a course from this slate']],
-    ['no account', { user: null }, ['Mermaid', MCP]],
-    ['no account, a narrow window', { user: null, wide: false }, ['Copy link', '-', 'Mermaid', MCP]],
-    ['a guest who views a public slate', { user: GUEST, privacy: PUBLIC }, ['Mermaid', MCP, '-', 'Make a copy']],
+    ['a guest who edits', { user: GUEST, edit: true }, [...STYLE, '-', SESSION, 'Import and export > Export, Mermaid, Outline, Embed', MCP, '-', 'Make a copy']],
+    ['a guest on their own slate', { user: GUEST, own: true, edit: true }, [...STYLE, '-', SESSION, 'Import and export > Export, Mermaid, Outline, Embed', MCP, '-', 'Make a copy', 'Delete slate…']],
+    ['someone who views, unlisted', {}, ['Versions', 'Import and export > Import a diagram, Mermaid, Outline', MCP, '-', 'Make a course from this slate']],
+    ['someone who views, public', { privacy: PUBLIC }, ['Versions', 'Import and export > Import a diagram, Mermaid, Outline', MCP, '-', COPIES]],
+    ['someone who views, public, copying off', { privacy: PUBLIC, copying: false }, ['Versions', 'Import and export > Import a diagram, Mermaid, Outline', MCP, '-', 'Make a course from this slate']],
+    ['someone who views, private', { privacy: PRIVATE }, ['Copy link', '-', 'Versions', 'Import and export > Import a diagram, Mermaid, Outline', MCP, '-', 'Make a course from this slate']],
+    ['a teammate who views', { team: true }, [VERSIONS, 'Import and export > Import a diagram, Mermaid, Outline', MCP, '-', 'Make a course from this slate']],
+    ['no account', { user: null }, ['Import and export > Mermaid, Outline', MCP]],
+    ['no account, a narrow window', { user: null, wide: false }, ['Copy link', '-', 'Import and export > Mermaid, Outline', MCP]],
+    ['a guest who views a public slate', { user: GUEST, privacy: PUBLIC }, ['Import and export > Mermaid, Outline', MCP, '-', 'Make a copy']],
     ['a student, own slate', { own: true, edit: true, student: true }, [...STYLE, '-', SESSION, VERSIONS, FILES, MCP, '-', 'Make a copy', 'Delete slate…']],
-    ['a student who views', { student: true }, ['Versions', 'Import and export > Import a diagram, Mermaid', MCP]],
-    ['the owner on a phone', { own: true, edit: true, phone: true }, [...STYLE, '-', VERSIONS, 'Import and export > Export, Mermaid', MCP, '-', COPIES, 'Delete slate…']],
-    ['the owner on a phone, view mode', { own: true, phone: true }, ['Versions', 'Mermaid', MCP, '-', COPIES]],
-    ['someone who views on a phone', { phone: true }, ['Copy link', '-', 'Versions', 'Mermaid', MCP, '-', 'Make a course from this slate']],
-    ['the owner of a slate with its own drawing', { own: true, edit: true, overlay: true }, [...STYLE, '-', VERSIONS, FILES, MCP, '-', 'Delete slate…']],
+    ['a student who views', { student: true }, ['Versions', 'Import and export > Import a diagram, Mermaid, Outline', MCP]],
+    ['the owner on a phone', { own: true, edit: true, phone: true }, [...STYLE, '-', VERSIONS, 'Import and export > Export, Mermaid, Outline', MCP, '-', COPIES, 'Delete slate…']],
+    ['the owner on a phone, view mode', { own: true, phone: true }, ['Versions', 'Import and export > Mermaid, Outline', MCP, '-', COPIES]],
+    ['someone who views on a phone', { phone: true }, ['Copy link', '-', 'Versions', 'Import and export > Mermaid, Outline', MCP, '-', 'Make a course from this slate']],
+    ['the owner of a slate with its own drawing', { own: true, edit: true, overlay: true }, [...STYLE, '-', VERSIONS, FILES.replace(', Outline', ''), MCP, '-', 'Delete slate…']],
     ['the owner of a library copy', { own: true, edit: true, library: true }, [...STYLE, '-', SESSION, VERSIONS, FILES, MCP, '-', COPIES, 'Delete slate…']],
     ['the owner of a library copy, a narrow window', { own: true, edit: true, library: true, wide: false }, [...STYLE, 'Copied from Retro in the library', '-', SESSION, VERSIONS, FILES, MCP, '-', COPIES, 'Delete slate…']],
   ]

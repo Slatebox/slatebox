@@ -23,8 +23,8 @@ export const typing = [
   'textarea', 'select', '[contenteditable]:not([contenteditable="false"])', '[role="textbox"]', '[role="searchbox"]',
 ].join(', ')
 const dialogs = '[role="dialog"], [role="alertdialog"], [aria-modal="true"]'
-// The side panels beside the canvas (Ask Slatebox, the slate settings) work with the keys themselves.
-const surfaces = dialogs + ', aside[aria-label="Ask Slatebox"], [aria-label="Conversation with Slatebox"], [role="complementary"][aria-label="Slate settings"]'
+// The side panels beside the canvas (Ask Slatebox, the slate settings, the outline) work with the keys themselves.
+const surfaces = dialogs + ', aside[aria-label="Ask Slatebox"], [aria-label="Conversation with Slatebox"], [role="complementary"]:is([aria-label="Slate settings"], [aria-label="Outline"])'
 // A menu, a list of choices or a picker that is on screen now, and the control that opened it.
 export const openMenus = '.MuiPopover-root:not(.MuiModal-hidden), .MuiAutocomplete-popper, [aria-haspopup][aria-expanded="true"], [role="combobox"][aria-expanded="true"]'
 // Controls that are worked with a press and have no use for the keys once pressed.

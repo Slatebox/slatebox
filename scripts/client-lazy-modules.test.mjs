@@ -310,12 +310,13 @@ test("the enterprise chunk reaches no engine, canvas or Mermaid: its slate pictu
 test("the canvas's chunk leaves Export and the presentation composer until they are opened", () => {
   const canvas = reachable(join(app, "imports/ui/pages/Canvas.jsx"));
   assert.ok(canvas.specs.has("slateboxjs"), "the canvas draws with the engine");
-  for (const heavy of ["imports/ui/components/slate/SlateExport.jsx", "slate/slatePdf", "export-pptx", "presentations/presentationCompose", "presentations/presentationBake", "imports/ui/components/slate/SlateStyle.jsx"]) {
+  for (const heavy of ["imports/ui/components/slate/SlateExport.jsx", "imports/ui/components/slate/SlateOutline.jsx", "imports/api/common/slate-reading.mjs", "slate/slatePdf", "export-pptx", "presentations/presentationCompose", "presentations/presentationBake", "imports/ui/components/slate/SlateStyle.jsx"]) {
     const found = [...canvas.files].find((path) => path.includes(heavy));
     assert.ok(!found, `the canvas's chunk reaches ${heavy} (${found})`);
   }
   assert.match(readFileSync(join(app, "imports/ui/components/slate/SlateOutputDialog.jsx"), "utf8"), /const SlateExport = lazy\(\(\) => import\('\.\/SlateExport'\)\)/);
   assert.match(readFileSync(join(app, "imports/ui/components/SlateDrawer.jsx"), "utf8"), /const SlateStyle = lazy\(\(\) => import\('\.\/slate\/SlateStyle'\)\)/);
+  assert.match(readFileSync(join(app, "imports/ui/components/SlateDrawer.jsx"), "utf8"), /const SlateOutline = lazy\(\(\) => import\('\.\/slate\/SlateOutline'\)\)/);
   assert.match(readFileSync(join(app, "imports/ui/components/slate/placeDraw.js"), "utf8"), /const pdfMaker = \(\) => import\('\.\/slatePdf'\)/);
 });
 
