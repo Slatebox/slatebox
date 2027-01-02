@@ -496,7 +496,13 @@ export function without(content, bad, family) {
 const sentence = (text) => { const one = text.trim(); return `${one[0].toUpperCase()}${one.slice(1)}${/[.!?]$/.test(one) ? '' : '.'}` }
 const line = (text) => { const one = text.trim(); return one[0].toUpperCase() + one.slice(1) }
 /** What people go to another door for, in six languages. "Entrada gratis" and "entrée libre" say what it costs. */
-const SERVICE = /(?<!\p{L})(?:parking|car park|tickets?|entrance|drop[- ]?offs?|after[- ]?party|parkplätze?|parken|eintrittskarten|karten|vorverkauf|eingang|abgabe|billets?|dépôt|stationnement|entr[ée]e(?! (?:libre|gratuite?))|boletos?|aparcamiento|estacionamiento|entradas?(?! (?:libre|gratis|gratuita|livre|franca))|entrega|ingressos?(?! (?:libero|gratuito))|bilhetes?|estacionamento|bigliett[oi]|parcheggio|consegna)(?!\p{L})/iu
+const DOORS = 'parking|car park|tickets?|entrance|after[- ]?party|parkplätze?|parken|eintrittskarten|karten|vorverkauf|eingang|billets?|stationnement|entr[ée]e(?! (?:libre|gratuite?))|boletos?|aparcamiento|estacionamiento|entradas?(?! (?:libre|gratis|gratuita|livre|franca))|ingressos?(?! (?:libero|gratuito))|bilhetes?|estacionamento|bigliett[oi]|parcheggio', HANDS = 'drop[- ]?offs?|abgabe|dépôt|entrega|consegna'
+const SERVICE = new RegExp(`(?<!\\p{L})(?:${DOORS}|${HANDS})(?!\\p{L})`, 'iu')
+// Labels that speak to the guests ("Tickets:", "For questions:", "Send your photos to:"). Behind any other one in a list ("attn:", "key with:") nobody can
+// tell for whom it is: the street stands, and the words are named.
+const TO_GUESTS = new RegExp(`^(?:(?:for|any|all|more|free|advance|the|für|alle|freie|para|por|las?|los|as|os|más|mais|pour|les?|toutes?|per|i|gli) )*(?:(?:${DOORS})(?!\\p{L})(?!.* (?:to|for|an|für|à|pour|a|para|per)$)|(?:questions?|contacts?|infos?|information|sign[- ]?ups?|registration|register|bookings?|reservations?|rsvp|lost and found|meeting point|fragen|kontakt|anmeldung(?:en)?|reservierung(?:en)?|treffpunkt|renseignements|inscriptions?|réservations?|rendez-vous|preguntas|contacto|información|inscripci(?:ón|ones)|reservas?|perguntas|dúvidas|contato|informaç(?:ão|ões)|inscriç(?:ão|ões)|domande|contatt[oi]|informazioni|iscrizion[ei]|prenotazion[ei])(?!\\p{L}))|(?<!\\p{L})(?:your|eure?n?|deine?n?|ihre?n?|vos|votre|tus?|sus?|vuestr[oa]s?|suas?|seus?|vostr[eioa])(?!\\p{L})`, 'iu')
+// ("drop off with Ann Lee", "consegna presso Anna Conti": the same without a colon)
+const handsToName = (text) => { const found = new RegExp(`(?<!\\p{L})(?:${HANDS})(?!\\p{L})`, 'iu').exec(text); return Boolean(found) && /(?<!\p{L})\p{Lu}/u.test(text.slice(found.index + found[0].length)) }
 /** What stands before a street, piece by piece: [{ text, end }]. The dot of "Mrs." and "M. Petit" ends none, that of "4 p.m." does. */
 const piecesBefore = (before) => {
   const marks = [...before.matchAll(/[,;!?()\n]|(?<!(?<![\p{L}.])(?:mrs?|ms|m|dra?|st|sra?|mme|mlle|sig|prof|fr|hr))\.(?=\s)/giu)].map(({ index }) => index), starts = [0, ...marks.map((at) => at + 1)]
@@ -521,9 +527,11 @@ export function placedIn(content, family, missing, { forUs = [], off = [] } = {}
     if (!piece || (opens && !labelled(piece))) return { piece, own: true }
     // ("deliver to: Fire Station" in a list may be for the guests or for us: the street stands, and these words are named. In a sentence of its own it
     // stands as they wrote it)
-    if (isDelivery(piece) && !toUs(piece)) return /,\s*$/.test(street.before.slice(0, last.end - last.text.length)) ? { piece, own: true } : { piece, clause: `${piece}${piece.endsWith(':') ? '' : ','} ${street.said}` }
+    const listed = /,\s*$/.test(street.before.slice(0, last.end - last.text.length)), says = piece.split(':')[0].trim()
+    if (isDelivery(piece) && !toUs(piece)) return listed ? { piece, own: true } : { piece, clause: `${piece}${piece.endsWith(':') ? '' : ','} ${street.said}` }
+    if (listed && !toUs(piece) && (labelled(piece) ? ![TO_GUESTS, WISH, KEPT_SO].some((said) => said.test(says)) : handsToName(piece))) return { piece, own: true }
     // ("keep this off the poster: Joe Park": a label that speaks to us is no label of the page)
-    if (labelled(piece)) return toUs(piece) || [WISH, KEPT_SO].some((said) => said.test(piece.split(':')[0])) ? { piece } : { piece, clause: `${piece}${piece.endsWith(':') ? '' : ','} ${street.said}` }
+    if (labelled(piece)) return toUs(piece) || [WISH, KEPT_SO].some((said) => said.test(says)) ? { piece } : { piece, clause: `${piece}${piece.endsWith(':') ? '' : ','} ${street.said}` }
     const its = ['title', 'who', 'name', 'role', 'company', ...(family === 'business' ? ['host'] : [])].some((key) => standsAsOwn(ownWords(key), before))
     if (!its && SERVICE.test(piece)) return { piece, clause: `${piece}, ${street.said}` }
     const said = its || onlyWhen(piece, ['price', 'day', 'time'].map(ownWords)) || saysAlready(textsIn(out, family).map(({ text }) => text), piece, ['host', 'who'].map(ownWords).filter(Boolean))

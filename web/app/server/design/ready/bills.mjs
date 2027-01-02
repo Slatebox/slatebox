@@ -5,7 +5,7 @@
 //   billsIn(words)        [{ said, label, values: [{ value, sort }] }], in their order
 //   withoutBills(design)  the design as its page owes it to them: without those
 //   billsOf(words)        those, each value only where it stands nowhere else in their words
-//   isDelivery(text)      whether it begins like a delivery, or something else that is brought, sent or handed over
+//   isDelivery(text)      whether it begins like a delivery
 import { numbersWithWords } from '../number-words.mjs'
 
 // a page that is a bill or a form itself has such a line
@@ -24,19 +24,13 @@ const PRINTS = `(?:(?:send|mail|post|ship|deliver) (?:(?:all )?(?:the|my|our) |a
   |(?:envie|enviar|mande|mandar|entregue|entregar) (?:tod[oa]s )?[oa]s (?:(?:cartazes|folhetos|panfletos|cartões|convites)(?: impress[oa]s| pront[oa]s)|(?:impressões|cópias)(?: impress[oa]s| pront[oa]s)?) (?:para|ao?|à)
   |(?:spedire|spedisci|inviare|invia|mandare|manda|consegnare) (?:tutt[ei] )?(?:le|i|gli) (?:(?:locandine|volantini|cartoline|inviti|biglietti)(?: stampat[ei])|(?:stampe|copie)(?: stampat[ei])?) a)`
 // (posters that nobody called finished may be what the guests send in)
-const LOOSE = `(?:send|mail|post|ship|deliver|return) (?:all )?(?:the |my |our )?(?:posters?|flyers?|fliers?|leaflets?|cards?|invitations?|invites?) to|(?:schick(?:e|t|en)?|send(?:e|et|en)|liefer(?:e|t|n)) (?:sie )?(?:bitte )?(?:die|alle) (?:plakate|flyer|karten|einladungen) (?:bitte )?an|(?:die|alle) (?:plakate|flyer|karten|einladungen) bitte an|(?:envoye[rz]|livre[rz]) les (?:affiches|flyers|tracts|cartes|invitations) (?:à|chez)|(?:enviar|env[ií]a|envíen|entregar) l[oa]s (?:carteles|folletos|volantes|tarjetas|invitaciones) a|(?:envie|enviar|entregar) [oa]s (?:cartazes|folhetos|panfletos|cartões|convites) (?:para|ao?|à)|enviar (?:a|para)|(?:spedire|inviare) (?:le|i|gli) (?:locandine|volantini|cartoline|inviti|biglietti) a`
-const SENT = `(?:ship(?:ping)? to|(?:shipping|delivery) address|deliver to|lieferung(?: bitte)? an|liefern(?: bitte)? an|liefer(?:adresse|anschrift)|versand(?:adresse| an)|zustellung an|delivery to|livraison (?:à|chez)|livrer à|adresse de (?:livraison|expédition)|expédier à
-  |entregar a|entrega (?:a|para)|envío a|dirección de (?:envío|entrega)|entregar (?:em|para)|envio para|(?:endereço|morada) de (?:entrega|envio)|consegna(?:re)? a|spedire a|(?:indirizzo|dati) di (?:consegna|spedizione))`
+const LOOSE = `(?:send|mail|post|ship|deliver|return) (?:all )?(?:the |my |our )?(?:posters?|flyers?|fliers?|leaflets?|cards?|invitations?|invites?) to|(?:schick(?:e|t|en)?|send(?:e|et|en)|liefer(?:e|t|n)) (?:sie )?(?:bitte )?(?:die|alle) (?:plakate|flyer|karten|einladungen) (?:bitte )?an|(?:(?:die|alle) )?(?:plakate|flyer|karten|einladungen) bitte an|(?:envoye[rz]|livre[rz]) les (?:affiches|flyers|tracts|cartes|invitations) (?:à|chez)|(?:enviar|env[ií]a|envíen|entregar) l[oa]s (?:carteles|folletos|volantes|tarjetas|invitaciones) a|(?:envie|enviar|entregar) [oa]s (?:cartazes|folhetos|panfletos|cartões|convites) (?:para|ao?|à)|enviar (?:a|para)|(?:spedire|inviare) (?:le|i|gli) (?:locandine|volantini|cartoline|inviti|biglietti) a`
+const SENT = `(?:ship(?:ping)? to|deliver to|lieferung(?: bitte)? an|liefern(?: bitte)? an|versand an|zustellung an|delivery to|livraison (?:à|chez)|livrer à|expédier à
+  |entregar a|entrega (?:a|para)|envío a|entregar (?:em|para)|envio para|consegna(?:re)? a|spedire a)`
 const flat = (one) => one.replace(/\n\s*/g, '')
 const POLITE = '(?:(?:and|und|y|e|et|please|bitte|por favor|svp),? )?'
-// Any other label that says to bring, send or hand over ("entregar en:", "abgeben bei:"), unless it speaks to the guests ("send your photos to:")
-const HANDED = new RegExp(`^${POLITE}(?:(?:à|da|zu) )?(?:${flat(`deliver(?:y|ies)?|ship(?:ping)?|send|mail|leave|bring|return|hand(?:[- ](?:in|over))?|drop(?:[- ]?off)?|pick(?:[- ]?up)?|collect|c\\/o
-  |(?:an|ab|aus)?liefer\\p{L}*|zustell\\p{L}*|versand\\p{L}*|schick\\p{L}*|senden?|sendet|bringen?|bringt|abgeben|abzugeben|abgabe|abholung|abholen|abzuholen|livr(?:er|ez|aisons?)|expédi\\p{L}*|envoye[rz]|dépose[rz]|dépôt|remett(?:re|ez)|apporte[rz]|retire[rz]
-  |entreg\\p{L}*|env[ií]\\p{L}*|dejar|llevar|traer|recoger|recogida|devolver|deixar|levar|trazer|retirar|retirada|buscar|consegn\\p{L}*|spedi\\p{L}*|inviare|mandare|portare|lasciare|ritirare|ritiro`)})(?!\\p{L})(?![^:]*(?<!\\p{L})(?:your|eure?n?|deine?n?|ihre?n?|vos|votre|tus?|sus?|vuestr[oa]s?|suas?|seus?|tuas?|teus?|vostr[eioa]|tu[eoi]i?)(?!\\p{L}))[^:]*:`, 'iu')
-// (the same without a colon, where a name is behind it: "consegna presso Anna Conti")
-const WITH_NAME = /^(?:entregas?|consegn[ae]) .*(?<!\p{L})\p{Lu}/u
 const DELIVERED = new RegExp(`^${POLITE}(?:${flat(SENT)}|${LOOSE})(?!\\p{L})`, 'iu'), LABEL = new RegExp(`(?<=^|[,.;!?\\n()–—]\\s*|\\s-\\s+)${POLITE}(?:${flat(BILL)}|${flat(PRINTS)})(?!\\p{L})(?<colon>\\s*:)?\\s*`, 'giu')
-export const isDelivery = (text) => [DELIVERED, HANDED].some((said) => said.test(String(text))) || WITH_NAME.test(String(text).replace(/^\p{Lu}/u, (one) => one.toLowerCase()))
+export const isDelivery = (text) => DELIVERED.test(String(text))
 const END = /[;!?\n()]|(?<!(?<![\p{L}.])(?:mrs?|ms|m|dra?|st|sra?|mme|mlle|sig|prof|fr|hr|str|ave|rd))\.(?=\s|$)/iu
 const MAIL = /[^\s,;:()]+@[^\s,;:()]+\.\p{L}{2,}/u, PHONE = /\+?\(?\d[\d\s().\-/]{5,}\d/u
 // "Flat 3", "c/o Kim", "Green Thumb Ltd" may stand between the name and the street; "55437 Springfield" behind it

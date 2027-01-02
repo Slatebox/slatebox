@@ -241,8 +241,8 @@ test('on a page with no place a street behind a label or a service stands there 
   for (const [lang, clause, words = {}] of [
     // nobody of them is on the page
     ['en', 'Tickets: the bakery, 12 Mill Lane'], ['en', 'parking, 12 Mill Lane'], ['en', 'drop off, 12 Mill Lane'], ['en', 'after party, 12 Mill Lane'], ['en', 'Questions: Ann Lee, 9 Quarry Road'], ['en', 'sign-up sheet: the pharmacy, 9 Quarry Road'], ['en', 'lost and found: Mrs. Kim, 9 Quarry Road'],
-    ['de', 'Kuchenspenden: Familie Brandt, Ahornweg 5'], ['de', 'Vorverkauf: Buchladen Seitenweise, Ahornweg 5'], ['de', 'Parkplätze, Ahornweg 5'], ['fr', 'inscriptions : Mme Morel, 14 rue des Lilas'], ['fr', 'lots à déposer : M. Petit, 14 rue des Lilas'], ['fr', 'billets au bar, 14 rue des Lilas'],
-    ['es', 'entradas: papelería Sol, calle Luna 22'], ['es', 'entradas en el bar, calle Luna 22'], ['es', 'premios: Dra. Ruiz, calle Luna 22'], ['pt', 'inscrições: Dona Rosa, rua das Flores 31'], ['pt', 'estacionamento, rua das Flores 31'],
+    ['de', 'Vorverkauf: Buchladen Seitenweise, Ahornweg 5'], ['de', 'Parkplätze, Ahornweg 5'], ['fr', 'inscriptions : Mme Morel, 14 rue des Lilas'], ['fr', 'billets au bar, 14 rue des Lilas'],
+    ['es', 'entradas: papelería Sol, calle Luna 22'], ['es', 'entradas en el bar, calle Luna 22'], ['pt', 'inscrições: Dona Rosa, rua das Flores 31'], ['pt', 'estacionamento, rua das Flores 31'],
     // the page has them too
     ['en', 'questions: Ann Lee, 9 Quarry Road', { who: 'Ann Lee' }], ['en', 'questions: Ann Lee, 9 Quarry Road', { host: 'Ann Lee' }], ['en', 'questions: Ann Lee, 9 Quarry Road', { line: 'Questions: Ann Lee' }], ['en', 'free parking, 12 Mill Lane', { line: 'Free parking' }], ['en', 'free parking, 12 Mill Lane', { what: [{ text: 'Free parking' }] }],
     ['en', 'tickets: $5, 9 Quarry Road', { price: '$5' }], ['en', 'tickets $5, 9 Quarry Road', { price: '$5' }], ['de', 'Anmeldung: Familie Brandt, Ahornweg 5', { who: 'Familie Brandt' }], ['fr', 'inscriptions : Mme Morel, 14 rue des Lilas', { who: 'Mme Morel' }], ['es', 'entradas: papelería Sol, calle Luna 22', { who: 'Papelería Sol' }],
@@ -254,7 +254,7 @@ test('on a page with no place a street behind a label or a service stands there 
   }
   // the dot of "4 p.m." ends its sentence
   const hour = await made('Poster for the seed swap, June 6, 4 p.m. Tickets: the bakery, 9 Quarry Road', 'poster', 'en', { ...SWAP.en, time: '4 p.m.' }); assert.ok(hour.lines.includes('Tickets: the bakery, 9 Quarry Road'), hour.lines.join(' / '))
-  const gifts = await made('Invitation: seed swap dinner, June 6, 4 pm, gifts: Ann Lee, 9 Quarry Road', 'invitation', 'en', { title: 'Seed swap dinner', day: 'June 6', time: '4 pm', host: 'Ann Lee' }); assert.ok(onPage(gifts, 'gifts: Ann Lee, 9 Quarry Road'), JSON.stringify(gifts))
+  const gifts = await made('Invitation: seed swap dinner, June 6, 4 pm, questions: Ann Lee, 9 Quarry Road', 'invitation', 'en', { title: 'Seed swap dinner', day: 'June 6', time: '4 pm', host: 'Ann Lee' }); assert.ok(onPage(gifts, 'questions: Ann Lee, 9 Quarry Road'), JSON.stringify(gifts))
   // a card has the same rule
   const bill = await made('Business card for Ann Lee, florist, 555-0148, bill to: Ann Lee, 12 Mill Lane', 'business card', 'en', { who: 'Ann Lee', role: 'Florist', phone: '555-0148' }); assert.ok(!alone(bill, '12 Mill Lane') && (onPage(bill, 'bill to: Ann Lee, 12 Mill Lane') || bill.left.includes('bill to: Ann Lee, 12 Mill Lane')), JSON.stringify(bill))
   // what has no room is named with its words
@@ -345,14 +345,15 @@ test('the street of a delivery stands on the page, and the reply names who is be
     // in a sentence of its own it stands there as they wrote it
     const own = await made(`${HEAD[lang].replace(/, $/, '. ')}${before[0].toUpperCase()}${before.slice(1)}, ${street}.`, 'poster', lang, { ...SWAP[lang], ...more }); assert.ok(onPage(own, street) && (more.address || onPage(own, before.slice(1))), `${said}: ${own.lines.join(' / ')}`)
   }
-  // who a thing is handed to, in any other words: as the list above, and no name of a person is printed there
+  // and so behind every label that is not for the guests, also one that nobody has heard of: no name of a person is printed there
   for (const [lang, who, street, labels] of [
-    ['en', 'Ann Lee', '9 Quarry Road', ['deliver at:', 'delivery at:', 'delivery:', 'hand in to:', 'drop off at:', 'leave with:', 'bring to:', 'return to:', 'pick up at:', 'send to:']], ['de', 'Jan Brandt', 'Ahornweg 5', ['liefern bei:', 'Lieferung bei:', 'Anlieferung:', 'abgeben bei:', 'Abgabe:', 'schicken an:', 'die Karten bitte an']],
-    ['es', 'Ana López', 'calle Luna 22', ['entregar en:', 'entrega en:', 'entregas:', 'dejar en:', 'recoger en:']], ['pt', 'Rosa Lima', 'rua das Flores 31', ['entregar na casa de:', 'entrega em:', 'entregas:', 'deixar em:']],
-    ['fr', 'Claire Morel', '14 rue des Lilas', ['livrer chez :', 'livraison :', 'à déposer chez :', 'remettre à :']], ['it', 'Anna Conti', 'Via Verdi 17', ['consegnare presso:', 'consegna presso:', 'consegna presso', 'lasciare da:']],
+    ['en', 'Ann Lee', '9 Quarry Road', ['deliver at:', 'delivery at:', 'delivery:', 'hand in to:', 'drop off at:', 'leave with:', 'bring to:', 'return to:', 'pick up at:', 'send to:', 'send the tickets to:', 'tickets to:', 'attn:', 'parcel for:', 'key with:', 'gifts:', 'zorble:', 'zorble the blim:', 'drop off with']], ['de', 'Jan Brandt', 'Ahornweg 5', ['liefern bei:', 'Lieferung bei:', 'Anlieferung:', 'abgeben bei:', 'Abgabe:', 'schicken an:', 'die Karten bitte an', 'zu Händen von:', 'Paket an:', 'Kuchenspenden:', 'Blimwurz bei:']],
+    ['es', 'Ana López', 'calle Luna 22', ['entregar en:', 'entrega en:', 'entregas:', 'dejar en:', 'recoger en:', 'a la atención de:', 'premios:']], ['pt', 'Rosa Lima', 'rua das Flores 31', ['entregar na casa de:', 'entrega em:', 'entregas:', 'deixar em:']],
+    ['fr', 'Claire Morel', '14 rue des Lilas', ['livrer chez :', 'livraison :', 'à déposer chez :', 'remettre à :', 'colis pour :', 'lots à déposer :']], ['it', 'Anna Conti', 'Via Verdi 17', ['consegnare presso:', 'consegna presso:', 'consegna presso', 'lasciare da:', 'pacco per:']],
   ]) for (const label of labels) { const said = `${HEAD[lang]}${label} ${who}, ${street}`, one = await made(said, 'poster', lang, SWAP[lang]); assert.ok(onPage(one, street) && !onPage(one, who) && one.left.some((text) => text.includes(who)), `${said}: ${JSON.stringify(one)}`) }
+  const own = await made(`${HEAD.en.replace(/, $/, '. ')}Zorble: Ann Lee, 9 Quarry Road.`, 'poster', 'en', SWAP.en); assert.ok(onPage(own, 'Zorble: Ann Lee, 9 Quarry Road'), own.lines.join(' / '))
   // what speaks to the guests stands there whole
-  for (const [lang, said] of [['en', 'send your photos to: Ann Lee, 9 Quarry Road'], ['en', 'questions: Ann Lee, 9 Quarry Road'], ['en', 'tickets: the bakery, 9 Quarry Road']]) { const one = await made(HEAD[lang] + said, 'poster', lang, SWAP[lang]); assert.ok(onPage(one, said), one.lines.join(' / ')) }
+  for (const [lang, said] of [['en', 'send your photos to: Ann Lee, 9 Quarry Road'], ['en', 'for questions: Ann Lee, 9 Quarry Road'], ['en', 'contact: Ann Lee, 9 Quarry Road'], ['en', 'tickets: the bakery, 9 Quarry Road']]) { const one = await made(HEAD[lang] + said, 'poster', lang, SWAP[lang]); assert.ok(onPage(one, said), one.lines.join(' / ')) }
   // a title is no bill
   const title = await made(`${HEAD.en}Bill to Ban Plastic, 9 Quarry Road`, 'poster', 'en', SWAP.en); assert.ok(onPage(title, '9 Quarry Road'), title.lines.join(' / '))
 })
