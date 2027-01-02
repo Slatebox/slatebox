@@ -54,14 +54,15 @@ test('the workshop conversation draws such a request on the slate before any boa
   // restated 2026-12-05 (fix/hn-slate-routing): the same import, now with unaskedRename beside it
   // restated 2026-12-06 (fix/launch-paste-and-mcp-answer): the same import, now with asksForDrawingKind beside it
   assert.match(page, /import \{ asksForDrawingKind, asksForSlateDrawing, drawnInstead \} from '\.\.\/\.\.\/\.\.\/api\/common\/slate-ask\.mjs'/)
+  // restated 2026-12-31 (here and below): the same calls in the same places, each with a name now, so that it can be stopped
   // the lane board: after the library's own turn, before the catalogue suggestion and workshops.laneChat
   const lane = page.indexOf('if (asksForSlateDrawing(message, model)) return drawOnSlate(message)\n      // The board in focus')
   assert.ok(lane > 0, 'the lane path checks it')
   assert.ok(lane > page.indexOf("if (local) return { reply: full"), 'after the library turn')
   assert.ok(lane < page.indexOf('const better = focus && lib?.catalogSuggest(message, model)'), 'before the catalogue suggestion')
-  assert.ok(lane < page.indexOf("Meteor.callAsync('workshops.laneChat', { shareId, revision, selection: context"), 'before the board turn')
+  assert.ok(lane < page.indexOf("Meteor.callAsync('workshops.laneChat', { shareId, ask, revision, selection: context"), 'before the board turn')
   // the map: after its own sentences, before workshops.mapChat
-  const map = page.indexOf("if (asksForSlateDrawing(message, model)) return drawOnSlate(message)\n        if (access) return viaAgent(Meteor.callAsync('workshops.mapChat'")
+  const map = page.indexOf("if (asksForSlateDrawing(message, model)) return drawOnSlate(message)\n        if (access) return viaAgent(askNamed(shareId, (ask) => Meteor.callAsync('workshops.mapChat'")
   assert.ok(map > 0, 'the map path checks it')
 })
 
@@ -122,7 +123,7 @@ test('the workshop conversation draws a refused request on the slate, after a na
   // restated 2026-12-05 (fix/hn-slate-routing): the same import, now with unaskedRename beside it
   // restated 2026-12-06 (fix/launch-paste-and-mcp-answer): the same import, now with asksForDrawingKind beside it
   assert.match(page, /import \{ asksForDrawingKind, asksForSlateDrawing, drawnInstead \} from '\.\.\/\.\.\/\.\.\/api\/common\/slate-ask\.mjs'/)
-  const turn = page.indexOf("const answer = await viaAgent(Meteor.callAsync('workshops.laneChat', { shareId, revision, selection: context")
+  const turn = page.indexOf("const answer = await viaAgent(askNamed(shareId, (ask) => Meteor.callAsync('workshops.laneChat', { shareId, ask, revision, selection: context")
   const named = page.indexOf('if (named && !answer.workshop) return { reply: answer.reply, catalog: [named.id]', turn)
   // restated 2026-12-31: by the answer's own mark (drawnInstead, below), no longer by English words in the request
   const after = page.indexOf('if (drawnInstead(answer, message, model)) return drawOnSlate(message)', turn)
@@ -216,7 +217,7 @@ test('a rename the person did not ask for is not the answer to a drawing ask', (
   assert.equal(unaskedRename('AWS architecture for an e-commerce site', plan, { ...renamed, cards: [...plan.cards, { label: 'AWS' }] }), false)
   assert.equal(unaskedRename('x', null, renamed), false)
   const page = fs.readFileSync(new URL('../web/app/imports/ui/components/workshop/WorkshopConversation.jsx', import.meta.url), 'utf8')
-  const turn = page.indexOf("const answer = await viaAgent(Meteor.callAsync('workshops.laneChat', { shareId, revision, selection: context")
+  const turn = page.indexOf("const answer = await viaAgent(askNamed(shareId, (ask) => Meteor.callAsync('workshops.laneChat', { shareId, ask, revision, selection: context")
   const rename = page.indexOf('if (drawnInstead(answer, message, model)) return drawOnSlate(message)', turn)
   assert.ok(turn > 0 && rename > turn, 'after the board turn')
   assert.equal(page.indexOf('return answer', turn) > rename, true, 'before the proposal is shown')

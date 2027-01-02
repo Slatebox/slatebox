@@ -152,6 +152,7 @@ export const ACCOUNT_DATA = Object.freeze({
   pendingChatCards: row('a card in Ask Slatebox waiting for them', ['userId'], ownRows()),
   infographicPlans: row('an infographic being planned', ['userId'], expires('30 minutes (expiresAt)')),
   infographicHeroUses: row('which opening picture a slate used', [], nobody()),
+  leftAsks: row('that they stopped what they had asked the agent for: its random name', ['_id'], expires('an hour (expiresAt)')),
   aiContent: row('what they asked the agent on a slate, and its answers', ['userId'], ownRows()),
   aiAudit: row('one row per model call: model, time, tokens, cost, how it ended', ['userId'], stays('service records with no words of theirs')),
   voiceTickets: row('a voice conversation about to start', ['userId'], expires('a minute (expiresAt)')),

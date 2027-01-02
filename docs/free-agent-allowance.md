@@ -102,6 +102,10 @@ Each is kept with one conditional database update, so requests at the same momen
   made, and counts as always. In Ask Slatebox the ask around it is separate, and counts, so there the words are only about
   the infographic: "The infographic didn't use any of today's free requests." or "The infographic was not charged." On an own
   key, and where nothing is metered, nothing is said about charging.
+- **What a person stops before its answer comes is not counted**, in Ask Slatebox on a slate and on a board, whatever was asked for. No request
+  is used and nothing is charged; what it cost Slatebox stays on the person's day as above, so its limits still hold. The answer of a stopped ask is
+  never sent to the page. An answer that went out before the stop arrived counts. A stopped picture is not
+  kept for later: the same words asked again are a new ask.
 - Made means it reached a slate, as notes or as a suggestion, so a look placed from Compare looks is charged, also when it is
   discarded there. A plan or a preview waits 30 minutes, holding what it cost;
   putting it on a slate by its id is what counts it. One nobody used comes off the day's counts within about a minute after

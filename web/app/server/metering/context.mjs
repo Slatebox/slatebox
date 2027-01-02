@@ -143,7 +143,7 @@ export async function runAIAction(opts, fn) {
   if (whole && PAID.has(action.route)) action.waiting ??= []
   let ok = false
   try {
-    const result = await storage.run(action, () => fn(action))
+    const result = await storage.run(action, () => (alone ? answeredUnlessLeft(action, fn) : fn(action)))
     if (whole && (result?.abort || action.nothing)) return said(result, await endWhole(action, false), alone && !action.asks)
     if (whole) await endWhole(action, true)
     // (its answer is what it was for: its charges are closed right before that is handed over)
@@ -288,6 +288,57 @@ export async function giveBackRequest(action) {
   await meter.giveBack({ opening: action }).catch(error => console.error('AI meter could not give a request back', error.message)) // eslint-disable-line no-console
   return paid && !action.refs.length ? notCharged({ route: action.route }) : ''
 }
+
+// What the page asked for and may stop (unlessLeft), and its first look whether it was: right as its request is done, before the charge.
+const asks = new AsyncLocalStorage()
+async function answeredUnlessLeft(action, fn) {
+  const ask = asks.getStore()
+  try {
+    const answer = await fn(action)
+    if (await ask?.left()) markNothingMade()
+    return answer
+  } catch (error) {
+    // (the agent's own words in an error are an answer too: showsAnswer)
+    if (ask && answers.has(error) && await ask.left()) throw ask.stopped()
+    throw error
+  }
+}
+/**
+ * fn answers what somebody asked for and may stop meanwhile. left() → whether they did, looked at as the agent is done: then it ends as a
+ * request that made nothing (markNothingMade), what was made goes (dropped(answer)), and the answer is stopped(), an error: what is not
+ * counted is never sent. Once an answer was found not stopped it is given, and counts.
+ */
+export async function unlessLeft({ left, dropped = null, stopped }, fn) {
+  if (!meterOn()) return fn()
+  let is = null, over = false, given = false
+  const later = []
+  // (nobody can tell: it goes on as ever)
+  const look = async () => { is = is || await left().catch((error) => { console.error('AI meter could not see whether an ask was stopped', error.message); return false }); return is } // eslint-disable-line no-console
+  // What it began and what goes on after it (a design being made) is no longer this ask: a Stop under its name changes nothing there.
+  const ask = { stopped, left: async () => !over && look(), later: (one) => { if (!over) later.push(one); return !over || !given } }
+  return shownOrFree(() => asks.run(ask, async () => {
+    // (stopped while it waited its turn: the agent isn't asked at all)
+    if (await look()) throw stopped()
+    is = null
+    try {
+      const answer = await fn()
+      over = true
+      if (is === null) await look()
+      given = !is
+      if (given) return answer
+      await dropped?.(answer)
+      throw stopped()
+    } finally {
+      over = true
+      if (given) for (const one of later) await one().catch((error) => console.error('What an answer leaves for the next one could not be kept', error.message)) // eslint-disable-line no-console
+    }
+  }))
+}
+/**
+ * What is kept of an answer for whoever asks the same again (a drawn picture, by its words) is kept once the ask it was made in is answered:
+ * of one that was stopped or failed, which costs nothing, nothing is, or it would be had for nothing by asking again. → whether it waits for that; false: no ask is open, do it now.
+ */
+export const onceGiven = (keep) => asks.getStore()?.later(keep) ?? false
 
 // The person's requests that ended well inside a method whose answer is still to be shown (shownOrFree).
 const ended = new AsyncLocalStorage()

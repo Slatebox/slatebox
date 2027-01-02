@@ -434,6 +434,7 @@ const noAgentHere = async (asked) => noAgentFor(await Meteor.userAsync(), asked)
 /** Somebody without an account: a real poll needs one (drawn-poll.mjs asks, only when a poll was asked for). */
 const isGuest = async (userId) => Boolean((await Meteor.users.findOneAsync({ _id: userId }, { fields: { isAnonymous: 1 } }))?.isAnonymous)
 
+const asShown = new WeakMap() // a drawing that waits → the same as it was before another take of it, for a take that is stopped
 async function redrawn(call, { board, shareId, p, change }) {
   const current = () => call.connection.slateboxCanvasPreview === p && !p.kept && p.until >= Date.now()
   const user = await Meteor.userAsync()
@@ -805,10 +806,9 @@ Meteor.methods(onSlates({
   // by id: chat-selection.mjs), given to the model as context. `view`: { narrow: true } from a phone-wide screen, so
   // the drawing keeps to its width (exec-chat.mjs NARROW_SCREEN); pageId: the page of a design in view; revise: the id of the
   // preview these words are about; files: the ids of the files attached to this message (server/chat-files).
+  // ask: this request's own name, by which it can be stopped (metering/left-asks.mjs; lands is one too).
   // `page`: { teamId } the page shows (common/page-team.js), for what is asked in the team's name.
   // lands: the server's own word (landing), never the page's.
-  // (view.ask: the name a newer page gives its request. Taken here before any page sends it: while a release goes out, a new page
-  // can reach a server of the one before.)
   'canvasConversation.preview': held.sealing(KEY, landsWhenEmpty(async function preview(shareId, message, history = [], selection = null, view = null, page = null, lands = false) {
     // what this page's newest request is at (canvasConversation.making): nothing, until it is an infographic that says so. A run the
     // person stopped goes on, and has a token of its own, which is no longer the connection's.
@@ -817,7 +817,7 @@ Meteor.methods(onSlates({
     if (typeof message !== 'string' || !message.trim() || !fitsWords(message, MESSAGE_MAX)) throw new Meteor.Error('invalid-turn', `Write a request of up to ${WORDS_SAID} characters.`)
     if (!isTalk(history)) throw new Meteor.Error('invalid-turn', 'Reload the conversation and try again.')
     if (!validSelection(selection)) throw new Meteor.Error('invalid-turn', 'Reload the conversation and try again.')
-    if (view !== null && (typeof view !== 'object' || Array.isArray(view) || Object.keys(view).some(key => !['narrow', 'pageId', 'choose', 'does', 'revise', 'files', 'lands', 'unfit', 'ask'].includes(key)) || !(view.lands === undefined || isRequestName(view.lands)) || !(view.ask === undefined || isRequestName(view.ask)) || !(view.revise === undefined || /^[A-Za-z0-9]{17}$/.test(view.revise)) || !(view.unfit === undefined || (typeof view.unfit === 'string' && view.unfit.length < 40)) || ![true, undefined].includes(view.choose) || (view.does !== undefined && !actionOf(view.does)) || !['boolean', 'undefined'].includes(typeof view.narrow) || (view.pageId !== undefined && (typeof view.pageId !== 'string' || !view.pageId || view.pageId.length > 200)))) throw new Meteor.Error('invalid-turn', 'Reload the conversation and try again.')
+    if (view !== null && (typeof view !== 'object' || Array.isArray(view) || Object.keys(view).some(key => !['narrow', 'pageId', 'choose', 'does', 'revise', 'files', 'lands', 'ask', 'unfit'].includes(key)) || ![view.lands, view.ask].every((name) => name === undefined || isRequestName(name)) || !(view.revise === undefined || /^[A-Za-z0-9]{17}$/.test(view.revise)) || !(view.unfit === undefined || (typeof view.unfit === 'string' && view.unfit.length < 40)) || ![true, undefined].includes(view.choose) || (view.does !== undefined && !actionOf(view.does)) || !['boolean', 'undefined'].includes(typeof view.narrow) || (view.pageId !== undefined && (typeof view.pageId !== 'string' || !view.pageId || view.pageId.length > 200)))) throw new Meteor.Error('invalid-turn', 'Reload the conversation and try again.')
     // the design the start conversation planned is drawn whatever its words are about ("a flyer: play Peter Pan"); what a
     // person writes here is read as any request, and the agent's answer says whether it makes a design
     // (this may take longer than its page stays open)
@@ -1038,7 +1038,7 @@ Meteor.methods(onSlates({
     } catch (error) {
       throw fail(error, { builder: board.library?.mode === 'build', design: design?.[0] ?? null })
     }
-  })),
+  }), { giveBack, stopRun: (one) => designRuns.stop(one) }),
 
   /** What the infographic this page waits for is at: { step: 'read' | 'facts' | 'plan' | 'draw' }, or null (none is being made here). */
   'canvasConversation.making'(shareId) {
@@ -1102,7 +1102,7 @@ Meteor.methods(onSlates({
 
   // Another take of the drawing previewed (change null), or the one shown changed in words: one more request, counted
   // like the first. The new drawing joins the others and is the one previewed.
-  'canvasConversation.redraw': held.sealing(KEY, async function redraw(shareId, id, change = null) {
+  'canvasConversation.redraw': held.sealing(KEY, async function redraw(shareId, id, change = null, _selection = null, _view = null) { // eslint-disable-line no-unused-vars -- _view.ask: Stop (held.mjs)
     this.unblock()
     const board = await resolve(shareId, this.userId)
     const p = held.find(this.connection, KEY, id)
@@ -1111,8 +1111,10 @@ Meteor.methods(onSlates({
     if (typeof id !== 'string' || !current() || p.id !== id || p.uid !== this.userId || p.boardId !== board._id || digest(board) !== p.base) throw changed()
     if (change !== null && (typeof change !== 'string' || !change.trim() || change.length > 600)) throw new Meteor.Error('invalid-turn', 'Say what to change in up to 600 characters.')
     if (p.drawing) throw new Meteor.Error('busy', 'One drawing at a time. Try again when this one is done.')
-    return redrawn(this, { board, shareId, p, change })
-  }),
+    const was = { ...p }, shown = await redrawn(this, { board, shareId, p, change })
+    asShown.set(p, was)
+    return shown
+  }, { asShown: (p) => asShown.get(p) }),
 
   // The preview a page shows, handed back by it, sealed as it got it (server/exec/held.mjs): its connection was lost, or it was
   // loaded again. → 'here' (it can be kept), 'stale' (the slate moved on), 'kept' (it is on the slate already), or false.

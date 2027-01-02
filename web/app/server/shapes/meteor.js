@@ -9,7 +9,7 @@ import { check, Match } from 'meteor/check'
 import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
 import OAuth from 'oauth'
 import req from '../methods/ai/req'
-import { currentAIAction, requestSpent, requestSpentUp, runAIAction, stoppedAtCeiling } from '../metering/context.mjs'
+import { currentAIAction, onceGiven, requestSpent, requestSpentUp, runAIAction, stoppedAtCeiling } from '../metering/context.mjs'
 import { actionCeilingMicros, actionEstimateMicros, aiCostMicros, isPriced } from '../metering/prices.mjs'
 import { resolveRequestConnection } from '../methods/ai/ai-settings'
 import { GENERATION_TTL_MS, SHAPE_FEATURE, ShapeProblem } from './shape-core.mjs'
@@ -79,6 +79,7 @@ export const shapeService = createShapeService({
   shapes: Shapes.rawCollection(),
   generations: ShapeGenerations.rawCollection(),
   places: DrawingPlaces.rawCollection(),
+  onceGiven,
   newId: () => Random.id(),
   model: modelFor,
   // One tool call, named where the connection takes a named choice; a connection on toolChoice

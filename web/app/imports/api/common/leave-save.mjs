@@ -34,7 +34,7 @@ export const LEAVE_SAVE_PATH = '/sb/leave-save'
 // keepalive requests share 64 KiB in flight per page; a body above this is not sent (the connection's own try stays)
 export const LEAVE_SAVE_MAX_BYTES = 60000
 // the only methods the HTTP door runs
-export const LEAVE_SAVE_METHODS = Object.freeze(['slates.update', 'learn.respond', 'security.set'])
+export const LEAVE_SAVE_METHODS = Object.freeze(['slates.update', 'learn.respond', 'security.set', 'asks.leave'])
 
 /** The request body, or null when it is too large to go as the page leaves. */
 export function leaveSaveBody({ method, input, options = null }) {

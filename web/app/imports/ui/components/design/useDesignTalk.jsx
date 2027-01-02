@@ -1,5 +1,6 @@
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { withPreview } from '../useWaitingPreview'
+import { askNamed } from '../../../api/client/leftAsks.js'
 import { landNow } from '../useLanded'
 import { noNotes } from '../../../api/common/landed.mjs'
 import { Meteor } from 'meteor/meteor'
@@ -103,7 +104,8 @@ export default function useDesignTalk({ shareId, slateNow, readNodes, selection,
       kit: () => Meteor.callAsync('canvasConversation.teamKit', shareId, { teamId: pageTeam() }).catch((error) => (error?.error === 'team_switched' ? { refused: error.reason } : { hasKit: false })),
       team: pageTeam,
       logo: (how = {}) => Meteor.callAsync('canvasConversation.teamLogo', shareId, { ...how, teamId: pageTeam() }).catch(() => null),
-      call: (method, ...args) => told(args[1], () => Meteor.callAsync(method, ...args)),
+      // (another take of a drawing is one more ask of the agent: Stop reaches it by its name, as the others)
+      call: (method, ...args) => told(args[1], () => (method === 'canvasConversation.redraw' ? askNamed(shareId, (ask) => Meteor.callAsync(method, ...args, null, { ask })) : Meteor.callAsync(method, ...args))),
       watch: watchDesign, change: setState,
       // (once the reply it is said under is there, and nothing else is being asked)
       agent(message) { const go = () => { if (!talk.current) return; if (props.current.busy) setTimeout(go, 200); else props.current.onAgent?.(message) }; setTimeout(go, 100) },

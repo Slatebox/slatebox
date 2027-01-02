@@ -60,7 +60,7 @@ export const HOLDS_NONE = Object.freeze(`
   installRegistrations installStats instanceIdentity integrationSlateSettings integrations issuedCredentials
   joinedSlateHistory joinedSlateRows learnAssignmentMail learnAssignments learnAttempts learnBuild learnCertificates
   learnCoursePacks learnEnrollments learnEvidenceSchedules learnInFlight learnKeys learnMailOptOuts learnMovedResults learnProgress
-  learnReminders learnResponses learnSessions learnTeamRules libraryCounters libraryEvents libraryVersions
+  learnReminders learnResponses learnSessions learnTeamRules leftAsks libraryCounters libraryEvents libraryVersions
   linearAccounts linearDeliveries liveLedger liveListening liveNotes liveReceipts liveRoster liveSeats liveSessions
   liveTickets liveTranscripts liveUsage liveZoomCodes liveZoomEvents liveZoomLinks liveZoomStreams loginLinks
   ltiClasses ltiGradeLinks ltiLaunches ltiNonces ltiPlatforms ltiRegistrationLinks ltiTickets ltiToolKeys mcpClients

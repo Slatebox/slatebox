@@ -165,7 +165,7 @@ test("another take is its own counted request, asked for differently", async () 
   const chat = await readFile(new URL("../web/app/server/methods/canvas-conversation.js", import.meta.url), "utf8");
   // Restated (chat that flows, 2026-12-26): a drawing changed by words written while it waits takes the same way, so the checks stand in one function.
   const redraw = chat.slice(chat.indexOf("async function redrawn("), chat.indexOf("Meteor.methods(", chat.indexOf("async function redrawn("))) + chat.slice(chat.indexOf("'canvasConversation.redraw': "), chat.indexOf("async 'canvasConversation.keep'"));
-  assert.match(redraw, /return (?:await )?redrawn\(this,/);
+  assert.match(redraw, /shown = await redrawn\(this, \{ board, shareId, p, change \}\)[^]*?return shown/);
   assert.match(redraw, /isAnonymous\) throw new Meteor\.Error\('guest'/);
   assert.match(redraw, /surfaceOffFor\(\{ feature: 'shape'/);
   assert.match(redraw, /if \(p\.drawing\) throw/, "one at a time");

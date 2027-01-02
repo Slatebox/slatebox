@@ -12,6 +12,7 @@ import { moverName } from '../../../api/common/mover-name.mjs'
 import { undoWordsHere } from '../../../api/common/undo-redo-keys.mjs'
 import { Meteor } from 'meteor/meteor'
 import { Random } from 'meteor/random'
+import { askNamed, leaveAsks } from '../../../api/client/leftAsks.js'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import IconButton from '@mui/material/IconButton'
@@ -440,14 +441,13 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     // route keeps its own methods (nativeCanvas.*).
     const via = under ? under.via : revise ? revise.via : page || files?.length || ofPlan(message) || answersIt(openIn(turns), message) || nativeRequestKind(message) === 'draw' ? 'canvasConversation' : 'nativeCanvas'
     const about = { ...(!revise && !does && noNotes(readNodes?.()) && { lands: Random.id() }), ...(design.on && via === 'canvasConversation' && await seenHere({ page, does })), ...(files?.length && { files }), ...(revise && { revise: revise.id }) }
-    const seen = Object.keys(about).length ? about : null
     let before
     try { before = readNodes?.() } catch { /* Checked again on Keep by the server. */ }
     // (another chat's, when it gave way to this one: useHandOver.js)
-    const answer = viaAgent(under ? under.answer : withPreview(shareId, revise, () => Meteor.callAsync(via + '.preview', shareId, message, talkSent(turns, { lost: history.length >= 2 * TALK_KEPT }),
+    const answer = viaAgent(under ? under.answer : withPreview(shareId, revise, () => askNamed(shareId, (name) => Meteor.callAsync(via + '.preview', shareId, message, talkSent(turns, { lost: history.length >= 2 * TALK_KEPT }),
       // The board in focus is context for nativeCanvas only: canvasConversation takes a card, lane, line or notes
       // (chat-selection.mjs validSelection) and refused { kind: 'board' } with "Reload the conversation".
-      selected ? { kind: context.kind, label: selected.label.slice(0, 120) } : context?.kind === 'board' && via === 'nativeCanvas' ? { kind: 'board', label: model.title.slice(0, 120) } : null, ...(via === 'canvasConversation' ? [seen, { teamId: pageTeam() }] : seen ? [seen] : []))))
+      selected ? { kind: context.kind, label: selected.label.slice(0, 120) } : context?.kind === 'board' && via === 'nativeCanvas' ? { kind: 'board', label: model.title.slice(0, 120) } : null, { ...about, ask: name }, ...(via === 'canvasConversation' ? [{ teamId: pageTeam() }] : [])), about.lands)))
     onWay.current = talk ? hand.begin({ text: message, ...talk.run, via, answer }) : null
     if (await hand.overtaken(onWay.current)) return { over: true }
     const ready = await answer
@@ -491,7 +491,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
         if (err.code !== 'not-understood') return refusedDrawing(err, message)
         if (mayBeDrawingHere(message)) return drawOnSlate(message)
         if (asksForSlateDrawing(message, model)) return drawOnSlate(message)
-        if (access) return viaAgent(Meteor.callAsync('workshops.mapChat', { shareId, revision, message, history: spoken(history), ...(context && { selection: context }), ...boardOf(board) }))
+        if (access) return viaAgent(askNamed(shareId, (ask) => Meteor.callAsync('workshops.mapChat', { shareId, ask, revision, message, history: spoken(history), ...(context && { selection: context }), ...boardOf(board) })))
         return drawOnSlate(message)
       }
     }
@@ -527,7 +527,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
       // this board in place, so no other component is suggested for it (board-reshape.mjs).
       if (better && !asksReshape(message)) { const turn = lib.recommendTurn(model, better); return { reply: turn.content, catalog: turn.catalog, adds: turn.adds } }
       if (!access) return drawOnSlate(message)
-      const answer = await viaAgent(Meteor.callAsync('workshops.laneChat', { shareId, revision, selection: context, message, history: spoken(history), ...boardOf(board) }))
+      const answer = await viaAgent(askNamed(shareId, (ask) => Meteor.callAsync('workshops.laneChat', { shareId, ask, revision, selection: context, message, history: spoken(history), ...boardOf(board) })))
       const named = answer?.recommend && lib?.catalogEntry(answer.recommend.component)
       if (named && !answer.workshop) return { reply: answer.reply, catalog: [named.id], adds: named.addSay[0] }
       // The agent said the request is not about this board, or made only a new name of it that nobody asked for ("AWS architecture
@@ -546,7 +546,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
       try { return { ...proposeDirectMapEdit(other, message, at ?? undefined), revision: target.revision } } catch (err) {
         if (err.code !== 'not-understood') throw err
         if (mayBeDrawingHere(message)) return drawOnSlate(message)
-        if (access) return viaAgent(Meteor.callAsync('workshops.mapChat', { shareId, revision: target.revision, message, history: spoken(history), ...(at && { selection: at }), ...boardOf(target) }))
+        if (access) return viaAgent(askNamed(shareId, (ask) => Meteor.callAsync('workshops.mapChat', { shareId, ask, revision: target.revision, message, history: spoken(history), ...(at && { selection: at }), ...boardOf(target) })))
         return drawOnSlate(message)
       }
     }
@@ -555,7 +555,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
       if (err.code === 'drawing') return drawOnSlate(message)
       if (err.code !== 'not-understood') throw err
       if (!access || mayBeDrawingHere(message)) return drawOnSlate(message)
-      return viaAgent(Meteor.callAsync('workshops.laneChat', { shareId, revision: target.revision, selection: at, message, history: spoken(history), ...boardOf(target) }))
+      return viaAgent(askNamed(shareId, (ask) => Meteor.callAsync('workshops.laneChat', { shareId, ask, revision: target.revision, selection: at, message, history: spoken(history), ...boardOf(target) })))
     }
   }
   // The AI turn names a further board (b2…); the first board's turn is as it always was.
@@ -946,6 +946,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   function cancel({ gone = false } = {}) {
     hand.done()
     asked.current++
+    leaveAsks(shareId)
     neverLands(shareId)
     design.leave()
     draftWait.drop()
@@ -970,7 +971,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     }
     if (preview.override) return propose(said)
     if (!access) return propose(made())
-    return viaAgent(Meteor.callAsync(map ? 'workshops.mapChat' : 'workshops.laneChat', { shareId, revision, message: made(), history: spoken(history), ...(context && { selection: context }), ...boardOf(board) }))
+    return viaAgent(askNamed(shareId, (ask) => Meteor.callAsync(map ? 'workshops.mapChat' : 'workshops.laneChat', { shareId, ask, revision, message: made(), history: spoken(history), ...(context && { selection: context }), ...boardOf(board) })))
   }
   // A preview that another took the place of is named in the turn that made it.
   const settleWaiting = outcome => setHistory(prev => keep(settlePreviewTurns(prev, outcome).map(turn => (turn.preview && drawing?.turn === turn.id ? { ...turn, preview: false, content: previewSaid(drawing, drawingHeading(drawing)) } : turn))))

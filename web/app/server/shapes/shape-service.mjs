@@ -26,7 +26,7 @@ const BUILTIN_DEFAULT = Object.freeze([
 
 /**
  * deps: { shapes (collection), generations (collection), places (collection: the hourly limit), request, run, model?, newId, now?, builtins?,
- *         drawingsPerHour?, icons? (createIconSearch: The Noun Project's icons as shapes) }
+ *         onceGiven? (metering/context.mjs), drawingsPerHour?, icons? (createIconSearch: The Noun Project's icons as shapes) }
  */
 export function createShapeService(deps) {
   const now = deps.now || (() => new Date())
@@ -35,7 +35,8 @@ export function createShapeService(deps) {
 
   const cache = deps.generations && {
     get: (key) => deps.generations.findOne({ key, createdAt: { $gte: new Date(now().getTime() - GENERATION_TTL_MS) } }, { sort: { createdAt: -1 } }),
-    put: (doc) => deps.generations.insertOne(doc),
+    // (made in an ask that may still be stopped: found by its own id at once, and by its words only when that ask was answered)
+    put: ({ key, ...doc }) => deps.generations.insertOne(deps.onceGiven?.(() => deps.generations.updateOne({ _id: doc._id }, { $set: { key } })) ? doc : { ...doc, key }),
   }
 
   // The hourly drawing limit, kept in the store every pod shares, so it holds for every

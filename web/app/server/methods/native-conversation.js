@@ -248,14 +248,13 @@ Meteor.methods(onSlates({
   // `selection` is what is selected on the canvas (a workshop's card or lane, or the board in focus), given to drafting as context.
   // `view`: { revise }, the id of the board's preview these words are about; { files }, the ids of the files attached to this
   // message (server/chat-files): a board is then drafted from both.
+  // { ask }: this request's own name, by which it can be stopped (metering/left-asks.mjs; lands is one too).
   // lands: the server's own word (landing), never the page's.
-  // (view.ask: the name a newer page gives its request. Taken here before any page sends it: while a release goes out, a new page
-  // can reach a server of the one before.)
   'nativeCanvas.preview': holding.sealing(KEY, landsWhenEmpty(async function preview(shareId,message,history=[],selection=null,view=null,lands=false) {
     if(typeof message!=='string'||!message.trim()||!fitsWords(message,MESSAGE_MAX)) throw new Meteor.Error('invalid-turn',`Write a request of up to ${WORDS_SAID} characters.`)
     if(!isTalk(history)) throw new Meteor.Error('invalid-turn','Reload the conversation and try again.')
     if(selection!==null && (typeof selection!=='object' || !['card','lane','board'].includes(selection.kind) || typeof selection.label!=='string' || selection.label.length>120)) throw new Meteor.Error('invalid-turn','Reload the conversation and try again.')
-    if(view!==null && (typeof view!=='object' || Array.isArray(view) || Object.keys(view).some(key=>!['revise','files','lands','ask'].includes(key)) || !(view.lands===undefined || isRequestName(view.lands)) || !(view.ask===undefined || isRequestName(view.ask)) || !(view.revise===undefined || /^[A-Za-z0-9]{17}$/.test(view.revise)))) throw new Meteor.Error('invalid-turn','Reload the conversation and try again.')
+    if(view!==null && (typeof view!=='object' || Array.isArray(view) || Object.keys(view).some(key=>!['revise','files','lands','ask'].includes(key)) || ![view.lands,view.ask].every(name=>name===undefined || isRequestName(name)) || !(view.revise===undefined || /^[A-Za-z0-9]{17}$/.test(view.revise)))) throw new Meteor.Error('invalid-turn','Reload the conversation and try again.')
     const asked=nativeRequestKind(message)
     const board=await resolve(shareId,this.userId), base=digest(board), id=Random.id()
     const rows=await filesOfMessage(view?.files,{userId:this.userId,slateId:board._id}), attached=rows.length>0

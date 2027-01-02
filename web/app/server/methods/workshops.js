@@ -12,6 +12,7 @@ import { Slates } from '../../imports/api/common/models'
 import { deletedSlates } from '../deleted-slates/meteor'
 import { classCopyMark } from '../classroom/outside-search-meteor.js'
 import { markNothingMade, runAIAction, showsAnswer } from '../metering/context.mjs'
+import { stoppable } from '../metering/left-asks-meteor.js'
 import { workOn } from '../teams/working-on.mjs'
 import { aiRefusal, canStartAI } from '../metering/meteor'
 import req from './ai/req'
@@ -57,7 +58,8 @@ async function guestRefused(user, feature) {
 const NO_DRAFT = 'I couldn’t finish that this time. Your words are still here: try again, or say it in one or two shorter lines.'
 
 function workshopChatTurn(input, map) {
-  return workOn({ shareId: input?.shareId }, () => runAIAction({ feature: map ? 'map-chat' : 'lane-chat', allOrNothing: true }, () => chatTurn(input, map)))
+  // (input.ask: the name its page can stop it by)
+  return workOn({ shareId: input?.shareId }, () => stoppable({ userId: Meteor.userId(), ask: input?.ask }, () => runAIAction({ feature: map ? 'map-chat' : 'lane-chat', allOrNothing: true }, () => chatTurn(input, map))))
 }
 
 /**

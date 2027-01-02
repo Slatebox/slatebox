@@ -65,6 +65,8 @@ export const METER_RATE_LIMITS = Object.freeze([
   // run, which spends nothing. An address holds a class of forty all making one at once.
   ...rules(['canvasConversation.designProgress', 'canvasConversation.making'], 100, 2400),
   ...rules(['canvasConversation.designStop', 'canvasConversation.designPick'], 20, 60),
+  // Stop on what was asked for: a row of an hour each (left-asks.mjs). The page says it over HTTP, which has a limit of its own.
+  ...rules(['asks.leave'], 30, 1200),
   // a team's logo for a design: reads a file of up to 20 MB (server/design/team-logo.mjs)
   ...rules(['canvasConversation.teamLogo', 'canvasConversation.teamKit'], 20, 60),
   ...rules(CALLS, 10, 40),

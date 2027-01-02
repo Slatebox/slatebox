@@ -13,8 +13,8 @@ export const WAITS_MS = 24 * 60 * 60_000
 export const SEAL_MOST = 1_500_000
 const OPEN_MOST = 24 * 1024 * 1024, IV = 12, TAG = 16
 
-/** secret() → the text every server of this app shares (common/presence-secret.mjs). orFree(fn): fn, and what was charged in it comes back when it throws (metering/context.mjs shownOrFree). */
-export function createHeld({ secret, now = Date.now, orFree = (fn) => fn() }) {
+/** secret() → the text every server of this app shares (common/presence-secret.mjs). stoppable: metering/left-asks.mjs. orFree(fn): fn, and what was charged in it comes back when it throws (metering/context.mjs shownOrFree). */
+export function createHeld({ secret, now = Date.now, orFree = (fn) => fn(), stoppable = (_ask, fn) => fn() }) {
   const keyFor = () => createHmac('sha256', String(secret())).update('a preview that waits for Keep').digest()
   const whose = (key, { uid, boardId }) => Buffer.from(JSON.stringify([key, uid, boardId]))
 
@@ -53,7 +53,26 @@ export function createHeld({ secret, now = Date.now, orFree = (fn) => fn() }) {
       return true
     } catch { return false }
   }
-  /** A method whose answer shows a preview, that preview sealed in it. One that ends in an error showed nothing, and costs nothing (orFree). */
-  const sealing = (key, run) => async function sealedAnswer(...args) { return orFree(async () => sealed(this.connection, key, await run.apply(this, args))) }
+  /** What was made for an ask that was stopped: nobody saw it, so it waits for nobody, and the one it was to take the place of is there again. giveBack: what was set aside for it; stopRun: a design begun for it; asShown: this same one as they saw it, before it was drawn again. */
+  async function dropped({ connection, userId }, key, answer, { giveBack, stopRun, asShown }) {
+    if (answer?.run === true) { await stopRun?.({ id: answer.id, userId }); return }
+    const p = answer?.id ? find(connection, key, answer.id) : null
+    if (!p || p.kept || p.keeping) return
+    const was = asShown?.(p)
+    if (was) { Object.assign(p, was); return }
+    Object.assign(p, { left: true, lands: false })
+    connection[key] = p.before ? { ...p.before, drawing: false } : null
+    const own = (p.planIds ?? []).filter((planId) => !p.before?.planIds?.includes(planId))
+    if (own.length) await giveBack?.(p.uid, own, { canceled: true })
+  }
+  /**
+   * A method whose answer shows a preview, that preview sealed in it. One that ends in an error showed nothing, and costs nothing (orFree); nor
+   * does one that was stopped before its answer (view.lands or view.ask, the name its page gave it).
+   */
+  const sealing = (key, run, ways = {}) => async function sealedAnswer(...args) {
+    const view = args[4]
+    return orFree(async () => sealed(this.connection, key, await stoppable({ userId: this.userId, ask: view?.lands ?? view?.ask, dropped: (answer) => dropped(this, key, answer, ways) },
+      () => run.apply(this, args))))
+  }
   return { hold, find, sealed, bring, sealing }
 }

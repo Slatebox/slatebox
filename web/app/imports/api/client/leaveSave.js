@@ -3,11 +3,14 @@
 // Meteor login token goes in a header (never a cookie: another site cannot make this request as them).
 import { Meteor } from 'meteor/meteor'
 import { Accounts } from 'meteor/accounts-base'
-import { LEAVE_SAVE_PATH, closeTextBox, createLeaveSaves, keptAnswers, listenForLeave, sayLeaving, settleKeptAnswers } from '../common/leave-save.mjs'
+import { LEAVE_SAVE_PATH, closeTextBox, createLeaveSaves, keptAnswers, leaveSaveBody, listenForLeave, sayLeaving, settleKeptAnswers } from '../common/leave-save.mjs'
 
 const loginToken = () => {
   try { return Accounts._storedLoginToken?.() || null } catch { return null }
 }
+
+/** Sent now, over HTTP: what the connection would only hear once it has answered what is before it. */
+export const sendApart = (method, input) => post(leaveSaveBody({ method, input }))
 
 function post(text) {
   const token = loginToken()

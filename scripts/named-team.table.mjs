@@ -106,7 +106,7 @@ export const OTHERS = Object.freeze([
   {
     why: 'The person\'s own: their account, sign-ins, keys, plan, connections, lists and what they said, whichever team they are in.',
     methods: {
-      apiTokens: 'revoke', architecturePublic: 'event', canva: 'connect disconnect', chatWoot: 'identifyUser', classroom: 'connect disconnect',
+      apiTokens: 'revoke', architecturePublic: 'event', asks: 'leave', canva: 'connect disconnect', chatWoot: 'identifyUser', classroom: 'connect disconnect',
       confirmAddress: 'cancelChange closeNotice confirm passkeyOptions resendChange setPassword startProvider', connection: 'report',
       connectors: 'discover signIn useKey', daily: 'join leave useVideo', devices: 'revoke signOutAll', education: 'confirm request signIn start verify',
       evidence: 'connect disconnect', exec: 'run', feedback: 'send', firstSlate: 'shareSeen', google: 'connect',

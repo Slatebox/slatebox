@@ -53,6 +53,8 @@ export default [
   // what running free agent requests hold, by when their server last marked them (metering/hold-leases.mjs). No TTL: a
   // dead one's money must be given back before its row goes
   ['meterHolds', { at: 1 }],
+  // what somebody stopped while the agent worked on it (metering/left-asks.mjs), gone after an hour
+  ['leftAsks', { expiresAt: 1 }, { expireAfterSeconds: 0 }],
   // refunds that are noted and not through yet (metering/refunds.mjs), which the call tick looks for: only they are in it
   ['meterEvents', { 'backOpen.at': 1 }, { sparse: true }],
   // charges whose thing isn't there yet (metering/open-charges.mjs), and presentations by the requests that paid for them

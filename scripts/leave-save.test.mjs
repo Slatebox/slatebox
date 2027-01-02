@@ -79,7 +79,7 @@ test('a move queued behind the answer in flight goes too, the same body once', (
 })
 
 test('only the named methods go, and never a body over the keepalive budget', () => {
-  assert.deepEqual([...LEAVE_SAVE_METHODS], ['slates.update', 'learn.respond', 'security.set'])
+  assert.deepEqual([...LEAVE_SAVE_METHODS], ['slates.update', 'learn.respond', 'security.set', 'asks.leave'])
   assert.equal(LEAVE_SAVE_PATH, '/sb/leave-save')
   assert.equal(leaveSaveBody({ method: 'users.delete', input: {} }), null)
   assert.equal(leaveSaveBody({ method: 'learn.respond', input: null }), null)

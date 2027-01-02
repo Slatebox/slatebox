@@ -96,6 +96,7 @@ export async function recordCallSites(appRoot, { disabled = false, offFirst = fa
     'server/metering/context.mjs': { runAIAction: (_opts, fn) => fn(), paidWhenWhole: (fn) => fn() },
     'server/metering/context': { runAIAction: (_opts, fn) => fn(), paidWhenWhole: (fn) => fn() },
     'server/metering/meteor': { canStartAI: async () => true, aiRefusal: async () => null },
+    'server/metering/left-asks-meteor': { stoppable: (_asked, fn) => fn() },
     'server/methods/ai/ai-settings': { surfaceOffFor: async (query) => { offAsked.push(query); return offState } },
     'server/methods/creative-slates': {
       resolveCreativeSlate: async () => ({ canEdit: true, slateBase: { _id: 'slate1', options: {}, nodes: [], creative: { revision: 3, model: { kind: 'workshop', workshop: board } } } }),

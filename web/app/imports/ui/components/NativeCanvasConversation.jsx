@@ -4,6 +4,7 @@ import useHandOver, {useTaken} from './useHandOver'
 import useLanded, {asItStands,landNow,neverLands,notHere,savedSince,standsNow} from './useLanded'
 import {LANDED_WORDS,noNotes} from '../../api/common/landed.mjs'
 import {useReleaseHold} from '../../api/client/release-hold.mjs'
+import {askNamed,leaveAsks} from '../../api/client/leftAsks.js'
 import {createPortal} from 'react-dom'
 import {Meteor} from 'meteor/meteor'
 import {Random} from 'meteor/random'
@@ -710,7 +711,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       // (another chat's, when it gave way to this one: useHandOver.js; the first asking only)
       let given=under?.answer
       const ask=async view=>{
-        const answering=given ?? withPreview(shareId,changes ? revising : null,()=>Meteor.callAsync(via+'.preview',shareId,drawing,aiHistory(),...(via==='canvasConversation' ? [selection ?? null,view,{teamId:pageTeam()}] : view ? [selection ?? null,view] : selection ? [selection] : [])))
+        const answering=given ?? withPreview(shareId,changes ? revising : null,()=>askNamed(shareId,name=>Meteor.callAsync(via+'.preview',shareId,drawing,aiHistory(),selection ?? null,{...view,ask:name},...(via==='canvasConversation' ? [{teamId:pageTeam()}] : [])),view?.lands))
         given=null
         going=revising ? null : hand.begin({text:message,shown,quiet,files:row.files ?? null,shownFiles:row.shownFiles===true,via,answer:answering})
         if(await hand.overtaken(going)) return null
@@ -861,6 +862,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
   function cancel({gone=false}={}) {
     asked.current++
     hand.done()
+    leaveAsks(shareId)
     neverLands(shareId)
     leaveDesign();design.leave()
     inFlight.current=false;setBusy(null)
