@@ -175,6 +175,8 @@ test('on a small phone the explanation has a page of its own behind Next, and Ba
   await open(page)
   await drag(page, 'c2')
   await page.waitForTimeout(900)
+  await check(page)
+  await page.waitForTimeout(1500)
   await contained(page, 'the question', ['prompt'])
   await shot(page, 'small-question')
   await page.locator('[data-learn-next]').click()

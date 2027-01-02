@@ -27,11 +27,13 @@ const asked = seededLibraryCourses('test').flatMap((entry) => {
 }).toSorted((a, b) => b.words.length - a.words.length)
 
 /** On a phone an explanation too long to stand under its question has a view of its own: Next shows it. → whether it had. */
-async function toWords(page, one) {
-  const there = () => page.evaluate((id) => { const line = document.querySelector(`g[data-node-id="${id}"] text`)?.getBoundingClientRect(); return !line || innerWidth >= 600 || line.top < document.querySelector('[data-learn-controls]').getBoundingClientRect().top - 12 }, one.note)
-  if (await there()) return false
+async function toWords(page) {
+  // the course says itself that the question has a second page: Next shows it
+  if (!/page 1 of 2/.test(await page.locator('[data-learn-controls]').innerText())) return false
   await page.click('[data-learn-next]')
-  await page.waitForTimeout(1400)
+  // until the camera stands
+  let was = ''
+  for (let k = 0; k < 20; k += 1) { await page.waitForTimeout(300); const now = await page.evaluate(() => document.querySelector('[data-course-stage] svg g[data-node-id$="__plate"]')?.getScreenCTM().a + ' ' + document.querySelector('[data-course-stage] svg g[data-node-id$="__plate"]')?.getBoundingClientRect().top); if (now === was && k > 4) break; was = now }
   return true
 }
 /** Where the explanation's lines are on screen → faults, and how large its letters are. */
@@ -70,7 +72,7 @@ for (const [size, width, height, boards, larger] of [['390', 390, 844, asked], [
         const look = async (when) => {
           await expect(page.locator('canvas[data-celebration]')).toHaveCount(0, { timeout: 15000 })
           await page.waitForTimeout(900)
-          const own = await toWords(page, one), seen = await looked(page, one)
+          const own = await toWords(page), seen = await looked(page, one)
           console.log(`${name}, ${when}: ${seen.lines} lines, letters ${seen.size?.toFixed(1)} px${own ? ', in a view of its own' : ''}${seen.fits === false ? ', taller than the screen has room for' : ''}`)
           wrong.push(...seen.faults.map((what) => `${name}, ${when}: ${what}`))
           if (PICTURES) await page.screenshot({ path: `${PICTURES}/explained-${`${name} ${when}`.replace(/\W+/g, '-')}.png` })
@@ -117,7 +119,7 @@ test('320: answered again, the explanation stands there once and can be read as 
       await read()
       await page.waitForTimeout(1500)
       if (Math.abs(await tall() - first) > 1) wrong.push(`${name}: the board is another height after the second answer`)
-      await toWords(page, one)
+      await toWords(page)
       wrong.push(...(await looked(page, one)).faults.map((what) => `${name}, answered again: ${what}`))
       if (PICTURES) await page.screenshot({ path: `${PICTURES}/again-${name.replace(/\W+/g, '-')}-second.png` })
     } catch (error) { wrong.push(`${name}: ${String(error.message).split('\n')[0]}`) }

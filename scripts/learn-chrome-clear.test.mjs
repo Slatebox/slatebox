@@ -184,7 +184,7 @@ test('the course player shows the updated note through CourseUpdatedNote, and th
 // course bar and check strip now, and the camera frames the stop below its bottom edge (course-start.mjs askRoom, the
 // player's topFor, livePresenter's adjust: bar + room + 12). Walk B3: at 390 the quick run's "You finished the quick run"
 // card (zIndex 6) covered the "Made with Slatebox" chip (zIndex 5) at the same top; the chip folds into the card now.
-const { askRoom, keysRoomAt, roomOverStop } = await import(new URL('../web/app/imports/api/common/learn/course-start.mjs', import.meta.url).href)
+const { askRoom, keysRoomAfter, keysRoomAt, roomOverStop } = await import(new URL('../web/app/imports/api/common/learn/course-start.mjs', import.meta.url).href)
 const { default: MadeWithSlatebox } = await import(new URL('../web/app/imports/ui/components/MadeWithSlatebox.jsx', import.meta.url).href)
 const { EndCard } = await import(new URL('../web/app/imports/ui/components/learn/CourseCards.jsx', import.meta.url).href)
 const { endCard } = await import(new URL('../web/app/imports/api/common/learn/course-cards.mjs', import.meta.url).href)
@@ -294,6 +294,17 @@ test('keysRoomAt: a stop keeps the most room its row has taken, and the next sto
   assert.deepEqual(keysRoomAt(null, 'a', 80.2), { stepId: 'a', room: 81 })
   assert.deepEqual(keysRoomAt({ stepId: 'a', room: 81 }, 'a', 60), { stepId: 'a', room: 81 })
   assert.deepEqual(keysRoomAt({ stepId: 'a', room: 81 }, 'b', 60), { stepId: 'b', room: 60 })
+})
+
+test('keysRoomAfter: answered, and the row closed, the stop has all its room again; not while the learner is still at it', () => {
+  const had = { stepId: 'a', room: 81 }
+  assert.equal(keysRoomAfter(had, 'a', { open: false, given: true }), null)
+  assert.equal(keysRoomAfter(had, 'a', { open: true, given: true }), had)
+  assert.equal(keysRoomAfter(had, 'a', { open: false, given: false }), had)
+  assert.equal(keysRoomAfter(had, 'b', { open: false, given: true }), had)
+  assert.equal(keysRoomAfter(null, 'a', { open: false, given: true }), null)
+  // the player asks it when the answer is in and when the row closes, whichever comes last, and frames the stop anew
+  assert.match(playerSource, /const given = taking\.attempt\?\.state === 'submitted' \|\| Boolean\(taking\.wrong\)\n  useEffect\(\(\) => \{[^}]*keysRoomAfter\(was, stop\?\.id, \{ open: keysOpen, given \}\)[\s\S]{0,120}presenter\.current\?\.settle\?\.\(\)\n  \}, \[given, keysOpen, stop\?\.id\]\)/)
 })
 
 test('the guest\'s ask waits while the keyboard\'s answer row is open and for the rest of that stop, and is there at the next check', async () => {

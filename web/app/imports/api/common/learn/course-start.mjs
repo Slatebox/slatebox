@@ -92,6 +92,12 @@ export function askRoom(askBottom, barHeight = 0) {
 export const keysRoomAt = (had, stepId, room) => ({ stepId, room: Math.max(had?.stepId === stepId ? had.room : 0, Math.ceil(Number(room) || 0)) })
 
 /**
+ * What is left of that room once the row may be closed: none at a stop that is answered (`given`) with the row closed, for
+ * the answer and its explanation need the screen; else as it was ({ stepId, room } or null). Pure.
+ */
+export const keysRoomAfter = (had, stepId, { open = false, given = false } = {}) => (given && !open && had?.stepId === stepId ? null : had ?? null)
+
+/**
  * All the room the player's chrome takes over stop `stepId` (px, under the course bar): the check strip's and the quick
  * run's finish line's together, or the guest's ask, or the keyboard's answer row (each kept for one stop, { stepId,
  * room }), whichever reaches furthest down. Pure.

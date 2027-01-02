@@ -26,11 +26,12 @@ for (const [w, h] of [[1440, 900], [390, 844], [375, 667]]) for (const [slug, q,
     await page.waitForFunction((id) => document.querySelector(`g[data-node-id="${id}"]`), `${S}:card-guess`, { timeout: 60000 })
     for (let k = 0; k < 6 && await page.evaluate(() => { const b = document.querySelector('[data-learn-skip]'); return Boolean(b && !b.hidden) }); k += 1) { await page.click('[data-learn-next]', { force: true }); await page.waitForTimeout(1600) }
     await page.waitForSelector('[data-check-bar]'); await page.waitForTimeout(1200)
-    const drag = async (lane) => {
-      const a = await rect(page, `${S}:card-guess`), t = await rect(page, `${S}:column-${lane}`)
-      await page.mouse.move(a.x, a.y); await page.mouse.down()
-      for (let i = 1; i <= 24; i += 1) await page.mouse.move(a.x + (t.x - a.x) * i / 24, a.y + (t.top + t.h * 0.62 - a.y) * i / 24)
-      await page.waitForTimeout(140); await page.mouse.up(); await page.waitForTimeout(1400)
+    const answer = async (lane) => {
+      const t = await rect(page, `${S}:column-${lane}`)
+      await page.mouse.click(t.x, t.top + t.h * 0.62)
+      await expect(page.locator('[data-learn-next]')).toHaveAttribute('data-learn-way', 'submit')
+      await page.click('[data-learn-next]')
+      await page.waitForTimeout(1600)
     }
     const look = async (name) => {
       if (SHOTS) await page.screenshot({ path: `${SHOTS}/${q}-${w}-${name}.png`, animations: 'disabled' })
@@ -44,7 +45,7 @@ for (const [w, h] of [[1440, 900], [390, 844], [375, 667]]) for (const [slug, q,
       return m
     }
     for (const [name, lane] of [['wrong', right === 'c1' ? 'c2' : 'c1'], ['right', right]]) {
-      await drag(lane)
+      await answer(lane)
       let m = await look(name)
       expect(m.question[0], `${w} ${q} ${name}: the question stands under the strip`).toBeGreaterThanOrEqual(m.strip - 1)
       if (m.words[1] > m.foot) {

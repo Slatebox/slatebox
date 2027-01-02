@@ -65,7 +65,7 @@ import { phoneSlate, phoneStep, playsPhone, restation } from '../../../api/commo
 import { nextCourseWords, recallTour } from '../../../api/common/learn/recall.mjs'
 import { delightFor, finaleDelightEvent, recallDelight } from '../../../api/common/delight.mjs'
 import { isAssessment, teachingStep } from '../../../api/common/learn/assessment.mjs'
-import { askRoom, checkAsk, courseSignInPath, keysRoomAt, roomOverStop } from '../../../api/common/learn/course-start.mjs'
+import { askRoom, checkAsk, courseSignInPath, keysRoomAfter, keysRoomAt, roomOverStop } from '../../../api/common/learn/course-start.mjs'
 import { QUICK_WORDS, fullCoursePath, quickTour } from '../../../api/common/learn/course-quick.mjs'
 import { courseBarLines, guestLineShown, quickOfferShown } from '../../../api/common/learn/course-bar-lines.mjs'
 import { quickResume } from '../../../api/common/learn/course-quick-resume.mjs'
@@ -1160,6 +1160,15 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
     setRowRoom(keysRoomRef.current.room)
     if (keysRoomRef.current.room - (was?.stepId === stepId ? was.room : 0) > 4) presenter.current?.resize?.()
   }, [tour])
+  // answered, and the focus gone from the row: the stop has the row's room again
+  const given = taking.attempt?.state === 'submitted' || Boolean(taking.wrong)
+  useEffect(() => {
+    const was = keysRoomRef.current
+    keysRoomRef.current = keysRoomAfter(was, stop?.id, { open: keysOpen, given })
+    if (keysRoomRef.current === was) return
+    setRowRoom(0)
+    presenter.current?.settle?.()
+  }, [given, keysOpen, stop?.id])
   const promptId = componentId ? promptOf(componentId) : null
   // looked at once the stop is framed under the row (and again as the row grows or the window changes); kept for the stop
   useEffect(() => {
