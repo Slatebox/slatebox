@@ -14,7 +14,7 @@ import { replicaSetUnavailable } from './mongo-replset.mjs'
 // length). A test that asks hundreds of refused calls waits a minute and a half of it, 49 times over here: these files run
 // with a step of 1 ms, and each is shown to be green with that alone.
 const SHORT_STEP = { file: 'server/actions/same-time.mjs', find: 'export const SAME_ANSWER_MS = 150', replace: 'export const SAME_ANSWER_MS = 1' }
-const MANY_REFUSALS = ['project-link-same-as-slate']
+const MANY_REFUSALS = ['project-link-same-as-slate', 'project-link-facilitation']
 const withShortStep = (testFile, changes) => (MANY_REFUSALS.includes(testFile) && !changes.some(({ file }) => file === SHORT_STEP.file) ? [...changes, SHORT_STEP] : changes)
 
 const root = fileURLToPath(new URL('..', import.meta.url))
