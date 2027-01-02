@@ -27,7 +27,7 @@ test('a wish loses it at its end or its beginning, and nothing else', () => {
 test('a presentation or a course is never about it: three things are offered in their language, and who still cannot say gets the first', () => {
   for (const [first, lang, offer, topic] of [['presentation', 'en', /tell me your own/, /bees make honey/], ['Präsentation', 'de', /Eines davon/, /Bienen Honig/], ['presentación', 'es', /Alguno de estos/, /abejas/], ['apresentação', 'pt', /Algum destes/, /abelhas/], ['présentation', 'fr', /Un de ceux-ci/, /abeilles/], ['course', 'en', /tell me your own/, /bees/], ['infographic', 'en', /tell me your own/, /bees/]]) {
     const goal = firstAsk(first, { on: true })
-    for (const said of [...IDLE[lang], 'no idea']) {
+    for (const said of [...IDLE[lang], 'no idea', 'ok']) {
       const { ask, send } = paneNext(goal, said)
       assert.equal(send, undefined, `${first}: ${said}`); assert.match(ask.question, offer, `${first}: ${said}`); assert.equal(ask.topics.length, 3)
       const then = paneNext(ask, said).send
@@ -41,7 +41,7 @@ test('a presentation or a course is never about it: three things are offered in 
 })
 
 const CHOOSES = {
-  en: [['yes', 'sure', 'either', 'the first one', 'ok', 'any of them', '1', 'yes please'], ['the second one', 'second', '2', 'number two', 'I’d like the second', 'the coffee one'], ['the last', 'the last one', 'third', 'the third please', 'volcanoes'], ['no', 'none of these', 'neither']],
+  en: [['yes', 'sure', 'either', 'the first one', 'ok', 'any of them', '1', 'yes please', 'both', 'all of them'], ['the second one', 'second', '2', 'number two', 'I’d like the second', 'the coffee one'], ['the last', 'the last one', 'third', 'the third please', 'volcanoes'], ['no', 'none of these', 'neither', 'the other one', 'the 4th']],
   de: [['ja', 'gerne', 'egal welches', 'das erste', 'eins davon'], ['das zweite', 'die zweite bitte', 'Nummer 2', 'das mit dem Kaffee'], ['das letzte', 'das dritte bitte', 'Vulkane'], ['nein', 'keins davon', 'keines']],
   es: [['sí', 'claro', 'cualquiera', 'el primero', 'vale'], ['el segundo', 'la segunda opción', 'el del café'], ['el último', 'el tercero por favor', 'los volcanes'], ['no', 'ninguno de estos']],
   pt: [['sim', 'pode ser', 'qualquer um', 'o primeiro'], ['o segundo', 'a segunda', 'o do café'], ['o último', 'o terceiro', 'vulcões'], ['não', 'nenhum deles']],

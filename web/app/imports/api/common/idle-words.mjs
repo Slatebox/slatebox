@@ -47,8 +47,11 @@ export function withoutIdle(text) {
 }
 
 // ---- an answer to three things offered: "yes", "the second one", "el último", "das mit dem Kaffee" --------------------------------------
-const YES = /^(?:yes|yeah|yep|yup|sure|ok|okay|fine|sounds good|go ahead|either|any|any (?:one )?(?:of (?:them|these|those))|whichever|all good|please do|do it|one|one of (?:them|these|those)|si|claro|vale|dale|bueno|de acuerdo|cualquiera(?: de (?:ellos|estos))?|uno de (?:ellos|estos)|sim|pode ser|ta bom|beleza|qualquer um(?: deles| destes)?|um deles|oui|daccord|bien sur|volontiers|nimporte lequel|lun ou lautre|lun deux|un de ceux ci|ja|gerne?|klar|passt|egal welche[srn]?|irgendein(?:e|es|s)?|eine?s davon|beliebig|certo|va bene|uno qualsiasi|uno a caso|uno di (?:questi|loro))$/
+const YES = /^(?:yes|yeah|yep|yup|sure|both|all|all (?:three|of (?:them|these|those))|ok|okay|fine|sounds good|go ahead|either|any|any (?:one )?(?:of (?:them|these|those))|whichever|all good|please do|do it|one|one of (?:them|these|those)|si|claro|vale|dale|bueno|de acuerdo|cualquiera(?: de (?:ellos|estos))?|uno de (?:ellos|estos)|sim|pode ser|ta bom|beleza|qualquer um(?: deles| destes)?|um deles|oui|daccord|bien sur|volontiers|nimporte lequel|lun ou lautre|lun deux|un de ceux ci|ja|gerne?|klar|passt|egal welche[srn]?|irgendein(?:e|es|s)?|eine?s davon|beliebig|beide|alle(?: drei)?|todos|todas|los tres|ambos|os tres|tous|toutes|les trois|tutti|tutte|entrambi|tutti e tre|certo|va bene|uno qualsiasi|uno a caso|uno di (?:questi|loro))$/
 const NONE = /^(?:no|nope|none|neither|no thanks|no thank you|not (?:these|those|really)|none of (?:them|these|those)|no gracias|ningun[oa](?: de (?:estos|ellos))?|nao|nao obrigad[oa]|nenhum(?: deles| destes)?|non|non merci|aucun(?: de ceux ci| deux)?|nein|nein danke|keine?[srn]?(?: davon| von (?:diesen|denen))?|no grazie|nessuno(?: di (?:questi|loro))?)$/
+const OTHER = /^(?:(?:the )?others?(?: ones?)?|another(?: one)?|something different|(?:the )?(?:4th|fourth|5th|fifth|4|5|6)(?: one)?|(?:das |die )?andere[srn]?|(?:das |die )?vierte|(?:el |la |lo )?otr[oa]s?|(?:el |la )?cuart[oa]|(?:o |a )?outr[oa]s?|(?:o |a )?quart[oa]|l?autres?|un autre|(?:le |la )?quatrieme|(?:il |la )?quart[oa]|l?altr[oa]|un altr[oa])$/
+/** Whether an answer only says yes. */
+export const onlyYes = (text) => YES.test(flat(text))
 const PLACES = [
   /^(?:first|1st|1|primer[oa]?|primeir[oa]|premi(?:er|ere)|erste[srn]?|eins|prim[oa])$/,
   /^(?:second|2nd|2|two|middle|segund[oa]|dos|dois|deuxieme|deux|zweite[srn]?|zwei|mittlere[srn]?|second[oa]|due)$/,
@@ -59,7 +62,7 @@ const ROUND = new Set('the one ones please option number no topic thanks thank y
 export function chosenFrom(topics, text) {
   const said = flat(text)
   if (!said || said.length > 80) return null
-  if (NONE.test(said)) return 'none'
+  if (NONE.test(said) || OTHER.test(said)) return 'none'
   const words = said.split(' '), bare = words.filter((word) => !ROUND.has(word))
   const whole = said.replace(/ (?:please|thanks|thank you|bitte|danke|por favor|gracias|obrigad[oa]|merci|sil (?:te|vous) plait|per favore|grazie)$/, '')
   if (YES.test(whole)) return 0

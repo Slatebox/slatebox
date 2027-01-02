@@ -7,7 +7,7 @@ import { plainDesign } from '../web/app/imports/api/common/design/request.mjs'
 import { makeOf } from '../web/app/imports/api/common/make/list.mjs'
 import { makeMessage } from '../web/app/imports/api/common/make/message.mjs'
 import { readMake, toAsk } from '../web/app/imports/api/common/make/read.mjs'
-import { spelledOut, topicFirst } from '../web/app/imports/api/common/make/topic-first.mjs'
+import { ordersOther, spelledOut, topicFirst } from '../web/app/imports/api/common/make/topic-first.mjs'
 import { infographicAsk, makeRequest } from '../web/app/imports/api/common/start-goals.mjs'
 
 /** What the start page does with some words: the kind it reads, what it asks, and the message it hands to Ask Slatebox. */
@@ -21,7 +21,7 @@ test('an infographic by its topic first is drawn about it, with no question', ()
 })
 
 test('a presentation by its topic first, or as a PowerPoint, is one about it, with no question', () => {
-  for (const [said, about] of [['global warming presentation', 'global warming'], ['volcano presentation', 'volcano'], ['bees slides', 'bees'], ['bakery pitch deck', 'bakery'], ['make a volcano presentation', 'volcano'], ['Vulkan-Präsentation', 'Vulkan'],
+  for (const [said, about] of [['global warming presentation', 'global warming'], ['volcano presentation', 'volcano'], ['bees slides', 'bees'], ['bakery pitch deck', 'bakery pitch deck'], ['5 minute volcano presentation', '5 minute volcano presentation'], ['funny global warming presentation', 'funny global warming presentation'], ['make a volcano presentation', 'volcano'], ['Vulkan-Präsentation', 'Vulkan'],
     ['powerpoint about bees', 'bees'], ['create a powerpoint about bees', 'bees'], ['ppt on bees', 'bees'], ['Power Point presentation about bees', 'bees'], ['bees powerpoint', 'bees'], ['can you make me a PowerPoint for my class about volcanoes', /volcanoes/],
     ['PowerPoint über Bienen', 'Bienen'], ['powerpoint sobre abejas', 'abejas'], ['faça um powerpoint sobre abelhas', 'abelhas'], ['PowerPoint sur les abeilles', 'les abeilles'], ['powerpoint sulle api', 'api']]) {
     const { kind, asks, goes } = typed(said), made = makeRequest(goes, { empty: true })
@@ -29,6 +29,17 @@ test('a presentation by its topic first, or as a PowerPoint, is one about it, wi
     if (about instanceof RegExp) assert.match(made.brief, about, said); else assert.equal(made.brief, about, said)
   }
   for (const [said, tongue] of [['PowerPoint über Bienen', 'German'], ['powerpoint sobre abejas', 'Spanish'], ['powerpoint sobre a história das abelhas, uma aula', 'Portuguese'], ['PowerPoint sur les abeilles', 'French'], ['powerpoint sulle api', 'Italian']]) assert.match(makeRequest(said, { empty: true }).draw, new RegExp(`in ${tongue}\\.$`), said)
+})
+
+test('how an infographic should be stays with what it is about', () => {
+  for (const said of ['vertical coffee infographic', 'school lunch infographic']) { const { asks, goes } = typed(said); assert.deepEqual([asks, goes, infographicAsk(goes)], [null, `Make a ${said}`, true], said) }
+})
+
+test('words that do something else with one, or ask about it, go out as they were said, in six languages', () => {
+  for (const said of ['upload a powerpoint', 'do you work with powerpoint', 'importar powerpoint', 'exportar a powerpoint', 'can I import a powerpoint', 'how do I export to powerpoint', 'PowerPoint importieren', 'kann ich PowerPoint importieren', 'importer un powerpoint', 'puis-je importer un powerpoint', 'importare powerpoint', 'come importo un powerpoint', 'abrir powerpoint', 'puedo subir un powerpoint', 'posso importar um powerpoint',
+    'delete presentation', 'open my presentation', 'how do I share a presentation', 'share the presentation', 'delete flyer', 'print my flyer', 'open the infographic', 'löschen Präsentation', 'borra la presentación', 'supprime la présentation']) assert.equal(typed(said).goes, said)
+  // (and a wish with such a word in it stays one)
+  for (const said of ['how to make bread infographic', 'save the date', 'share the road poster', 'open house flyer', 'show and tell flyer', 'print shop flyer', 'presentation on how to delete files']) assert.equal(ordersOther(said, ['presentation', 'infographic', 'flyer', 'poster', 'save the date']), false, said)
 })
 
 test('a poster or a flyer by its topic first is that design, with no question', () => {
@@ -39,7 +50,7 @@ test('a poster or a flyer by its topic first is that design, with no question', 
 })
 
 test('with nothing named it is still asked once, and words about one there is make none', () => {
-  for (const said of ['powerpoint', 'PowerPoint please', 'make me a powerpoint', 'infographic', 'new infographic', 'short presentation', 'my presentation']) assert.match(typed(said).asks?.question ?? '', /What is it about/, said)
+  for (const said of ['powerpoint', 'PowerPoint please', 'make me a powerpoint', 'infographic', 'new infographic', 'short presentation', 'my presentation', 'investor pitch deck', 'startup pitch deck', 'sales deck', 'board deck', 'funny presentation', '5 minute presentation', 'final presentation', 'animated presentation', 'company presentation', 'team presentation', 'photo slideshow', 'kurze Präsentation', 'vertical infographic', 'funny powerpoint']) assert.match(typed(said).asks?.question ?? '', said.startsWith('kurze') ? /^Worum geht es/ : /What is it about/, said)
   for (const said of ['open my powerpoint', 'export this to powerpoint', 'import my PowerPoint file', 'the powerpoint from Monday', 'delete the powerpoint', 'convert to pptx']) { assert.equal(spelledOut(said), said); assert.equal(typed(said).goes, said) }
   assert.equal(spelledOut('PowerPoint or Keynote?'), 'PowerPoint or Keynote?')
   for (const said of ['delete infographic', 'my infographic', 'share the presentation', 'show presentation', 'this presentation', 'the same deck', 'turn this into slides', 'a note. Then slides']) for (const id of ['presentation', 'infographic']) assert.equal(topicFirst(said, id), null, said)

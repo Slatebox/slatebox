@@ -12,7 +12,7 @@ import { datesAsked, sizeAsked } from '../design/request.mjs'
 import { SIZES, boxOf, saidSize, sizeOf } from '../design/sizes.mjs'
 import { DAYS, MONTHS, daysIn } from './days.mjs'
 import { DOOR, MAKE, makeOf } from './list.mjs'
-import { spelledOut } from './topic-first.mjs'
+import { namesNoTopic, spelledOut } from './topic-first.mjs'
 import { WORDS_MAX } from '../words-limit.mjs'
 
 const escaped = (words) => words.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '[ -]')
@@ -108,7 +108,7 @@ export function tongueOf(text) {
 }
 
 const WEEKDAY = new RegExp(`(?<!\\p{L})(${DAYS.join('|')})(s?)(?!\\p{L})`, 'iu')
-const LEAD = /(?<!\p{L})(?:please|can you|could you|i(?:['’]d like| need| want)|we need|we want|make|create|design|draw|build|write|print|me|us|our|my|an?|the|new|some|for|of|with|on|in|at|to|by|and|about|that|quick|short|small|simple|nice|good|great|modern|professional|beautiful|wedding|birthday|printed?|x|we(?:['’]re)?|are|is|have|hochzeit|geburtstag|boda|cumpleaños|mariage|anniversaire|für|zur|zum|de|una?|einen?)(?!\p{L})/giu
+const LEAD = /(?<!\p{L})(?:please|can you|could you|i(?:['’]d like| need| want)|we need|we want|make|create|design|draw|build|write|print|me|us|our|my|an?|the|new|some|for|of|with|on|in|at|to|by|and|about|that|quick|simple|nice|beautiful|wedding|birthday|printed?|x|we(?:['’]re)?|are|is|have|hochzeit|geburtstag|boda|cumpleaños|mariage|anniversaire|für|zur|zum|de|una?|einen?)(?!\p{L})/giu
 /** Whether they said anything to put on it: what is left once its name, the day, its size and the small words are gone. */
 function saysWho(text, kinds, day) {
   const rest = text.replace(NAMED, (name, ...more) => (kinds.includes(NAMES[Number(Object.entries(more.at(-1)).find(([, value]) => value !== undefined)[0].slice(1))].row) ? ' ' : name)).replace(day?.said ?? ' ', ' ').replace(WEEKDAY, ' ').replace(/\d+(?:[.,]\d+)?\s*(?:x|×|by)\s*\d+(?:[.,]\d+)?\s*(?:in(?:ch(?:es)?)?|cm|mm|px)?/gi, ' ').replace(/(?<!\p{L})(?:our|my) (?:brand|logo|colou?rs)(?!\p{L})/giu, ' ').replace(LEAD, ' ')
@@ -145,7 +145,8 @@ export function readMake(text, { tag = null, now = new Date() } = {}) {
   const said = size ?? page
   return {
     said: words, kinds: kinds.map(({ id }) => id), size: isDesign ? size?.id ?? null : null, page: isDesign ? page : null, day,
-    who: saysWho(words, itself, day),
+    // ("investor pitch deck", "5 minute presentation": what kind of one it is, and not what it is about)
+    who: saysWho(words, itself, day) && !namesNoTopic(words, first?.id),
     ...(first?.id === 'newsletter' && !eventful(words) && ONLY_WHOSE.test(words) && { noStory: true }),
     // a date in letters this does not read (Hebrew, Arabic) is there all the same: nobody is asked for it again
     ...(!day && /[\u0590-\u06ff]/.test(words) && /\d/.test(words) && { dated: true }),

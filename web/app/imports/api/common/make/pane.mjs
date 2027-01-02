@@ -1,6 +1,6 @@
 // "What should we make?" in Ask Slatebox: what a pick there does (a board comes from the library, anything else asks its one
 // question first), and the words the answer goes out as. Pure.
-import { chosenFrom, idleIn } from '../idle-words.mjs'
+import { chosenFrom, idleIn, onlyYes } from '../idle-words.mjs'
 import { bareMessage, makeMessage } from './message.mjs'
 import { hasStarters } from './kinds.mjs'
 import { makeOf } from './list.mjs'
@@ -48,8 +48,9 @@ export function paneNext(goal, text) {
   // (they would rather look through some first: the finished pages of what they named, with this question still open)
   if (lookAsk(words)) return { look: words }
   if (SHOW.test(words)) return { ask: { ...goal, question: hasStarters(row.id) || lookFor(row.id) ? `Here they are. Pick one, or tell me: ${goal.question.charAt(0).toLowerCase()}${goal.question.slice(1)}` : goal.question, showing: true } }
-  const idle = idleIn(words) ?? (NOT_YET.test(words) ? 'en' : null)
-  if (row.opens === 'topic' && idle && (goal.first || idleIn(words))) {
+  // ("ok" to "What is it about?" says nothing of it either)
+  const idle = idleIn(words) ?? (NOT_YET.test(words) || (row.opens === 'topic' && onlyYes(words)) ? 'en' : null)
+  if (row.opens === 'topic' && idle && (goal.first || idleIn(words) || onlyYes(words))) {
     const [question, ...topics] = OFFER[goal.lang ?? idle]
     if (goal.declined) return { stop: true }
     return goal.topics ? { send: paneMessage(goal, goal.topics[0]) } : { ask: { ...goal, question, topics, before: goal.question } }
