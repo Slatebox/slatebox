@@ -45,7 +45,7 @@ const { savePatch } = await import('../web/app/imports/api/common/slate-save-pat
 const { showingPreview } = await import('../web/app/imports/api/common/conversation-preview.mjs')
 const { withStored } = await import('../web/app/imports/api/client/drawStored.mjs')
 const { standsHere } = await import('../web/app/imports/api/client/standsHere.mjs')
-const { ownRunsDrawn, runsDrawn } = await import('../web/app/imports/api/client/keptElsewhere.mjs')
+const { ownRunsDrawn, partDrawn, runsDrawn } = await import('../web/app/imports/api/client/keptElsewhere.mjs')
 const { expectOwnRuns } = await import('../web/app/imports/api/client/ownRuns.mjs')
 const { keptReply } = await import('../web/app/imports/api/common/chat-words.mjs')
 
@@ -362,6 +362,31 @@ for (const n of [2, 4, 7]) {
     assert.deepEqual([here(), lines().length], [many, 5])
   })
 }
+
+test('what was held back of one part, and comes later, is no part of its own', () => {
+  const page = {}
+  const part = (n, more = {}) => ({ _id: `r-${n}`, revision: 7, parts: 3, ...more })
+  partDrawn(page, part(0), true)
+  for (const n of [1, 2]) partDrawn(page, part(0, { _id: `r-0 part ${n}`, from: 'r-0', later: () => null }), true)
+  partDrawn(page, part(1), true)
+  assert.deepEqual([runsDrawn(page).has(7), ownRunsDrawn(page).has(7)], [false, true])
+  partDrawn(page, part(2, { _id: 'r-2 look 1', from: 'r-2', later: () => null }), true) // (all of it was held back)
+  assert.equal(runsDrawn(page).has(7), true)
+})
+
+test('two edits kept at once, and the line is lost after the first: the second is fetched', async () => {
+  for (const ids of [['a', 'b', 'c', 'd'], null]) {
+    open()
+    const one = save({ message: 'One.', operations: ['a', 'b'].map((id, i) => add(id, i * 200)) })
+    const two = save({ message: 'Two.', operations: ['c', 'd'].map((id, i) => add(id, 400 + i * 200)) })
+    const kept = { revisions: [one.revision, two.revision], nativeConversationRevision: 1 }
+    expectOwnRuns(slate, Promise.resolve(kept), (each) => each.revisions)
+    send(one)
+    const said = await lands({ ids, kept })
+    assert.deepEqual([said.notes, here()], [4, ['a', 'b', 'c', 'd']])
+    nothingToSave()
+  }
+})
 
 test('notes that stood and went again, with nobody taking them away, are drawn again', async () => {
   open()

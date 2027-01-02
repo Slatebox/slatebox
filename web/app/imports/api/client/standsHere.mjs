@@ -61,8 +61,11 @@ export async function standsHere({ shareId, slate, kept, ids = null, lines = 0, 
   const engine = slate.v2 ?? slate, from = Date.now()
   let want = ids?.length ? ids : null, held = kept, fetched = false
   const runs = () => (held?.revisions ?? []).flatMap((revision) => SlateOperationRuns.find({ slateShareId: shareId, revision }).fetch())
-  // (a long edit comes in parts, one after the other: what it made is known once the last of them is here)
-  const isCut = (came) => came.some(({ revision, parts = 1 }) => came.filter((one) => one.revision === revision).length < parts)
+  // (a long edit comes in parts, and a Keep may be several edits, one after the other: what it made is known once the last of them is here)
+  const isCut = (came) => came.length > 0 && held.revisions.some((revision) => {
+    const its = came.filter((one) => one.revision === revision)
+    return its.length < (its[0]?.parts ?? 1)
+  })
   const did = ownMeanwhile(slate)
   const look = () => {
     // (what it made is what its own edit says, once that is here: an infographic's preview may be told as a blank page)

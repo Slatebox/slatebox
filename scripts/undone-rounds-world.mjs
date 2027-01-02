@@ -403,7 +403,8 @@ async function mount(page) {
     await as(page, () => slate.collab.init())
     slate.collab.role = world.rights[page.user] ? 'write' : 'read'
   }
-  const follow = () => { if (page.slate) page.stops.push(offline.watchRoom(key, page.slate, roomSays => call(page, CONSTANTS.methods.slates.open, [{ shareId: key, roomSays }]), () => call(page, CONSTANTS.methods.slates.open, [{ shareId: key }]))) }
+  // (the feed of a page just opened begins with what was saved since the revision it read: SlateOperationListener)
+  const follow = () => { runsFor(page); if (page.slate) page.stops.push(offline.watchRoom(key, page.slate, roomSays => call(page, CONSTANTS.methods.slates.open, [{ shareId: key, roomSays }]), () => call(page, CONSTANTS.methods.slates.open, [{ shareId: key }]))) }
   const prep = async () => {
     if (!world.slates.isMade) {
       const slateBase = clone(world.slates.board)

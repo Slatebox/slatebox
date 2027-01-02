@@ -211,7 +211,7 @@ async function looksAgain(slate, by, those, first = LOOK_MS) {
     const others = ({ id, path, value }) => ![undefined, 'null'].includes(stored.get(`${id} ${path}`)) && !alike(stored.get(`${id} ${path}`), value, path)
     const draws = () => { const operations = still().filter(others).map(({ id, path }) => change(id, path, stored.get(`${id} ${path}`))).filter((one) => drawable(slate, one)); return operations.length ? { ...run.plan, operations } : null }
     const later = () => { const plan = draws(); if (plan) looking.add(slate); return plan }
-    if (!edits.ended && draws()) edits.added({ ...run, _id: `${run._id} look ${looks += 1}`, later })
+    if (!edits.ended && draws()) edits.added({ ...run, _id: `${run._id} look ${looks += 1}`, from: run.from ?? run._id, later })
     await queue.current // eslint-disable-line no-await-in-loop
     return
   }
@@ -560,7 +560,7 @@ export async function holdBack({ slate, plan, run, own, ask, edits, queue }) {
   // Whether what the page shows there, and its saves have not said, is someone else's, from the room.
   const heard = (id, path) => Boolean(drawnOn(slate)?.heard({ changed: [{ id, paths: [path] }], added: [], removed: [], options: {} }))
   let parts = 0
-  const draw = (later) => { edits.added({ ...run, _id: `${run._id} part ${parts += 1}`, later }); return queue.current }
+  const draw = (later) => { edits.added({ ...run, _id: `${run._id} part ${parts += 1}`, from: run.from ?? run._id, later }); return queue.current }
   const page = exported()
   joinHeard(slate, page, plan, heard)
   const values = crossed(slate, page, plan, heard)

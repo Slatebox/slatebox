@@ -30,11 +30,12 @@ export const isOvertaken = (slate, revision) => (of(slate).version ?? 0) > revis
 
 /**
  * This page drew one run. A long edit comes as several of one revision (`parts`: how many, server/actions/slate-import-core.mjs):
- * whose it is counts from the first of them, that the page has the edit only once all of them are drawn.
+ * whose it is counts from the first of them, that the page has the edit only once all of them are drawn. What was held back of a run
+ * (keepNewer.mjs) comes later as one more, `from` that run: it is no part of its own.
  */
 export function partDrawn(slate, run, own = false) {
   if (!slate || !Number.isInteger(run?.revision)) return
-  const page = of(slate), drawn = (page.parts.get(run.revision) ?? new Set()).add(run._id)
+  const page = of(slate), drawn = (page.parts.get(run.revision) ?? new Set()).add(run.from ?? run._id)
   page.parts.set(run.revision, drawn)
   if (own) page.own.add(run.revision)
   if (drawn.size >= (run.parts ?? 1)) runDrawn(slate, run.revision, own)

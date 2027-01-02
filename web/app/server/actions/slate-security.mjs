@@ -91,6 +91,7 @@ async function recordRuns(deps, principal, slate, revision, applied, { idempoten
       slateShareId: slate.shareId,
       idempotencyKey: index === 0 ? idempotencyKey || null : null,
       revision,
+      ...(applied.length > 1 && { parts: applied.length }),
       ...splitRun(materializedPlan, drawn),
       userMessage: message,
       report,
