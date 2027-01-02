@@ -252,6 +252,8 @@ export default function InviteWalkthrough({ open, onClose, shareId = null, slate
   const [tab, setTabState] = useState(rememberedTab)
   const setTab = (next) => { setTabState(next); rememberTab(next) }
   const [customName, setCustomName] = useState('')
+  // The address being connected was checked under Custom: the name typed there is its name, a listed agent's address too.
+  const underCustom = useRef(false)
   // The own-address card (n8n) whose address is pasted under Custom, or null.
   const [ownCard, setOwnCard] = useState(null)
   // A custom server just connected from the Integrations page (the success step), and its suggestion dialog.
@@ -274,6 +276,7 @@ export default function InviteWalkthrough({ open, onClose, shareId = null, slate
       setStep('choose'); setFound(null); setError(''); setAddressError(''); setAddress(''); setShowAll(false); setKey(''); setClientId(''); setShowKey(false); setAlready(null); setConnected(null); setRule('ask'); setFilter({ group: 'all', query: '' })
       setOrgDomain(''); setOrgProblem('')
       setCustomName(''); setOwnCard(null); setJustConnected(null); setSuggesting(false)
+      underCustom.current = false
     } else if (!reconnect && !upgrade) {
       setTabState(rememberedTab())
       // `start` ({ address }): straight to that card's next step (Integrations ?connect=<card id>);
@@ -348,6 +351,7 @@ export default function InviteWalkthrough({ open, onClose, shareId = null, slate
   async function discover(raw, { fromCustom = false } = {}) {
     const target = (raw ?? address).trim()
     if (!target) return
+    if (fromCustom) underCustom.current = true // (kept through a sign-in, which looks again)
     setError('')
     setAddressError('')
     setAlready(null)
@@ -380,7 +384,7 @@ export default function InviteWalkthrough({ open, onClose, shareId = null, slate
         return
       }
       // Custom's name, when one was typed (the consent step still shows it, and the same rules clean it).
-      setName(result.alreadyHere?.lookAgain ? result.alreadyHere.name : upgrade?.name || (!result.card && customName.trim().slice(0, 32)) || result.suggestedName)
+      setName(result.alreadyHere?.lookAgain ? result.alreadyHere.name : upgrade?.name || (underCustom.current && customName.trim().slice(0, 32)) || result.suggestedName)
       setAllowed(Object.fromEntries(result.tools.map((tool) => [tool.name, tool.policy === 'allow'])))
       setStep('consent')
     } catch (e) {
@@ -656,6 +660,7 @@ export default function InviteWalkthrough({ open, onClose, shareId = null, slate
                         setOwnCard(item); setCustomName(item.name); setAddress(''); setError(''); setAddressError('')
                         return setTab('custom')
                       }
+                      underCustom.current = false
                       setAddress(item.url)
                       return discover(item.url)
                     }
