@@ -5,7 +5,8 @@
 // recorded on v2.70.9 (a class's sign-in cards ask whether they printed), which has no line of 3D or of the design studio; those of
 // /mcp?tools=all again on v2.70.16 (list_slate_versions says when a version is kept) and for the team tabletops
 // (scenario, round and decision inputs and the rules for participation credit), and once a version is kept when many notes are removed at once
-// (the texts of list_slate_versions and restore_slate_version), and in Cloud on v2.104 (Google Cloud and Azure among the cloud connections). The default and directory lists are unchanged.
+// (the texts of list_slate_versions and restore_slate_version), and in Cloud on v2.104 (Google Cloud and Azure among the cloud connections), and with every feature on once an
+// infographic is always drawn (2027-01-02: the texts of create_infographic, plan_infographic and update_infographic, nothing else). The default and directory lists are unchanged.
 //
 // A red test here means an agent, or a directory's reviewer, would be shown another list. If 3D work caused it, undo
 // that: 3D reaches agents through the plan's own type (which the lists point to describe for) and exec, never
@@ -32,7 +33,7 @@ const RECORDED = {
   },
   'open source, every feature on': {
     '/mcp': '5d93678b9c1bd247bea6527dbf20b8e57449a57dba664c7b084d08c256b25779',
-    '/mcp?tools=all': 'f9dc568e228e5cc36cf985ca7a36baa244c4e4898c8577dc38e940f0ec7c7df5',
+    '/mcp?tools=all': '5a02fb65427107983a36db27f4efe6ae7f8ca362b23e9adbf9e787ba72540ead',
     '/mcp/apps': '946adc13cf140eb1c042b6ef440a41371ae64715e2d4698f16ecf0836f3e49fd',
   },
   'Cloud, as shipped': {
@@ -42,7 +43,7 @@ const RECORDED = {
   },
   'Cloud, every feature on': {
     '/mcp': 'adf5a4f72d28ba2d5753f1ca0ee45e0a2c3f130e0f944d855ca91664aec27753',
-    '/mcp?tools=all': '524f0ff723f30080f26382f67773138c7fcd3daad666389174743c6f675ecc8d',
+    '/mcp?tools=all': '7a6e0a9a085855fcf08ad95d69bbe4478e49a25fa4800c1fc8aa84742fc784d3',
     '/mcp/apps': '946adc13cf140eb1c042b6ef440a41371ae64715e2d4698f16ecf0836f3e49fd',
   },
 }

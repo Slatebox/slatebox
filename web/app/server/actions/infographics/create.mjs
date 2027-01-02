@@ -45,7 +45,7 @@ export default defineAction({
   id: 'infographics.create',
   title: 'Make an infographic',
   description:
-    'Make an infographic as real notes: from a plan (planId from infographics.plan and the variant picked: v1, v2 or v3), from content you planned (content), or in one step from a brief, text, urls or a slate\'s notes (one agent request; the first look unless variant names another). styleId, layout and frame change the look. On shareId it is placed beside what the slate holds as your edit (an agent\'s edit is a suggestion people keep or discard; mode propose makes a person\'s one too); without shareId it is a new private slate. Every number comes from the fact sheet; numbers no source holds are refused (409 needs_approval) until the person says yes: pass their ids as approve. mode preview places nothing.',
+    'Make an infographic as real notes: from a plan (planId from infographics.plan and the variant picked: v1, v2 or v3), from content you planned (content), or in one step from a brief, text, urls or a slate\'s notes (one agent request; the first look unless variant names another). styleId, layout and frame change the look. On shareId it is placed beside what the slate holds as your edit (an agent\'s edit is a suggestion people keep or discard; mode propose makes a person\'s one too); without shareId it is a new private slate. Every number comes from the fact sheet; a number no source holds is drawn with the mark "No source yet" until the person says yes: pass their ids as approve, and the marks come off. mode preview places nothing.',
   toolset: TOOLSET,
   kind: 'write',
   openWorld: true,
