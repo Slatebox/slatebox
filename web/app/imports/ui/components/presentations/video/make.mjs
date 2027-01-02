@@ -14,10 +14,10 @@ import { closeOver, facesReady, markOver, saidOn, writeSaid } from './closing.mj
 import { creditsToPost, writeCredit } from './credit.mjs'
 import { mp4Of } from './mp4.mjs'
 import { createPainter } from './paint.mjs'
-import { CLOSING, FPS, SHAPES, inPicture, planOf, planOwn, shorten, sizeOf, sooner, steadied } from './plan.mjs'
+import { CLOSING, FPS, inPicture, layoutOf, planOf, planOwn, shorten, sizeOf, sooner, steadied } from './plan.mjs'
 import { laidFor } from './room.mjs'
 import { soundOf, soundTrack, turn } from './sound.mjs'
-import { videoAs, whatItMakes } from './support.mjs'
+import { pictureAs, videoAs, whatItMakes } from './support.mjs'
 
 export class Stopped extends Error { constructor() { super('stopped'); this.name = 'Stopped' } }
 /** A picture that stands by itself, for a player that jumps: one in so many. */
@@ -34,8 +34,9 @@ const onScreen = (signal) => (document.hidden && !signal?.aborted ? new Promise(
 }) : Promise.resolve())
 /**
  * film: { deck, slateJSON, name, told (what is said of each step, or null), timetable (its own, or null), score, say (room.mjs), shorter, loop (plan.mjs) }
- * shape: 'wide' | 'tall' | 'square'
+ * shape: 'wide' | 'tall' | 'square' | 'phone' (plan.mjs layoutOf)
  * → { canvas, plan, shape, flat, seconds, show(second): paints that moment, ready(second): the same once all it needs is there, close() }
+ *   layout: what it was asked for; shape: 'tall' for 'phone' too
  *   from: which of the presentation's steps each of the film's is of
  *   flat: true where the presentation has steps in 3D and this browser shows them flat; small, out: the presentation's steps whose words are too
  *   small to read there, and those in 3D with notes whose words don't fit into the picture
@@ -60,7 +61,7 @@ export async function openFilm({ deck: written, slateJSON, name = '', told: spok
     const load = async () => { const all = await loadLift(); return { ...all, mountView: (el, options) => { const { presenting } = options; Object.defineProperties(presenting, { film: { value: by, enumerable: true } }); view = all.mountView(el, options); return view } } }
     const timed = (stage) => { const { camera } = stage, was = camera.apply; camera.apply = (to) => { cam = to; return was.call(camera, to) }; return createDrive({ film })(stage) }
     // (reduced: false. Less motion is a wish about one's own screen; a film is for others, and nothing here is on this one.)
-    mounted = await mountLiveDeck({ host, Slatebox, slateJSON, deck: lay.deck, name, reduced: false, timed, shape: { narrow }, lift: solid ? { load, onLift: () => {} } : null })
+    mounted = await mountLiveDeck({ host, Slatebox, slateJSON, deck: lay.deck, name, reduced: false, timed, shape: lay.framed, lift: solid ? { load, onLift: () => {} } : null })
     live()
     mounted.setLifts?.(lay.steps.map(({ lift }) => lift))
     if (lay.inset) mounted.setInset(lay.inset)
@@ -84,7 +85,7 @@ export async function openFilm({ deck: written, slateJSON, name = '', told: spok
     // (each picture in 3D is made ready first: one that comes late would be left flat)
     if (up) for (const k of lifted) { await mounted.timed.warm(k); live() }
     // (a scene set by hand, from one in 3D: what it is about is soon in the picture, unless a person chose how the camera goes there)
-    if (up && narrow && !timetable) for (const move of plan.moves) {
+    if (up && lay.framed?.narrow && !timetable) for (const move of plan.moves) {
       const { step: k } = move, step = film.steps[k]
       if (!lifts[k]?.set || lifts[k].glide || !lifts[k - 1]) continue
       // (the camera is where the last picture drawn has it)
@@ -100,21 +101,21 @@ export async function openFilm({ deck: written, slateJSON, name = '', told: spok
     const root = host.querySelector('.sbp-host'), engine = root.sbpSlate
     painter = await createPainter({ root, engine, size: page, scale: by, camera: () => cam, solid: () => view?.frame() ?? null })
     live()
-    const { width, height } = sizeOf(SHAPES[shape]), ink = painter.canvas.getContext('2d')
+    const { width, height } = sizeOf(layoutOf(shape)), ink = painter.canvas.getContext('2d')
     // (whose pictures a step shows, over a narrow picture as high as every step that shows some leaves its top free)
-    const named = steps.flatMap(({ credits }, k) => (credits?.length ? [lay.words?.[k] || SHAPES[shape].clear.top] : [])), colors = { color: getComputedStyle(root.querySelector('.sbp-credit') ?? root).color, ground: getComputedStyle(root).backgroundColor }
-    const whose = { page, scale: by, below: room, above: narrow && named.length ? Math.min(SHAPES[shape].clear.top, ...named) : 0, ...colors }
+    const named = steps.flatMap(({ credits }, k) => (credits?.length ? [lay.words?.[k] || layoutOf(shape).clear.top] : [])), colors = { color: getComputedStyle(root.querySelector('.sbp-credit') ?? root).color, ground: getComputedStyle(root).backgroundColor }
+    const whose = { page, scale: by, below: room, above: narrow && named.length ? Math.min(layoutOf(shape).clear.top, ...named) : 0, ...colors }
     const put = (second) => mounted.timed.show(Math.min(second, plan.timetable.seconds) + 1e-6)
     const draw = (second) => {
       painter.paint()
       const now = film.at(second), text = timetable?.captions ? now.caption : lines[now.step].written ? lines[now.step].said : ''
       writeCredit(ink, steps[now.step].credits, whose)
       if (text) writeSaid(ink, text, { page, scale: by, foot: footOf(text), large, on: timetable?.captions ? 1 : saidOn(second, { to: film.steps[now.step].to, next: film.steps[now.step + 1]?.from, first: !now.step }) })
-      if (closing) { if (plan.again) markOver(ink, { page, scale: by, top: SHAPES[shape].clear.top }); else closeOver(ink, second - plan.closes, { width, height }) }
+      if (closing) { if (plan.again) markOver(ink, { page, scale: by, top: layoutOf(shape).clear.top }); else closeOver(ink, second - plan.closes, { width, height }) }
       return painter.canvas
     }
     return {
-      canvas: painter.canvas, plan, shape, flat: lifted.length > 0 && !up, small: lay.small, from: lay.from, credits: creditsToPost(written.steps), out: up && narrow ? [...new Set(lifted.filter((k) => mounted.timed.out(k).length).map((k) => lay.from[k]))] : [], speaks: steps.some((_, k) => lines[k].written) || Boolean(timetable?.captions?.length),
+      canvas: painter.canvas, plan, shape: shape === 'phone' ? 'tall' : shape, layout: shape, flat: lifted.length > 0 && !up, small: lay.small, from: lay.from, credits: creditsToPost(written.steps), out: up && narrow ? [...new Set(lifted.filter((k) => mounted.timed.out(k).length).map((k) => lay.from[k]))] : [], speaks: steps.some((_, k) => lines[k].written) || Boolean(timetable?.captions?.length),
       /** Where each step stands still enough to be looked at, in seconds. */
       stops: film.steps.map(({ to }, k) => Math.max(k ? to : 0, Math.min(to + 0.5, (film.steps[k + 1]?.from ?? plan.closes) - 0.05) * Math.sign(k))),
       /** (one with a timetable of its own ends with it; any other lets the last chord ring, over the closing picture or the last step) */
@@ -146,12 +147,12 @@ export async function makeFilm(open, { sound = null, can, tell = () => {}, signa
   signal?.addEventListener('abort', stop)
   encoder.addEventListener('dequeue', stop)
   try {
-    encoder.configure(videoAs(can.codec, size, FPS))
+    encoder.configure(videoAs(can, size, FPS))
     let since = performance.now()
     for (let n = 0; n < frames; n += 1) {
       live()
       const canvas = await open.ready(n / FPS), picture = new window.VideoFrame(canvas, { timestamp: Math.round((n * 1e6) / FPS), duration: Math.round(1e6 / FPS) })
-      encoder.encode(picture, { keyFrame: n % KEYS === 0 }); picture.close()
+      encoder.encode(picture, pictureAs(can, n % KEYS === 0)); picture.close()
       while (encoder.encodeQueueSize > WAITING && !failed && !signal?.aborted) await new Promise((done) => { wake = done })
       wake = null
       if (performance.now() - since > SLICE) { tell(n / frames); await turn(); since = performance.now() }
@@ -168,6 +169,35 @@ export async function makeFilm(open, { sound = null, can, tell = () => {}, signa
     signal?.removeEventListener('abort', stop); encoder.removeEventListener('dequeue', stop)
     if (encoder.state !== 'closed') encoder.close()
   }
+}
+
+/** So many steps are weighed at the most, and so many pictures of each: as it is on its way, and as it stands. */
+const WEIGHED = 7, RUN = 3
+/**
+ * How many bytes a second the pictures of a film take: some of it is given to the encoder, a few pictures in the middle of a move and a
+ * few of the step that stands then, and the rest is taken to be like them. open, can: as in makeFilm → a number, or null: this
+ * encoder can't do what it says it can (then can.even is not to be used), or there is nothing to weigh
+ */
+export async function weighed(open, can, { signal = null } = {}) {
+  if (!can.even) return null
+  const size = { width: open.canvas.width, height: open.canvas.height }, { steps } = open.plan.timetable, out = [], runs = []
+  const all = steps.map(({ from, to }, k) => ({ from, to, until: steps[k + 1]?.from ?? open.plan.closes })).filter(({ from, until }) => until > from + 0.2), every = Math.max(1, all.length / WEIGHED)
+  for (let n = 0; n < all.length; n += every) { const { from, to, until } = all[Math.floor(n)]; if (to > from) runs.push({ at: (from + to) / 2, long: to - from }); if (until > to) runs.push({ at: (to + until) / 2, long: until - to }) }
+  let failed = null
+  const encoder = new window.VideoEncoder({ output: (chunk) => out.push(chunk.byteLength), error: (error) => { failed = error } })
+  try {
+    encoder.configure(videoAs(can, size, FPS))
+    for (const [n, { at }] of runs.entries()) for (let k = 0; k < RUN; k += 1) {
+      if (signal?.aborted) return null
+      const picture = new window.VideoFrame(await open.ready(at + k / FPS), { timestamp: Math.round(((n * RUN + k) * 1e6) / FPS), duration: Math.round(1e6 / FPS) })
+      encoder.encode(picture, pictureAs(can, k === 0)); picture.close()
+      if (k === RUN - 1) await turn()
+    }
+    await encoder.flush()
+  } catch (error) { failed ??= error } finally { if (encoder.state !== 'closed') encoder.close() }
+  if (failed || out.length !== runs.length * RUN || !runs.length) return null
+  const long = runs.reduce((sum, run) => sum + run.long, 0)
+  return runs.reduce((sum, run, n) => { const [key, ...rest] = out.slice(n * RUN, (n + 1) * RUN); return sum + run.long * ((key * FPS) / KEYS + (rest.reduce((a, b) => a + b, 0) / rest.length) * (FPS - FPS / KEYS)) }, 0) / long
 }
 const bytesOf = (from) => (ArrayBuffer.isView(from) ? new Uint8Array(from.buffer, from.byteOffset, from.byteLength).slice() : new Uint8Array(from).slice())
 export { CLOSING, soundOf, whatItMakes }

@@ -33,6 +33,10 @@ function round(list, t) {
   const u = clamp((t - a[0]) / long), rate = (i) => (i >= list.length - 1 ? 0 : p(i + 1)[0] === p(i - 1)[0] ? 0 : (p(i + 1)[1] - p(i - 1)[1]) / (p(i + 1)[0] - p(i - 1)[0]))
   return (2 * u ** 3 - 3 * u * u + 1) * a[1] + (u ** 3 - 2 * u * u + u) * long * rate(n) + (3 * u * u - 2 * u ** 3) * b[1] + (u ** 3 - u * u) * long * rate(n + 1)
 }
+/** A step as a screen held upright has it, where its timetable says so: seen another way, holding other notes, with other ones out of sight. */
+const upright = (step, { lift, hold, hide = [], show = [] }) => ({ ...step, ...(hold && { nodeIds: hold }), ...(step.lift && lift && { lift: { ...step.lift, ...lift } }), hide: [...new Set([...(step.hide ?? []).map(String), ...hide])].filter((id) => !show.includes(id)) })
+/** A deck on a screen held upright: the player on a phone and a tall video both ask here. */
+export const heldUpright = (deck, timetable) => ({ ...deck, steps: deck.steps.map((step, k) => (timetable.steps[k].tall ? upright(step, timetable.steps[k].tall) : step)) })
 /** The last moments of a move, in seconds, in which its step's words come. */
 const WORDS = 0.3
 /** The drift begins as gently as the landing ends, and is gone again by the time the next move is in its stride. */

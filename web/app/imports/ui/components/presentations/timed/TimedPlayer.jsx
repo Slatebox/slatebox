@@ -25,7 +25,7 @@ import { isStacked } from '../presentationDrill.mjs'
 import { publishedLook } from '../libraryPlay.mjs'
 import { saysItself } from '../presentationBake.mjs'
 import { createDrive } from './drive.mjs'
-import { readFilm } from './film.mjs'
+import { heldUpright, readFilm } from './film.mjs'
 import { linesOf } from './lines.mjs'
 import { createPlayer } from './player.mjs'
 import './timed.css'
@@ -40,14 +40,12 @@ const AGAIN = 700
 const ASKS = 4, LATER = 10
 const clockOf = (second) => { const s = Math.floor(second + 0.01); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` }
 
-/** A step as a screen held upright has it, where its timetable says so: seen another way, holding other notes, with other ones out of sight. */
-const upright = (step, { lift, hold, hide = [], show = [] }) => ({ ...step, ...(hold && { nodeIds: hold }), ...(step.lift && lift && { lift: { ...step.lift, ...lift } }), hide: [...new Set([...(step.hide ?? []).map(String), ...hide])].filter((id) => !show.includes(id)) })
 /** What of a row plays by a clock: { deck, film }, or null, and then it plays by its steps. tall: on a screen held upright. */
 export function timedOf(row, tall = false) {
   if (!row?.timetable) return null
   const deck = publishedLook(row)?.deck, timetable = deck && cleanTimetable(row.timetable, row.deck?.steps ?? row.viewpoints, { given: true })
   if (!timetable || deck.steps.length !== timetable.steps.length || isStacked(deck, null)) return null
-  return { deck: tall ? { ...deck, steps: deck.steps.map((step, k) => (timetable.steps[k].tall ? upright(step, timetable.steps[k].tall) : step)) } : deck, film: readFilm(timetable) }
+  return { deck: tall ? heldUpright(deck, timetable) : deck, film: readFilm(timetable) }
 }
 const held = () => isTall({ w: window.innerWidth, h: window.innerHeight })
 /** When somebody who hasn't stopped it yet is told that they can: as it begins, and once more in the step in 3D that is on longest. → [[from, to]…] */

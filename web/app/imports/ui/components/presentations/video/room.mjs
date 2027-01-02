@@ -3,10 +3,11 @@
 // is framed in ../sceneFrame.mjs, for both too. Pure, but for a canvas's pen that measures words.
 import { liftedStep } from '../../../../api/common/presentation-lift.mjs'
 import { settledView, stepForScreen } from '../presentationCamera.mjs'
+import { heldUpright } from '../timed/film.mjs'
 import { linesOf, saidBy } from '../timed/lines.mjs'
 import { airOfSaid, heightOfSaid, roomForSaid } from './closing.mjs'
 import { SMALL, around, composed, cutBy, notesOf } from './compose.mjs'
-import { SHAPES } from './plan.mjs'
+import { layoutOf } from './plan.mjs'
 
 /** No bar lies over a video, so a step has all of it, but for some air at its edges. */
 const AIR = 0.92
@@ -30,10 +31,11 @@ const LINE = 28
  * timetable: the presentation's own, or null (one that has it is in step with it: its steps stay); pen: a 2D canvas context
  * say: { large, top }: how what is said is written, and whether it stands at the top: in one place all through. In a tall picture that is the
  *   usual one: over what apps cover at the foot they would stand in the middle of it, on what the step shows; loop: the first step comes once more, as the last
- * → { steps, from, lifts, lines, reads, deck, narrow, page, by, footOf, large, inset, room, words, covers, small }
+ * → { steps, from, lifts, lines, reads, deck, narrow, framed, page, by, footOf, large, inset, room, words, covers, small }
  *   steps: as they are played, `from`: which of the deck's each is of; lifts: each one's scene, or null; lines: timed/lines.mjs linesOf
  *   reads: what can be read of each step in this shape, as planOf asks for it: { said, look }
  *   deck: what the presenter plays; inset, words, covers: its setInset, setWords and setCovers (null: none); room: how much of the foot what is said takes
+ *   framed: the presenter's `shape`, or null, where it frames a step as it does on a screen of that size
  *   footOf(text): how far over the picture's foot that ends; small: which of the deck's steps have words too small to read
  */
 export function laidFor(given, shape) {
@@ -41,8 +43,9 @@ export function laidFor(given, shape) {
   // (whatever goes wrong as the steps are looked at together, each of them by itself is a film too)
   try { return layOut(given, shape) } catch (error) { console.error(`Video, ${shape}: the plain layout, because of an error:`, error); return layOut(given, shape, true) }
 }
-function layOut({ deck: written, notes, told: spoken = null, timetable = null, solid = true, pen, say = {}, loop = false }, shape, plain = false) {
-  const { large = false, top = shape === 'tall' } = say, { page, by, clear } = SHAPES[shape], narrow = shape !== 'wide', { foot } = clear, scened = (step) => (solid ? liftedStep(step) : null)
+function layOut({ deck: asWide, notes, told: spoken = null, timetable = null, solid = true, pen, say = {}, loop = false }, shape, plain = false) {
+  const { large = false, top = shape === 'tall' } = say, { page, by, clear } = layoutOf(shape), narrow = shape !== 'wide', full = shape === 'phone', { foot } = clear,
+    written = timetable && (full || shape === 'tall') ? heldUpright(asWide, timetable) : asWide, scened = (step) => (solid ? liftedStep(step) : null)
   const made = narrow && !timetable ? composed(written.steps.map((step) => ({ ...step, lift: scened(step) })), notes, { page, by, room: { y: clear.top, w: page.w, h: page.h - clear.top - foot }, told: (k) => Boolean(String(spoken?.[k] ?? '').trim()), loop, plain }) : { steps: written.steps, from: written.steps.map((_, k) => k), small: [] }
   const again = loop && !timetable && made.steps.length > 1 ? [{ ...made.steps[0], sid: 'again' }] : [], steps = [...made.steps, ...again], from = [...made.from, ...again.map(() => made.from[0])]
   const told = spoken ? from.map((k, i) => (from[i - 1] === k ? '' : spoken[k])) : null, lines = linesOf(steps, told, notes)
@@ -69,10 +72,10 @@ function layOut({ deck: written, notes, told: spoken = null, timetable = null, s
     const grows = Math.min(LINE / (Math.min(...own.map(({ font }) => font)) * scale * by), page.w / (box.width * scale))
     return grows > 1.01 ? { ...step, phone: { ...step.phone, box: { x: box.x + (box.width * (1 - 1 / grows)) / 2, y: box.y, width: box.width / grows, height: box.height / grows } } } : step
   }
-  const filmed = (step, k) => (over[k] ? over[k] : laid(step) ? own(step) : shape === 'tall' && scened(step) ? larger(step, k) : hasLine(k) || narrow || step.camera?.cover ? step : { ...step, setOn: step.camera, camera: { ...step.camera, whole: true, fill: (step.camera?.fill ?? 0.94) * AIR } })
-  const heads = steps.map((step, k) => (laid(step) && !(top && hasLine(k)) ? HEAD : top ? headOf(k) : narrow ? clear.top : 0))
+  const filmed = (step, k) => (over[k] ? over[k] : laid(step) ? own(step) : shape === 'tall' && scened(step) ? larger(step, k) : hasLine(k) || (narrow && !full) || step.camera?.cover ? step : { ...step, setOn: step.camera, camera: { ...step.camera, whole: true, fill: (step.camera?.fill ?? 0.94) * AIR } })
+  const heads = steps.map((step, k) => (laid(step) && !(top && hasLine(k)) ? HEAD : top ? headOf(k) : narrow && !full ? clear.top : 0))
   // (the camera keeps 70 clear by itself, for a bar that is not here)
-  const inset = Math.max(0, Math.round(Math.max(room, narrow ? foot : 0) - BARS))
+  const inset = Math.max(0, Math.round(Math.max(room, narrow && !full ? foot : 0) - BARS))
   const least = narrow ? SMALL : SMALL_WIDE
   const played = steps.map(filmed), sizes = new Map(all.map((note) => [note.id, note])), seen = played.map((step, k) => (lines[k].written || timetable ? [] : saidBy(steps[k], notes).map((one) => ({ ...one, small: smallOn(step, one.id, k) }))))
   /** Whether a note's words are too small to read at a step. (In 3D as large as they can be there; a step's own words are its title, and laid out to be read.) */
@@ -98,6 +101,8 @@ function layOut({ deck: written, notes, told: spoken = null, timetable = null, s
     footOf: (text) => (top ? page.h - clear.top - highOf(text) : foot),
     inset,
     // (in 3D a number beside the subject can lie across the edge of a narrow picture: half a word is worse than none, so it steps aside)
-    covers: narrow ? sidesOf(page) : null, words: narrow || top ? heads : null,
+    covers: narrow && !full ? sidesOf(page) : null, words: (narrow && !full) || top ? heads : null,
+    // (on the whole screen of a phone its steps in 3D are framed as Present frames them there)
+    framed: full ? null : { narrow },
   }
 }

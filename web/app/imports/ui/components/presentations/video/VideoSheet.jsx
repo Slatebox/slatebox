@@ -20,8 +20,8 @@ import CloseIcon from '@mui/icons-material/Close'
 import PauseIcon from '@mui/icons-material/Pause'
 import PlayArrowIcon from '@mui/icons-material/PlayArrow'
 import { stepName } from '../presentationSteps.mjs'
-import { COVERED, FPS, SHAPES, TOO_LONG, TOO_MANY, sizeOf } from './plan.mjs'
-import { openFilm, soundOf, Stopped, whatItMakes } from './make.mjs'
+import { COVERED, FPS, SHAPES, TOO_LONG, TOO_MANY, layoutOf, sizeOf } from './plan.mjs'
+import { openFilm, soundOf, Stopped, weighed, whatItMakes } from './make.mjs'
 import { turn } from './sound.mjs'
 import { TO_TAKE } from './source.mjs'
 import { SAVE_VIDEO } from '../saveAsVideo.mjs'
@@ -34,6 +34,8 @@ const SMALL = 56
 const clock = (seconds) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`
 const COULD_NOT = 'This presentation could not be opened as a video. Try again, or open it with Present first.'
 const FLAT = 'This browser can\'t draw 3D here, so the steps in 3D are flat in this video.'
+/** What a tall one is for: [whether it has the whole screen, name, what that means] */
+const USES = [['', 'TikTok, Reels, Shorts', 'Words stay clear of the app’s buttons.'], ['phone', 'A phone, full screen', 'Larger. To send to somebody.']]
 /** How long it takes, how what is said is written, and how it ends: [id, name, what that means] */
 const LENGTHS = [['', 'Time to read every step', 'Nobody has to pause it.'], ['shorter', 'Shorter', 'For people who read quickly. The moves are quicker too.']]
 const SAYS = [['panel top', 'On a panel, at the top'], ['panel foot', 'On a panel, at the foot'], ['large top', 'Large, at the top'], ['large foot', 'Large, at the foot']]
@@ -106,11 +108,12 @@ async function picturesOf(film, live) {
 /** source(): → what openFilm takes and { music }, or { problem }; onMake({ film, sound, can }): the film is the job's from then on */
 export default function VideoSheet({ source, shape: asked = 'wide', nameFor = () => '', onMake, onClose }) {
   const [shape, setShape] = useState(SHAPES[asked] ? asked : 'wide')
+  const [use, setUse] = useState(''), layout = (shape === 'tall' && use) || shape
   const [sound, setSound] = useState(true), [closing, setClosing] = useState(true)
   const [from, setFrom] = useState(null), [can, setCan] = useState(null)
   const [score, setScore] = useState(null) // the piece somebody chose here
   const [covered, setCovered] = useState(false)
-  const [pace, setPace] = useState(''), [end, setEnd] = useState(''), [say, setSay] = useState(''), says = say || (shape === 'tall' ? 'panel top' : 'panel foot')
+  const [pace, setPace] = useState(''), [end, setEnd] = useState(''), [say, setSay] = useState(''), says = say || (layout === 'tall' ? 'panel top' : 'panel foot')
   const [speaks, setSpeaks] = useState(false) // whether anything is written over its pictures
   const [ready, setReady] = useState(null) // { seconds, flat, steps } of the film that is open
   const [problem, setProblem] = useState(''), [fits, setFits] = useState(false), [playing, setPlaying] = useState(false), [second, setSecond] = useState(0)
@@ -141,23 +144,26 @@ export default function VideoSheet({ source, shape: asked = 'wide', nameFor = ()
     void (async () => {
       try {
         const ends = closes.current
-        mine = await openFilm({ ...from, score: score ?? from.music.score, shorter: pace === 'shorter', loop: end === 'again', say: { large: says.startsWith('large'), top: says.endsWith('top') } }, shape, { closing: ends, signal: gone.signal })
+        mine = await openFilm({ ...from, score: score ?? from.music.score, shorter: pace === 'shorter', loop: end === 'again', say: { large: says.startsWith('large'), top: says.endsWith('top') } }, layout, { closing: ends, signal: gone.signal })
         if (gone.signal.aborted) { mine.close(); return }
         if (closes.current !== ends) { if (mine.plan.short) { mine.close(); mine = null; setTurn((n) => n + 1); return } mine.setClosing(closes.current) }
         film.current = mine
         const steps = await picturesOf(mine, () => !gone.signal.aborted)
+        if (gone.signal.aborted) return
+        // (an encoder that can't do what it says it can is found out here, and the film is made the other way)
+        const rate = await weighed(mine, can, { signal: gone.signal })
         if (gone.signal.aborted) return
         await mine.ready(0)
         if (gone.signal.aborted) return
         mine.canvas.setAttribute('role', 'img'); mine.canvas.setAttribute('aria-label', 'Preview of the video')
         Object.assign(mine.canvas.style, { display: 'block', maxWidth: '100%', maxHeight: 'inherit', borderRadius: '6px' })
         stage.current?.replaceChildren(mine.canvas)
-        setReady({ seconds: mine.seconds, flat: mine.flat, steps, small: mine.small, out: mine.out, from: mine.from, why: whyLong(mine.plan.asked, mine.plan.closes), credits: mine.credits })
+        setReady({ rate, can: { ...can, even: rate !== null }, seconds: mine.seconds, flat: mine.flat, steps, small: mine.small, out: mine.out, from: mine.from, why: whyLong(mine.plan.asked, mine.plan.closes), credits: mine.credits })
         setSpeaks(mine.speaks)
       } catch (error) { if (!(error instanceof Stopped) && !gone.signal.aborted) { console.error(error); setProblem(error.said ?? COULD_NOT); setFits(Boolean(error.fits)) } }
     })()
     return () => { gone.abort(); pause(); audio.current?.context.close(); audio.current = null; if (!kept.current) mine?.close(); film.current = null }
-  }, [from, shape, score, pace, end, says, can === null, none, turn])
+  }, [from, layout, score, pace, end, says, can === null, none, turn])
 
   useEffect(() => {
     closes.current = closing
@@ -206,12 +212,12 @@ export default function VideoSheet({ source, shape: asked = 'wide', nameFor = ()
   function go() {
     pause()
     kept.current = true
-    onMake({ film: film.current, sound: sound && can.sound, can })
+    onMake({ film: film.current, sound: sound && can.sound, can: ready.can })
   }
 
   const music = from && !from.timetable ? from.music : null, piece = music && TO_TAKE.find(({ id }) => id === (score ?? music.score)), heard = sound && can?.sound !== false
   const here = ready ? ready.steps.findLastIndex((step) => step.second <= second + 0.6) : -1
-  const size = sizeOf(SHAPES[shape]), stopped = none ? whyNoVideo() : problem
+  const size = sizeOf(layoutOf(layout)), stopped = none ? whyNoVideo() : problem
   // (too long as it is: another shape or a quicker pace may fit, so both stay there to choose)
   const long = !none && [TOO_LONG, TOO_MANY].includes(problem) && Boolean(from)
   return (
@@ -239,7 +245,7 @@ export default function VideoSheet({ source, shape: asked = 'wide', nameFor = ()
               <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 1.5 }}>
                 <Box sx={{ position: 'relative', height: { xs: STAGE.xs + 16, sm: STAGE.sm + 24 }, display: 'grid', placeItems: 'center', borderRadius: 2, bgcolor: 'action.hover', overflow: 'hidden' }}>
                   <Box ref={stage} sx={{ visibility: ready ? 'visible' : 'hidden', display: 'grid', placeItems: 'center', maxWidth: '100%', maxHeight: STAGE, px: 1.5, boxSizing: 'border-box' }} />
-                  {ready && covered && shape === 'tall' && (
+                  {ready && covered && layout === 'tall' && (
                     <Box aria-hidden data-video-covered="" sx={{ position: 'absolute', height: STAGE, aspectRatio: '9 / 16', borderRadius: '6px', overflow: 'hidden', pointerEvents: 'none' }}>
                       {COVERED.map((at) => <Box key={JSON.stringify(at)} sx={{ position: 'absolute', ...at, bgcolor: 'rgba(214, 60, 48, .42)' }} />)}
                     </Box>
@@ -248,7 +254,7 @@ export default function VideoSheet({ source, shape: asked = 'wide', nameFor = ()
                 </Box>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minHeight: 34 }}>
                   <Button size="small" color="secondary" disabled={!ready} startIcon={playing ? <PauseIcon /> : <PlayArrowIcon />} onClick={() => (playing ? pause() : void play())} data-video-play="">{playing ? 'Pause' : 'Play'}</Button>
-                  {shape === 'tall' && <Button size="small" color="inherit" disabled={!ready} aria-pressed={covered} onClick={() => setCovered(!covered)} data-video-zones="" sx={{ px: 1.25, whiteSpace: 'nowrap', bgcolor: covered ? 'action.selected' : undefined }}>What apps cover</Button>}
+                  {layout === 'tall' && <Button size="small" color="inherit" disabled={!ready} aria-pressed={covered} onClick={() => setCovered(!covered)} data-video-zones="" sx={{ px: 1.25, whiteSpace: 'nowrap', bgcolor: covered ? 'action.selected' : undefined }}>What apps cover</Button>}
                   <Typography variant="body2" color="text.secondary" sx={{ ml: 'auto', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }} data-video-length="">{ready ? `${playing || second ? `${clock(second)} / ` : ''}${clock(ready.seconds)}` : ''}{ready && <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>, {size.width} × {size.height}</Box>}</Typography>
                 </Box>
                 {ready?.steps.length > 1 && (
@@ -263,6 +269,7 @@ export default function VideoSheet({ source, shape: asked = 'wide', nameFor = ()
                 )}
               </Box>
               <Box sx={{ borderTop: { xs: 1, md: 0 }, borderColor: 'divider', mt: { md: -1 } }}>
+                {shape === 'tall' && <Pick label="Made for" value={use} options={USES} onChange={setUse} data-video-use="" />}
                 <Choice title="Sound" data-video-sound="" checked={sound && can?.sound !== false} disabled={can?.sound === false} onChange={setSound}
                   about={can?.sound === false ? NO_SOUND : music ? 'Music and a sound for every move, ours and free to post.' : 'The music and sounds of this presentation, free to post.'} />
                 {heard && music && (
@@ -288,8 +295,8 @@ export default function VideoSheet({ source, shape: asked = 'wide', nameFor = ()
       </DialogContent>
       <DialogActions sx={{ px: 3, pb: 2.5, gap: 1 }}>
         <Box sx={{ flex: 1, minWidth: 0 }}>
-          {!stopped && ready && <Typography variant="body2" noWrap title={nameFor(shape)} data-video-name="">{nameFor(shape)}</Typography>}
-          {!stopped && <Typography variant="body2" color="text.secondary" data-video-size="">{ready ? `MP4, ${sizeWords(ready.seconds)}. ` : ''}Made in your browser, nothing is uploaded.</Typography>}
+          {!stopped && ready && <Typography variant="body2" noWrap title={nameFor(layout)} data-video-name="">{nameFor(layout)}</Typography>}
+          {!stopped && <Typography variant="body2" color="text.secondary" data-video-size="">{ready ? `MP4, ${sizeWords(ready.seconds, { rate: ready.rate, sound: heard })}. ` : ''}Made in your browser, nothing is uploaded.</Typography>}
         </Box>
         {stopped ? <Button color="secondary" onClick={onClose}>Close</Button> : <Button variant="contained" color="secondary" disableElevation disabled={!ready} onClick={go} data-video-make="">Make video</Button>}
       </DialogActions>

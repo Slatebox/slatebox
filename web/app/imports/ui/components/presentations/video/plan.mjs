@@ -15,12 +15,19 @@ export const FPS = 30
  */
 export const SHAPES = Object.freeze({
   wide: Object.freeze({ id: 'wide', name: 'Wide', ratio: '16:9', about: 'YouTube, a page, a meeting', page: Object.freeze({ w: 960, h: 540 }), by: 2, clear: Object.freeze({ top: 64, foot: 35 }) }),
-  tall: Object.freeze({ id: 'tall', name: 'Tall', ratio: '9:16', about: 'TikTok, Reels, Shorts', page: Object.freeze({ w: 432, h: 768 }), by: 2.5, clear: Object.freeze({ top: 116, foot: 269 }) }),
+  tall: Object.freeze({ id: 'tall', name: 'Tall', ratio: '9:16', about: 'A phone, TikTok, Reels', page: Object.freeze({ w: 432, h: 768 }), by: 2.5, clear: Object.freeze({ top: 116, foot: 269 }) }),
   square: Object.freeze({ id: 'square', name: 'Square', ratio: '1:1', about: 'Posts in a feed', page: Object.freeze({ w: 720, h: 720 }), by: 1.5, clear: Object.freeze({ top: 64, foot: 47 }) }),
 })
+/**
+ * A tall video has two uses: in an app that lays its buttons over it (SHAPES.tall), and sent to somebody who plays it on the whole
+ * screen of a phone. That one is framed as Present frames a phone, on a page as wide as one.
+ */
+export const PHONE = Object.freeze({ ...SHAPES.tall, id: 'phone', page: Object.freeze({ w: 405, h: 720 }), by: 8 / 3, clear: Object.freeze({ top: 40, foot: 35 }) })
+/** What a video is laid out for: one of the SHAPES, or 'phone'. */
+export const layoutOf = (id) => (id === PHONE.id ? PHONE : SHAPES[id])
 /** What TikTok and YouTube Shorts lay over a tall video, as each of them publishes it: the larger of the two at every edge. */
 export const COVERED = [{ top: 0, left: 0, right: 0, height: '15%' }, { bottom: 0, left: 0, right: 0, height: '35%' }, { top: '43.75%', right: 0, width: '17.8%', height: '21.25%' }]
-export const sizeOf = ({ page, by }) => ({ width: page.w * by, height: page.h * by })
+export const sizeOf = ({ page, by }) => ({ width: Math.round(page.w * by), height: Math.round(page.h * by) })
 
 /** How long a move takes when nobody chose it, in seconds: longer than where a person waits for it, as a camera in the air goes. */
 const USUAL = Object.freeze({ lift: 2, move: 1.9, settle: 1.6, flight: 1.25 })
