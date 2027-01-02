@@ -180,7 +180,8 @@ const wholeList = (text) => {
 export const daysIn = (text) => [...String(text ?? '').matchAll(DAYS)].map(unwed).map(wholeList(String(text ?? ''))).filter(({ index }) => !BEFORE_REPLY.test(String(text).slice(0, index))).map((match) => ({ index: match.index, text: match[0], weekday: match.groups.weekday ?? null, only: match.groups.only ?? null, year: match.groups.year ?? null }))
 
 // ---- how to reply -----------------------------------------------------------------------------------------------------------
-const EMAIL = /[^\s,;:<>()]+@[^\s,;<>()]+\.[a-z]{2,}/i
+// (tried once from where a word begins, or behind a number or a site it is stuck to, and parted at its first @: long text is read at once)
+const EMAIL = /(?:(?<![^\s,;:<>()\d])|(?![a-z\d-]))[^\s,;:<>()][^\s,;:<>()@]*@[^\s,;<>()]+\.[a-z]{2,}/i
 const PHONE = /(?<![\d/.:,$€£+-])(?!\d{1,2}[.-]\d{1,2}[.-](?:\d{4}|\d{2}(?![.-]\d)))(?=\(?\+?\d(?:[^\d\n]{0,2}\d){8})(?:\+\d{1,3}(?:[ .-]?\(?\d{1,5}\)?){2,6}|\(?0\d{1,4}\)?(?:[ .-]\d{2,8}){1,4}|0\d{8,11}|\d{3} \d{3} \d{3})(?![\d:/%])|(?<![\d/])(?:\+?\d{1,2}[ .-]?)?(?:\(?\d{3}\)?[ .-]?)?\d{3}[ .-]\d{4}(?!\d)/
 // (07700 900123, 020 7946 0958, +44 7700 900123, 06 12 34 56 78, 0221 123456; then 555 0142 and its like)
 const SITE = /(?<![\p{L}\d@.-])(?:https?:\/\/)?(?:[a-z\d-]+\.)+(?:com|org|net|shop|co|io|studio|art|cafe|example|de|es|fr|uk|us|edu)(?:\/[^\s,;]*)?(?![\p{L}\d-])/iu

@@ -150,7 +150,7 @@ const CLOCK = /\b\d{1,2}(?::\d{2})?\s?(?:am|pm)\b|\b\d{1,2}:\d{2}\b|\bnoon\b|\bm
 const PRICE = /[$€£]\s?\d|\bfree\b/i
 const ADDRESS = /\b\d{1,5} \p{Lu}[\p{L}'’.-]*(?: \p{Lu}[\p{L}'’.-]*)* (?:St|Street|Ave|Avenue|Rd|Road|Ln|Lane|Dr|Drive|Blvd|Way|Place)\b/u
 const PHONE = /\+?\d[\d\s().-]{6,}\d/
-const CONTACT = /\S+@\S+\.\S+|\bwww\.|\b\S+\.(?:com|org|net|co|io)\b|\+?\d[\d\s().-]{7,}\d/
+const CONTACT = /(?<!\S)\S[^\s@]*@\S+\.\S+|\bwww\.|\b\S+\.(?:com|org|net|co|io)\b|\+?\d[\d\s().-]{7,}\d/
 
 /** A page's name in a sentence: "the story", "the A4", "the back for Europe". */
 export const spoken = (name) => String(name).toLowerCase().replace(/^a\d$/, (paper) => paper.toUpperCase()).replace(/^(?:wide|square|tall)$/, '$& page').replace(/, (\p{L})(.*)$/u, (_, first, rest) => ` for ${first.toUpperCase()}${rest}`)

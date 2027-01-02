@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { designContext } from '../web/app/server/exec/design-draft.mjs'
 import { kindIn } from '../web/app/server/design/given.mjs'
+import { CONTACT, isSite, sameKind } from '../web/app/imports/api/common/design/facts.mjs'
 import { noticesLeftOut, turnedRound } from '../web/app/server/design/facts.mjs'
 import { checkWords, factProblem, mendWords } from '../web/app/server/design/words.mjs'
 import { REQUESTS, answers } from './design-steps-model.mjs'
@@ -111,4 +112,17 @@ test('words cut wrongly twice are put right from what they wrote, and a fact tur
   ]) assert.deepEqual(mended(said, ...page), { texts, wrong: [] }, said)
   assert.ok(!mended(menu, 'Cafe menu', 'Latte 7', 'Muffin 4.50', 'Soup 3.25')?.texts, 'prices at the wrong things are not guessed at')
   assert.equal(mended('A flyer for our bake sale, March 5', 'Bake sale', 'Free cakes', 'March 5'), null)
+})
+
+test('an address is found wherever it stands, and long text without one is read at once', () => {
+  const found = (text) => [...text.matchAll(new RegExp(CONTACT.source, 'giu'))].map(([all]) => all)
+  for (const [text, all] of [
+    ['Write to ana@example.org, or call 555 0142', ['ana@example.org', '555 0142']], ['mailto:ana.b+c@mail.example.org', ['ana.b+c@mail.example.org']], ['<ana@b.com>(leo@b.de)', ['ana@b.com', 'leo@b.de']],
+    ['555 0142ana@b.com', ['555 0142', 'ana@b.com']], ['https://b.co@ana@b.com', ['https://b.co', '@ana@b.com']], ['a@b@c.de', ['a@b@c.de']], ['meet @ noon', []], ['ana@home', []],
+  ]) assert.deepEqual(found(text), all, text)
+  for (const unit of ['a@', '@', 'a@a.', ':a@', '1@', 'a.', 'a-', '1']) {
+    const text = `${unit.repeat(3000).slice(0, 3000)}!`, read = () => { const began = performance.now(); isSite(text); sameKind(text, 'ana@b.com'); return performance.now() - began }
+    const ms = Math.min(read(), read())
+    assert.ok(ms < 100, `${unit}: ${Math.round(ms)} ms`)
+  }
 })
