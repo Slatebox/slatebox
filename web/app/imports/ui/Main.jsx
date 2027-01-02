@@ -85,7 +85,7 @@ import { Organizations, SlateAccess } from '../api/common/models'
 import AuthManager from '../api/common/AuthManager'
 
 import getUserDisplayName from '../api/common/getUserName'
-import { rememberSignedIn } from './common/accountCopy.mjs'
+import { rememberSignedIn } from './common/signed-in-before.mjs'
 import { enterpriseState } from '../api/common/edition.mjs'
 import { educationActive } from '../api/education/active.mjs'
 import { classesNavShown } from '../api/education/classroom-scope.mjs'

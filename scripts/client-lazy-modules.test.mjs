@@ -230,6 +230,7 @@ test("the first load reads the small modules, not the pages' words beside them",
     // (2026-12-30) whose account a provider's sign-in opens, and how a provider is set up: the server's alone
     ["imports/api/common/social-signin.mjs", "imports/api/common/social-signin-page.mjs"],
     ["imports/api/common/design/parts.mjs", "imports/api/common/design/flag.mjs"],
+    ["imports/ui/pages/shellHandover.mjs", "imports/ui/pages/shellLeave.mjs"], ["imports/ui/common/accountCopy.mjs", "imports/ui/common/signed-in-before.mjs"],
     ["imports/api/common/readable-slate.mjs", null], ["imports/api/common/readable-color.mjs", null], ["imports/api/common/svg-values.mjs", null],
   ]) {
     assert.ok(existsSync(join(app, words)), words + " exists");
@@ -254,6 +255,7 @@ test("the first load hears how a sign-in with Google, GitHub or Microsoft ended,
 
 // Not in a later page either: the rules a server keeps for itself about a provider's sign-in never go to a browser.
 test("no page names the server's rules for a provider's sign-in, only what a page needs of them", () => {
+  assert.doesNotMatch(readFileSync(join(app, "imports/api/common/microsoft-signin.mjs"), "utf8"), /id_token|client_secret|Buffer/, "how Microsoft's answer is read is the server's (social-signin/microsoft-token.mjs)");
   const naming = browserFiles().filter((path) => /['"][^'"]*\/social-signin\.mjs['"]/.test(readFileSync(path, "utf8")));
   assert.deepEqual(naming.map((path) => path.slice(app.length + 1)), [], "these take the server's file; social-signin-page.mjs has what a page needs");
 });

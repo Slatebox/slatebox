@@ -7,12 +7,9 @@
 // message that was sent stays over its box while the slate is made for it, so what is typed next (the next message) goes on
 // into Ask Slatebox's box, wherever that opens: handNext, below.
 
-/** The served page's question while it is shown, else null. */
-export function shellBox(doc = globalThis.document) {
-  const shell = doc?.getElementById?.('sb-new')
-  const input = shell?.querySelector?.('input[name="say"]')
-  return shell && input && !shell.hidden ? { shell, input } : null
-}
+import { gone, nextWords, shellBox } from './shellLeave.mjs'
+
+export { NEXT_MS, leaveShell, nextWords, shellBox } from './shellLeave.mjs'
 
 /**
  * Words kept from before a reload ("Try again") go into the served box when it is empty, so they are taken over like typed
@@ -83,9 +80,6 @@ export function ownWords({ search = '', doc = globalThis.document, opened = () =
   return { words, take: () => { const is = shell.hasAttribute('data-sb-own'); for (const name of ['data-sb-own', 'data-sb-own-words']) shell.removeAttribute(name); return is } }
 }
 
-const EARLY = ['data-sb-sent', 'data-sb-make', 'data-sb-group', 'data-sb-hold', 'data-sb-ask', 'data-sb-taken', 'data-sb-paste']
-const gone = (shell) => { for (const name of EARLY) shell.removeAttribute(name); shell.hidden = true }
-
 /** The app's box takes the served one's place: the cursor where it was (only for someone who was in it), the served box hidden. */
 export function takeOver({ shell }, box, read) {
   if (read.focused && box) {
@@ -108,24 +102,6 @@ export function samePlace(read, { doc = globalThis.document, win = globalThis.wi
   const at = read.focused ? null : read.at
   const to = at?.make ? `[data-make="${at.make}"],[data-first-job="${at.make}"]` : at?.group ? `[data-make-group="${at.group}"]` : at?.top ? `[data-start-top="${at.top}"]` : null
   if (to) doc.querySelector(to)?.focus({ preventScroll: true })
-}
-
-/** The served page with a message sent there and the next one begun, else null. */
-export function nextWords(doc = globalThis.document) {
-  const served = shellBox(doc)
-  return served && served.shell.hasAttribute('data-sb-sent') && served.input.value ? served : null
-}
-
-/**
- * The served page goes as another page opens, unless the next message is being written in it: then it stays until Ask Slatebox's
- * box is here (handNext), but no longer than NEXT_MS. → what was still in it when it went without one, for lost(words).
- */
-export const NEXT_MS = 30000
-export function leaveShell({ doc = globalThis.document, lost = () => {}, later = setTimeout } = {}) {
-  const served = shellBox(doc)
-  if (!served) return
-  if (!nextWords(doc)) { gone(served.shell); return }
-  later(() => { const still = nextWords(doc); if (still) { const words = still.input.value; gone(still.shell); lost(words) } }, NEXT_MS)
 }
 
 /**

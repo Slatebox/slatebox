@@ -18,7 +18,7 @@ import { isMember } from '../common/account-kind.mjs'
 import { PROVIDERS, SOCIAL_SERVICES, chooseLoginStyle, inAppBrowser, SERVED_WAIT_MS, isSocialService, rememberSocialStart, shownProviders, socialErrorText, socialStartPending, takeSocialStart } from '../common/social-signin-page.mjs'
 import { placeForProvider } from '../common/signin-place.mjs'
 import { readSignInHint } from '../common/sign-in-hint.mjs'
-import { rememberSignedIn } from '../../ui/common/accountCopy.mjs'
+import { rememberSignedIn } from '../../ui/common/signed-in-before.mjs'
 
 const storage = () => { try { return window.sessionStorage } catch { return null } }
 const LOGIN = { google: 'loginWithGoogle', github: 'loginWithGithub', microsoft: 'loginWithMicrosoft' }

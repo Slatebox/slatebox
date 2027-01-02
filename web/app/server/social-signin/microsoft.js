@@ -1,11 +1,11 @@
 // Continue with Microsoft, the server half: a Meteor OAuth 2 service named 'microsoft' (why ours, and
-// what is checked: imports/api/common/microsoft-signin.mjs). Meteor's oauth package answers
+// what is checked: imports/api/common/microsoft-signin.mjs and ./microsoft-token.mjs). Meteor's oauth package answers
 // /_oauth/microsoft and calls this with the code; accounts-oauth's login handler then signs in through
 // Accounts.updateOrCreateUserFromExternalService like Google and GitHub (rules: ./meteor.js).
 import { Accounts } from 'meteor/accounts-base'
 import { OAuth } from 'meteor/oauth'
 import { ServiceConfiguration } from 'meteor/service-configuration'
-import { MICROSOFT_TOKEN, checkedMicrosoftClaims, microsoftServiceData, microsoftTokenBody } from '../../imports/api/common/microsoft-signin.mjs'
+import { MICROSOFT_TOKEN, checkedMicrosoftClaims, microsoftServiceData, microsoftTokenBody } from './microsoft-token.mjs'
 
 Accounts.oauth.registerService('microsoft')
 

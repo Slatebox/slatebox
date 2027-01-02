@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url'
 const app = fileURLToPath(new URL('../web/app/', import.meta.url))
 const read = (path) => readFileSync(app + path, 'utf8')
 const social = await import(app + 'imports/api/common/social-signin.mjs')
-const microsoft = await import(app + 'imports/api/common/microsoft-signin.mjs')
+const microsoft = { ...await import(app + 'imports/api/common/microsoft-signin.mjs'), ...await import(app + 'server/social-signin/microsoft-token.mjs') }
 const { createSocialHooks } = await import(app + 'server/social-signin/hooks.mjs')
 const { createSignInProviders, serviceConfigurationDoc } = await import(app + 'server/social-signin/store.mjs')
 const policy = await import(app + 'server/sso/policy.mjs')
