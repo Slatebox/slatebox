@@ -77,6 +77,19 @@ test('one turned down waits for an administrator too, also after it is taken bac
   assert.equal(await env.open(sent.itemId), false)
 })
 
+test('a draft that still waits for an administrator is not thrown away; any other draft is', async (t) => {
+  const env = await setup(t)
+  const sent = await env.run('owner', 'library.submit', env.sources.presentation)
+  await env.run('admin', 'library.review.unpublish', { itemId: sent.itemId, message: 'Name your source first' })
+  const row = env.world.library.items.docs.find((item) => item._id === sent.itemId)
+  row.status = 'draft'
+  await assert.rejects(env.run('owner', 'library.discard', { itemId: sent.itemId }), { status: 409 })
+  assert.ok(env.world.library.items.docs.includes(row))
+  delete row.held
+  await env.run('owner', 'library.discard', { itemId: sent.itemId })
+  assert.ok(!env.world.library.items.docs.some((item) => item._id === sent.itemId))
+})
+
 test('one kept from before: its history says who took it out', async (t) => {
   const env = await setup(t)
   const sent = await env.run('owner', 'library.submit', env.sources.presentation)
