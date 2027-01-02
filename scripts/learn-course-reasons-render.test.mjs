@@ -206,3 +206,17 @@ test('answered by keys: a marker is moved on a slider that says where it is, a c
     await at.end()
   }
 })
+
+test('the course player\'s strip: with the board\'s own explanation on the slate no nudge, but the way to the lesson stays', async () => {
+  const model = practice.find((c) => round2KeyMode(c.model) === null && !isRound2(c.model)).model
+  const board = { taking: true, board: model, count: 1, index: 0, left: [], attempt: { state: 'submitted', correct: false }, tip: { level: 1, text: 'Think of the first stop.' }, review: () => {}, turn() {}, again() {} }
+  for (const explained of [false, true]) {
+    const app = createRoot(document.getElementById('root'))
+    app.render(React.createElement(CheckBar, { check: { ...board, explained }, docked: true, foot: true }))
+    await rest()
+    assert.equal(Boolean(q('[data-check-hint]')), !explained, explained ? 'the explanation says more than the nudge' : 'a nudge where there is none')
+    assert.equal(document.querySelectorAll('[data-check-review]').length, 1, 'one way to the lesson')
+    app.unmount()
+    await rest()
+  }
+})
