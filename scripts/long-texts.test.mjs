@@ -114,6 +114,26 @@ for (const [group, cases] of Object.entries(GROUPS))
     assert.deepEqual(slow, [])
   })
 
+test('what somebody types and the files they bring are read at once, whatever they begin with', async () => {
+  const MESSAGE = 6400, FILLS = [' ', '\u00a0', '\n', '\t ', 'a', '7', 'a ', 'a, ', '. ', '-', '@a', 'a.']
+  const GREETINGS = ['hi', 'hello', 'hey', 'dear', 'good morning', 'hallo', 'buenos días', 'buongiorno', 'liebe', 'lieber', 'sehr geehrte', 'guten tag', 'hola', 'estimada', 'bonjour', 'cher', 'ciao']
+  const READERS = [
+    ['a message of one\'s own', SERVER + 'common/pasted.mjs', (m, text) => m.ownPart(text), ['', ...GREETINGS.map((word) => `${word} `), 'hi all ', 'hi team, ', 'subject: a\nhi '], MESSAGE],
+    ['a likely homepage', SERVER + 'common/site-guess.mjs', (m, text) => { m.nameCandidates(text); m.nameLabel(text); m.occasion(text); m.techWords(text) }, ['', 'hi ', 'we are ', 'my company is '], MESSAGE],
+    ['a board by its lanes', SHARED + 'native-lane-brief.mjs', (m, text) => m.workshopFromLaneBrief(text), ['Make a workshop with Ideas', 'Build a lane workshop using lanes: To do', 'Create a workshop with Ideas and Pilot'], MESSAGE],
+    ['a graphviz file, or not', SERVER + 'diagram-import/readers/dot.mjs', (m, text) => m.sniffDot(text), ['graph', 'digraph', 'strict graph', 'strict digraph', 'graph a', 'digraph "a"'], 64 * 1024],
+  ]
+  const slow = []
+  for (const [name, path, read, starts, length] of READERS) {
+    const module = await import(path)
+    for (const start of starts) for (const fill of FILLS) {
+      const text = (start + fill.repeat(length)).slice(0, length - 1) + 'x'
+      if (!inTime((value) => read(module, value), text)) slow.push(`${name}: ${JSON.stringify(start + fill)}`)
+    }
+  }
+  assert.deepEqual(slow, [])
+})
+
 test('a workflow\'s images are read from its steps', async () => {
   const { workflowFacts } = await import(PAID + 'recipes/github-infrastructure/extract.mjs')
   assert.deepEqual(workflowFacts('.github/workflows/a.yml', workflow('docker push ghcr.io/a/b:1')).workflow.jobs[0].images, ['ghcr.io/a/b'])

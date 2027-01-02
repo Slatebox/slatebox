@@ -26,7 +26,7 @@ function afterComments(text) {
 
 // graph or digraph, maybe strict, maybe its name, then "{" ("graph LR; A{x}" is Mermaid, not DOT).
 export function sniffDot(text) {
-  return /^(strict\s+)?(di)?graph(?:\s+(?:"[^"\n]{0,200}"|[\w.\u0080-\uffff]{1,200}))?\s*\{/i.test(afterComments(text))
+  return /^(strict\s+)?(di)?graph(?:\s+(?:"[^"\n]{0,200}"|(?!\s)[\w.\u0080-\uffff]{1,200}))?\s*\{/i.test(afterComments(text))
 }
 
 // More than any graph's longest name or label (one is put together letter by letter).

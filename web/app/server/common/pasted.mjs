@@ -24,7 +24,7 @@ const TO_THE_END = [
   // a letter that opens with a name alone on its line: "Marcus,"
   /^[ \t]*[A-Z][\p{L}'’-]+(?: [A-Z][\p{L}'’-]+)?,[ \t]*\n(?=.*\p{Ll})/mu,
   // a greeting that opens a letter: "Hi Theo," on its own line, after a colon, or at the very start when it is not to Slatebox
-  /(?:^|[:\n])[ \t]*(?:hi|hello|hey|dear|good (?:morning|afternoon|evening)|hallo|buenos días|buenas tardes|buongiorno|liebe[rs]?|sehr geehrte[rs]?|guten (?:tag|morgen)|hola|estimad[oa]s?|bonjour|cher|chère|ciao)[ \t]+(?!(?:there|slatebox|agent)\b|(?:all|team|everyone|everybody|guys|folks|zusammen|leute|alle|todos|equipo|a todos)[ \t]*[,!:]\s*(?:please|can you|could you|bitte|kannst|por favor|puedes|draw|make|create|explain|build|show|turn|map|plan|zeichne|erstelle|mach|dibuja|haz|crea|dessine)\b)(?:[\p{L}.'’-]+[ \t]*){1,4}[,!:\n]/iu,
+  /(?:^|[:\n])[ \t]*(?:hi|hello|hey|dear|good (?:morning|afternoon|evening)|hallo|buenos días|buenas tardes|buongiorno|liebe[rs]?|sehr geehrte[rs]?|guten (?:tag|morgen)|hola|estimad[oa]s?|bonjour|cher|chère|ciao)[ \t]+(?!(?:there|slatebox|agent)\b|(?:all|team|everyone|everybody|guys|folks|zusammen|leute|alle|todos|equipo|a todos)[ \t]*[,!:]\s*(?:please|can you|could you|bitte|kannst|por favor|puedes|draw|make|create|explain|build|show|turn|map|plan|zeichne|erstelle|mach|dibuja|haz|crea|dessine)\b)[\p{L}.'’-]+(?:[ \t]+[\p{L}.'’-]+){0,3}[ \t]*[,!:\n]/iu,
 ]
 
 // a line of a chat: "[10:42] Theo: ...", "Theo: ..."
