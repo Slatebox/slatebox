@@ -530,6 +530,7 @@ export function syncPaths(config = {}) {
 export function syncedLine(s) {
   if (!s?.repo) return ''
   const where = [s.repo, s.path].filter(Boolean).join(' ')
+  if (s.bare) return `Not saved to ${where} yet`
   return `Synced with ${where}${s.commit ? ` @ ${String(s.commit).slice(0, 7)}` : ''}`
 }
 
@@ -540,6 +541,7 @@ export function syncedChip(synced) {
   if (rows.length > 1) return `Synced with ${rows.length} files`
   const [s] = rows
   const file = String(s.path || '').split('/').filter(Boolean).pop() || s.repo
+  if (s.bare) return `Not saved yet: ${file}`
   return `Synced: ${file}${s.commit ? ` @ ${String(s.commit).slice(0, 7)}` : ''}`
 }
 
@@ -547,6 +549,7 @@ export function syncedChip(synced) {
 export function syncedState(s, now = Date.now()) {
   if (!s) return ''
   if (s.state !== 'active') return 'Paused: edits are not saved to the repository until it is resumed.'
+  if (s.bare) return 'Nothing is drawn here yet. Once you keep a drawing on this slate, its file follows.'
   if (s.savesDueAt) return `Your edits go to the repository ${until(s.savesDueAt, now)}.`
   // a pull request open: the call to action says where it waits (prCallOf), this line only that edits are in it
   if (s.pending || s.pullRequest?.state === 'open') return 'Changes wait in the pull request for a review.'

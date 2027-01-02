@@ -253,7 +253,7 @@ export function createRunner(deps) {
 
   /** A slate of the project a recipe reads by its shareId (ctx.slates.read({ shareId })): what it
    * holds, its revision, and the recipe's own notes on it (metaNoteIds: its legend, its conflicts). */
-  async function readProjectSlate(instance, { shareId, legends = false, comments = false } = {}, { preview = false } = {}) {
+  async function readProjectSlate(instance, { shareId, legends = false, comments = false } = {}, { preview = false, principal = null } = {}) {
     if (typeof shareId !== 'string') return null
     const hit = (await projectSlates(instance)).find((s) => s.shareId === shareId)
     if (!hit) return null
@@ -271,8 +271,12 @@ export function createRunner(deps) {
       : await store.notes.find({ instanceId: instance._id, slateId: hit._id }).toArray()
     const name = read.name ?? hit.name ?? 'Untitled slate'
     const captionNoteIds = rows.filter((r) => r.instanceId !== instance._id && r.key === 'card:box').map((r) => r.noteId)
+    const ownIds = new Set(rows.map((r) => r.noteId))
+    const bare = (legends || comments) && !(read.slate.nodes || []).some((node) => !ownIds.has(node?.options?.id))
     // public: whether anyone may read it now (Sync to GitHub holds a team-only slate back from a public repository)
     return { slate: { ...read.slate, shareId, options: { ...(read.slate.options || {}), name } }, revision: read.revision, slateId: hit._id, shareId, name, metaNoteIds: rows.map((r) => r.noteId), captionNoteIds, public: (hit.slateVisibility ?? hit.visibility) === 'public',
+      // drawingWaits: nothing drawn on it yet, and somebody's agent's notes wait there as suggestions
+      ...(bare && principal && slates.ghosts && { drawingWaits: (await slates.ghosts(hit._id, principal).catch(() => [])).length > 0 }),
       // comments: its notes with an open comment by a person, id → why (what a sync would take away stays: mermaid/sync.mjs)
       ...(comments && slates.commented && { commented: await slates.commented(hit._id, instance.ownerId) }) }
   }
@@ -967,7 +971,7 @@ export function createRunner(deps) {
     const { ctx, log: recipeLog, emitted, cursor, cursorChanged } = createRecipeContext({
       instance, run, manifest, signal, clock, budget, vendors: vendorSessions, ai, store, quarantine,
       readSlate: async (role, key = '') => {
-        if (role && typeof role === 'object') return readProjectSlate(instance, role, { preview: run.mode === 'preview' })
+        if (role && typeof role === 'object') return readProjectSlate(instance, role, { preview: run.mode === 'preview', principal })
         const id = slateIdOf(instance, role, key)
         return id ? slates.read(id) : null
       },

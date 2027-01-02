@@ -62,6 +62,10 @@ const DRAWING = { '.drawio': 'drawio', '.excalidraw': 'excalidraw' }
 export const fileKindOf = (path) => DRAWING[`${path}`.toLowerCase().match(/\.[a-z]+$/)?.[0]] ?? 'mermaid'
 const EXTENSION = { md: 'md', drawio: 'drawio', excalidraw: 'excalidraw' }
 
+// A slate with no notes of its own: what its file waits for, in the run's words and on the slate.
+const emptyWords = ({ name, path, drawingWaits }) => (drawingWaits ? `${name}: its drawing waits as suggestions. Keep it, and ${path} follows.` : `${name} has no notes yet; ${path} waits until it has`)
+const waitsLine = (repo, path) => ({ key: `legend:${path}`, text: `Waits for the drawing on this slate: keep the suggestions, and ${repo} ${path} follows.`, anchor: 'legend' })
+
 /** The slate, without the notes this recipe adds to it (the legend, conflicts), as a drawing file; null when it has no notes. */
 function drawingOf(slate, kind, exclude) {
   const skip = new Set((exclude || []).map(String))
@@ -219,6 +223,7 @@ export default async function run(ctx) {
     }
     const { slate, revision, slateId } = got
     const exclude = got.metaNoteIds || []
+    const drawingWaits = Boolean(got.drawingWaits)
     const comments = map.role ? captionLines(slate, got.captionNoteIds) : []
     const ext = EXTENSION[config.format] || 'mmd'
     let path = map.file || `${folder}${slug(slate.options?.name)}.${ext}`
@@ -263,7 +268,8 @@ export default async function run(ctx) {
         entry.synced = fileNow
       }
       const branchNow = trigger.kind === 'manual' || push ? fileNow : entry.proposed.at(-1) ?? fileNow
-      if (!out) ctx.log('info', 'empty_slate', `${name} has no notes yet; ${path} waits until it has`)
+      if (!out) ctx.log('info', 'empty_slate', emptyWords({ name, path, drawingWaits }))
+      entry.bare = !out && !entry.synced
       const exporting = Boolean(out) && !(only && !only.has(map.shareId)) && hash !== branchNow
       if (exporting && trigger.kind !== 'manual' && entry.proposed.length) {
         // A person's commit on the pull request's branch (a file we did not propose) is not written over.
@@ -273,7 +279,7 @@ export default async function run(ctx) {
       } else if (exporting) entry.held = false
       const notes = [
         ...(entry.held ? [{ key: `held:${path}`, text: `Someone changed ${path} on ${config.branch}. Slatebox does not write over a person's commit: merge or close that pull request and this slate follows.`, anchor: 'legend' }] : []),
-        { key: `legend:${path}`, text: `Saved to ${config.repo} ${path}${entry.commit ? ` @ ${entry.commit.slice(0, 7)}` : ''}`, link: { url: `https://github.com/${config.repo}/blob/HEAD/${path.split('/').map(encodeURIComponent).join('/')}` }, anchor: 'legend' },
+        !out && drawingWaits && !entry.synced ? waitsLine(config.repo, path) : { key: `legend:${path}`, text: `Saved to ${config.repo} ${path}${entry.commit ? ` @ ${entry.commit.slice(0, 7)}` : ''}`, link: { url: `https://github.com/${config.repo}/blob/HEAD/${path.split('/').map(encodeURIComponent).join('/')}` }, anchor: 'legend' },
       ]
       slates.push({ role: 'mapped', key: map.shareId, slateId, expectedRevision: revision, plans: [], notes })
       if (exporting && entry.held) ctx.log('warn', 'held_by_person', `${path} was changed by a person on ${config.branch}; it is not written over`)
@@ -362,10 +368,11 @@ export default async function run(ctx) {
     // may have been left out (a file a person changed on the branch is never written over).
     const fileNow = theirsFile ? theirsFile.hash : entry.synced
     const branchNow = trigger.kind === 'manual' || push ? fileNow : entry.proposed.at(-1) ?? fileNow
-    // A followed slate with nothing on it yet (its first run's notes still wait as suggestions) is not
-    // written: an empty diagram never replaces a file.
-    const empty = Boolean(map.role) && !(ours?.nodes?.length)
-    if (empty) ctx.log('info', 'empty_slate', `${name} has no notes yet; ${path} waits until it has`)
+    // A slate with nothing on it (its first drawing still waits as suggestions, or a person emptied it) is
+    // not written: an empty diagram is never offered and never replaces a file.
+    const empty = !(after === slate ? ours : canonicalGraph(after, { exclude }))?.nodes?.length
+    if (empty) ctx.log('info', 'empty_slate', emptyWords({ name, path, drawingWaits }))
+    entry.bare = empty && !entry.synced
     const exporting = !empty && !(only && !only.has(map.shareId)) && out.hash !== branchNow
     // a file kept again after an earlier pull request took it out
     delete cursor.removed[path]
@@ -380,7 +387,7 @@ export default async function run(ctx) {
     } else if (exporting) entry.held = false
     // its page draws what the file will hold: not while a person's change to the file is held
     if (map.role && !waits && !(exporting && entry.held) && (!only || only.has(map.shareId) || out.hash === branchNow || empty)) pageDiagram.set(map.file || path, empty ? '' : out.mermaid)
-    const legend = { key: `legend:${path}`, text: `Synced with ${config.repo} ${path}${entry.commit ? ` @ ${entry.commit.slice(0, 7)}` : ''}`, link: { url: `https://github.com/${config.repo}/blob/HEAD/${path.split('/').map(encodeURIComponent).join('/')}` }, anchor: 'legend' }
+    const legend = empty && drawingWaits && !entry.synced ? waitsLine(config.repo, path) : { key: `legend:${path}`, text: `Synced with ${config.repo} ${path}${entry.commit ? ` @ ${entry.commit.slice(0, 7)}` : ''}`, link: { url: `https://github.com/${config.repo}/blob/HEAD/${path.split('/').map(encodeURIComponent).join('/')}` }, anchor: 'legend' }
     const notes = [
       ...entry.conflicts.map((c) => ({ key: `conflict:${path}:${c.kind}:${c.id}`, text: c.text, anchor: 'legend' })),
       ...(entry.held ? [{ key: `held:${path}`, text: `Someone changed ${path} on ${config.branch}. Slatebox does not write over a person's commit: merge or close that pull request and this slate follows.`, anchor: 'legend' }] : []),

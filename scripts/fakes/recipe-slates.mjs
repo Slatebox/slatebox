@@ -79,6 +79,10 @@ export function createFakeSlates({ slates: store = new Map(), onSave = () => {} 
       for (const { plan } of waitingBy.get(slateId) || []) for (const op of plan.operations) for (const id of op.ids || []) ids.add(id)
       return ids
     },
+    // where other agents' new notes wait
+    async ghosts(slateId, principal) {
+      return (waitingBy.get(slateId) || []).filter((w) => w.principal.tokenId !== principal.tokenId).flatMap(({ plan }) => applyPlanToJSON({ nodes: structuredClone(slateOf(slateId).nodes) }, plan, { requireMatches: false }).slate.nodes.filter((node) => plan.operations.some((op) => op.kind === 'add_nodes' && (op.ids || []).includes(idOf(node)))).map(({ options: o }) => ({ x: o.xPos, y: o.yPos, width: o.width, height: o.height })))
+    },
     async apply(principal, slateId, plan, expectedRevision) {
       const s = slateOf(slateId)
       if (expectedRevision !== s.revision) throw Object.assign(new Error('The slate changed.'), { status: 409, code: 'slate_changed' })

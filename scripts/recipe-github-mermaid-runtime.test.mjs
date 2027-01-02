@@ -37,7 +37,7 @@ import { checkTriggers, watchSlatesFor } from '../enterprise/server/recipes/serv
 import { defaultTriggers, validateManifest } from '../enterprise/common/recipes/manifest.mjs'
 import { CATALOG } from '../enterprise/common/recipes/catalog.mjs'
 import {
-  configFields, downloadName, grantsOf, permissionRows, syncPaths, syncedLine, syncedState, triggerWords, withoutEmptyMaps,
+  configFields, downloadName, grantsOf, permissionRows, syncPaths, syncedChip, syncedLine, syncedState, triggerWords, withoutEmptyMaps,
 } from '../enterprise/client/recipes/recipesModel.mjs'
 import { triggersFor } from '../enterprise/common/recipes/install-plan.mjs'
 import { defaultName } from '../enterprise/server/recipes/service.mjs'
@@ -662,6 +662,52 @@ test('a declined change stays declined, whatever run asks, until what would be w
   await w.service.saveNow(ana, id, { shareId: slate.shareId })
   await w.drain()
   assert.equal((await waiting()).length, 1)
+})
+
+test('a slate whose first drawing waits as suggestions: no empty file is offered, and the recipe says what it waits for', async () => {
+  for (const file of [FILE, 'docs/architecture/checkout.drawio']) {
+    const env = setup()
+    const { w, tick } = env
+    let blank
+    const { id, ana } = await synced(env, { grant: false, maps: async (drive) => {
+      blank = await w.projects.api.createSlate('ana', drive, { name: 'Payments' })
+      const [drawn] = diagramPlans(parseMermaid('flowchart LR\n  web["Web"]\n  api["Checkout API"]'), { origin: { x: 0, y: 0 } }).plans
+      await w.slates.adapter.apply({ userId: 'ana', tokenId: 'somebody', agent: { name: 'Agent' } }, blank.slateId, drawn, 0)
+      return [{ shareId: blank.shareId, file }]
+    } })
+    const waiting = async () => (await w.service.get(ana, id)).waiting
+    const said = async () => { tick(60_000); await w.service.runNow(ana, id); const [done] = await w.drain(); await w.slates.settle(); return done.run.log.find((l) => l.code === 'empty_slate')?.msg }
+    assert.deepEqual(await waiting(), [], file)
+    assert.equal(await said(), `Payments: its drawing waits as suggestions. Keep it, and ${file} follows.`)
+    assert.deepEqual(await waiting(), [], file)
+    // on the slate too: not that it is in step with a file that is not there
+    const notes = () => w.slates.notesOf(blank.slateId).map((n) => n.text)
+    assert.deepEqual(notes(), [`Waits for the drawing on this slate: keep the suggestions, and ${REPO} ${file} follows.`])
+    const chip = async () => (await w.service.syncedOn(ana, blank.shareId)).synced
+    assert.deepEqual([syncedLine((await chip())[0]), syncedChip(await chip()), syncedState((await chip())[0])], [`Not saved to ${REPO} ${file} yet`, `Not saved yet: ${file.split('/').pop()}`, 'Nothing is drawn here yet. Once you keep a drawing on this slate, its file follows.'])
+    w.slates.keepAll(blank.slateId, 'ana')
+    await w.slates.settle()
+    assert.equal(await said(), undefined)
+    assert.match((await waiting())[0].files[0].content, /Checkout API/)
+    assert.match(syncedLine((await chip())[0]), /^Synced with /)
+    assert.ok(!notes().some((text) => /^Waits for/.test(text)) && notes().some((text) => /^(Synced with|Saved to) /.test(text)), file)
+  }
+})
+
+test('a hand-mapped slate a person emptied: the file in the repository stays', async () => {
+  const env = setup()
+  const { w, tick, gh, branchFile } = env
+  const { slate, id, ana } = await synced(env)
+  const before = branchFile(), writesBefore = gh.github.writes().length
+  const ids = w.slates.notesOf(slate.slateId).filter((n) => !/^Synced with /.test(n.text)).map((n) => n.id)
+  w.slates.personEdit(slate.slateId, [{ kind: 'delete_nodes', target: { ids } }], 'ana')
+  await w.slates.settle()
+  tick(60_000)
+  await w.service.runNow(ana, id)
+  const [done] = await w.drain()
+  assert.equal(done.run.log.find((l) => l.code === 'empty_slate')?.msg, `Checkout flow has no notes yet; ${FILE} waits until it has`)
+  assert.equal(branchFile(), before)
+  assert.equal(gh.github.writes().length, writesBefore)
 })
 
 test('a write refused is not remembered as made: the file it took out goes with the next run, even one a person\'s edit starts (Slatebox/slatebox#86)', async () => {

@@ -780,7 +780,7 @@ export function createRecipeService(deps) {
         const [path, entry] = files[0] || [map?.file || null, null]
         out.push({
           instanceId: instance._id, name: instance.name, state: instance.state, repo: instance.config?.repo || null, path,
-          commit: entry?.commit || null, pending: Boolean(entry?.proposed?.length), canSave: rank(role) >= rank('editor') && instance.state === 'active',
+          commit: entry?.commit || null, pending: Boolean(entry?.proposed?.length), ...(entry?.bare && { bare: true }), canSave: rank(role) >= rank('editor') && instance.state === 'active',
           savesDueAt: (instance.slateSaves || []).find((s) => s.shareId === shareId)?.until ? new Date(instance.slateSaves.find((s) => s.shareId === shareId).until).toISOString() : null,
           pullRequest: shownPullRequest(instance.pullRequest),
         })
