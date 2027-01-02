@@ -473,9 +473,9 @@ export function createEnrollments({
     const members = boardsOf(components, component)
     // a badge check is one attempt at a time: only the answers given in this attempt (attemptN) make it up, so a group
     // failed once is answered whole again, never re-graded by one board moved (each move would use up an attempt).
-    // A row from before attempts were numbered counts as this attempt's.
+    // A row from before attempts were numbered counts as this attempt's, unless its group was graded: then that attempt is over.
     const rows = (await responses.find({ _id: { $in: members.map((m) => `${doc._id}:${m.id}`) } }).toArray())
-      .filter((r) => attemptN === null || passedBefore || r.attemptN === undefined || r.attemptN === attemptN)
+      .filter((r) => attemptN === null || passedBefore || (r.attemptN === undefined && !r.group) || r.attemptN === attemptN)
     const rowOf = (id) => rows.find((r) => r._id === `${doc._id}:${id}`) || null
     const pathStepId = component.pathStepId || members.find((m) => m.pathStepId)?.pathStepId || null
     const pathStep = course.path.find((p) => p.stepId === pathStepId)
@@ -718,8 +718,9 @@ export function createEnrollments({
       const groupPassed = Boolean(r.group?.passed)
       if (view && !view.passed && !groupPassed) {
         // a badge check not passed yet: a board answered in an earlier attempt starts the next one empty; one answered in
-        // this attempt shows where the learner put it, and nothing about whether it is right
-        if (c.checkStepId && Number.isInteger(r.attemptN) && r.attemptN < view.attempt) continue
+        // this attempt shows where the learner put it, and nothing about whether it is right (a row from before attempts were
+        // numbered is an earlier attempt's once its group was graded)
+        if (c.checkStepId && (Number.isInteger(r.attemptN) ? r.attemptN < view.attempt : r.group)) continue
         const response = r.text === undefined ? responseOfRow(r) : null
         components[r.componentId] = {
           stopId: r.stopId, kind: r.kind, component: r.component, ...(response && { response }), ...(r.placements && { placements: r.placements }),

@@ -260,5 +260,5 @@ test('the strip shows labeled question controls and the hook turns, gates Submit
   const player = read('CourseSlatePlayer.jsx')
   assert.match(player, /onAnswered: \(result, sent\) =>/)
   assert.match(player, /Array\.isArray\(sent\.placements\) \? \{ placements: sent\.placements \}/)
-  assert.match(player, /const saved = componentsRef\.current/)
+  assert.match(player, /const saved = Object\.fromEntries\(boards\.map\(\(b\) => \[b\.id, answerOfBoard\(b, componentsRef\.current\[b\.id\]\)\]\)\)/)
 })

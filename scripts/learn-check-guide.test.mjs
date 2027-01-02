@@ -204,6 +204,26 @@ test('attempts made before these rules hold nobody back, and a version whose que
   assert.equal((await attempt(bare, hal, true)).group.passed, true)
 })
 
+test('a check missed before attempts were numbered: its answers are not the new attempt’s, on the page or in the grade', async () => {
+  const w = await world()
+  const ida = person('ida')
+  await start(w, ida)
+  await attempt(w, ida, false)
+  const ids = w.group(CHECK).map((c) => c.id), rows = async () => (await w.responses.find({}).toArray()).filter((r) => ids.includes(r.componentId))
+  for (const row of await rows()) { assert.ok(row.group, 'graded as a group'); await w.responses.updateOne({ _id: row._id }, { $unset: { attemptN: '' } }) }
+  assert.ok((await rows()).every((r) => r.attemptN === undefined))
+  const back = await w.svc.state(ida, { itemId: ITEM })
+  assert.equal(back.assessments[CHECK].attempt, 2)
+  assert.deepEqual(ids.filter((id) => back.components[id]), [], 'the new attempt starts empty: the card between two attempts shows, and Start attempt 2 starts it')
+  await lookBack(w, ida)
+  // the first answer of the new attempt is one answer, not a whole attempt made up with the old ones
+  const boards = w.group(CHECK), first = await respond(w, ida, boards[0], answerFor(boards[0], true))
+  assert.ok(!first.group?.complete)
+  assert.equal((await w.svc.state(ida, { itemId: ITEM })).assessments[CHECK].attempt, 2, 'no attempt is used up')
+  for (const b of boards.slice(1, -1)) await respond(w, ida, b, answerFor(b, true))
+  assert.equal((await respond(w, ida, boards.at(-1), answerFor(boards.at(-1), true))).group.passed, true)
+})
+
 // ---- no answer gets out early ------------------------------------------------------------------------------------------
 
 /** The words and numbers of a check's answers: every reason, and the fields a grade says them in. */
