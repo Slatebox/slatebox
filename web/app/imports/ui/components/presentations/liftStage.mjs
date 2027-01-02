@@ -257,6 +257,10 @@ export function mountLift(stage) {
         let shot = null
         // (in a video it goes by the words themselves, as high as they stand: the box round them may be wider, and a part of a wheel is missed when it goes)
         const byWords = Boolean(shape?.narrow) && !setBy
+        // (words written on what it is about, or that the step lights and its wide picture has: not a neighbor's in the dark)
+        const wide = frames.at(-1), about = [...things, ...plates], carried = (id, by = plates) => by.some((one) => one.id !== id && liesOn(boxOf(id), one.box)), has = (id) => carried(id, about) || ((all || step.lit.map(String).includes(id)) && liesOn(notes.boxes.get(id), wide))
+        // (any other neighbor comes in only where all of it is in the picture: a card the edge cuts is not there for its words)
+        const allIn = (id, frame) => { const r = boxAt({ ...angle, frame }, screen, bodyOf(id)); return r.left >= 0 && r.top >= 0 && r.right <= screen.w && r.bottom <= screen.h }
         // (floors: 'usual', or kept whole with what is written on them: 'near', or from as far back as its words can be read)
         const answer = (floors, back = 1) => clearOf({
           others, covers, grows: !upright && !setBy && !shape?.narrow,
@@ -280,12 +284,10 @@ export function mountLift(stage) {
             const alone = keeping([]), ground = plates.length ? keeping(plates) : null, { at: near, kept } = ground && (sole || floors !== 'usual' || ground.at.height * FLOOR_BACK <= alone.at.height) ? ground : alone, at = back < 1 ? clear(placed(near, { near: back }, angle)) : near
             // (words that lie on a thing that is whole are whole too, however near it is to the edge)
             const whole = chosen ? kept.filter((one) => wholeAt(boxAt({ ...angle, frame: at }, screen, one), screen)).map((one) => one.box) : []
-            return { far: stood.height, frame: at, at: ({ id, box }) => (whole.some((b) => liesOn(boxOf(id, box), b)) ? NOWHERE : byWords ? textAt({ ...angle, frame: at }, screen, id) : rectIn({ ...angle, frame: at }, screen, boxOf(id, box), highIn(cast, id, box) + (apart(id)?.[2] ?? 0))) }
+            return { far: stood.height, frame: at, at: ({ id, box }) => (whole.some((b) => liesOn(boxOf(id, box), b)) ? NOWHERE : byWords && (has(id) || allIn(id, at)) ? textAt({ ...angle, frame: at }, screen, id) : rectIn({ ...angle, frame: at }, screen, boxOf(id, box), highIn(cast, id, box) + (apart(id)?.[2] ?? 0))) }
           },
         })
         let best = answer('usual')
-        // (words written on what it is about, or that the step lights and its wide picture has: not a neighbor's in the dark)
-        const wide = frames.at(-1), about = [...things, ...plates], carried = (id, by = plates) => by.some((one) => one.id !== id && liesOn(boxOf(id), one.box)), has = (id) => carried(id, about) || ((all || step.lit.map(String).includes(id)) && liesOn(notes.boxes.get(id), wide))
         if (shape?.narrow && !setBy && best.aside.length) {
           const first = best, typed = (at, id) => typeAt({ ...angle, frame: at.fit.frame }, id).type, isSeen = (at, id) => !lostAt(at.fit.at(others.find((one) => one.id === id)), screen)
           /** Which of these words another picture saves: none where it loses one this has, or where one that could be read no longer can. (What was out of the picture, and is at its edge now, is nothing lost.) */

@@ -107,11 +107,13 @@ test('words the step shows beside what it names are in a tall and a square pictu
       const named = missing.join(' '), meant = new Set(wide.get(step).notes.filter(({ id }) => lit === 'all' || lit.map(String).includes(id)).map(({ id }) => id).filter((id) => !own.map(String).includes(id) && wide.get(step).notes.every((one) => one.id !== id || isIn(one))))
       const must = WRITTEN[entry.slug]?.[step] ?? []
       if (shape === 'tall') for (const text of must) { const some = notes.filter((one) => one.text === text); known.add(text); if (!some.length || !some.every((one) => isIn(one) && !one.gone && one.type >= 0.026)) lost.push(`${entry.slug}, tall, step ${step}: ${text} is not there, or too small`) }
+      // (a card further on, cut by the edge, that the wide picture of the step has not: it came in when its words alone were looked at)
+      if (entry.slug === 'retrieval-practice-in-10-minutes' && shape === 'square' && step === 4) for (const one of notes) if (one.text === 'Day 6') { known.add('not Day 6'); if (!one.gone && isIn(one)) lost.push('retrieval, square, step 4: Day 6 is in the picture, and not in the wide one') }
       for (const one of notes) if (meant.has(one.id)) { looked += 1; if ((one.gone || !isIn(one)) && !named.includes(one.text.replace(/\s+/g, ' ').trim().slice(0, 30))) lost.push(`${entry.slug}, ${shape}, step ${step}: nobody is told that ${one.text} is not whole there`) }
     }
   }
   t.diagnostic(`${looked} looked at`)
-  assert.deepEqual([...new Set(lost)], []); assert.ok(looked > 200, `${looked}`); assert.equal(known.size, 13)
+  assert.deepEqual([...new Set(lost)], []); assert.ok(looked > 200, `${looked}`); assert.equal(known.size, 14)
 })
 
 const firstLight = JSON.parse(readFileSync(new URL('../docs/examples/first-light/first-light.json', import.meta.url), 'utf8'))
