@@ -621,7 +621,8 @@ test('a plan that had no drawing is never told its drawing was left out, though 
     return out
   }
   assert.match((await run(drawn)).calls[2].text, /Your drawing is left out here to save room/)
-  const undrawn = await run(PLAN.sections)
+  // (one wrong fact id beside good ones costs its own number only: a plan is asked for again where nothing else shows a number)
+  const undrawn = await run([])
   assert.ok(!undrawn.calls.some((call) => /drawing is left out/.test(call.text)))
   assert.ok(undrawn.error.message.startsWith(BUDGET_WORDS.busy), undrawn.error.message)
 })

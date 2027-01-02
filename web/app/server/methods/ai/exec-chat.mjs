@@ -15,7 +15,7 @@ import { roomsHere } from '../../../imports/api/common/rooms/flag.mjs'
 import { CREDIT_REFUSALS } from '../../../imports/api/common/native-canvas-conversation.mjs'
 import { designHere } from '../../../imports/api/common/design/flag.mjs'
 import { infographicAsk } from '../../../imports/api/common/start-goals.mjs'
-import { asksInfographic, lastInfographicAsk, namesInfographic, withoutTopic } from '../../infographics/no-source.mjs'
+import { asksInfographic, lastInfographicAsk, namesInfographic, saysTopic, withoutTopic } from '../../infographics/no-source.mjs'
 import { designLines } from '../../exec/design-draft.mjs'
 import { tellOf, withTell } from '../../exec/tell.mjs'
 import { DESIGN_LABELS, frameAsked, pageLines } from '../../../imports/api/common/design/request.mjs'
@@ -536,7 +536,7 @@ async function drafted({ first, model, manifest, tool, shareId, board, message, 
     ]
   }
   // "nothing to change" is never the answer to an infographic asked for on an empty slate, in one message or in two
-  if (!call && instead && !design && infographicsHere() && (named || withoutTopic(history?.at(-1)?.message))) {
+  if (!call && instead && !design && infographicsHere() && (named || (withoutTopic(history?.at(-1)?.message) && saysTopic(message)))) {
     const page = await madeOrSaid()
     if (page) return page
   }

@@ -1,7 +1,7 @@
 // A page whose numbers have no source yet is drawn all the same, and every such number says so: a chip beside or under
 // it, in every kind of section, every look and every frame, in the lines of a poster and in the headline. A chip is easy
 // to read and covers nothing. Once the person says yes, the chips are gone.
-import { asksInfographic, namesInfographic, withoutTopic, answerToNoSource, noSourceSaid, withoutUnsourced } from '../web/app/server/infographics/no-source.mjs'
+import { asksInfographic, namesInfographic, saysTopic, withoutTopic, answerToNoSource, noSourceSaid, withoutUnsourced } from '../web/app/server/infographics/no-source.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { compile } from '../web/app/imports/api/common/infographics/compile.mjs'
@@ -243,4 +243,15 @@ test('on an empty slate the name beside a topic is an ask, a question or a no wi
   assert.ok(!asksInfographic('global warming infographic'), 'on a slate with notes the agent reads it, as before')
   for (const words of ['Make an infographic', 'create an infographic please', 'Haz una infografía', 'Mach eine Infografik', 'an infographic']) assert.ok(withoutTopic(words), words)
   for (const words of ['Make an infographic about bees', 'global warming infographic', 'make a flowchart', '', 'Haz una infografía sobre abejas']) assert.ok(!withoutTopic(words), words)
+})
+
+test('an infographic is made where one is asked for, and never where another drawing, a question or an opinion only has the word in it', () => {
+  const asked = (words) => Boolean(asksInfographic(words) || namesInfographic(words))
+  for (const words of ['global warming infographic','Global warming infographic please','infographic about global warming','infographic on coffee','make an infographic about bees','infographic: benefits of sleep','an infographic for our school fair','water cycle infographic','infografía sobre el café','calentamiento global infografía','Infografik über Bienen','infographie sur le climat','infográfico sobre reciclagem','make me an infographic about the history of chess','how coffee is made infographic','why bees matter infographic','create an infographic of our roadmap','Make an infographic: how to write a plan','make an infographic about how teams use kanban boards','infographic about flowers','can you make an infographic about sleep?','kannst du eine Infografik über Schlaf machen?','hazme una infografía del agua','faites une infographie sur le sommeil']) assert.equal(asked(words), true, words)
+  for (const words of ['flowchart of our infographic process','kanban for infographic production','infographic team standup board','table of infographic tools','plan our infographic campaign','I love infographics','infographics are great','what is an infographic?','¿qué es una infografía?',"qu'est-ce qu'une infographie ?","I don't want an infographic",'I love this infographic']) assert.equal(asked(words), false, words)
+})
+
+test('after "Make an infographic" a topic is a topic; "never mind", a question to us and another drawing are none', () => {
+  for (const words of ['global warming','bees','our school fair','how coffee is made','Plan B pills','the best boards for chess','sleep','why we sleep','el café','Klimawandel','stop smoking','wait times in hospitals','cancel culture','leave it to beavers','make-up through the ages','no-code tools','forget-me-nots','our flowchart of hiring','hello kitty','create value for customers']) assert.equal(saysTopic(words), true, words)
+  for (const words of ['never mind','what can you do?','a flowchart instead','draw our onboarding steps','vergiss es','no','stop','olvídalo','laisse tomber','deixa pra lá']) assert.equal(saysTopic(words), false, words)
 })

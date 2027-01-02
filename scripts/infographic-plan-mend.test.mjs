@@ -20,7 +20,9 @@ for (const id of ['f1_1_1C_placeholder_never_use', 'f1-marker-unused', 'f1emoran
     assert.deepEqual(content.facts.map((one) => one.id), ['f1', 'f2'])
   })
 test('f12 is never read as f1, nor an id of a fact that is not there as another', () => {
-  for (const [id, want] of [['f12', 'f12'], ['f12x', 'f12'], ['f13', undefined], ['f9-marker', undefined], ['nonexistent_placeholder_never_used', undefined], ['af1', undefined]]) {
+  for (const [id, want] of [['f12', 'f12'], ['f12x', 'f12'], ['f13', undefined], ['f9-marker', undefined], ['nonexistent_placeholder_never_used', undefined], ['af1', undefined],
+    // two facts named in one cell: nobody can say which is meant, so its number goes
+    ['f1-f2', undefined], ['f1_minus_f2', undefined], ['f1 and f3', undefined], ['f1-is-wrong-use-f3', undefined]]) {
     const { content, problems } = settle(plan({ id: 's', kind: 'stat', data: { items: [item('One', id), item('In the air', 'f2')] } }))
     assert.deepEqual(problems, [], id)
     assert.deepEqual(refs(content, 'stat'), [...(want ? [['One', want]] : []), ['In the air', 'f2']], id)

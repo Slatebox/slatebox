@@ -18,15 +18,32 @@ export const unsourcedIds = (content) => needsApproval(content?.facts ?? [])
 const INFOGRAPHIC_WORD = /(?:infogr[aá](?:f[ií]a|fica|fico|fik|phie|phique|fiek|fika)\w*|инфографик\w*|信息图|資訊圖|インフォグラフィック|인포그래픽)/iu
 const ITS_CHANGE = /^\W*(?:cambia|corrige|edita|borra|elimina|quita|mueve|change|modifie|corrige|supprime|enl[eè]ve|[äa]ndere|bearbeite|l[öo]sche|entferne|verschiebe|muda|mude|altera|altere|apaga|remove|edite)\w*\b/iu
 /** Whether a message asks for a new infographic, in any of the languages it may be asked in. */
-export const asksInfographic = (message) => infographicAsk(message) || (INFOGRAPHIC_WORD.test(String(message ?? '')) && !ITS_CHANGE.test(String(message ?? '')))
+export const asksInfographic = (message) => !ABOUT_IT.test(String(message ?? '')) && !REFUSED.test(String(message ?? '')) && (infographicAsk(message) || (INFOGRAPHIC_WORD.test(String(message ?? '')) && !ITS_CHANGE.test(String(message ?? ''))))
 
-const ITS_NAME = /\binfo-?\s?graphics?\b/i
-const NO_ASK = /\?\s*$|^\W*(?:what|how|why|when|which|who|is|are|can|could|does|do you|tell me|explain what|qu[eé]|c[oó]mo|por qu[eé]|qu['’]|comment|pourquoi|was|wie|warum|o que|como)\b|(?<![\p{L}])(?:no|not|never|without|don['’]?t|instead|rather|delete|remove|sin|ning[uú]n|sans|pas|kein\w*|nicht|statt|ohne|n[aã]o|sem)(?![\p{L}])/iu
+const NAME = '(?:info-?\\s?graphics?|infogr[aá]\\p{L}*)'
+const NO_ASK = /\?\s*$|^\W*(?:what|when|which|who|is|are|can|could|does|do you|tell me|explain what|qu[eé]|c[oó]mo|por qu[eé]|qu['’]|comment|pourquoi|was|wie|warum|o que|como)\b|(?<![\p{L}])(?:no|not|never|without|don['’]?t|instead|rather|delete|remove|sin|ning[uú]n|sans|pas|kein\w*|nicht|statt|ohne|n[aã]o|sem)(?![\p{L}])/iu
+// "what is an infographic": a question about the thing, never an ask for one
+const ABOUT_IT = new RegExp(`^[\\s¿]*(?:what(?:['’]?s| is| are| does)|how (?:do|does|can|should|would|to)|when|who|qu[eé] (?:es|son|significa)|c[oó]mo (?:se|puedo|hago)|qu['’]est[- ]ce (?:qu['’]|que c['’]est qu['’])|c['’]est quoi|comment|was (?:ist|sind)|wie|o que (?:é|e|s[aã]o)|como)(?:\\s*(?:an?|the|one|i|you|we|to|make|create|draw|design|build|use|read|good|really|exactly|una?|une|eine?|uma?|hace|hacer|hago|faire|fait|on|je|ich|man|mache|macht|faz|fazer|se|eu)(?![\\p{L}])){0,6}\\s*${NAME}(?:\\s+(?:look like|mean|do|for|used for|machen|erstellen|exactly))?[^\\p{L}]*$`, 'iu')
+// "I don't want an infographic"
+const REFUSED = new RegExp(`(?<!\\p{L})(?:do not|don['’]?t|does not|doesn['’]?t|never|no longer)\\s+(?:want|need|make|draw|create|give)\\s[^.,;:!?\\n]{0,24}${NAME}|(?<!\\p{L})no (?:quiero|necesito|hagas)\\s[^.,;:!?\\n]{0,24}${NAME}|(?<!\\p{L})pas (?:une |d['’])${NAME}|(?<!\\p{L})keine ${NAME}|(?<!\\p{L})n[aã]o (?:quero|preciso|fa[cç]a)\\s[^.,;:!?\\n]{0,24}${NAME}`, 'iu')
+// another drawing named beside it ("a flowchart of our infographic process") is that drawing
+const OTHER_DRAWING = /(?<!\p{L})(?:\w*boards?|kanban|flow-?\s?charts?|diagrams?|mind-?\s?maps?|roadmaps?|org-?\s?charts?|tables?|checklists?|lists?|retros?|retrospectives?|stand-?ups?|workshops?|agendas?|calendars?|gantts?|presentations?|slides?|decks?|courses?|quiz\p{L}*|plan|invitations?|flyers?|logos?)(?!\p{L})/iu
+// where the name stands when it is what is asked for: first, last, or with its topic after a small word
+const ITS_PLACE = new RegExp(`^\\W*(?:(?:an?|one|new|please)\\s+)*${NAME}(?!\\p{L})(?!\\s+(?:is|are|was|were|looks?|teams?|tools?|production|process\\p{L}*|campaigns?|designers?)(?!\\p{L}))|(?<!\\p{L})${NAME}[\\s.!]*(?:please|pls|thanks|thank you)?[\\s.!]*$|(?<!\\p{L})${NAME}\\s+(?:about|on|of|for|with|showing|in)(?!\\p{L})`, 'iu')
+const LIKED = /^\W*(?:(?:i|we)\s+(?:really\s+)?(?:love|like|liked|hate|enjoy|saw|made|found|think)|(?:(?:such|what|a|an|very|really|so)\s+)*(?:nice|great|good|cool|lovely|beautiful|awesome|amazing|love|ugly|bad)\s+info)(?!\p{L}*\p{N})/iu
 /** On an empty slate its name beside a topic is an ask as well ("global warming infographic"): there is nothing else there it could be about. */
 export function namesInfographic(message) {
   const words = String(message ?? '').trim()
   if (asksInfographic(words)) return true
-  return words.length <= 300 && ITS_NAME.test(words) && /\p{L}{2}/u.test(words.replace(ITS_NAME, '').replace(/\b(?:an?|the|my|please)\b/gi, '')) && !NO_ASK.test(words) && !/\b(?:the|this|that|your|its|my)\s+info-?\s?graphic/i.test(words) && !/^\W*(?:change|edit|fix|update|move|make (?:the|this|that|my)|recolou?r|resize|shorten)\b/i.test(words)
+  return words.length <= 300 && !ABOUT_IT.test(words) && !REFUSED.test(words) && ITS_PLACE.test(words) && /\p{L}{2}/u.test(words.replace(new RegExp(NAME, 'iu'), '').replace(/\b(?:an?|the|my|please)\b/gi, '')) && !NO_ASK.test(words) && !OTHER_DRAWING.test(words) && !LIKED.test(words) && !/\b(?:the|this|that|your|its|my)\s+info-?\s?graphic/i.test(words) && !/^\W*(?:change|edit|fix|update|move|make (?:the|this|that|my)|recolou?r|resize|shorten)\b/i.test(words)
+}
+const DROPPED = /^(?:(?:oh|ok|okay|no|actually|sorry|well)\s+)*(?:never ?mind|nvm|forget (?:it|about it|that)|leave it|cancel|stop|wait|hold on|not (?:now|yet|sure)|no|nope|nah|thanks?(?: you)?|hello|hi|hey|sorry|wrong \p{L}+|i (?:do not|dont|don t) know|i (?:am|m) not sure|let me think|later|maybe later|nada|olvidal[oa]|dejal[oa]|gracias|no (?:lo )?se|laisse (?:tomber|ca)|oublie|merci|je ne sais pas|vergiss (?:es|das)|lass (?:es|mal)|danke|(?:ich )?weiss nicht|deixa (?:pra|para) la|esquece|obrigad[oa]|nao sei)(?: (?:now|then|for now|please|that|it|so much|yet|olvidalo|mal))*$/u
+const ELSE_ASKED = /(?<!\p{L})(?:instead|rather|en vez|mejor un\p{L}*|plutot|lieber|stattdessen|em vez)(?!\p{L})|^(?:please )?(?:draw|sketch|build|make|create|dibuja|dessine|zeichne|desenhe?) (?:me |us )?(?:an?|the|our|my|it|one|something|una?|une|eine?|uma?)(?!\p{L})(?!.*infogra)/u
+const TO_US = /^(?:(?:what|who|how|why) )?(?:can|could|do|are|will|would|did) you(?!\p{L})|^what (?:can|do|should) i(?!\p{L})/u
+/** Whether words said after "Make an infographic" can be its topic: not "never mind", not another drawing, not a question to us. */
+export function saysTopic(message) {
+  const words = plain(message).replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+  return /\p{L}{2}/u.test(words) && !DROPPED.test(words) && !ELSE_ASKED.test(words) && !TO_US.test(words) && !(/^(?:an?|una?|une|eine?|uma?) /u.test(words) && OTHER_DRAWING.test(words.split(' ').slice(0, 3).join(' ')))
 }
 /** An ask that says no topic yet ("Make an infographic"): what is said next is what it is about. */
 export const withoutTopic = (message) => namesInfographic(`${message} about it`) && !/\p{L}/u.test(plain(message).replace(/infogr\p{L}*|info graphics?|\b(?:please|make|create|draw|design|me|an?|new|one|i want|i need|i would like|haz|hazme|crea|una?|por favor|fais|fais-moi|cree|creez|faites|une?|erstelle?|mach|mir|eine?|bitte|faca|crie|uma?)\b/gu, ''))

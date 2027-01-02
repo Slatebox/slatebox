@@ -23,7 +23,9 @@ export function mendRefs(raw, facts) {
     if (ids.has(id)) return id
     // "f1-marker-unused" begins with one fact and goes on with what is no number: "f12" is never read as f1
     const meant = /^\s*(f\d+)(?!\d)/i.exec(id)?.[1].toLowerCase()
-    if (meant && ids.has(meant)) { read.push(id); return meant }
+    // ("f1-f2" and "f1_minus_f9" name two: which one the cell means nobody can say, so its number goes)
+    const named = new Set((id.match(/(?<![a-z])f\d+/gi) ?? []).map((one) => one.toLowerCase()))
+    if (meant && ids.has(meant) && named.size === 1) { read.push(id); return meant }
     out.add(id)
     return id
   })
