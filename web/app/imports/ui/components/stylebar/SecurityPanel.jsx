@@ -80,7 +80,8 @@ export default function SecurityPanel({ slate, kind, id }) {
 
   return (
     <div className="sb-security" style={{ display: 'grid', gap: 8, width: 280 }} aria-busy={saving}>
-      {panel.fields.map((f) => {
+      {panel.fields.map((field) => {
+        const f = { ...field, value: desk.words(kind, id, field.field) ?? field.value }
         if (f.type === 'choice') {
           return (
             <label key={f.field} className="sb-field" style={{ display: 'grid', gap: 4 }}>
@@ -113,7 +114,7 @@ export default function SecurityPanel({ slate, kind, id }) {
           <div key={f.field} style={{ display: 'grid', gap: 4 }}>
             <label className="sb-field" style={{ display: 'grid', gap: 4 }}>
               <span className="sb-label">{f.label}</span>
-              <input type="text" maxLength={f.max} value={desk.words(kind, id, f.field) ?? f.value}
+              <input type="text" maxLength={f.max} value={f.value}
                 onChange={(e) => desk.type(kind, id, f.field, e.target.value)} onBlur={() => desk.leave(kind, id, f.field)} />
             </label>
             {theirs !== undefined && (

@@ -130,8 +130,9 @@ export function securityDesk({ set, get, say, newKey, keep = () => {}, kept = ()
   const flush = () => { clearTimeout(timer); timer = null; return queue(() => drain()) }
   const put = (kind, id, field, value, text) => {
     const key = keyOf(kind, id, field)
-    const was = entries.get(key)
-    entries.set(key, { kind, id, field, base: valueIn(report, { kind, id, field }), sent: [], clash: false, ...was, value, text, waits: true, failed: false })
+    // (changed in place: a save on its way holds this same entry, and sees that it has moved on)
+    const entry = entries.get(key) ?? { kind, id, field, base: valueIn(report, { kind, id, field }), sent: [], clash: false }
+    entries.set(key, Object.assign(entry, { value, text, waits: true, failed: false }))
     changed()
   }
 
@@ -165,7 +166,7 @@ export function securityDesk({ set, get, say, newKey, keep = () => {}, kept = ()
       for (const e of entries.values()) e.failed = false
       if (waiting().length) flush()
     },
-    /** What the person has typed in a field, or undefined; and what somebody else wrote there meanwhile. */
+    /** What the person has typed or chosen in a field, until the slate says it, or undefined; and what somebody else wrote there meanwhile. */
     words: (kind, id, field) => entries.get(keyOf(kind, id, field))?.value,
     theirs: (kind, id, field) => { const e = entries.get(keyOf(kind, id, field)); return e?.clash ? e.theirs : undefined },
     type(kind, id, field, value) {

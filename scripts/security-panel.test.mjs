@@ -259,6 +259,23 @@ test('words typed while a save is on its way are saved after it, in order', asyn
   assert.deepEqual(server.sets.map((s) => s.lines[LINE]), [{ protocol: 'http' }, { ports: '44' }, { ports: '443' }])
 })
 
+test('boxes ticked while a save is on its way: each one counts, and shows at once', async () => {
+  let go
+  const tick = (name) => act(async () => { [...host.querySelectorAll('input[type=checkbox]')].find((c) => c.parentNode.textContent === name).click() })
+  const ticked = () => [...host.querySelectorAll('input[type=checkbox]')].filter((c) => c.checked).map((c) => c.parentNode.textContent)
+  await show('note', 'api')
+  server.hold = new Promise((resolve) => { go = resolve })
+  await tick('Health data')
+  await tick('Payment data')
+  await tick('Internal')
+  await tick('Health data')
+  assert.deepEqual(ticked().sort(), ['Internal', 'Payment data'])
+  go()
+  await wait(10)
+  assert.deepEqual([...api().data].sort(), ['internal', 'payment'])
+  assert.deepEqual(ticked().sort(), ['Internal', 'Payment data'])
+})
+
 test('a page loaded again in this tab saves what the last one could not, and asks when somebody else wrote there', async () => {
   const name = `slatebox:waits:u1:${server.share}:security`
   await show('line', LINE)
