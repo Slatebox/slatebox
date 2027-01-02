@@ -5,8 +5,9 @@ import { darkBackground } from '../../../api/common/svg-values.mjs'
 import { stepKey } from '../../../api/common/speaker-notes.mjs'
 import { lazyInside as lazy } from '../../common/guarded'
 import { hiddenNotes, onHiddenChange } from '../../common/hiddenNotes.mjs'
+import { useLast } from '../../common/useLast'
 import { barColors } from '../stylebar/colors.mjs'
-import { Closer, LeanArc, LengthSlider, LightPad, LightSliders, Turntable, useDown, useHands, useLast } from './SceneDials'
+import { Closer, LeanArc, LengthSlider, LightPad, LightSliders, Turntable, useDown, useHands } from './SceneDials'
 import SceneSaved from './SceneSaved'
 import NotePicker from './NotePicker'
 import SceneShapes, { useShape } from './SceneShapes'
@@ -17,7 +18,7 @@ import { LIFT_MS, liftTime } from './livePresenter.mjs'
 import { stepName, stepNames } from './presentationSteps.mjs'
 import { PHONE_QUERY } from './presenterBar.mjs'
 import { PRESENTER_ESCAPE } from './PresenterFrame'
-import { sceneHands } from './sceneHands.mjs'
+import { QUIET_MS, sceneHands } from './sceneHands.mjs'
 import { SPACE_NAMES, STOPS, dragged, sayAngle, sayMs, sceneLayout, stepHome, stepTo, stopAt, stopFields } from './sceneStops.mjs'
 import { THUMB, flatThumbs, spaceColors, spaceGradients } from './sceneThumbs.mjs'
 import './scenes.css'
@@ -113,7 +114,7 @@ export function Space({ lift, slate, ground, hands = null, onSet }) {
   const [mine, setMine] = useState(lift.space?.color ?? colors[4])
   useEffect(() => { if (lift.space?.color) setMine(lift.space.color) }, [lift.space?.color])
   const pick = (space) => onSet({ space })
-  const last = useLast(pick)
+  const last = useLast(pick, QUIET_MS)
   const [isDown, onPointerDown] = useDown({ late: LATE_MS, down: () => hands?.take(), up: () => { if (hands) void hands.letGo(); else last.flush() } })
   const tint = (color) => {
     setMine(color)

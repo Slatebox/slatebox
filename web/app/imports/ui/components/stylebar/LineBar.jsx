@@ -11,6 +11,7 @@ import { BarButton, Pop, Choices, useRoving } from './parts'
 import { CustomColour } from './ColourPanel'
 import { plainColor } from '../../../api/common/svg-values.mjs'
 import { lazyInside as lazy } from '../../common/guarded'
+import { useBeforeLeaving, useLast } from '../../common/useLast'
 
 // Security properties: fetched when they are opened.
 const SecurityPanel = lazy(() => import('./SecurityPanel'))
@@ -36,7 +37,12 @@ export default function LineBar({ slate, line, mode, sendLine, layer, barRef, no
   const [label, setLabel] = React.useState(v.label)
   const [security, setSecurity] = React.useState(false)
   const signedIn = Boolean(Meteor.userId()) && !Meteor.user()?.isAnonymous && Boolean(slate?.shareId)
-  const labelTimer = React.useRef(null)
+  // Each has a wait of its own, and what waits is sent for the line it was made on: before another line is shown, and as the bar or the page goes.
+  const words = useLast((now) => now(), 400)
+  const bend = useLast((now) => now(), 200)
+  const thick = useLast((now) => now(), 200)
+  const flush = () => { words.flush(); bend.flush(); thick.flush() }
+  useBeforeLeaving(flush)
   const [allRecent, setAllRecent] = useAtom(recentColoursBySlate)
   const slateId = slate?.options?.id
   const recent = allRecent[slateId] ?? []
@@ -46,7 +52,7 @@ export default function LineBar({ slate, line, mode, sendLine, layer, barRef, no
   const [bendDraft, setBendDraft] = React.useState(v.curviness)
   React.useEffect(() => { setWidthDraft(v.width) }, [v.width])
   React.useEffect(() => { setBendDraft(v.curviness) }, [v.curviness])
-  React.useEffect(() => { setOpen(null); setLabel(v.label); setSecurity(false) }, [line.association.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  React.useEffect(() => { setOpen(null); setLabel(v.label); setSecurity(false); return flush }, [line.association.id]) // eslint-disable-line react-hooks/exhaustive-deps
   const send = (prop, val) => sendLine(linePackage(prop, val, line.association))
   // Follow or pinned, for both ends that are on notes. Pinned keeps each end where it is now.
   const ends = lineEnds(line.association)
@@ -140,17 +146,16 @@ export default function LineBar({ slate, line, mode, sendLine, layer, barRef, no
           onPick={(key) => send('lineWidth', LINE_WIDTHS.find((w) => w.key === key).width)} />
       </Pop>
       <Pop id="sb-pop-line-label" open={open === 'label'} onClose={close} anchor={anchors.current.label} layer={layer} note={noteRect} label="Label" takeFocus>
-        <form className="sb-field" style={{ display: 'grid', gap: 8, width: 240 }} onSubmit={(e) => { e.preventDefault(); clearTimeout(labelTimer.current); send('label', label.trim()); close(true) }}>
+        <form className="sb-field" style={{ display: 'grid', gap: 8, width: 240 }} onSubmit={(e) => { e.preventDefault(); words.put(() => send('label', label.trim())); words.flush(); close(true) }}>
           <label><span className="sb-label">Label on the line</span>
             <input type="text" value={label} maxLength={120} data-autofocus="" onChange={(e) => {
               setLabel(e.target.value)
-              clearTimeout(labelTimer.current)
               const next = e.target.value
-              labelTimer.current = setTimeout(() => send('label', next.trim()), 400)
+              words.put(() => send('label', next.trim()))
             }} />
           </label>
           <div className="sb-actions">
-            {v.label && <button type="button" className="sb-quiet" onClick={() => { clearTimeout(labelTimer.current); setLabel(''); send('label', ''); close(true) }}>Remove label</button>}
+            {v.label && <button type="button" className="sb-quiet" onClick={() => { setLabel(''); words.put(() => send('label', '')); words.flush(); close(true) }}>Remove label</button>}
             <button type="submit" className="sb-primary">Done</button>
           </div>
         </form>
@@ -179,14 +184,14 @@ export default function LineBar({ slate, line, mode, sendLine, layer, barRef, no
               <label className="sb-field" style={{ display: 'grid', gap: 4 }}>
                 <span className="sb-value">How much it bends</span>
                 <input type="range" min="0.01" max="1" step="0.01" value={bendDraft} aria-label="How much it bends"
-                  onChange={(e) => { clearTimeout(labelTimer.current); const val = Number(e.target.value); setBendDraft(val); labelTimer.current = setTimeout(() => send('lineCurviness', val), 200) }} />
+                  onChange={(e) => { const val = Number(e.target.value); setBendDraft(val); bend.put(() => send('lineCurviness', val)) }} />
               </label>
             </>
           )}
           <label className="sb-field" style={{ display: 'grid', gap: 4 }}>
             <span className="sb-label" style={{ marginTop: 6 }}>Exact thickness</span>
             <input type="range" min="1" max="30" step="1" value={widthDraft} aria-label="Exact thickness"
-              onChange={(e) => { clearTimeout(labelTimer.current); const val = Number(e.target.value); setWidthDraft(val); labelTimer.current = setTimeout(() => send('lineWidth', val), 200) }} />
+              onChange={(e) => { const val = Number(e.target.value); setWidthDraft(val); thick.put(() => send('lineWidth', val)) }} />
           </label>
           <div className="sb-label" style={{ marginTop: 6 }}>Effect</div>
           <Choices label="Effect" value={v.effect || ''}

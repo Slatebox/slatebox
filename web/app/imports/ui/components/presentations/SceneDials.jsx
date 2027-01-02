@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useLast } from '../../common/useLast'
 import { QUIET_MS } from './sceneHands.mjs'
 import { LEAN_TOP, STOPS, lightAt, nearestStop, sayLean, sayTurn, saySun, slid, sunAt } from './sceneStops.mjs'
 
@@ -47,14 +48,6 @@ export function useDown({ down, up, late = 0 }) {
     window.addEventListener('pointerup', lift); window.addEventListener('pointercancel', lift)
     latest.current.down?.()
   }]
-}
-/** A choice that is made of many small steps: keep(value) once they have been quiet, and at the latest when what offers it goes. */
-export function useLast(keep, quiet = QUIET_MS) {
-  const last = useRef({})
-  last.current.keep = keep
-  const flush = () => { const { timer, value } = last.current; clearTimeout(timer); if (!('value' in last.current)) return; delete last.current.value; last.current.keep(value) }
-  useEffect(() => flush, [])
-  return { flush, put(value, { held = false } = {}) { clearTimeout(last.current.timer); last.current.value = value; if (!held) last.current.timer = setTimeout(flush, quiet) } }
 }
 const step = (event) => (event.shiftKey ? 1 : 5)
 const TICKS = STOPS.slice(1)
@@ -177,7 +170,7 @@ export function LightSliders({ hands }) {
 export function LengthSlider({ ms, usual, onKeep }) {
   const [value, setValue] = useState(ms ?? usual)
   useEffect(() => { setValue(ms ?? usual) }, [ms, usual])
-  const last = useLast((to) => { if (to !== (ms ?? usual)) onKeep(to) })
+  const last = useLast((to) => { if (to !== (ms ?? usual)) onKeep(to) }, QUIET_MS)
   const [isDown, onPointerDown] = useDown({ up: last.flush })
   const said = `${(value / 1000).toFixed(1)} seconds`
   return (
