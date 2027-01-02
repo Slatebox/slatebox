@@ -345,6 +345,14 @@ test('the street of a delivery stands on the page, and the reply names who is be
     // in a sentence of its own it stands there as they wrote it
     const own = await made(`${HEAD[lang].replace(/, $/, '. ')}${before[0].toUpperCase()}${before.slice(1)}, ${street}.`, 'poster', lang, { ...SWAP[lang], ...more }); assert.ok(onPage(own, street) && (more.address || onPage(own, before.slice(1))), `${said}: ${own.lines.join(' / ')}`)
   }
+  // who a thing is handed to, in any other words: as the list above, and no name of a person is printed there
+  for (const [lang, who, street, labels] of [
+    ['en', 'Ann Lee', '9 Quarry Road', ['deliver at:', 'delivery at:', 'delivery:', 'hand in to:', 'drop off at:', 'leave with:', 'bring to:', 'return to:', 'pick up at:', 'send to:']], ['de', 'Jan Brandt', 'Ahornweg 5', ['liefern bei:', 'Lieferung bei:', 'Anlieferung:', 'abgeben bei:', 'Abgabe:', 'schicken an:', 'die Karten bitte an']],
+    ['es', 'Ana López', 'calle Luna 22', ['entregar en:', 'entrega en:', 'entregas:', 'dejar en:', 'recoger en:']], ['pt', 'Rosa Lima', 'rua das Flores 31', ['entregar na casa de:', 'entrega em:', 'entregas:', 'deixar em:']],
+    ['fr', 'Claire Morel', '14 rue des Lilas', ['livrer chez :', 'livraison :', 'à déposer chez :', 'remettre à :']], ['it', 'Anna Conti', 'Via Verdi 17', ['consegnare presso:', 'consegna presso:', 'consegna presso', 'lasciare da:']],
+  ]) for (const label of labels) { const said = `${HEAD[lang]}${label} ${who}, ${street}`, one = await made(said, 'poster', lang, SWAP[lang]); assert.ok(onPage(one, street) && !onPage(one, who) && one.left.some((text) => text.includes(who)), `${said}: ${JSON.stringify(one)}`) }
+  // what speaks to the guests stands there whole
+  for (const [lang, said] of [['en', 'send your photos to: Ann Lee, 9 Quarry Road'], ['en', 'questions: Ann Lee, 9 Quarry Road'], ['en', 'tickets: the bakery, 9 Quarry Road']]) { const one = await made(HEAD[lang] + said, 'poster', lang, SWAP[lang]); assert.ok(onPage(one, said), one.lines.join(' / ')) }
   // a title is no bill
   const title = await made(`${HEAD.en}Bill to Ban Plastic, 9 Quarry Road`, 'poster', 'en', SWAP.en); assert.ok(onPage(title, '9 Quarry Road'), title.lines.join(' / '))
 })
