@@ -271,3 +271,16 @@ test('new designs paused for today: the ready-made ones are still offered, with 
   assert.ok(now.every(({ page, nodes }) => nodes.every(({ options: o }) => o.xPos >= page.x - 400)), 'with everything on them')
   w.talk.close()
 })
+
+test('where the studio is off, everything the two chats ask of the designs has an answer', async () => {
+  const { NO_TALK } = await import('../web/app/imports/api/common/design/no-talk.mjs'), { readFileSync } = await import('node:fs')
+  for (const pane of ['NativeCanvasConversation.jsx', 'workshop/WorkshopConversation.jsx']) {
+    const source = readFileSync(new URL(`../web/app/imports/ui/components/${pane}`, import.meta.url), 'utf8')
+    const asked = new Set([...source.matchAll(/\bdesign\.(\w+)\(/g)].map(([, name]) => name))
+    assert.ok(asked.has('answer') && asked.has('keepFirst'), pane)
+    // (take: only for a reply with a design in it, behind design.on)
+    asked.delete('take')
+    for (const name of asked) assert.equal(typeof NO_TALK[name], 'function', `${pane}: design.${name}()`)
+  }
+  assert.equal(NO_TALK.keepFirst('the second one'), null)
+})
