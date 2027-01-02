@@ -63,6 +63,8 @@ export function createLanding({ ofClass, waiting }) {
 
 /** A request's own name, given by its page (view.lands): the same request sent again after a lost connection has the same one. */
 export const isRequestName = (name) => typeof name === 'string' && /^[A-Za-z0-9]{17}$/.test(name)
+/** Whether what a preview is asked with (its method's arguments) goes on an empty slate by itself: new words under a name. */
+export const landsByName = (shareId, message, history, selection, view) => isRequestName(view?.lands) && !view.revise && typeof message === 'string'
 
 /**
  * The request sent again is on the slate already, and nobody here remembers more of it (another server put it there, or a while ago):

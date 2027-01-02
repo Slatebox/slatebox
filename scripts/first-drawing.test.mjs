@@ -11,6 +11,8 @@ import { drawBriefOf } from '../web/app/server/start/talk-build.mjs'
 import { courseSlateId } from '../web/app/server/learn/course-mark.mjs'
 import { offerDesignFonts } from '../web/app/imports/api/common/design/fonts/offer.mjs'
 import { boardStep } from '../web/app/imports/api/common/landed.mjs'
+import { createHeld } from '../web/app/server/exec/held.mjs'
+import { landsByName } from '../web/app/server/exec/landing.mjs'
 import { START_STEP_LABELS, SIDE_STEPS } from '../web/app/imports/api/common/growth.mjs'
 
 process.chdir(join(fileURLToPath(new URL('..', import.meta.url)), 'web/app'))
@@ -412,6 +414,27 @@ test('Stop is heard while the agent answers, and only by what is theirs on this 
   at.close()
   await until(slate, ({ nodes }) => nodes.length === 3)
   assert.equal((await slate()).lastNativeCanvasProposal.id, shown.id)
+})
+
+test('what lands by itself leaves the way free from the first moment, a drawing and a board, also where a Stop is looked for first', async () => {
+  const freed = (method, view) => {
+    const at = tab()
+    let unblocked = 0
+    const got = meteor.methods.get(method).call({ userId: 'ana', connection: at.connection, unblock: () => { unblocked += 1 } }, 'share1', FLOW, [], null, view)
+    return { at, now: unblocked, got: Promise.resolve(got).catch(() => {}) }
+  }
+  for (const method of ['canvasConversation.preview', 'nativeCanvas.preview']) {
+    for (const [view, now] of [[{ lands: named() }, 1], [{ ask: named() }, 0], [null, 0]]) {
+      const one = freed(method, view)
+      assert.equal(one.now, now, `${method} ${JSON.stringify(view)}`)
+      await one.got // eslint-disable-line no-await-in-loop -- one after the other, as a page asks
+      one.at.close()
+    }
+  }
+  // (as with the meter on: whether it was stopped is looked at before the work begins)
+  const order = [], holder = createHeld({ secret: () => 's', stoppable: async (_ask, fn) => { order.push('looks'); await null; return fn() } })
+  await holder.sealing('k', async () => { order.push('works'); return {} }, { atOnce: landsByName }).call({ userId: 'ana', connection: {}, unblock: () => order.push('free') }, 'share1', FLOW, [], null, { lands: named() })
+  assert.deepEqual(order, ['free', 'looks', 'works'])
 })
 
 test('somebody else cannot land it, nor what is not theirs to land', async () => {

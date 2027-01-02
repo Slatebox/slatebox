@@ -32,7 +32,7 @@ import {WAITS_MS} from '../exec/held.mjs'
 import {held as holding} from '../exec/held-meteor'
 import {sessionPrincipal} from '../exec/conversation.mjs'
 import {landedBoard} from '../../imports/api/common/landed.mjs'
-import {isRequestName,landedBefore,refusedAsFull,stillEmpty} from '../exec/landing.mjs'
+import {isRequestName,landedBefore,landsByName,refusedAsFull,stillEmpty} from '../exec/landing.mjs'
 import {arrivals,landing} from '../exec/landing-meteor'
 import {growthStep} from '../growth/meteor.js'
 import {chatOnPreview} from './workshops'
@@ -222,12 +222,10 @@ async function waitsNow(call,{shareId,p}) {
 // view.lands: the page puts a board made for an empty slate of theirs on it at once (nativeCanvas.land), as canvasConversation.preview does.
 const landsWhenEmpty=preview=>async function previewOrLand(shareId,message,history,selection,view) {
   const asked=[shareId,message,history,selection,view]
-  if(!isRequestName(view?.lands) || view.revise || typeof message!=='string') {
+  if(!landsByName(...asked)) {
     if(this.userId) arrivals.leave({userId:this.userId,shareId})
     return preview.apply(this,asked)
   }
-  // (Stop has to be heard while the agent still answers: canvasConversation.leave)
-  this.unblock()
   const call={userId:this.userId,connection:this.connection}, name=view.lands
   const comes=p=>arrivals.whenGone(call.connection,p,async()=>landed(call,{shareId,board:await resolve(shareId,call.userId),id:p.id,p}))
   const {shown,p,again}=await arrivals.once({userId:call.userId,shareId,name},async left=>{
@@ -395,7 +393,7 @@ Meteor.methods(onSlates({
       // that its cards are examples, or that their real ones are not there: above Keep, as a drawing says it (previewCheck)
       ...((ofTool || own?.say) && {warnings:[{rule:'own_facts',words:ofTool?.said ?? own.say}]}),
       ...(attached && {files:told ?? rows.map(({_id,name})=>({id:_id,name,used:false,say:`I added the board as it is. To use ${name}, say what to put on it.`}))})}
-  })),
+  }), {atOnce:landsByName}),
   // The previewed board a page shows, handed back by it (canvasConversation.bring).
   async 'nativeCanvas.bring'(shareId,seal) {
     const board=await resolve(shareId,this.userId)

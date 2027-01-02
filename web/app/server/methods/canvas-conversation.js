@@ -24,7 +24,7 @@ import { held } from '../exec/held-meteor'
 import { endIfStopped, whenStopped } from '../common/stopped-ask.mjs'
 import { boardMark } from '../../imports/api/common/landed.mjs'
 import { newExecId } from '../exec/keys.mjs'
-import { emptyForThem, isRequestName, landedBefore, landsAlone, refusedAsFull, solePlan, stillEmpty } from '../exec/landing.mjs'
+import { emptyForThem, isRequestName, landedBefore, landsAlone, landsByName, refusedAsFull, solePlan, stillEmpty } from '../exec/landing.mjs'
 import { arrivals, landing } from '../exec/landing-meteor'
 import { growthStep } from '../growth/meteor.js'
 import { pageAdded } from '../exec/page-talk.mjs'
@@ -795,12 +795,10 @@ async function waitsNow(call, { shareId, p }) {
 // `lands` when it may; when the page went away meanwhile, it is on the slate all the same. Its value is the request's own name.
 const landsWhenEmpty = (preview) => async function previewOrLand(shareId, message, history, selection, view, page) {
   const asked = [shareId, message, history, selection, view, page]
-  if (!isRequestName(view?.lands) || view.revise || typeof message !== 'string') {
+  if (!landsByName(...asked)) {
     if (this.userId) arrivals.leave({ userId: this.userId, shareId })
     return preview.apply(this, asked)
   }
-  // (Stop has to be heard while the agent still answers: canvasConversation.leave)
-  this.unblock()
   const call = { userId: this.userId, connection: this.connection }, name = view.lands
   const comes = (p) => arrivals.whenGone(call.connection, p, async () => landed(call, { shareId, board: await resolve(shareId, call.userId), id: p.id, p }))
   const { shown, p, again } = await arrivals.once({ userId: call.userId, shareId, name }, async (left) => {
@@ -1058,7 +1056,7 @@ Meteor.methods(onSlates({
     } catch (error) {
       throw fail(error, { builder: board.library?.mode === 'build', design: design?.[0] ?? null })
     }
-  }), { giveBack, stopRun: (one) => designRuns.stop(one) }),
+  }), { giveBack, stopRun: (one) => designRuns.stop(one), atOnce: landsByName }), // (Stop has to be heard while the agent still answers: canvasConversation.leave)
 
   /** What the infographic this page waits for is at: { step: 'read' | 'facts' | 'plan' | 'draw' }, or null (none is being made here). */
   'canvasConversation.making'(shareId) {

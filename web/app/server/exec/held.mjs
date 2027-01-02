@@ -76,10 +76,12 @@ export function createHeld({ secret, now = Date.now, orFree = (fn) => fn(), stop
   }
   /**
    * A method whose answer shows a preview, that preview sealed in it. One that ends in an error showed nothing, and costs nothing (orFree); nor
-   * does one that was stopped before its answer (view.lands or view.ask, the name its page gave it).
+   * does one that was stopped before its answer (view.lands or view.ask, the name its page gave it). ways.atOnce(...args): whether this
+   * page's next call is heard from the first moment on, before anything is looked at here.
    */
   const sealing = (key, run, ways = {}) => async function sealedAnswer(...args) {
     const view = args[4]
+    if (ways.atOnce?.(...args)) this.unblock?.()
     return orFree(async () => sealed(this.connection, key, await stoppable({ userId: this.userId, ask: view?.lands ?? view?.ask, dropped: (answer) => dropped(this, key, answer, ways), freed: () => this.unblock?.() },
       () => run.apply(this, args))))
   }
