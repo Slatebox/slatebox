@@ -491,33 +491,6 @@ export function resolveFirstText(input) {
 }
 
 /**
- * The job board their words name by keyword (KEYWORDS, first match wins), titled with their words: what a talk falls
- * back to when the agent cannot answer (a junk answer twice, a timeout), and what a guest refused at Build gets, so the
- * canvas never stays a one-note slate. `orTeam`: the team board when no keyword matches; `title`: the words to title it
- * with (else the first line of `input`). No agent call; null otherwise.
- */
-export function keywordPlan(input, { orTeam = false, title = '' } = {}) {
-  const text = tidy(input)
-  const named = tidy(title) || text.split('\n')[0]
-  const found = text ? KEYWORDS.find(([pattern]) => pattern.test(text)) : null
-  const key = found?.[1] ?? (orTeam ? 'week.team' : null)
-  if (!key) return null
-  const [job, withId] = KEYWORD_JOB[key] ?? key.split('.')
-  const plan = clone(PLANS[key])
-  return withSteps({ ...plan, key: 'fallback.' + key, route: 'keyword', job, with: withId ?? null, title: named ? titled(named) : plan.title, ...(text && { creationBrief: text }) }, text)
-}
-
-/** The whole plan a fallback names ({ key: 'fallback.<plan>', title }), for the server to build; null for any other key. */
-export function fallbackPlanOf(picked) {
-  const name = /^fallback\.(.+)$/.exec(String(picked?.key ?? ''))?.[1]
-  if (!name || !Object.hasOwn(PLANS, name)) return null
-  const [job, withId] = KEYWORD_JOB[name] ?? name.split('.')
-  const plan = clone(PLANS[name])
-  const title = typeof picked.title === 'string' && picked.title.trim() ? titled(picked.title) : plan.title
-  return withSteps({ ...plan, key: picked.key, route: 'keyword', job, with: withId ?? null, title }, title)
-}
-
-/**
  * Whether their own words open a board at once ('structured': a launch, pipeline or budget brief, lanes or columns,
  * typed steps, a list) or a conversation with the agent first ('talk': everything else, a job's keywords included,
  * so "track our hiring pipeline" is talked through rather than given a stock board). Pure; no agent call.

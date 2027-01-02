@@ -405,7 +405,7 @@ export default function FirstSlate() {
           {skipButton}
         </Box>
         {/* the talk's own visible title is this view's h1 (StartInterview's ConversationPanel) */}
-        {/* onFallback: the agent could not answer, so their words open the job board they name (no agent, no meter) */}
+        {/* onFallback: the agent could not answer, and a board is what they asked for: it opens with no card (no agent, no meter) */}
         <StartInterview onPlanned={loadTiles} onBuild={(tile, fromTalk) => buildTile(tile, { talk: fromTalk })} onClose={closeTalk} building={tileBusy}
           onDrawing={words => create({ text: words, via: oneDoor ? 'talk' : 'text' })}
           onFallback={words => create({ text: words, via: 'fallback' })} />

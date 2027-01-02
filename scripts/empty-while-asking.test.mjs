@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import 'slateboxjs/workshops/behaviour'
 import { firstSlateContent, firstWorkshop } from '../web/app/server/first-slate-board.mjs'
-import { firstTextPlan, keywordPlan } from '../web/app/imports/api/common/first-slate.mjs'
+import { firstSlatePlan, firstTextPlan } from '../web/app/imports/api/common/first-slate.mjs'
 import { nativeSlateStarters } from '../web/app/imports/api/common/creativeSlates.mjs'
 import { componentPlacing } from '../web/app/imports/api/common/component-add.mjs'
 import { firstNoteWords } from '../web/app/imports/api/common/first-note-words.mjs'
@@ -49,7 +49,7 @@ test('a #brief link of one question or request draws nothing; its steps, a list 
 })
 
 test('the first thing drawn on that empty slate goes where it goes on any empty slate', () => {
-  const plan = keywordPlan('Our weekly standup', { orTeam: true })
+  const plan = firstSlatePlan({ job: 'week', with: 'team' })
   const made = componentPlacing({ options: { creationBrief: 'Our weekly standup' }, nodes: [] }, firstWorkshop(plan))
   assert.deepEqual(made.origin, componentPlacing({ options: {}, nodes: [] }, firstWorkshop(plan)).origin)
 })

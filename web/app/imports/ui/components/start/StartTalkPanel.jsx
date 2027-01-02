@@ -3,7 +3,7 @@ import { Link as RouterLink } from '../../router'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
-import { BOARD_KIND_LABELS, EXAMPLE_NOW, PLAN_NOW, START_LIMITS, START_TALK_LONG_MS, START_TALK_WORDS, START_WORDS, briefForBox, planTurnLines, wentWith } from '../../../api/common/start-interview.mjs'
+import { BOARD_KIND_LABELS, EXAMPLE_NOW, PLAN_NOW, START_LIMITS, START_TALK_LONG_MS, START_TALK_WORDS, START_WORDS, briefForBox, planTurnLines, refusedWords, wentWith } from '../../../api/common/start-interview.mjs'
 import ConversationPanel, { ConversationComposer } from '../ConversationPanel'
 import ChatTurn, { ChatWait, Told } from '../ChatTurn'
 import { Answers } from '../PreviewCard'
@@ -14,6 +14,8 @@ import { PANE_WORDS } from '../../../api/common/ask-pane.mjs'
 import { HISTORY_KEPT_HERE } from '../../../api/common/clear-browser-storage.mjs'
 import PayNotice from '../PayNotice'
 import GuestSaveTurn from '../GuestSaveTurn'
+import RefusalWords from '../RefusalWords'
+import useSentAgain from './useSentAgain'
 import { isGuestRefusal } from '../../../api/common/guest-save.mjs'
 import useStartTalk, { readTalk } from './useStartTalk'
 // the talk going on by itself (growth tick 61): a question's wait, or a plan's countdown, with Not yet
@@ -66,6 +68,9 @@ export default function StartTalkPanel({ shareId, startTalk, onClose, onBuilt })
   // let one Enter send the brief a second time. briefForBox decides from the turns already on record.
   const [text, setText] = useState(() => briefForBox({ brief, waits: Boolean(startTalk?.waits), turns: readTalk(shareId) }))
   const { turns, plan, waiting, waitsFor, error, refusal, send, stop, again, stopped, build, auto, going, hold, reach, full } = useStartTalk({ shareId, brief: autoRun ? brief : '', onBuilt, typing: Boolean(text.trim()) })
+  useSentAgain({ shareId, refusal, waiting, send, build, takeBack: (words) => setText((now) => (now.trim() === words.trim() ? '' : now)), giveBack: (words) => setText((now) => (now.trim() ? now : words)) })
+  // (a short answer says little of the language: the words they began with go along)
+  const theirs = refusal ? [brief, refusal.message].filter(Boolean).join(' ') : ''
   // typing holds what the talk would do by itself: their words go first
   const type = (value) => { if (String(value).trim()) hold(); setText(value) }
   const input = useRef(null)
@@ -139,10 +144,10 @@ export default function StartTalkPanel({ shareId, startTalk, onClose, onBuilt })
         {nextWords.turn}
         {refusal && !waiting && (
           <ChatTurn who="slatebox">
-            {/* a guest refused: the server put the job board their words name on the slate (details.fallback) */}
-            {isGuestRefusal(refusal) ? <GuestSaveTurn reason={refusal.details?.fallback ? START_TALK_WORDS.guestBoard : refusal.reason || START_TALK_WORDS.outOfTurns} agentLimit={false} /> : <>
-              <Typography variant="body2" sx={{ mb: .5 }}>{refusal.details?.fallback ? START_TALK_WORDS.guestBoard : outOfTurns ? START_TALK_WORDS.outOfTurns : refusal.reason}</Typography>
-              <PayNotice refusal={refusal} from="draft" retry={refusal.message ? () => send(refusal.message, { sent: refusal.files ?? null }) : null} inline ownKey keepReason />
+            {/* (details.fallback: a board they plainly asked for is on the slate, with its columns and no card) */}
+            {isGuestRefusal(refusal) ? <GuestSaveTurn reason={refusedWords(refusal)} agentLimit={false} asked={theirs} /> : <>
+              <Typography variant="body2" sx={{ mb: .5 }}><RefusalWords message={refusal.details?.fallback ? START_TALK_WORDS.emptyBoard : outOfTurns ? START_TALK_WORDS.outOfTurns : refusal.reason} asked={theirs} /></Typography>
+              <PayNotice refusal={refusal} from="draft" retry={refusal.build ? () => build() : refusal.message ? () => send(refusal.message, { sent: refusal.files ?? null }) : null} inline ownKey keepReason asked={theirs} />
             </>}
           </ChatTurn>
         )}
@@ -153,11 +158,11 @@ export default function StartTalkPanel({ shareId, startTalk, onClose, onBuilt })
           </ChatTurn>
         )}
         {/* the talk could not start: the person's words are saved with the slate, and the usual ways on are here */}
-        {(outOfTurns || (error && !turns.some((turn) => turn.role === 'assistant'))) && !waiting && (
+        {(outOfTurns || error?.again || (error && !turns.some((turn) => turn.role === 'assistant'))) && !waiting && (
           <Box component="li" sx={{ listStyle: 'none', display: 'flex', flexWrap: 'wrap', gap: .5, my: 1 }} aria-label="Other ways to start">
-            {error && !outOfTurns && brief && <Button size="small" variant="contained" disableElevation onClick={() => send(brief)} data-start-talk-retry="">Try again</Button>}
+            {error?.again && <Button size="small" variant="contained" disableElevation onClick={() => (text.trim() === error.words ? submit() : error.again())} data-start-talk-retry="">Try again</Button>}
             {/* the start page's ready-made boards build at once, with no agent turn */}
-            <Button size="small" component={RouterLink} to="/new?again=1" data-start-talk-boards="" sx={{ textTransform: 'none' }}>Start from a ready-made board</Button>
+            {!turns.some((turn) => turn.role === 'assistant') && <Button size="small" component={RouterLink} to="/new?again=1" data-start-talk-boards="" sx={{ textTransform: 'none' }}>Start from a ready-made board</Button>}
           </Box>
         )}
       </Box>

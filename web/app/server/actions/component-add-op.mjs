@@ -4,7 +4,7 @@
 // open pages draw it live (they hear the slate's conversation revision move, with the board's place).
 import { problem } from './errors.mjs'
 import { sharedSaveConditions } from '../methods/native-slate-save.mjs'
-import { boardNamesSlate, componentAddition, componentPlacing, readComponentRequest } from '../../imports/api/common/component-add.mjs'
+import { boardNamesSlate, componentAddition, componentPlacing, firstBoardInstead, readComponentRequest } from '../../imports/api/common/component-add.mjs'
 import { workshopNodeIds } from 'slateboxjs/workshops/model'
 import { rulebook } from 'slateboxjs/workshops/model'
 import 'slateboxjs/workshops/behaviour'
@@ -63,7 +63,7 @@ export function nextStep(workshop, boardId) {
 }
 
 /** Preview or save an add_component plan on `slate` (ctx as the registry hands it). */
-export async function applyAddComponent(principal, input, { deps, mode, now, idempotencyKey, resource: slate }) {
+export async function applyAddComponent(principal, input, { deps, mode, now, idempotencyKey, resource: slate, takesPlace = null }) {
   if (input.expectedRevision !== undefined)
     throw problem(400, 'invalid_request', 'add_component carries its expectedRevision inside the plan operation.')
   const op = readPlan(input.plan)
@@ -120,7 +120,7 @@ export async function applyAddComponent(principal, input, { deps, mode, now, ide
         if ((current.revision ?? 0) !== op.expectedRevision) throw Object.assign(new Error('changed'), { code: 'slate_moved' })
         const again = componentAddition(current, op, samples)
         if (again.refused) throw Object.assign(new Error(again.refused), { code: 'board_cap' })
-        made = { workshop: first.workshop, ...componentPlacing(current, first.workshop) }
+        made = { workshop: first.workshop, ...(takesPlace?.(current) ? firstBoardInstead : componentPlacing)(current, first.workshop) }
         // An untitled slate takes the board's title as its name, as the chat's Keep names it.
         const source = fromLibrary && sourceOf(fromLibrary, first.workshop, { slate, principal })
         return { set: { ...made.set, ...boardNamesSlate(current, first.workshop), ...(source && { ['options.boardSource.' + made.boardId]: source }) }, inc: { nativeConversationRevision: 1 } }

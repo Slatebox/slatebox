@@ -13,10 +13,8 @@
 //     not make is not counted. No first request ends on an empty slate.
 //     Its drawing is not drawn here: drawBrief goes back to the page, which asks Ask Slatebox to draw it
 //     (canvasConversation.preview, metered as any drawing), so the person sees it and Keeps it or not.
-// A guest the meter refuses at Build (today's free builds used, or no guest builds on this server) still gets a board:
-// the job board their words name (first-slate.mjs keywordPlan, the team board when none), added with no agent and
-// nothing metered, and { fallback: 'job', plan, save: true } back, so the page says "Save your account to keep
-// tailoring it" beside a working board, never a slate with only their words on it. Once per talk (talk.fallback).
+// Somebody the meter refuses at Build gets no made-up board. Only when their own words plainly ask for a board does it go on the slate, with
+// its columns and no card (asked-board.mjs), once per talk (talk.fallback); the refusal then says so (details.fallback).
 // Once the boards are on the slate the talk is over (startTalk.state 'built'): Ask Slatebox is its usual self, with
 // the talk kept above it.
 import { StartError } from '../../imports/api/common/start-interview.mjs'
@@ -29,7 +27,8 @@ import { buildProblems } from '../personal/core.mjs'
 import { boardFor } from '../tool-boards/draft.mjs'
 import { markNothingMade } from '../metering/context.mjs'
 import { firstChangeKind } from '../../imports/api/common/growth.mjs'
-import { keywordPlan, slateNameOf } from '../../imports/api/common/first-slate.mjs'
+import { slateNameOf } from '../../imports/api/common/first-slate.mjs'
+import { EMPTY_BOARD, emptyBoard, usedUp } from './asked-board.mjs'
 
 const fail = (status, code, message, details) => new StartError(code, message, status, details)
 
@@ -113,7 +112,7 @@ const drawnInstead = (board) => {
  *   nameSlate?(shareId, { userId, was, name }) → whether the owner's slate, still called `was`, is called `name` now
  *   wait?(ms)
  *   setTalk(shareId, patch)          $set options.startTalk.<key> for each key of patch
- *   fallback?({ principal, user, shareId, plan, key })   the fallback board added on this slate (no agent, no meter)
+ *   emptyBoard?({ principal, user, shareId, workshop }) → whether it was added   the board they asked for, with no card (no agent, no meter)
  *   facts(user) → ''                 About you, signed in with personalization on; never a guest's
  *   event?(user, step)
  *   now?()
@@ -209,9 +208,11 @@ export function createTalkBuild(deps) {
           await allowedNow(user, shareId)
         } catch (refusal) {
           // (a board of their own plan is there already: no other one stands in for it)
-          const kept = user.isAnonymous && !added.length ? await guestBoard(principal, user, shareId, talk) : null
-          if (!kept) throw refusal
-          return kept
+          if (usedUp(refusal)) {
+            if (!added.length && await boardAsked(principal, user, shareId, talk)) refusal.details = { ...(refusal.details || {}), fallback: EMPTY_BOARD }
+            deps.event?.(user, 'start-fallback')
+          }
+          throw refusal
         }
         if (boards.length > added.length) await deps.run(user, async () => {
           await deps.setTalk(shareId, { workedAt: now() })
@@ -287,27 +288,16 @@ export function createTalkBuild(deps) {
     return placing && left.boards > (fallback ? 1 : 0)
   }
 
-  /** A guest refused at Build: the job board their words name, on this slate (once), and the way on. */
-  async function guestBoard(principal, user, shareId, talk) {
-    if (!deps.fallback) return null
-    const words = [talk.brief, talk.summary].filter((part) => typeof part === 'string' && part.trim()).join('\n')
-    const plan = keywordPlan(words, { orTeam: true, title: talk.brief || '' })
-    const picked = { key: plan.key, job: plan.job, with: plan.with, title: plan.title }
-    if (!talk.fallback) {
-      // no board went on the slate (it could not be added, or the slate holds all the boards it may): the refusal as it
-      // was, never "Here's a board" over a slate without one
-      let added
-      try {
-        added = await deps.fallback({ principal, user, shareId, plan: picked, key: `talk-${shareId}-fallback` })
-      } catch (error) {
-        console.error('[start] guest fallback board', error?.code || error?.message)
-        return null
-      }
-      if (added === false) return null
-      await deps.setTalk(shareId, { fallback: plan.key })
-      deps.event?.(user, 'start-fallback')
+  /** Refused at Build: whether the board their own words plainly ask for went on this slate, with its columns and no card (asked-board.mjs). */
+  async function boardAsked(principal, user, shareId, talk) {
+    const board = deps.emptyBoard && !talk.fallback ? emptyBoard([talk.brief].filter((words) => typeof words === 'string')) : null
+    if (!board) return false
+    try {
+      return await deps.emptyBoard({ principal, user, shareId, workshop: board }) === true
+    } catch (error) {
+      console.error('[start] empty board', error?.code || error?.message)
+      return false
     }
-    return { boards: 0, drawBrief: null, fallback: 'job', plan: picked, save: true }
   }
 
   return { build, stop }

@@ -123,7 +123,7 @@ function talk({ answers = [], guest = false, refuse = false } = {}) {
     lock: async () => async () => {}, run: (_user, fn) => fn(), tiles: {},
     request: async (req) => { asked.push(req); return answers.shift() ?? { abort: true, shape: true } },
     siteReader: { guess: async (names) => { guesses.push(names); return { sites: [] } }, read: async (host) => ({ ok: false, host }) },
-    talk: { canWrite: async () => true, savePlan: async (_user, _share, kept) => { saved.push(kept) }, fallback: async (_user, _share, plan) => { fallbacks.push(plan) } },
+    talk: { canWrite: async () => true, savePlan: async (_user, _share, kept) => { saved.push(kept) }, emptyBoard: async (_user, _share, board) => { fallbacks.push(board); return true } },
   })
   return { asked, saved, fallbacks, guesses, turn: (message, more = {}) => start.turn({ userId: 'u' }, { shareId: 's', message, ...more }) }
 }
@@ -271,23 +271,16 @@ test('a flyer, a poster and an invitation are three pages on one slate', () => {
   assert.ok(second.x >= first.x + first.width && third.x >= second.x + second.width)
 })
 
-test('a guest with no turns left never gets a task board for a flyer; other words still get theirs', async () => {
-  const w = talk({ guest: true, refuse: true })
-  await assert.rejects(w.turn(FLYER_ASK), (error) => error.details?.fallback === undefined)
-  assert.equal(w.fallbacks.length, 0)
-  const plain = talk({ guest: true, refuse: true })
-  await assert.rejects(plain.turn('plan my week'), (error) => Boolean(error.details?.fallback))
-  // work that only mentions a design is work
-  for (const text of ['make a logo review checklist for the team', 'a flyer distribution plan: print, fold, hand out', 'we need a flyer drop schedule for saturday', 'create an invitation tracker']) {
-    const work = talk({ guest: true, refuse: true })
-    await assert.rejects(work.turn(text), (error) => Boolean(error.details?.fallback), text)
+test('a guest with no turns left never gets a board for a flyer, nor for work that only mentions one', async () => {
+  for (const text of [FLYER_ASK, 'plan my week', 'make a logo review checklist for the team', 'a flyer distribution plan: print, fold, hand out', 'we need a flyer drop schedule for saturday', 'create an invitation tracker']) {
+    const w = talk({ guest: true, refuse: true })
+    await assert.rejects(w.turn(text), (error) => error.details?.fallback === undefined, text)
+    assert.equal(w.fallbacks.length, 0, text)
   }
-  // the agent's latest plan says what the talk is about now
-  const said = (...plans) => plans.flatMap((plan, i) => [{ role: 'user', content: i ? 'make it a checklist' : FLYER_ASK }, { role: 'assistant', content: planTurnText(plan) }])
-  for (const [history, board] of [[said(DESIGN('flyer')), false], [said(DESIGN('flyer', 'poster'), PLAN), true], [said(DESIGN('flyer'), PLAN, DESIGN('flyer')), false]]) {
-    const later = talk({ guest: true, refuse: true })
-    await assert.rejects(later.turn('add buy signs', { history }), (error) => Boolean(error.details?.fallback) === board)
-  }
+  // a board they asked for before, and a flyer since: the flyer is what the talk is about now
+  const said = [{ role: 'user', content: 'Set up a smart task board for the opening day' }, { role: 'assistant', content: planTurnText(DESIGN('flyer')) }]
+  const later = talk({ guest: true, refuse: true })
+  await assert.rejects(later.turn('add buy signs', { history: said }), (error) => error.details?.fallback === undefined)
 })
 
 test('words of a flyer that name a board do not make one of what they ask for after it', async () => {
@@ -325,8 +318,8 @@ test('when the agent cannot answer, a plain design is still made from their word
   const later = talk(), other = talk()
   assert.equal((await later.turn('it is for our product launch', { history: planned(FLYER_ASK) })).plan.boards[0].design[0], 'flyer')
   assert.equal(later.fallbacks.length, 0)
-  await other.turn('it is for our product launch', { history: planned('something for Friday') })
-  assert.equal(other.fallbacks.length, 1)
+  assert.equal((await other.turn('it is for our product launch', { history: planned('something for Friday') })).plan.fromWords, true)
+  assert.equal(other.fallbacks.length, 0)
 })
 
 test('the talk never names a model the person did not choose', async () => {

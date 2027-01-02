@@ -97,6 +97,7 @@ export function firstWorkshop(plan, { today } = {}) {
   else if (spec.kind === 'sample') board = sampleBoard(spec, today)
   else if (spec.kind === 'lanes') board = workshopFromLaneBrief(spec.brief)
   else if (spec.kind === 'steps') return null
+  else if (spec.kind === 'ready') board = spec.workshop
   else throw new Error('Unknown board kind ' + spec.kind)
   return validateWorkshop(plan.title ? { ...board, title: plan.title } : board)
 }

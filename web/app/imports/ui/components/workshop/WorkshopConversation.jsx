@@ -1577,7 +1577,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
             {turn.catalog && <Suspense fallback={null}><CatalogCards ids={turn.catalog} onAdd={addEntry} full={full} onOpen={entry => browse({ entry: entry.id })} /></Suspense>}
           </>}>{last && turn.pay && payRefusal && !busy
             // The refusal's ways on inside its own message: Pro or a balance, in the same pay sheet; the request runs again once paid.
-            ? isGuestRefusal(payRefusal) ? <GuestSaveTurn reason={payRefusal.reason} agentLimit={isAgentLimitRefusal(payRefusal)} />
+            ? isGuestRefusal(payRefusal) ? <GuestSaveTurn reason={payRefusal.reason} agentLimit={isAgentLimitRefusal(payRefusal)} asked={payRefusal.message} />
               : <PayNotice refusal={payRefusal} from="draft" retry={() => submit(payRefusal.message, null, { quiet: payRefusal.quiet })} inline ownKey />
             : <>{turn.content}{index === boardTurn && boardCard}</>}</ChatTurn>
       })}

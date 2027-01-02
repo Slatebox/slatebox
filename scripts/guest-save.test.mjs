@@ -55,7 +55,7 @@ test('isGuestRefusal and savedSince: what the conversations act on', () => {
 test('both conversations show Save your work for a guest and run the refused request again once saved', () => {
   const turn = read('web/app/imports/ui/components/GuestSaveTurn.jsx')
   assert.match(turn, /variant="contained"[^>]*data-guest-save-action=""/)
-  assert.match(turn, />Save your work<\/Button>/)
+  assert.match(turn, /><RefusalWords message="Save your work" asked=\{asked\} \/><\/Button>/)
   // returnAfterSave: once saved, the dialog closes so the guest sees their request run in the conversation
   assert.match(turn, /saveYourWork\(\{ message: SAVE_TO_ASK_MESSAGE, returnAfterSave: true \}\)/)
   // once: the pending refusal is remembered as run
@@ -71,11 +71,11 @@ test('both conversations show Save your work for a guest and run the refused req
 
   const native = read('web/app/imports/ui/components/NativeCanvasConversation.jsx')
   assert.match(native, /useRerunWhenSaved\(isGuestRefusal\(refusal\) \? refusal : null, pending => ask\(pending\.message,\{shown:pending\.shown,quiet:pending\.quiet\}\)\)/) // Restated (chat that flows, 2026-12-26): run again as it was typed
-  assert.match(native, /isGuestRefusal\(refusal\) \? <GuestSaveTurn reason=\{refusal\.reason\} agentLimit=\{isAgentLimitRefusal\(refusal\)\} \/>/)
+  assert.match(native, /isGuestRefusal\(refusal\) \? <GuestSaveTurn reason=\{refusal\.reason\} agentLimit=\{isAgentLimitRefusal\(refusal\)\} asked=\{refusal\.message\} \/>/)
   assert.match(native, /const paying=isCreditRefusal\(e\.error\) \|\| Boolean\(e\.details\?\.pay\) \|\| isGuestRefusal\(e\)/)
   const workshop = read('web/app/imports/ui/components/workshop/WorkshopConversation.jsx')
   assert.match(workshop, /useRerunWhenSaved\(isGuestRefusal\(payRefusal\) \? payRefusal : null, pending => submit\(pending\.message, null, \{ quiet: pending\.quiet \}\)\)/)
-  assert.match(workshop, /isGuestRefusal\(payRefusal\) \? <GuestSaveTurn reason=\{payRefusal\.reason\} agentLimit=\{isAgentLimitRefusal\(payRefusal\)\} \/>/)
+  assert.match(workshop, /isGuestRefusal\(payRefusal\) \? <GuestSaveTurn reason=\{payRefusal\.reason\} agentLimit=\{isAgentLimitRefusal\(payRefusal\)\} asked=\{payRefusal\.message\} \/>/)
   for (const text of [native, workshop]) assert.doesNotMatch(text, /'Sign in to use AI/)
 })
 

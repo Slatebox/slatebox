@@ -38,6 +38,8 @@ const GOES_ON = '(?=\\s*(?:$|[.,:;!?])|\\s+(?:for|with|about|to|on|that|where|of
 const TASK_BOARD = new RegExp(`${MAKES}${A} ${THING}${TASKS}${E}${GOES_ON}`, 'iu')
 // "Set up a board for the move with columns for each room": columns they leave to the agent to name
 const WITH_COLUMNS = new RegExp(`${MAKES}${A} ${THING}${BOARD}${E}${GOES_ON}[^.!?]*${B}${COLUMN}${E}`, 'iu')
+/** Whether these words leave it to the agent which columns there are: they speak of columns and name none. */
+export const leavesColumns = (message) => WITH_COLUMNS.test(oneLine(message))
 // "a board with To do, Doing and Done", "a board: To do, Doing, Done": columns by the names columns carry
 const JUST_NAMES = new RegExp(`${B}${BOARD}${E}(?::| (?:with|mit|con|avec|com)(?!\\p{L})) *(.+)$`, 'iu')
 const HAS_ALREADY = new RegExp(`${B}${BOARD} (?:has|have|had|hat|tiene|a|ha|tem)(?!\\p{L})`, 'iu')

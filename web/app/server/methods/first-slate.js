@@ -7,7 +7,7 @@ import { Meteor } from 'meteor/meteor'
 import { check, Match } from 'meteor/check'
 import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
 import CONSTANTS from '../../imports/api/common/constants'
-import { FIRST_SLATE_VERSION, JOBS, jobOpening, firstSlatePlan, firstTextPlan, keywordPlan, slateNameOf, validWith, viaOfAnswer } from '../../imports/api/common/first-slate.mjs'
+import { FIRST_SLATE_VERSION, JOBS, jobOpening, firstSlatePlan, firstTextPlan, slateNameOf, validWith, viaOfAnswer } from '../../imports/api/common/first-slate.mjs'
 import { paperHere } from '../../imports/api/common/design/paper.mjs'
 import { growthStep } from '../growth/meteor.js'
 import { WELCOME_KEYS } from '../../imports/api/common/first-slate-route.mjs'
@@ -23,10 +23,11 @@ import { filesOfMessage } from '../chat-files/meteor'
 import { designPages } from '../design/meteor'
 import { isStudentAnywhere } from '../../imports/api/common/classroom.mjs'
 import { matchToolBoard } from '../../imports/api/common/chat-intents/tool-board.mjs'
+import { emptyBoard } from '../start/asked-board.mjs'
 import { toolBoardOn } from '../tool-boards/meteor'
 
-// fallback: the start page's talk could not get an answer from the agent, so its words open the job board they name
-// (keywordPlan, the team board when none), as their own words would, with no agent call
+// fallback: the start page's talk could not get an answer from the agent, so the board its words plainly ask for opens, with no card and
+// no agent call (start/asked-board.mjs)
 const VIA = ['card', 'text', 'skip', 'deeplink', 'fallback']
 const jobIds = JOBS.map(job => job.id)
 
@@ -35,7 +36,9 @@ export function planOfAnswer({ job, with: withId, text, via }) {
   if (via === 'skip') return firstSlatePlan({})
   if (via === 'fallback') {
     if (typeof text !== 'string' || !text.trim()) throw new Meteor.Error('invalid-answer', 'Say what this slate should do, in a few words.')
-    return keywordPlan(text, { orTeam: true })
+    const workshop = emptyBoard([text]) ?? emptyBoard(text.split('\n'))
+    // (words that ask for none, from a page of an older version: a slate named after them)
+    return { key: workshop ? 'text.board' : 'text.phrase', title: workshop?.title ?? slateNameOf(text), board: workshop && { kind: 'ready', workshop }, starters: [], creationBrief: text.trim() }
   }
   if (typeof text === 'string' && text.trim()) {
     try { return firstTextPlan(text) } catch (error) { throw new Meteor.Error('invalid-answer', error.message) }

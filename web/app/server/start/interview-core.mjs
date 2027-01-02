@@ -20,7 +20,7 @@
 import { factsForIdeas } from '../../imports/api/common/personal-ideas.mjs'
 import { toolLines } from '../../imports/api/common/interview.mjs'
 import { personalizationOn } from '../../imports/api/common/personal-facts.mjs'
-import { keywordPlan } from '../../imports/api/common/first-slate.mjs'
+import { EMPTY_BOARD, emptyBoard, usedUp } from './asked-board.mjs'
 import {
   ASK_FOR, ASK_TOOL_NAME, EXAMPLE_NOW, asExample, saysExample, BOARD_KINDS, PLAN_TOOL_NAME, SLATE_BOARD_KINDS, slateBoardKinds, START_LIMITS, START_OPENING, START_TALK_WORDS, START_WORDS, StartError, TILE_ICON_IDS, checkStartHistory, iconLines, isGoOn, mustPlan, readStartTurn, talkWords,
 } from '../../imports/api/common/start-interview.mjs'
@@ -317,16 +317,6 @@ export function startRequest({ facts = '', tools = '', history = [], message, pl
  */
 export const fallsBack = (answer) => Boolean(answer?.abort && !answer.disabled && !answer.unusable && !answer.capability && (answer.shape || answer.failure === 'infra' || answer.deadline))
 
-/**
- * The board a talk falls back to (first-slate.mjs keywordPlan): the job their own words name, titled with their first
- * words. → { key, job, with, title } | null when nothing they said names a job (`orTeam`: the team board then).
- */
-export function talkFallback(turns, { orTeam = false } = {}) {
-  const said = (Array.isArray(turns) ? turns : []).filter((turn) => turn?.role === 'user' && typeof turn.content === 'string' && turn.content.trim() && !isGoOn(turn.content)).map((turn) => turn.content.trim())
-  const plan = keywordPlan(said.join('\n'), { orTeam, title: said[0] || '' })
-  return plan ? { key: plan.key, job: plan.job, with: plan.with, title: plan.title } : null
-}
-
 // What run() hands back when the model failed and the talk may fall back (never the model's words)
 const FALLBACK = 'fallback'
 
@@ -347,7 +337,7 @@ export const offWords = (message) => (message && message !== DEFAULT_OFF && mess
  *   request(opts) → req()'s answer
  *   files?: { claim(user, shareId | null, ids) → rows (theirs, and of this slate), open(rows, userId, work(files)) }: the files
  *            attached to a message (input.files: ids), read only once the turn is allowed (server/chat-files)
- *   talk.fallback?(user, shareId, plan)            slate mode: the fallback board (talkFallback) added to the slate
+ *   talk.emptyBoard?(user, shareId, workshop) → whether it was added   the board they asked for, when the meter refuses them or the agent gives no answer
  *   tiles: { full(userId) → boolean, revisable(principal, tileId) → throws unless the tile is theirs and not built yet,
  *            saveFromTalk(principal, { plan, summary, turns, tileId? }) → publicTile (tileId: that tile, revised) }
  *   text?
@@ -405,13 +395,11 @@ export function createStartInterview(deps) {
     try {
       await deps.allowed(user)
     } catch (refusal) {
-      // a guest out of agent turns still gets a working board from their words (never a one-note slate); the refusal
-      // still says how to go on (save the account to keep tailoring it)
-      // (a talk about a flyer is never answered with a task board)
-      // (nor is one about a file, which no board made from the words alone would hold)
-      const plan = user.isAnonymous && !rows.length && !aboutDesign(turns) ? await addFallback(user, input.shareId, turns, { orTeam: true }) : null
-      // the page says the board is there (START_TALK_WORDS.guestBoard) beside the way on
-      if (plan && refusal && typeof refusal === 'object') refusal.details = { ...(refusal.details || {}), fallback: plan }
+      // Today's amount is used up: only a board they plainly asked for goes on the slate, with its columns and no card (asked-board.mjs).
+      // Anything else, a flyer or a file: nothing does, and nothing says so.
+      const board = usedUp(refusal) && !rows.length && !aboutDesign(turns) ? emptyBoard(theirs) : null
+      // the page says the board is there (START_TALK_WORDS.emptyBoard) beside the way on
+      if (board && await putBoard(user, input.shareId, board)) refusal.details = { ...(refusal.details || {}), fallback: EMPTY_BOARD }
       throw refusal
     }
     const release = await deps.lock(user._id)
@@ -476,12 +464,12 @@ export function createStartInterview(deps) {
       }))
       deps.talk.event?.(user, 'start-site', sites)
       if (turn.kind === FALLBACK) {
-        // the agent could not answer: a design from their own words, else the job board their words name, on this slate, else a
-        // drawing of what they said; an error only for a greeting or a question, or for a file no plan made here would hold
+        // the agent could not answer: a design from their own words, else the board they plainly asked for, with no card, on this slate,
+        // else a drawing of what they said; an error only for a greeting or a question, or for a file no plan made here would hold
         const heard = rows.length || !theirs.length ? null : designHeard(turns, theirs)
         if (heard) return await keepPlan(designPlan(theirs, heard), theirs.join('\n').slice(0, START_LIMITS.summary), { fromWords: true })
-        const plan = rows.length || aboutDesign(turns) ? null : await addFallback(user, input.shareId, turns)
-        if (plan) return { fallback: 'job', plan, siteStatus }
+        const board = rows.length || aboutDesign(turns) ? null : emptyBoard(theirs)
+        if (board && await putBoard(user, input.shareId, board)) return { fallback: EMPTY_BOARD, siteStatus }
         if (rows.length || !theirs.length || !asksForSomething(theirs.at(-1))) throw new StartError('reply-unavailable', turn.words, 409)
         return await keepPlan(wordsPlan(theirs), theirs.join('\n').slice(0, START_LIMITS.summary), { fromWords: true })
       }
@@ -527,17 +515,14 @@ export function createStartInterview(deps) {
   const reading = (rows, user, work) => (rows.length ? deps.files.open(rows, user._id, work) : work(null))
   const toldOf = (files) => (files?.files.length ? { files: files.files } : {})
 
-  /** The fallback board (talkFallback) added to a talk's slate, or null when none fits or it could not be added. */
-  async function addFallback(user, shareId, turns, { orTeam = false } = {}) {
-    const plan = talkFallback(turns, { orTeam })
-    if (!plan || !deps.talk?.fallback) return null
+  /** Whether that board went on a talk's slate: one that could not be put there is never said to be. */
+  async function putBoard(user, shareId, workshop) {
+    if (!deps.talk?.emptyBoard) return false
     try {
-      if (await deps.talk.built?.(user, shareId)) return null
-      await deps.talk.fallback(user, shareId, plan)
-      return plan
+      return !await deps.talk.built?.(user, shareId) && await deps.talk.emptyBoard(user, shareId, workshop) === true
     } catch (error) {
-      console.error('[start] fallback board', error?.code || error?.message)
-      return null
+      console.error('[start] empty board', error?.code || error?.message)
+      return false
     }
   }
 
@@ -590,11 +575,11 @@ export function createStartInterview(deps) {
           }
         }))
         if (turn.kind === FALLBACK) {
-          // the agent could not answer: the page opens the job board their words name (firstSlate.create, via
-          // 'fallback': no agent, nothing metered) instead of an error; with no job named, the error as before
-          const plan = rows.length ? null : talkFallback([...history, { role: 'user', content: words }])
-          if (!plan) throw new StartError('reply-unavailable', turn.words, 409)
-          return { fallback: 'job', plan }
+          // the agent could not answer: the page opens the board they plainly asked for, with no card (firstSlate.create, via
+          // 'fallback': no agent, nothing metered); anything else is said as it is, and can be sent again
+          const theirs = [...history, { role: 'user', content: words }].filter((turn) => turn.role === 'user' && !isGoOn(turn.content)).map((turn) => turn.content)
+          if (rows.length || !emptyBoard(theirs)) throw new StartError('reply-unavailable', turn.words, 409)
+          return { fallback: EMPTY_BOARD }
         }
         if (turn.kind === 'ask') return { reply: turn.question, ...told }
         const turns = [...history, { role: 'user', content: words }]

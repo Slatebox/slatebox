@@ -7,7 +7,7 @@ import { isCreditRefusal } from '../PayNotice'
 import { AUTO_GO, START_LIMITS, START_TALK_WORDS, START_WORDS, builtWords, planTurnLines, planTurnText, startHistoryFor, talkWords } from '../../../api/common/start-interview.mjs'
 import useTalkAuto from './useTalkAuto'
 import { ownerOf, wordsBelong } from '../../../api/common/clear-browser-storage.mjs'
-import { readTalk, storeKey } from './keptTalk.mjs'
+import { dropRefused, keepRefused, readRefused, readTalk, storeKey } from './keptTalk.mjs'
 import { countRefused } from '../../../api/client/ownCounts'
 import { PANE_WORDS, filesSent, keepRows, withLeftOut } from '../../../api/common/ask-pane.mjs'
 
@@ -23,13 +23,15 @@ const newId = () => { counter += 1; return `talk-${Date.now().toString(36)}-${co
 
 const keepTalk = (shareId, rows, whose) => { if (wordsBelong(whose, Meteor.userId())) try { keepRows(localStorage, storeKey(shareId), rows) } catch { /* private browsing: the talk lasts this visit */ } }
 
+const BUILD = 'Build it'
 const reasonOf = (error, fallback) => error?.reason || error?.message || fallback
 
 export default function useStartTalk({ shareId, brief, onBuilt, typing = false }) {
   const [turns, setTurns] = useState(() => readTalk(shareId))
   const [waiting, setWaiting] = useState(null) // null | 'ask' | 'plan' | 'build'
   const [error, setError] = useState(null) // { code, message }
-  const [refusal, setRefusal] = useState(null)
+  // (refused before the page was loaded again: said again, and nothing is asked for it)
+  const [refusal, setRefusal] = useState(() => readRefused(shareId, Meteor.userId()))
   const now = useRef(turns)
   const whose = useRef(null)
   whose.current ??= ownerOf(Meteor.userId())
@@ -41,6 +43,8 @@ export default function useStartTalk({ shareId, brief, onBuilt, typing = false }
   const [built, setBuilt] = useState(false)
 
   const store = useCallback((next) => { now.current = next; setTurns(next); keepTalk(shareId, next, whose.current) }, [shareId])
+  // what a guest was refused is kept in this browser, and goes on once they have saved their work (useSentAgain). → whether it will
+  const keepsRefused = (error, one) => isGuestRefusal(error) && wordsBelong(whose.current, Meteor.userId()) && keepRefused(shareId, { ...one, who: Meteor.userId() })
   const plan = [...turns].reverse().find((turn) => turn.plan)?.plan ?? null
   const answers = turns.filter((turn) => turn.role === 'user').length
 
@@ -57,6 +61,7 @@ export default function useStartTalk({ shareId, brief, onBuilt, typing = false }
     store([...now.current, mine])
     setError(null)
     setRefusal(null)
+    dropRefused(shareId)
     const planning = planNow || Boolean(plan) || answers + 1 >= START_LIMITS.talkPlanBy
     setWaiting(planning ? 'plan' : 'ask')
     try {
@@ -81,10 +86,10 @@ export default function useStartTalk({ shareId, brief, onBuilt, typing = false }
       // stopped meanwhile: what it says is dropped
       if (no !== turnNo.current) return true
       const status = (out.siteStatus || []).filter((line) => typeof line === 'string' && line).map((line) => ({ id: newId(), role: 'status', content: line }))
-      // the agent could not answer: the server put the job board their words name on this slate (the page draws it live);
+      // the agent could not answer: the server put the board they asked for on this slate, with no card (the page draws it live);
       // Slatebox says so in its own words, and the talk goes on
       const reply = out.fallback
-        ? { id: newId(), role: 'assistant', content: START_TALK_WORDS.fallbackBoard.replace('{title}', out.plan?.title || 'your board'), fallback: true }
+        ? { id: newId(), role: 'assistant', content: START_TALK_WORDS.fallbackBoard, fallback: true }
         : out.plan
         ? { id: newId(), role: 'assistant', content: planTurnLines(out.plan).lead, plan: out.plan }
         : { id: newId(), role: 'assistant', content: withLeftOut(out.reply, out.files), ...(out.waits === true && { waits: true }), ...(Array.isArray(out.suggestions) && out.suggestions.length && { suggestions: out.suggestions.slice(0, 4) }) }
@@ -99,8 +104,12 @@ export default function useStartTalk({ shareId, brief, onBuilt, typing = false }
       store(now.current.filter((turn) => turn.id !== mine.id))
       const code = requestError?.error
       countRefused(requestError)
-      if (isCreditRefusal(code) || isGuestRefusal(requestError)) setRefusal({ error: code, reason: requestError.reason, details: requestError.details, message: words, ...(went.length && { files: went }) })
-      else setError({ code, message: reasonOf(requestError, START_WORDS.failed) })
+      if (isCreditRefusal(code) || isGuestRefusal(requestError)) {
+        const refused = { error: code, reason: requestError.reason, details: requestError.details, message: words, ...(went.length && { files: went }) }
+        setRefusal({ ...refused, goesOn: keepsRefused(requestError, { ...refused, id: mine.id, planNow, auto }) })
+      }
+      // (again: Try again sends the same words)
+      else setError({ code, message: reasonOf(requestError, START_WORDS.failed), again: () => send(words, { planNow, auto, sent: went.length ? went : null }), words })
       return false
     } finally {
       if (no === turnNo.current) { setWaiting(null); setWaitsFor(null) }
@@ -123,7 +132,8 @@ export default function useStartTalk({ shareId, brief, onBuilt, typing = false }
 
   // The first message is their words from /new: sent once, when the talk has no turns yet.
   useEffect(() => {
-    if (sentFirst.current || !brief || now.current.length) return
+    // (refused already: useSentAgain sends it once they have saved their work)
+    if (sentFirst.current || !brief || now.current.length || readRefused(shareId, Meteor.userId())) return
     sentFirst.current = true
     send(brief)
   }, [brief])
@@ -133,11 +143,10 @@ export default function useStartTalk({ shareId, brief, onBuilt, typing = false }
     setWaiting('build')
     setError(null)
     setRefusal(null)
+    dropRefused(shareId)
     try {
       const out = await Meteor.callAsync(M.talk.build, { shareId, ask: Random.id(), ...(auto === true && { auto: true }) })
       setBuilt(true)
-      // a guest the meter refused: the job board their words name is on the slate instead, and the way on is saving
-      if (out.fallback) { setError({ code: 'guest', message: START_TALK_WORDS.guestBoard }); return }
       store([...now.current, { id: newId(), role: 'status', content: out.missing?.length ? talkWords('drawingWithout', { names: out.missing.join(', ') }) : out.drawBrief ? START_TALK_WORDS.drawing : START_TALK_WORDS.building },
         ...(out.boards > 0 ? [{ id: newId(), role: 'assistant', content: builtWords(plan, out.boards) }] : [])])
       // the boards are drawn in place as they land (Canvas.jsx); the drawing's brief goes to Ask Slatebox in memory
@@ -145,13 +154,14 @@ export default function useStartTalk({ shareId, brief, onBuilt, typing = false }
     } catch (requestError) {
       const code = requestError?.error
       countRefused(requestError)
-      if (code === 'guest') setError({ code, message: START_TALK_WORDS.buildSave })
-      else if (isCreditRefusal(code)) setRefusal({ error: code, reason: requestError.reason, details: requestError.details, message: null })
+      const refused = { error: code, reason: requestError?.reason, details: requestError?.details, message: null, build: true }
+      if (isGuestRefusal(requestError)) setRefusal({ ...refused, goesOn: keepsRefused(requestError, { ...refused, id: newId(), message: plan?.title || brief || BUILD, auto }) })
+      else if (isCreditRefusal(code)) setRefusal(refused)
       else setError({ code, message: reasonOf(requestError, START_WORDS.failed) })
     } finally {
       setWaiting(null)
     }
-  }, [shareId, waiting, store, onBuilt, plan])
+  }, [shareId, waiting, store, onBuilt, plan, brief])
 
   // Something on the slate within the first exchange (growth tick 61): what the talk does next on its own, counted down
   // a second at a time; typing, a tap, Not yet or Change something stops it (useTalkAuto.js, shared with the start page's talk).

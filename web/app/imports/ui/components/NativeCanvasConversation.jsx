@@ -1490,7 +1490,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       {/* The refused request and the refusal, with Pro or a balance as buttons in the message (the same pay sheet); it runs again once paid. */}
       {refusal && !busy && <Box component="li" ref={refusalRef} aria-label="Refused request" data-refused-request="" sx={{listStyle:'none'}}>
         {!refusal.beside && !refusal.quiet && <ChatTurn who="you" as="div">{refusal.shown ?? refusal.message}</ChatTurn>}
-        <ChatTurn who="slatebox" as="div">{isGuestRefusal(refusal) ? <GuestSaveTurn reason={refusal.reason} agentLimit={isAgentLimitRefusal(refusal)} />
+        <ChatTurn who="slatebox" as="div">{isGuestRefusal(refusal) ? <GuestSaveTurn reason={refusal.reason} agentLimit={isAgentLimitRefusal(refusal)} asked={refusal.message} />
           : <PayNotice refusal={refusal} from="draft" retry={() => ask(refusal.message,{shown:refusal.shown,quiet:refusal.quiet})} inline ownKey />}</ChatTurn>
       </Box>}
       {/* "Take it off or leave it on?" (design/held-question.mjs): what each says is what it does. */}

@@ -239,7 +239,7 @@ test('G: what Build it makes lands in place: one navigation entry, the mark surv
   const shareId = await start(page, 'Our weekly team standup')
   try {
     await page.evaluate(() => { window.__sbMark = 'before-build' })
-    // whatever comes first: a plan to build, or a board their words name when the agent cannot answer or a guest is refused
+    // whatever comes first: a plan to build, or a board their words name when the agent cannot answer
     const plan = panel(page).locator('[data-start-talk-plan]')
     const ended = await Promise.race([
       plan.waitFor({ timeout: 90000 }).then(() => 'plan'),
@@ -247,7 +247,6 @@ test('G: what Build it makes lands in place: one navigation entry, the mark surv
     ])
     if (ended === 'plan') {
       // the agent may already have built it by itself: then its button is off and there is nothing left to press
-      // (a guest past the day's free builds gets the job board their words name instead: talk-build.mjs guestBoard)
       const state = async () => { const talk = (await slateOf(page, shareId))?.options?.startTalk; return talk?.fallback ? 'built' : talk?.state }
       const build = plan.locator('[data-start-talk-build]')
       await expect.poll(async () => await state() === 'built' || await build.isEnabled({ timeout: 500 }).catch(() => false), { timeout: 30000 }).toBe(true)

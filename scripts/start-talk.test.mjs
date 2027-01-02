@@ -147,7 +147,7 @@ function talkWorld({ write = true, guess = null, files = null } = {}) {
     request: async (opts) => { sent.push(opts); return answers.shift() ?? { abort: true } },
     siteReader: { ...(guess && { guess: async (names, actor, words) => { guesses.push({ names, actor, words }); return guess(names) } }), read: async (host, actor) => { reads.push({ host, actor }); return host === 'k12.io' ? { ok: true, host, pages: ['Home', 'About'], text: 'K12 is a learning platform. Gradebook service.' } : { ok: false, host, pages: [], text: '', reason: 'timeout' } } },
     talk: { canWrite: async (user, shareId) => write && shareId === 'talk1', readsFiles: async () => { stand.fromFiles = true }, fromFiles: async () => stand.fromFiles === true, savePlan: async (user, shareId, kept) => { saved.push({ shareId, ...kept }) }, event: () => {},
-      fallback: async (user, shareId, plan) => { fallbacks.push({ userId: user._id, shareId, plan }) } },
+      emptyBoard: async (user, shareId, workshop) => { fallbacks.push({ userId: user._id, shareId, workshop }); return true } },
     tiles: { full: async () => { throw new Error('a talk on a slate never asks for room for a tile') }, revisable: async () => {}, saveFromTalk: async () => { throw new Error('never a tile') } },
     text: promptText,
     ...(files && { files }),
@@ -307,8 +307,8 @@ test('slate mode refuses: another slate, no account, a failed site, the meter', 
   await assert.rejects(shut.turn('gus', { shareId: 'talk1', message: 'hi', history: [] }), { code: 'not-found' })
 })
 
-function buildWorld(plan, state = 'talk', { refuse = null, guest = true, busy = false, locks = null, on = null, wait, talkOf, drafts = null, draftFails = null, fallback = null, slate = { name: 'explanation for k12 architecture' } } = {}) {
-  const calls = { allowed: 0, runs: 0, drafted: [], added: [], set: [], events: [], fallbacks: [] }
+function buildWorld(plan, state = 'talk', { refuse = null, guest = true, busy = false, locks = null, on = null, wait, talkOf, drafts = null, draftFails = null, emptyBoard = null, slate = { name: 'explanation for k12 architecture' } } = {}) {
+  const calls = { allowed: 0, runs: 0, drafted: [], added: [], set: [], events: [], emptyBoards: [] }
   // (on: the slate and the lock of another world: a second server over the same store)
   const talk = on?.talk ?? { brief: 'explanation for k12 architecture', state, v: 1, plan, summary: 'For new engineers.' }
   const held = on?.held ?? locks
@@ -317,7 +317,7 @@ function buildWorld(plan, state = 'talk', { refuse = null, guest = true, busy = 
     loadUser: async (userId) => ({ _id: userId, isAnonymous: guest }),
     talkOf: talkOf ?? (async (user, shareId) => (shareId === 'talk1' ? talk : null)),
     allowed: async () => { calls.allowed += 1; if (refuse) throw Object.assign(new Error('Save your work to build it.'), { status: 403, code: refuse }) },
-    fallback: async (input) => { calls.fallbacks.push(input); return fallback ? fallback() : true },
+    emptyBoard: async (input) => { calls.emptyBoards.push(input); return emptyBoard ? emptyBoard() : true },
     lock: async () => {
       if (busy || held?.at) return null
       const mine = {}
@@ -397,18 +397,20 @@ test('a plan without a language, or with one that is no name, is made as before'
   assert.equal('language' in JSON.parse(chatPrompts({ board, shareId: 'talk1', message: out.drawBrief, language: '' }).at(-1).content), false)
 })
 
-test('a team board stands in only when nothing of their plan could be made, never beside a board of it', async () => {
+test('the board they asked for goes there empty only when nothing of their plan could be made, never beside a board of it', async () => {
   // TEST, 2026-12-31: "Office Move Board" stood there, the second one was still being made, and a board with "Write the weekly update" came beside it
   const two = { ...K12, boards: [K12.boards[1], { ...K12.boards[1], name: 'Checklist' }] }
-  const atWork = buildWorld(two, 'talk', { refuse: 'guest', busy: true })
+  const ask = 'Set up a smart task board for the opening day', atWork = buildWorld(two, 'talk', { refuse: 'guest', busy: true })
+  atWork.talk.brief = ask
   await assert.rejects(atWork.build({ shareId: 'talk1' }), { code: 'busy' }, 'the same call again while the first one builds')
-  assert.deepEqual(atWork.calls.fallbacks, [])
+  assert.deepEqual(atWork.calls.emptyBoards, [])
   const partWay = buildWorld(two, 'talk', { refuse: 'guest' })
-  partWay.talk.added = ['item1']
+  Object.assign(partWay.talk, { brief: ask, added: ['item1'] })
   await assert.rejects(partWay.build({ shareId: 'talk1' }), { code: 'guest' }, 'their board is there: the way on is said')
-  assert.deepEqual(partWay.calls.fallbacks, []); assert.equal(partWay.calls.released, 1)
+  assert.deepEqual(partWay.calls.emptyBoards, []); assert.equal(partWay.calls.released, 1)
   const nothing = buildWorld(two, 'talk', { refuse: 'guest' })
-  assert.equal((await nothing.build({ shareId: 'talk1' })).fallback, 'job'); assert.equal(nothing.calls.released, 1)
+  nothing.talk.brief = ask
+  await assert.rejects(nothing.build({ shareId: 'talk1' }), (error) => error.details.fallback === 'empty'); assert.deepEqual([nothing.calls.emptyBoards.length, nothing.calls.released], [1, 1])
 })
 
 test('the same call again while the first one builds gets that build, not another one', async () => {
@@ -568,7 +570,7 @@ test('every board is there already: the press sent again is told so, and the met
   let read = 0
   const late = buildWorld(K12, 'talk', { refuse: 'guest', on: w, talkOf: async () => ((read += 1) === 1 ? { ...w.talk, added: [] } : w.talk) })
   const out = await late.build(PRESS)
-  assert.ok(out.drawBrief); assert.deepEqual([late.calls.allowed, late.calls.runs, late.calls.fallbacks.length], [0, 0, 0])
+  assert.ok(out.drawBrief); assert.deepEqual([late.calls.allowed, late.calls.runs, late.calls.emptyBoards.length], [0, 0, 0])
 })
 
 test('Build it: a drawing only meters no build; a mix drafts the component on this slate and returns the drawing', async () => {
@@ -693,49 +695,48 @@ test('a proposed plan leads with Build it: the agent\'s refining question follow
 
 const junkPlan = { toolCall: { name: 'propose_plan', arguments: { title: '' } } }
 
-test('the agent cannot answer (junk after its retry, or a timeout): the job board their words name, never an error', async () => {
+test('the agent cannot answer (junk after its retry, or a timeout): the board they asked for, with no card, else a plan of their own words', async () => {
   // req() hands back a shape abort once the retry also failed (invalid_response); the talk falls back
-  const w = talkWorld()
-  w.answers.push({ abort: true, shape: true, abortMessage: 'The agent’s answer could not be used. Try again, or say it another way.' })
-  const out = await w.turn('gus', { shareId: 'talk1', message: 'Help us run our sales pipeline', history: [] })
-  assert.equal(out.fallback, 'job')
-  assert.deepEqual(out.plan, { key: 'fallback.deals', job: 'deals', with: null, title: 'Help us run our sales pipeline' })
-  assert.deepEqual(w.fallbacks, [{ userId: 'gus', shareId: 'talk1', plan: out.plan }], 'the board is put on this slate')
-  assert.equal(w.saved.length, 0, 'no plan is kept')
-  // an answer that reads as nothing usable (junk twice: the request's own retry, then this read)
-  w.answers.push(junkPlan)
-  const junk = await w.turn('gus', { shareId: 'talk1', message: 'Our weekly standup', history: [] })
-  assert.equal(junk.fallback, 'job')
-  assert.equal(junk.plan.key, 'fallback.week.team')
-  // a timeout (our deadline stopped it): the same
-  w.answers.push({ abort: true, failure: 'infra', deadline: true, abortMessage: 'Sorry, the agent took too long to answer (over 30 seconds).' })
-  const slow = await w.turn('gus', { shareId: 'talk1', message: 'Plan our hiring and runway', history: [] })
-  assert.equal(slow.plan.key, 'fallback.money.hires')
-  // the board is titled with their first words, and the page's own "go ahead" never names a job
+  const w = talkWorld(), ASK = 'Set up a smart task board for the opening day'
+  const nothing = [{ abort: true, shape: true, abortMessage: 'The agent’s answer could not be used. Try again, or say it another way.' }, junkPlan,
+    { abort: true, failure: 'infra', deadline: true, abortMessage: 'Sorry, the agent took too long to answer (over 30 seconds).' }]
+  for (const answer of nothing) {
+    w.answers.push(answer)
+    assert.deepEqual(await w.turn('gus', { shareId: 'talk1', message: ASK, history: [] }), { fallback: 'empty', siteStatus: [] })
+    const { shareId, workshop } = w.fallbacks.pop()
+    assert.deepEqual([shareId, workshop.lanes.map(({ label }) => label), workshop.cards], ['talk1', ['To do', 'Doing', 'Done'], []])
+    assert.equal(w.saved.length, 0, 'no plan is kept')
+    // no board asked for: the plan is their own words, and nothing is on the slate
+    w.answers.push(answer)
+    const { plan } = await w.turn('gus', { shareId: 'talk1', message: 'Help us run our sales pipeline', history: [] })
+    assert.equal(plan.fromWords, true)
+    assert.match(plan.boards[0].brief, /Help us run our sales pipeline/)
+    assert.deepEqual([w.fallbacks.length, w.saved.length], [0, 1]); w.saved.pop()
+  }
+  // what they asked for earlier in the talk, and the page's own "go ahead"
   w.answers.push({ abort: true, shape: true })
-  const later = await w.turn('gus', { shareId: 'talk1', message: 'Go ahead with what I said so far.', history: [{ role: 'user', content: 'Retro for the mobile team' }, { role: 'assistant', content: 'Who joins?' }] })
-  assert.deepEqual(later.plan, { key: 'fallback.lookback.team', job: 'lookback', with: 'team', title: 'Retro for the mobile team' })
-  // nothing they said names a job: the "could not answer" words, as before
+  const later = await w.turn('gus', { shareId: 'talk1', message: 'Go ahead with what I said so far.', history: [{ role: 'user', content: ASK }, { role: 'assistant', content: 'Who joins?' }] })
+  assert.equal(later.fallback, 'empty')
+  // nothing sensible in the words: the "could not answer" words, as before
   w.answers.push({ abort: true, shape: true })
   await assert.rejects(w.turn('gus', { shareId: 'talk1', message: 'hello there', history: [] }), { code: 'reply-unavailable', message: START_WORDS.failed })
   // a switch that is off, no model, or a plain failure still say so (no board instead)
   w.answers.push({ abort: true, disabled: true, abortMessage: 'Off.' })
-  await assert.rejects(w.turn('gus', { shareId: 'talk1', message: 'Our sales pipeline', history: [] }), { code: 'turned-off' })
+  await assert.rejects(w.turn('gus', { shareId: 'talk1', message: ASK, history: [] }), { code: 'turned-off' })
   w.answers.push({ abort: true })
-  await assert.rejects(w.turn('gus', { shareId: 'talk1', message: 'Our sales pipeline', history: [] }), { code: 'reply-unavailable' })
-  assert.equal(w.fallbacks.length, 4)
+  await assert.rejects(w.turn('gus', { shareId: 'talk1', message: ASK, history: [] }), { code: 'reply-unavailable' })
+  assert.equal(w.fallbacks.length, 1)
   // the page: Slatebox's own line, no countdown after it, and the start page's talk opens the board (firstSlate.create)
-  assert.match(START_TALK_WORDS.fallbackBoard, /\{title\}/)
+  assert.match(START_TALK_WORDS.fallbackBoard, /no cards yet/)
   assert.equal(talkAutoStep({ turns: [{ id: 'u1', role: 'user', content: 'x' }, { id: 'a1', role: 'assistant', content: 'y', fallback: true }] }), null)
   const hook = app('imports/ui/components/start/useStartTalk.js')
   assert.match(hook, /out\.fallback\s*\? \{ id: newId\(\), role: 'assistant', content: START_TALK_WORDS\.fallbackBoard/)
   const interview = app('imports/ui/components/start/StartInterview.jsx')
   assert.ok(interview.indexOf('if (out.fallback)') < interview.indexOf('if (out.plan)'), 'a fallback is never read as a plan')
   assert.match(app('imports/ui/pages/FirstSlate.jsx'), /onFallback=\{words => create\(\{ text: words, via: 'fallback' \}\)\}/)
-  assert.match(app('server/methods/first-slate.js'), /if \(via === 'fallback'\) \{[\s\S]*?return keywordPlan\(text, \{ orTeam: true \}\)/)
 })
 
-test('the start page’s talk falls back too: the plan names the board the page opens', async () => {
+test('the start page’s talk falls back too: only a board they asked for opens, anything else is said', async () => {
   const answers = []
   const interview = createStartInterview({
     loadUser: async (userId) => ({ _id: userId, isAnonymous: true }),
@@ -751,63 +752,52 @@ test('the start page’s talk falls back too: the plan names the board the page 
     text: promptText,
   })
   answers.push({ abort: true, shape: true })
-  const out = await interview.turn({ userId: 'gus' }, { message: 'Make sense of our customer interviews', history: [] })
-  assert.deepEqual(out, { fallback: 'job', plan: { key: 'fallback.feedback', job: 'feedback', with: null, title: 'Make sense of our customer interviews' } })
+  assert.deepEqual(await interview.turn({ userId: 'gus' }, { message: 'Set up a smart task board for the opening day', history: [] }), { fallback: 'empty' })
   answers.push(junkPlan)
-  assert.equal((await interview.turn({ userId: 'gus' }, { message: 'Weekly standup', history: [] })).plan.key, 'fallback.week.team')
+  await assert.rejects(interview.turn({ userId: 'gus' }, { message: 'Weekly standup', history: [] }), { code: 'reply-unavailable' })
   answers.push({ abort: true, shape: true })
   await assert.rejects(interview.turn({ userId: 'gus' }, { message: 'hello there', history: [] }), { code: 'reply-unavailable' })
 })
 
-test('a guest refused gets a working board from their words, never a one-note slate', async () => {
-  // at Build: today's free build used (or no guest builds here): the board their words name, no throw, the way on
+test('refused for the day: only a board they asked for goes on the slate, with no card (scripts/asked-board.test.mjs)', async () => {
+  // at Build: nothing drafted, nothing metered, and nothing on the slate but the board they asked for
   const refused = buildWorld({ ...K12, boards: [K12.boards[1]] }, 'talk', { refuse: 'guest' })
-  refused.talk.brief = 'Track our sales pipeline'
-  const out = await refused.build({ shareId: 'talk1' })
-  assert.deepEqual(out, { boards: 0, drawBrief: null, fallback: 'job', plan: { key: 'fallback.deals', job: 'deals', with: null, title: 'Track our sales pipeline' }, save: true })
-  assert.equal(refused.calls.fallbacks.length, 1)
-  assert.equal(refused.calls.fallbacks[0].shareId, 'talk1')
+  refused.talk.brief = 'Set up a smart task board for the opening day'
+  await assert.rejects(refused.build({ shareId: 'talk1' }), (error) => error.code === 'guest' && error.details.fallback === 'empty')
+  assert.deepEqual(refused.calls.emptyBoards.map(({ shareId, workshop }) => [shareId, workshop.lanes.map(({ label }) => label), workshop.cards]), [['talk1', ['To do', 'Doing', 'Done'], []]])
   assert.equal(refused.calls.runs + refused.calls.drafted.length, 0, 'nothing drafted, nothing metered')
-  assert.equal(refused.talk.fallback, 'fallback.deals')
   assert.notEqual(refused.talk.state, 'built', 'the talk stays: saving the account lets it go on')
   assert.ok(refused.calls.events.includes('start-fallback'))
-  // a second Build it: the same answer, no second board
-  await refused.build({ shareId: 'talk1' })
-  assert.equal(refused.calls.fallbacks.length, 1)
-  // nothing they said names a job: the team board (Doing holds 3), never their words alone
-  const plain = buildWorld({ ...K12, boards: [K12.boards[1]] }, 'talk', { refuse: 'guest' })
-  plain.talk.brief = 'hello'
-  plain.talk.summary = ''
-  assert.equal((await plain.build({ shareId: 'talk1' })).plan.key, 'fallback.week.team')
-  // no board went on (the slate is full, or adding it failed): the refusal as it was, never "Here's a board"
-  for (const fallback of [() => false, () => { throw Object.assign(new Error('That board could not be made.'), { code: 'invalid_component' }) }]) {
-    const none = buildWorld({ ...K12, boards: [K12.boards[1]] }, 'talk', { refuse: 'guest', fallback })
-    none.talk.brief = 'Track our sales pipeline'
-    await assert.rejects(none.build({ shareId: 'talk1' }), { code: 'guest' })
-    assert.equal(none.talk.fallback, undefined, 'no fallback is recorded')
+  // a second Build it: no second board
+  refused.talk.fallback = 'empty'
+  await assert.rejects(refused.build({ shareId: 'talk1' }), { code: 'guest' })
+  assert.equal(refused.calls.emptyBoards.length, 1)
+  // anything else, a guest or a member: the refusal alone
+  for (const [refuse, guest] of [['guest', true], ['ai-today', false]]) {
+    const plain = buildWorld({ ...K12, boards: [K12.boards[1]] }, 'talk', { refuse, guest })
+    plain.talk.brief = 'Track our sales pipeline'
+    await assert.rejects(plain.build({ shareId: 'talk1' }), (error) => error.code === refuse && error.details?.fallback === undefined)
+    assert.equal(plain.calls.emptyBoards.length, 0)
   }
-  // a member refused keeps the refusal (their own way on: Pro, a balance, an own key)
-  const member = buildWorld({ ...K12, boards: [K12.boards[1]] }, 'talk', { refuse: 'ai-today', guest: false })
-  await assert.rejects(member.build({ shareId: 'talk1' }), { code: 'ai-today' })
-  assert.equal(member.calls.fallbacks.length, 0)
-  // out of turns in the talk: the board goes on the slate and the refusal says it is there
+  // no board went on (the slate holds one, or adding it failed): the refusal never says there is one
+  for (const emptyBoard of [() => false, () => { throw Object.assign(new Error('That board could not be made.'), { code: 'invalid_component' }) }]) {
+    const none = buildWorld({ ...K12, boards: [K12.boards[1]] }, 'talk', { refuse: 'guest', emptyBoard })
+    none.talk.brief = 'Set up a smart task board for the opening day'
+    await assert.rejects(none.build({ shareId: 'talk1' }), (error) => error.code === 'guest' && error.details?.fallback === undefined)
+  }
+  // out of turns in the talk: no job board stands in
   const w = talkWorld()
   w.stand.refuse = 'guest'
-  await assert.rejects(w.turn('gus', { shareId: 'talk1', message: 'Our weekly standup', history: [] }), (error) => error.code === 'guest' && error.details?.fallback?.key === 'fallback.week.team')
-  assert.equal(w.fallbacks.length, 1)
-  // the words: plain, agent not AI
-  assert.equal(START_TALK_WORDS.buildSave, 'Save your account to keep tailoring it.')
-  assert.match(START_TALK_WORDS.guestBoard, /Save your account to keep tailoring it\.$/)
+  await assert.rejects(w.turn('gus', { shareId: 'talk1', message: 'Our weekly standup', history: [] }), (error) => error.code === 'guest' && error.details?.fallback === undefined)
+  assert.equal(w.fallbacks.length, 0)
   // Restated (chat that flows, 2026-12-26): nothing of theirs is on the canvas any more, so the line names the words
   assert.match(START_TALK_WORDS.outOfTurns, /Your words are saved here\.$/)
-  for (const line of [START_TALK_WORDS.guestBoard, START_TALK_WORDS.fallbackBoard, START_TALK_WORDS.outOfTurns]) assert.doesNotMatch(line, /\bAI\b/)
-  const hook = app('imports/ui/components/start/useStartTalk.js')
-  assert.match(hook, /if \(out\.fallback\) \{ setError\(\{ code: 'guest', message: START_TALK_WORDS\.guestBoard \}\); return \}/)
-  assert.match(app('imports/ui/components/start/StartTalkPanel.jsx'), /refusal\.details\?\.fallback \? START_TALK_WORDS\.guestBoard/)
-  // the server builds it from the first-run plan, with no agent, once a talk, beside the notes (the page draws it live)
+  for (const line of [START_TALK_WORDS.emptyBoard, START_TALK_WORDS.goesOn, START_TALK_WORDS.fallbackBoard, START_TALK_WORDS.outOfTurns]) assert.doesNotMatch(line, /\bAI\b/)
+  // the server puts it there with no agent, once a talk, beside the notes (the page draws it live)
   const server = app('server/start/meteor.js')
-  assert.match(server, /fallback: \(\{ user, shareId, plan \}\) => addFallbackBoard\(user, shareId, plan\)/)
-  assert.match(server, /fallback: \(user, shareId, plan\) => addFallbackBoard\(user, shareId, plan\)/)
+  assert.match(server, /emptyBoard: \(\{ user, shareId, workshop \}\) => addEmptyBoard\(user, shareId, workshop\)/)
+  assert.match(server, /takesPlace: stillEmpty/)
+  assert.match(server, /emptyBoard: \(user, shareId, workshop\) => addEmptyBoard\(user, shareId, workshop\)/)
   assert.match(server, /if \(talk\.fallback\) return false/)
   assert.match(server, /inc: \{ nativeConversationRevision: 1 \}/)
 })

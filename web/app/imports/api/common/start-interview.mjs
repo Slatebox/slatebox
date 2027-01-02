@@ -325,10 +325,12 @@ export const START_TALK_WORDS = Object.freeze({
   guessOther: 'Something else',
   guessSkip: 'Skip',
   outOfTurns: 'You’ve used today’s free agent turns. Your words are saved here.',
-  // a guest refused (out of turns, or at Build): the server put the job board their words name on the slate
-  guestBoard: 'Here’s a board from what you said. Save your account to keep tailoring it.',
-  // the agent could not answer (a junk answer twice, a timeout): the job board their words name instead of an error
-  fallbackBoard: 'The agent couldn’t answer just now, so here’s a board to start from: {title}. Tell me more and I’ll fit it.',
+  // refused (out of turns, or at Build), or the agent gave no answer, and a board is what they plainly asked for: it is on the slate, with no card
+  emptyBoard: 'Your board is here, with its columns and no cards yet.',
+  // refused as a guest: what was asked goes again by itself (useSentAgain.js)
+  goesOn: 'Slatebox then goes on with what you asked.',
+  // the agent could not answer (a junk answer twice, a timeout), and a board is what they asked for
+  fallbackBoard: 'I couldn’t answer just now. Your board is here, with its columns and no cards yet. Tell me what goes on it.',
   drawFailed: 'The drawing didn’t come out. Ask again?',
   needsAccount: 'Make an account to talk it through with the agent.',
   building: 'Building your slate…',
@@ -339,7 +341,6 @@ export const START_TALK_WORDS = Object.freeze({
   built: '{what} on your slate now. Tell me here what to change.',
   drawing: 'Drawing your slate…',
   drawingWithout: 'Drawing your slate… I couldn’t make this part: {names}. Ask for it here once the drawing is there.',
-  buildSave: 'Save your account to keep tailoring it.',
   // a proposed plan's own line (growth tick 48): the plan comes first and Build it is the next step; the agent's refining
   // question (plan.next) follows the card as optional, never as the turn's words (a question there read as a step to
   // answer before anything is built, and people left with the plan unbuilt)
@@ -442,4 +443,10 @@ export function talkWords(key, values = {}) {
   let line = START_TALK_WORDS[key] ?? ''
   if (key === 'read' && values.n === 1) line = line.replace('{n} pages', '{n} page')
   return line.replace(/\{(\w+)\}/g, (whole, name) => (values[name] === undefined ? whole : String(values[name])))
+}
+
+/** What a guest reads when the meter refused them: whether their board is there, the day's reason and the way on, and that what they asked goes on then. */
+export function refusedWords({ reason, details = null, goesOn = false }) {
+  const why = reason || START_TALK_WORDS.outOfTurns
+  return [details?.fallback && START_TALK_WORDS.emptyBoard, goesOn ? why.replace(/\s*Everything you made comes with you\.$/, '') : why, goesOn && START_TALK_WORDS.goesOn].filter(Boolean).join(' ')
 }

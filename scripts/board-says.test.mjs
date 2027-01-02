@@ -6,7 +6,7 @@ import { test } from 'node:test'
 import 'slateboxjs/workshops/behaviour'
 import { catalogPreset } from 'slateboxjs/catalog'
 import { validateWorkshop } from 'slateboxjs/workshops/model'
-import { fallbackPlanOf, firstTextPlan, keywordPlan } from '../web/app/imports/api/common/first-slate.mjs'
+import { firstTextPlan } from '../web/app/imports/api/common/first-slate.mjs'
 import { firstWorkshop } from '../web/app/server/first-slate-board.mjs'
 import * as laneChat from '../web/app/server/methods/lane-chat.mjs'
 import { moveAnywaySentence } from '../web/app/imports/api/common/move-anyway.mjs'
@@ -33,11 +33,6 @@ test('where their words ask for one column at a time, the rule stands; a task th
   for (const words of ['one column at a time', 'no skipping', 'don’t skip columns', 'cards shouldn’t skip columns', 'where cards can’t skip a column', 'no column skipping', 'no jumping columns', 'cards only move to the next column', 'ohne Spalten zu überspringen',
     'keine Spalte überspringen', 'Spalten nicht überspringen', 'Karten dürfen keine Spalten überspringen', 'eine Spalte nach der anderen', 'sin saltar columnas', 'sin saltarse columnas', 'de columna en columna', 'une colonne à la fois', 'sans sauter de colonne', 'uma coluna de cada vez', 'sem pular colunas', 'sem saltar colunas']) {
     assert.equal(steps(made('Kanban board, ' + words + ': cut the hedge, plant tulips, mend the fence')), true, words)
-  }
-  // (a talk that falls back to a board: the same)
-  for (const [words, on] of [['Our week, no skipping', true], ['Our week', false]]) {
-    const plan = keywordPlan(words, { orTeam: true })
-    for (const one of [plan, fallbackPlanOf(plan)]) assert.equal(steps(firstWorkshop(one, { today: '2026-12-31' })), on, words)
   }
   for (const words of ['Don’t skip lunch, buy milk, call Ana', 'Garden board: write a step by step guide, plant tulips, skip the fair', 'Recovery: take it one step at a time, sleep more, walk daily', 'Practice scales without skipping, buy strings, book a hall',
     'Exam prep: read all, no skipping, sleep well', 'Hall: paint the columns, don’t skip lunch, order lights', 'Today: write the next column, buy milk, call Ana', 'Heute: nächste Spalte schreiben, Milch kaufen, Ana anrufen', 'To do: write the next column, send cards to clients, buy stamps']) assert.equal(steps(made(words)), false, words)

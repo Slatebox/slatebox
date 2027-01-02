@@ -8,12 +8,13 @@ import { scheduleLaunch, weekdayAt } from 'slateboxjs/workshops/rules'
 import '../web/app/imports/api/common/board-chat.mjs'
 import {
   JOBS, STEP_TWO, PLAN_KEYS, BRIEF_OPENER, firstSlatePlan, firstTextPlan, resolveFirstText, hasStarted, worksOnLine, startGroup,
-  cardAnswer, keywordPlan, fallbackPlanOf, validWith, textRoute,
+  cardAnswer, validWith, textRoute,
 } from '../web/app/imports/api/common/first-slate.mjs'
 import { firstRunStarters, firstStarterWorks } from '../web/app/imports/api/common/first-slate-starters.mjs'
 import { proposeLaneReply } from '../web/app/imports/api/common/lane-conversation.mjs'
 import { boardSays, whatItDoes } from '../web/app/imports/api/common/board-says.mjs'
 import { clearOfHolidays, firstSlateContent, firstWorkshop } from '../web/app/server/first-slate-board.mjs'
+import { emptyBoard } from '../web/app/server/start/asked-board.mjs'
 import { isoAt } from 'slateboxjs/workshops/rules'
 import { businessBoardFromBrief } from '../web/app/imports/api/common/business-board-brief.mjs'
 import { launchPlanOpener } from '../web/app/imports/api/common/launch-plan-brief.mjs'
@@ -579,24 +580,16 @@ test('a job card opens its working board at once: the plan’s lanes and rules, 
   assert.match(canvas, /Boolean\(sBase\.options\?\.firstRun && !sBase\.creative\.revision\)/, 'a first-run board opens with its conversation')
 })
 
-test('a fallback board: the job their words name, titled with their words, built with no agent', () => {
-  assert.equal(keywordPlan('Track our sales pipeline').key, 'fallback.deals')
-  assert.equal(keywordPlan('Track our sales pipeline').title, 'Track our sales pipeline')
-  assert.equal(keywordPlan('Onboard our new hire').key, 'fallback.onboard')
-  assert.equal(keywordPlan('Retro for sprint 12\nwith the mobile team', { title: 'Our retro' }).title, 'Our retro')
-  assert.equal(keywordPlan('hello there'), null)
-  assert.equal(keywordPlan('hello there', { orTeam: true }).key, 'fallback.week.team')
-  assert.equal(keywordPlan('', { orTeam: true }).title, 'Our week')
-  for (const key of ['fallback.deals', 'fallback.week.team', 'fallback.onboard', 'fallback.roadmap', 'fallback.lookback.broke', 'fallback.ship.team']) {
-    const plan = fallbackPlanOf({ key, title: 'From their words' })
-    assert.equal(plan.title, 'From their words')
-    const content = firstSlateContent(plan, { today })
-    assert.ok(validateWorkshop(content.creative.model.workshop).cards.length > 0, key)
-    assert.equal(firstWorkshop(plan, { today }).title, 'From their words')
-  }
-  assert.equal(fallbackPlanOf({ key: 'deals' }), null)
-  assert.equal(fallbackPlanOf({ key: 'fallback.nope' }), null)
-  assert.equal(fallbackPlanOf({ key: 'fallback.__proto__' }), null)
+test('a board the agent could not draft: as they asked for it, on a slate of its own, with no card (start/asked-board.mjs)', async () => {
+  const workshop = emptyBoard(['Set up a smart task board for the opening day'])
+  const plan = { key: 'text.board', title: workshop.title, board: { kind: 'ready', workshop }, starters: [], creationBrief: 'Set up a smart task board for the opening day' }
+  const content = firstSlateContent(plan, { today })
+  assert.deepEqual([content.options.name, validateWorkshop(content.creative.model.workshop).cards], ['Set up a smart task board for the opening day', []])
+  const { default: fs } = await import('node:fs')
+  const method = fs.readFileSync(new URL('../web/app/server/methods/first-slate.js', import.meta.url), 'utf8')
+  assert.match(method, /if \(via === 'fallback'\) \{[\s\S]*?emptyBoard\(\[text\]\)/)
+  // nothing asked for: a slate named after the words, and nothing on it
+  assert.equal(firstSlateContent({ key: 'text.phrase', title: 'Track our sales pipeline', board: null, starters: [] }).creative, undefined)
 })
 
 // posture 2026-12-13, fun P2-3: slatebox.com sends only its origin (strict-origin-when-cross-origin), so the start page

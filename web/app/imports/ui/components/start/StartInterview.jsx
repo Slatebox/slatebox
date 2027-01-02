@@ -143,7 +143,7 @@ export default function StartInterview({ onPlanned, onBuild, onClose, onDrawing 
       // (one of an earlier message that is no longer kept is left out)
       const out = await turnWith(along).catch((failure) => { if (failure?.error === 'file-gone' && along.length > own.length) return turnWith(own); throw failure })
       if (no !== turnNo.current) return
-      // the agent could not answer (interview-core.mjs talkFallback): the job board their words name opens instead
+      // the agent could not answer, and they asked for a board: it opens, with no card (server/start/asked-board.mjs)
       if (out.fallback) {
         if (!onFallback) throw new Error(START_WORDS.failed)
         onFallback([...history.filter((turn) => turn.role === 'user').map((turn) => turn.content), words].filter((said) => said !== AUTO_GO).join('\n').slice(0, START_LIMITS.message))
@@ -168,7 +168,7 @@ export default function StartInterview({ onPlanned, onBuild, onClose, onDrawing 
       batch?.back()
       setStatus('')
       if (isCreditRefusal(requestError?.error)) setRefusal({ error: requestError.error, reason: requestError.reason, details: requestError.details, message: words })
-      else setError({ code: requestError?.error, message: reason(requestError, START_WORDS.failed) })
+      else setError({ code: requestError?.error, message: reason(requestError, START_WORDS.failed), ...(requestError?.error === 'reply-unavailable' && { words, again: () => send(words, planNow, { auto }) }) })
     } finally {
       if (no === turnNo.current) { setWaiting(null); setWaitsFor(null) }
     }
@@ -238,6 +238,7 @@ export default function StartInterview({ onPlanned, onBuild, onClose, onDrawing 
         maxLength={START_LIMITS.message}
         error={error?.message || ''}
       />
+      {error?.again && !waiting && <Box sx={{ mt: SPACE.hair }}><Button size="small" variant="contained" disableElevation data-start-retry="" onClick={() => (message.trim() === error.words ? submit() : error.again())} sx={{ textTransform: 'none' }}>Try again</Button></Box>}
       {error?.code === 'guest' && (
         // the same guest becomes the account (what they made stays theirs) and comes back to the start page (to=start)
         <Box sx={{ mt: SPACE.hair }}><Button size="small" variant="contained" disableElevation component={RouterLink} to="/signup?to=start" data-start-save-account="" sx={{ textTransform: 'none' }}>Save your work</Button></Box>

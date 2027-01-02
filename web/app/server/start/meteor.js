@@ -48,11 +48,10 @@ import { applyAddComponent } from '../actions/component-add-op.mjs'
 import { growthStep } from '../growth/meteor.js'
 import { personalizationOn } from '../../imports/api/common/personal-facts.mjs'
 import { factsForIdeas } from '../../imports/api/common/personal-ideas.mjs'
-import { fallbackPlanOf } from '../../imports/api/common/first-slate.mjs'
 import { boardNamesSlate, componentPlacing } from '../../imports/api/common/component-add.mjs'
-import { MAX_BOARDS, slateBoards } from '../../imports/api/common/slate-boards.mjs'
+import { slateBoards } from '../../imports/api/common/slate-boards.mjs'
 import { sharedSaveConditions } from '../methods/native-slate-save.mjs'
-import { firstWorkshop } from '../first-slate-board.mjs'
+import { EMPTY_BOARD, stillEmpty } from './asked-board.mjs'
 
 const FEATURE = 'start.interview'
 // A guest's build is metered under start.build (the guest allowance), a signed-in person's under personal.build.
@@ -143,22 +142,19 @@ async function leftOf(user, shareId) {
   return talk?.v === 1 ? { talk, boards: Number(isBoard(slate.creative)) + furtherBoards(slate).length } : null
 }
 /**
- * The fallback board on a start conversation's slate (interview-core.mjs talkFallback, talk-build.mjs guestBoard): the
- * job board the person's words name, built from its first-run plan with no agent call and nothing metered, added beside
- * the slate's notes as add_component adds a board (the page draws it live: the conversation revision moves by one).
+ * A board on a start conversation's slate with no agent call and nothing metered, added beside the slate's notes as add_component
+ * adds one (the page draws it live: the conversation revision moves by one): the board they plainly asked for, with no card, when the
+ * meter refused them or the agent gave no answer (asked-board.mjs).
  * Once per talk (options.startTalk.fallback). → whether a board was added.
  */
-async function addFallbackBoard(user, shareId, picked) {
+async function addEmptyBoard(user, shareId, workshop) {
   if (!sharedDeps) throw Object.assign(new Error('Building is not ready yet. Try again in a moment.'), { status: 409, code: 'unavailable' })
   const talk = await talkOf(user, shareId)
   if (!talk) throw Object.assign(new Error('This slate is unavailable.'), { status: 404, code: 'not_found' })
   if (talk.fallback) return false
-  const plan = fallbackPlanOf(picked)
-  const workshop = plan && firstWorkshop(plan)
-  if (!workshop) throw Object.assign(new Error('That board could not be made.'), { status: 422, code: 'invalid_component' })
   const slate = (await sharedDeps.resolveSlateForUser(shareId, user._id))?.slate
   if (!slate) throw Object.assign(new Error('This slate is unavailable.'), { status: 404, code: 'not_found' })
-  if (slateBoards(slate).length >= MAX_BOARDS) return false
+  if (slateBoards(slate).length) return false
   const principal = principalFromUser(user, API_TOKEN_SCOPES)
   await sharedDeps.saveCore.save({
     slateId: slate._id,
@@ -170,7 +166,7 @@ async function addFallbackBoard(user, shareId, picked) {
       return { set: { ...made.set, ...boardNamesSlate(current, workshop) }, inc: { nativeConversationRevision: 1 } }
     },
   })
-  await setTalk(shareId, { fallback: plan.key })
+  await setTalk(shareId, { fallback: EMPTY_BOARD })
   return true
 }
 // Whether a talk's plan is built, or being built now (a build whose server went away holds no lock any more).
@@ -229,12 +225,12 @@ function createAppTalkBuild(shared) {
       const slate = (await shared.resolveSlateForUser(shareId, principal.userId))?.slate
       if (!slate) throw Object.assign(new Error('This slate is unavailable.'), { status: 404, code: 'not_found' })
       const plan = { message: 'Built from your start conversation.', operations: [{ kind: 'add_component', library: { itemId }, expectedRevision: slate.revision ?? 0 }] }
-      const { body } = await applyAddComponent(principal, { shareId, plan }, { deps: shared, mode: 'save', now: Date.now, idempotencyKey: key, resource: slate })
+      const { body } = await applyAddComponent(principal, { shareId, plan }, { deps: shared, mode: 'save', now: Date.now, idempotencyKey: key, resource: slate, takesPlace: stillEmpty })
       return { boardId: body.boardId }
     },
     setTalk,
     nameSlate: async (shareId, { userId, was, name }) => Boolean(was) && name !== was && await Slates.updateAsync({ shareId, userId, 'options.name': was, 'options.startTalk.v': 1 }, { $set: { 'options.name': name } }) === 1,
-    fallback: ({ user, shareId, plan }) => addFallbackBoard(user, shareId, plan),
+    emptyBoard: ({ user, shareId, workshop }) => addEmptyBoard(user, shareId, workshop),
     async facts(user) {
       if (user.isAnonymous) return ''
       if (!personalizationOn(await profileStore.getSettings(user._id))) return ''
@@ -288,10 +284,10 @@ const interview = createStartInterview({
     event(user, step, sites) {
       if (step === 'start-site' && sites?.length) growthStep(user._id, 'start-site')
     },
-    // the agent could not answer, or a guest is out of turns: the job board their words name, on this slate
+    // the board they asked for, with no card, on this slate
     // (nor once what they planned is built: the answer came too late)
     built: async (user, shareId) => builtOf(user, await talkOf(user, shareId)),
-    fallback: (user, shareId, plan) => addFallbackBoard(user, shareId, plan),
+    emptyBoard: (user, shareId, workshop) => addEmptyBoard(user, shareId, workshop),
   },
   tiles: {
     full: (userId) => startTiles.full(userId),

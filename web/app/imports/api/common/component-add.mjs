@@ -168,6 +168,13 @@ export function componentPlacing(slate, workshop, room = boardRoom) {
   return { origin, boardId, set: { nativeCanvasDrawing: true, ...mainOriginSet(slate), ...furtherBoardSet(slate, boardId, studioBoard(workshop), origin) } }
 }
 
+/** The new board in place of the slate's first one, where that stands (a board nobody has touched: server/start/asked-board.mjs). */
+export function firstBoardInstead(slate, workshop) {
+  const { origin } = slateBoards(slate)[0], set = firstSet(componentSet(workshop, origin, slate?.nodes))
+  // (said in the same save: the slate's one board is the build's own from here on, also when its server goes away right after, talk-build.mjs counts)
+  return { origin, boardId: MAIN_BOARD, set: { ...set, creative: { ...set.creative, revision: (slate.creative.revision ?? 0) + 1 }, 'options.startTalk.fallback': null } }
+}
+
 // (when it was added is kept with it, as for every further board: board-away.mjs addedToCopy)
 const firstSet = (set, now = Date.now()) => ({ ...set, creative: { ...set.creative, createdAt: now } })
 
