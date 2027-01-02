@@ -420,6 +420,18 @@ test("a person's last words go on from their own save that was still on its way 
   assert.equal((await nobody.send()).status, 200)
 })
 
+test('only a refusal because the properties changed, and only words of the Security panel, go on from a save before them', async () => {
+  const tried = async (method, error) => {
+    let runs = 0, asked = 0
+    const { deps } = door({ run: async () => { runs += 1; throw Object.assign(new Error('No.'), { error }) }, answeredRevision: async () => { asked += 1; return 5 } })
+    const sent = await handleLeaveSave({ body: { method, input: { shareId: 'sh1', expectedRevision: 4 }, options: { idempotencyKey: 'last', after: 'first' } }, headerToken: TOKEN }, deps)
+    return [sent.status, runs, asked]
+  }
+  assert.deepEqual(await tried('security.set', 'security_changed'), [409, 2, 1])
+  for (const error of ['forbidden', 'not_found', 'invalid_security']) assert.deepEqual(await tried('security.set', error), [409, 1, 0], error)
+  for (const method of LEAVE_SAVE_METHODS.filter((m) => m !== 'security.set' && m !== 'slates.update')) assert.deepEqual(await tried(method, 'security_changed'), [409, 1, 0], method)
+})
+
 test('a canvas leave save is a patch of a slate that exists, trimmed, with no keep proof; a visitor may send one', async () => {
   const { ran, deps } = door()
   assert.equal((await handleLeaveSave({ body: patchBody({ patch: undefined }), headerToken: TOKEN }, deps)).status, 400, 'never a whole slate')

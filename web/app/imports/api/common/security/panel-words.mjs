@@ -200,7 +200,16 @@ export function securityDesk({ set, get, say, newKey, keep = () => {}, kept = ()
     label(id) {
       flush()
       return queue(async () => {
-        try { read(await set({ lines: { [id]: {} }, labelLines: true }, (last = newKey()))) } catch (error) { say(`Not saved: ${error?.reason || error?.message}`, 'error') }
+        // (it names the revision too, though it writes no words: the leave door lets last words go on from this save)
+        for (let tries = 0; ; tries += 1) {
+          try {
+            return read(await set({ lines: { [id]: {} }, labelLines: true, expectedRevision: report.revision }, (last = newKey())))
+          } catch (error) {
+            let why = error
+            if (error?.error === 'security_changed' && tries < TRIES) try { read(await get()); why = null } catch (unread) { why = unread }
+            if (why) return say(`Not saved: ${why?.reason || why?.message}`, 'error')
+          }
+        }
       })
     },
     /**

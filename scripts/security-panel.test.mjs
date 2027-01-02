@@ -192,6 +192,39 @@ test('the same, and somebody else has just written in that field: theirs stays, 
   assert.match(sessionStorage.getItem(`slatebox:waits:u1:${server.share}:security`), /Only from the office/)
 })
 
+// "Show on the line" is pressed and the page goes with words in the box while the label is being saved.
+const goesWhileLabeling = async (before) => {
+  let go
+  server.change({ lines: { [LINE]: { protocol: 'http' } } })
+  await show('line', LINE)
+  before()
+  server.hold = new Promise((resolve) => { go = resolve })
+  await press('Show on the line')
+  await wait(5)
+  await type('Notes for a reviewer', 'Mine')
+  await act(async () => { win.dispatchEvent(new win.Event('pagehide')) })
+  const last = server.posts.map((p) => p.body).filter((b) => b.input.lines?.[LINE]?.notes === 'Mine')
+  assert.equal(last.length, 1)
+  const send = globalThis.__paySheetTest.call
+  globalThis.__paySheetTest.call = async (...args) => (args[0] === 'security.get' ? new Promise(() => {}) : send(...args)) // (the page is gone: it reads nothing more)
+  go()
+  await wait(10)
+  const answer = await door(last[0])
+  globalThis.__paySheetTest.call = send
+  return answer.status
+}
+
+test('the page goes while the label is being saved, and somebody else wrote there unread: theirs stays, mine waits in the tab', async () => {
+  assert.equal(await goesWhileLabeling(() => server.change({ lines: { [LINE]: { notes: 'Theirs' } } })), 409)
+  assert.equal(line().notes, 'Theirs')
+  assert.match(sessionStorage.getItem(`slatebox:waits:u1:${server.share}:security`), /Mine/)
+})
+
+test('the page goes while the label is being saved and nobody else wrote: the last words are on the slate', async () => {
+  assert.equal(await goesWhileLabeling(() => {}), 200)
+  assert.equal(line().notes, 'Mine')
+})
+
 test('the page is hidden, comes back for a few more words and goes: those are on the slate too', async () => {
   await show('line', LINE)
   await type('Notes for a reviewer', 'Only from')
@@ -224,7 +257,19 @@ test('Show on the line saves the words that wait first, and overwrites nothing',
   await press('Show on the line')
   await wait(5)
   assert.deepEqual(line(), { protocol: 'http', inTransit: 'tls', ports: '443' })
-  assert.deepEqual(server.sets.at(-1), { shareId: server.share, lines: { [LINE]: {} }, labelLines: true })
+  assert.deepEqual(server.sets.at(-1), { shareId: server.share, lines: { [LINE]: {} }, labelLines: true, expectedRevision: server.slate.revision - 1 })
+})
+
+test('Show on the line after somebody else changed the slate: one press is enough, and nobody is told of a failure', async () => {
+  server.change({ lines: { [LINE]: { protocol: 'http' } } })
+  await show('line', LINE)
+  server.change({ notes: { api: { notes: 'Theirs, on a note' } } })
+  await press('Show on the line')
+  await wait(5)
+  const labels = server.sets.filter((s) => s.labelLines)
+  assert.equal(labels.at(-1).expectedRevision, server.slate.revision - 1, 'the last one was made on what the slate says now')
+  assert.equal(labels.length, 2)
+  assert.doesNotMatch(said() ?? '', /Not saved/)
 })
 
 // ─── Somebody else changes the same item meanwhile ─────────────────────
