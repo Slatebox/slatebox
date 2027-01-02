@@ -450,6 +450,8 @@ test('the Overview says its numbers plainly', () => {
   assert.match(page, /Open in Stripe/)
   assert.match(page, /CONSTANTS\.methods\.admin\.dashboard/)
   assert.match(page, /Agent usage/)
+  for (const [card] of page.matchAll(/<Card title=[^>]*Agent usage[^>]*>/g)) assert.match(card, / wide>$/, 'the agent usage card fills its row, with figures and without')
+  assert.match(page, /<Card title="Videos, copies and Ask Slatebox" data=\{data\} wide>/, 'one card where nothing is counted, so it fills its row too')
   assert.doesNotMatch(page, />[^<]*\bAI usage\b/, 'agent, not AI, in the copy')
 })
 

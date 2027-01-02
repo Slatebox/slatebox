@@ -165,7 +165,7 @@ const shareOfPeak = (rows, key) => {
 
 function Usage({ data = null }) {
   if (data?.ok !== false && data && !data.meterOn) {
-    return <Card title="Agent usage this month" data={data}><Typography variant="body2" color="text.secondary">Agent and call use is not recorded on this server.</Typography></Card>
+    return <Card title="Agent usage this month" data={data} wide><Typography variant="body2" color="text.secondary">Agent and call use is not recorded on this server.</Typography></Card>
   }
   const byModel = shareOfPeak(data?.byModel, 'costMicros')
   const byFeature = shareOfPeak(data?.byFeature, 'costMicros')
@@ -255,7 +255,7 @@ const TOP = 6
 // What this server counts for itself, by the day (server/growth/own-readout.mjs): never who, which slate or a word of it.
 function OwnCounts({ data = null, selfHosted = false }) {
   if (!data) return null
-  if (data.ok !== false && data.on === false) return <Card title="Videos, copies and Ask Slatebox" data={data}><Typography variant="body2" color="text.secondary">Not counted on this server.</Typography></Card>
+  if (data.ok !== false && data.on === false) return <Card title="Videos, copies and Ask Slatebox" data={data} wide><Typography variant="body2" color="text.secondary">Not counted on this server.</Typography></Card>
   const { videos, copies, chat, broke, people } = data.month || {}, week = data.week
   const shapes = [['wide', 'wide'], ['tall', 'tall'], ['square', 'square']].filter(([name]) => videos?.shapes[name] > 0).map(([name, words]) => `${count(videos.shapes[name])} ${words}`).join(', ')
   return (
