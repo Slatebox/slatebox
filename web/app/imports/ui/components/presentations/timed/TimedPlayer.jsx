@@ -219,8 +219,7 @@ export default function TimedPlayer({ row, slateHref = null, ending = null, mute
   if (!timed) return null
 
   const { playing, started, ended, returning } = state, stopped = started && !playing && !returning
-  const aside = !film.timetable.captions && started && Boolean(stage.current?.aside()) // (without 3D its words may be out of the picture)
-  const line = spoken ? lines[step] : null, heard = captioned ? caption : line?.said ?? '', said = captioned ? caption : line?.written || aside ? heard : ''
+  const line = spoken ? lines[step] : null, heard = captioned ? caption : line?.said ?? '', said = captioned ? caption : line?.written ? heard : ''
   const field = open && <textarea className={spot ? 'sbt-own sbt-there' : 'sbt-own'} style={spot ? { ...spot, fontSize: Math.max(ROOM.letters, spot.fontSize * Math.min(1, Math.sqrt(24 / (words.length || 1)))) } : undefined} aria-label={end.text ?? 'Your first note'} placeholder={end.text ?? 'Type your first note'} maxLength={300} rows={2} value={words} onChange={(event) => setWords(event.target.value)} />
   const go = now?.go, href = go?.to === 'new' ? `/new${go.say ? `?say=${encodeURIComponent(go.say)}` : ''}` : go?.to === 'slate' ? partOf(slateHref, stopped && stage.current) : null
   const shown = awake || !playing || list
@@ -265,7 +264,7 @@ export default function TimedPlayer({ row, slateHref = null, ending = null, mute
               {scenes.map((one, k) => <li key={one.at}><button type="button" aria-current={k === scene ? 'true' : undefined} onClick={press(() => goTo(one.at))}><span>{one.title}</span><span>{clockOf(one.at)}</span></button></li>)}
             </ol>
           )}
-          {(written || aside) && <Button say="Captions" on={captions} onClick={press(() => setCaptions((on) => !on))}>{captions ? <CaptionsIcon aria-hidden /> : <NoCaptionsIcon aria-hidden />}</Button>}
+          {written && <Button say="Captions" on={captions} onClick={press(() => setCaptions((on) => !on))}>{captions ? <CaptionsIcon aria-hidden /> : <NoCaptionsIcon aria-hidden />}</Button>}
           {hasSound && <Button say="Sound" on={state.sound} onClick={press(turnSound)}>{state.sound ? <SoundIcon aria-hidden /> : <NoSoundIcon aria-hidden />}</Button>}
           {document.fullscreenEnabled && <Button say={full ? 'Leave full screen' : 'Full screen'} onClick={press(goFull)}>{full ? <SmallIcon aria-hidden /> : <FullIcon aria-hidden />}</Button>}
           {onClose && !framed && <Button say="Close" onClick={onClose}><CloseIcon aria-hidden /></Button>}

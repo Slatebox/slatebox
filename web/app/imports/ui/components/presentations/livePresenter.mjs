@@ -20,7 +20,7 @@ import { STYLES, cleanStyleRef } from './presentationStyles.mjs'
 import { facesLoaded, loadSlateFaces } from './slateFaces.mjs'
 import { cameraFor, viewboxFor } from 'slateboxjs'
 import { bandsOver, besideStep, clearStep, litOnScreen, stepForScreen, stepTarget } from './presentationCamera.mjs'
-import { flatOnPhone, isPhoneScreen, isTall, placesOn } from './presentationCamera.mjs'
+import { aroundNotes, flatOnPhone, isPhoneScreen, isTall, placesOn } from './presentationCamera.mjs'
 import { litWithGround, slateNoteBoxes } from './presentationDim.mjs'
 import { stepCredit } from '../../../api/common/picture-credit.mjs'
 import { liftedStep, linesAway } from '../../../api/common/presentation-lift.mjs'
@@ -503,15 +503,15 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
   const stays = new Set()
   // The shape the picture is made for, when it is made for one (the option shape, or setShape): { narrow }, tall or square. How its steps in 3D are framed: sceneFrame.mjs.
   let shape = made
-  /** The step as it plays here: one laid out for a phone in 3D has its words over its drawing while it is flat (flatOnPhone). */
+  /** The step as it plays here: one laid out for a phone in 3D has its words over its drawing while it is flat (flatOnPhone; one that plays by a clock finds its own room: timed/drive.mjs aside). */
   const flats = new Map()
   let gliding = null // (glide)
   const wentWords = new Set() // the words that are off the screen meanwhile
   let time = null // { index, ends }: a step that plays by itself, and when it is over (goTo)
   const whole = new Set() // (fitTime)
   const played = (index) => {
-    if (learning || !isTall(size()) || (lifts[index] && !failed && !stays.has(index))) return deck.steps[index]
-    const still = Boolean(calm || timed || shape || whole.has(index)), key = `${index} ${size().w} ${still}`
+    if (learning || timed || !isTall(size()) || (lifts[index] && !failed && !stays.has(index))) return deck.steps[index]
+    const still = Boolean(calm || shape || whole.has(index)), key = `${index} ${size().w} ${still}`
     if (!flats.has(key)) flats.set(key, flatOnPhone(deck.steps[index], notes.boxes, { width: size().w, still }))
     return flats.get(key)
   }
@@ -1287,9 +1287,10 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
   if (timed && !learning) {
     steady = timed({
       root, roll, camera, gpu, size, deck, surface, reduced: calm, arc: motion.arc === 'direct' ? 'direct' : 'prezi', nodeEl, lineEl: (k) => lines[k], setOpacity,
-      levelsOf: (index) => emphasis(deckOnScreen(index), index, ids, notes), linesOf: (index) => lineLevels(deckOnScreen(index).steps[index]),
+      // (all: none is dimmed for the frame a phone has for the step: its notes stand elsewhere)
+      levelsOf: (index, all) => emphasis(all ? deck : deckOnScreen(index), index, ids, notes), linesOf: (index, all) => lineLevels((all ? deck : deckOnScreen(index)).steps[index]),
       cameraOf: (index) => camera.resolve(targetFor(index), calm),
-      targetOf: targetFor, calm, boxes: notes.boxes, options: new Map(presented.nodes.map((node) => [String(node.options?.id), node.options])),
+      targetOf: targetFor, pin: (ids) => pinView(slate, aroundNotes(ids, notes.boxes)), calm, boxes: notes.boxes, options: new Map(presented.nodes.map((node) => [String(node.options?.id), node.options])),
       liftOf: (index) => (failed ? null : lifts[index] || null), openSolid: async () => (failed || !lift ? null : solid || openSolid()),
       onStep(index) { if (current === index) return; current = index; showCredit(index); onStep?.({ index, step: deck.steps[index], flying: false }) },
     })

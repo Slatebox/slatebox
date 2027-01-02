@@ -184,7 +184,7 @@ test('less motion: pictures that go into one another, no flight; no 3D: flat, to
   await flat.context().close()
 })
 
-test('a step made for 3D whose frame is only the place of its words: without 3D it shows what it is about, and says its words', slow, async () => {
+test('a step made for 3D whose frame is only the place of its words: without 3D it shows what it is about, with its words beside it', slow, async () => {
   const row = madeRow(), slate = JSON.parse(row.slateJSON), at = new Map(slate.nodes.map(({ options: o }) => [o.id, o]))
   row.showNarrative = false // (nothing is written under its picture while its words are in it)
   row.deck = { version: 5, style: null, decor: [], steps: row.viewpoints.map((step) => {
@@ -194,7 +194,7 @@ test('a step made for 3D whose frame is only the place of its words: without 3D 
   Object.assign(at.get('says'), { xPos: 40, yPos: 9100 }); row.slateJSON = JSON.stringify(slate); row.viewpoints = row.viewpoints.map((step) => (step.sid === 'up' ? { ...step, narrative: 'It stands up' } : step))
   const seen = (tab) => tab.evaluate(() => { const all = ['plan', 'friday', 'done'].map((id) => document.querySelector(`.sbp-host g[data-node-id="${id}"]`).getBoundingClientRect()); return { inside: all.every((r) => r.width > 10 && r.left >= -2 && r.top >= -2 && r.right <= innerWidth + 2 && r.bottom <= innerHeight + 2), said: document.querySelector('.sbt-caption')?.textContent ?? '' } })
   const flat = await site.page({ before: (one) => one.addInitScript(() => { const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function own(kind, ...rest) { return /webgl/.test(kind) ? null : get.call(this, kind, ...rest) } }) })
-  await open(flat, row); await start(flat); await flat.waitForFunction(() => window.second() > 6.6, null, { timeout: 30000 }); assert.deepEqual(await seen(flat), { inside: true, said: 'It stands up' }); await flat.context().close()
+  await open(flat, row); await start(flat); await flat.waitForFunction(() => window.second() > 6.6, null, { timeout: 30000 }); assert.deepEqual(await seen(flat), { inside: true, said: '' }, 'and no caption says them again'); { const r = await flat.evaluate(() => { const { left, top, right, bottom } = document.querySelector('.sbp-host g[data-node-id="says"] text').getBoundingClientRect(); return { left, top, right, bottom, w: innerWidth, h: innerHeight } }); assert.ok(r.right > r.left && r.left >= 0 && r.top >= 0 && r.right <= r.w && r.bottom <= r.h, `its words are on the picture: ${JSON.stringify(r)}`) } await flat.context().close()
   const tab = await site.page(); await open(tab, row); await start(tab); await tab.waitForFunction(() => window.second() > 6, null, { timeout: 30000 }); assert.equal((await seen(tab)).said, '', 'in 3D its words are in the picture'); await tab.context().close()
 })
 

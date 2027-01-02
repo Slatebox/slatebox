@@ -7,6 +7,7 @@
 // the engine's composited camera, which lasts as long as one of its own flights does: `held` is such a flight, whose place
 // is always the one worked out here.
 import { cameraBetween } from 'slateboxjs'
+import { besideWords, heldStill } from '../presentationCamera.mjs'
 import { plainBackground } from '../../../../api/common/svg-values.mjs'
 import { LEAVE, createLift } from './lift.mjs'
 import { easeBack, nearer, turned } from './look.mjs'
@@ -20,24 +21,9 @@ const COME = 300, GO = 150
 const FADE = 420, PATIENCE = 200
 const AWAY = 1e9
 
-/**
- * A step made for 3D may have a frame that only says where its words go, beside the slate: the 3D camera follows its notes. Without
- * 3D that frame shows nothing. → a frame of the same size or larger around the notes it holds, or null when its own shows them.
- */
-function frameWithout3D(step, frame, boxes) {
-  const words = new Set([...(step.own ?? []), ...(step.hide ?? [])].map(String))
-  const held = (step.nodeIds ?? []).map(String).filter((id) => !words.has(id)).map((id) => boxes.get(id)).filter((b) => b?.width > 0 && b.height > 0)
-  if (!held.length) return null
-  const x = Math.min(...held.map((b) => b.x)), y = Math.min(...held.map((b) => b.y)), width = Math.max(...held.map((b) => b.x + b.width)) - x, height = Math.max(...held.map((b) => b.y + b.height)) - y
-  const wide = Math.min(x + width, frame.x + frame.width) - Math.max(x, frame.x), high = Math.min(y + height, frame.y + frame.height) - Math.max(y, frame.y)
-  if (wide > 0 && high > 0 && wide * high > width * height * 0.2) return null
-  const w = Math.max(width * 1.12, frame.width), h = Math.max(height * 1.12, frame.height) // (some air round notes that fill it)
-  return { x: x + width / 2 - w / 2, y: y + height / 2 - h / 2, width: w, height: h }
-}
-
 export function createDrive({ film: whole }) {
   return (stage) => {
-    const { root, roll, camera, gpu, size, deck, surface, reduced, arc, nodeEl, lineEl, setOpacity, levelsOf, linesOf, cameraOf, targetOf, calm, liftOf, openSolid, boxes, options } = stage
+    const { root, roll, camera, gpu, size, deck, surface, reduced, arc, nodeEl, lineEl, setOpacity, levelsOf, linesOf, cameraOf, targetOf, pin: keepDrawn, calm, liftOf, openSolid, boxes, options } = stage
     const doc = root.ownerDocument, win = doc.defaultView
     const film = whole.seen({ less: reduced, room: { frameOf: (k) => targetOf(k)?.bbox, boxOf: (id) => boxes.get(id) } })
     /** (less motion) The picture that goes, over the one that is there already: { began } or null. */
@@ -57,18 +43,22 @@ export function createDrive({ film: whole }) {
     /** What a step dims until its light comes on: note → how strong it is before that. */
     const dims = new Map()
     const levelsAt = cached(() => levels, (k) => {
-      const all = new Map(levelsOf(k)), dimmed = new Map()
+      const all = new Map(levelsOf(k, placeAt(k).from)), dimmed = new Map()
       for (const { ids, how } of film.comesIn[k]) if (how === 'light') for (const id of ids) if (all.get(id)) { dimmed.set(id, Math.min(all.get(id), deck.steps[k].dim ?? 0.12)); all.set(id, 1) }
       dims.set(k, dimmed)
       return all
-    }), linesAt = cached(() => lines, linesOf), placeAt = cached(() => places, (k) => aside(k) ?? cameraOf(k))
+    }), linesAt = cached(() => lines, (k) => linesOf(k, placeAt(k).from)), placeAt = cached(() => places, (k) => aside(k) ?? cameraOf(k))
     /** Whether a step is seen in 3D now. One that was on screen flat when its 3D came stays flat until it is left. */
     const solid = (k) => Boolean(lift && k >= 0 && k !== late && liftOf(k))
-    /** Where the flat camera stands for a step made for 3D that is seen without it, when the step's own frame shows only its words' place; else null. */
-    function aside(k) {
-      if (solid(k) || !deck.steps[k]?.lift) return null
-      const target = targetOf(k), bbox = frameWithout3D(deck.steps[k], target.bbox, boxes)
-      return bbox && camera.resolve({ ...target, bbox, roll: 0 }, calm)
+    /** Where the flat camera stands for a step made for 3D that is seen without it, when it has to stand elsewhere than the step says; else null. */
+    const aside = (k) => (solid(k) || !deck.steps[k]?.lift ? null : besideWords(deck.steps[k], { boxes, levels: levelsOf(k, true), frame: targetOf(k).bbox, cam: cameraOf(k), screen: size() }))
+    /** The words of such a step stay where they are on the screen, wherever the camera goes; those of every other step are the slate's. */
+    let pinned = ''
+    function pin(...steps) {
+      const cam = flatNow(), ids = steps.flatMap((k) => (placeAt(k).from ? deck.steps[k].own : []))
+      // (they are far from what the camera sees, where the engine draws nothing)
+      if (`${ids}` !== pinned) keepDrawn(ids, pinned = `${ids}`)
+      for (const k of steps) for (const id of deck.steps[k]?.own ?? []) { const { from } = placeAt(k), { style } = nodeEl(id) ?? {}; if (style && (from || style.scale)) Object.assign(style, heldStill(from, cam)) }
     }
 
     // ── what comes inside a step, and what the page draws itself (over.mjs) ──
@@ -93,7 +83,7 @@ export function createDrive({ film: whole }) {
     const inSolid = () => solid(now.step) || Boolean(on?.leg && solid(now.step - 1))
     /** Where a place on the slate is on the screen, seen by a camera of the flat canvas. */
     const seenBy = ({ cx, cy, scale, roll: turn = 0, dy = 0 }) => { const { w, h } = size(), a = (turn * Math.PI) / 180, c = Math.cos(a) * scale, s = Math.sin(a) * scale; return (x, y) => ({ x: w / 2 + (x - cx) * c - (y - cy) * s, y: h / 2 + (x - cx) * s + (y - cy) * c + dy }) }
-    const flatAt = (k) => seenBy(placeAt(k))
+    const flatAt = (k) => seenBy(cameraOf(k))
     const NOTHING = { t: 0, cues: [], hands: [] }
     /** A second gone to stands still: what the slate had not drawn yet when the page wrote over it is written in a picture or two on. */
     let asks = 0, tries = 0
@@ -246,7 +236,7 @@ export function createDrive({ film: whole }) {
         if (!play || stale || !on) clear(); else if (on.k !== k) keep(on.k)
         if (stale || on?.k !== k) { rest(k); stale = false }
         fade(); onStep(k)
-        if (!solid(k)) { dress(k); speakFlat(k) }
+        if (!solid(k)) { dress(k); speakFlat(k); pin(k) }
         lift?.draw(); drawOver()
         return now
       }
@@ -254,7 +244,7 @@ export function createDrive({ film: whole }) {
       if (stale || on?.k !== k || (!on.leg && (moving || tail))) {
         // (played on from the step before, all of it is on screen already)
         const here = !stale && on?.k === k - 1 && !on.leg
-        if (late >= 0 && k !== late) { late = -1; places = new Map() }
+        if (late >= 0 && k !== late) { late = -1; places = new Map(); levels = new Map(); lines = new Map() }
         if ((moving || tail) && k > 0) setOut(k, here); else rest(k)
         stale = false
       }
@@ -268,7 +258,7 @@ export function createDrive({ film: whole }) {
         if (both && !solid(k) && !moving) put(flatNow())
         lift.draw()
       } else { if (play && (moving || now.sway[2])) hold(k); else letGo(!play); putNew(flatNow()) }
-      if (!solid(k)) { dress(k); speakFlat(k) }
+      if (!solid(k)) { dress(k); speakFlat(k); pin(...(moving && k > 0 ? [k - 1, k] : [k])) }
       drawOver()
       onStep(k)
       return now
@@ -284,7 +274,7 @@ export function createDrive({ film: whole }) {
         if (!layer || closed) return false
         const made = createLift({ layer, roll, liftOf, clock: () => now.ms, sway: () => now.sway, said: (k) => film.wordsAt(k, now.t), own: mine, drawn })
         if (!await made.open(first) || closed || !liftOf(first)) return false
-        lift = made; places = new Map(); if (playing) late = now.step; else stale = true
+        lift = made; places = new Map(); levels = new Map(); lines = new Map(); if (playing) late = now.step; else stale = true
         if (!playing) show(now.t)
         void later(first)
         return true
@@ -346,10 +336,10 @@ export function createDrive({ film: whole }) {
         const { nodeIds = [], own: words = [], hide = [] } = deck.steps[k], away = new Set([...words, ...hide].map(String)), at = seenBy(k === now.step && sway === now.sway ? flatNow() : swayed(placeAt(k), sway[2]))
         return [nodeIds].flat().map(String).filter((id) => !away.has(id) && boxes.get(id)).map((id) => { const box = boxes.get(id), a = at(box.x, box.y), b = at(box.x + box.width, box.y + box.height); return { id, box, left: Math.min(a.x, b.x), top: Math.min(a.y, b.y), right: Math.max(a.x, b.x), bottom: Math.max(a.y, b.y) } })
       },
-      now: () => now, solid: () => solid(now.step), aside: () => Boolean(aside(now.step)), has3D: () => Boolean(lift) && deck.steps.some((_step, k) => liftOf(k)),
+      now: () => now, solid: () => solid(now.step), has3D: () => Boolean(lift) && deck.steps.some((_step, k) => liftOf(k)),
       /** Another size of screen, or 3D that went away: measured again, and the same second drawn. */
       refit() {
-        undress(); clear(); over?.forget()
+        undress(); clear(); over?.forget(); pinned = ''
         levels = new Map(); lines = new Map(); places = new Map(); parts = new Map(); stale = true; looking = null; there = null
         if (lift) { lift.forget(); if (!deck.steps.some((_step, k) => liftOf(k))) { lift.hide(); lift = null } }
         if (!playing) show(now.t)

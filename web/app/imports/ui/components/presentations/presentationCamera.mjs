@@ -332,6 +332,32 @@ export function flatOnPhone(step, boxes, { width: screen = 390, still = false } 
   }
 }
 
+/** What lies round all of these notes, or null. boxes: id -> box. */
+export const aroundNotes = (ids, boxes) => { const all = ids.map((id) => boxes.get(String(id))).filter((b) => b?.width > 0 && b.height > 0); return all.length ? unionOf(all) : null }
+
+/**
+ * A step made for 3D may have a frame that only says where its words go, beside the slate: the 3D camera follows its notes. Played flat
+ * in a presentation with a timetable, its words keep the place they have on the screen (heldStill), and its notes stand in the largest
+ * part of the screen they leave free. cam: the camera of the step's own frame; levels: what each note shows at.
+ * → the camera then, `from`: the one its words are held by. null: its own frame shows its notes.
+ */
+export function besideWords(step, { boxes, levels, frame, cam, screen: { w, h } }) {
+  const own = (step.own ?? []).map(String), off = new Set([...own, ...(step.hide ?? []).map(String)])
+  const box = aroundNotes((step.nodeIds ?? []).filter((id) => !off.has(String(id))), boxes), said = aroundNotes(own.filter((id) => levels.get(id) > 0), boxes)
+  if (!box) return null
+  const wide = Math.min(box.x + box.width, frame.x + frame.width) - Math.max(box.x, frame.x), high = Math.min(box.y + box.height, frame.y + frame.height) - Math.max(box.y, frame.y)
+  // (a phone's frame that cuts them has its words over them: there they have to be whole)
+  if (wide > 0 && high > 0 && wide * high > box.width * box.height * (said && h > w ? 0.97 : 0.2)) return null
+  // (over the foot of the screen: what the page says while it stands lies there. The gap under the words: a box to ask in is higher than they are.)
+  const from = { ...cam, roll: 0 }, at = said && rectUnder(from, { w, h }, said), foot = h * 0.72
+  return (at ? [[0, at.bottom + h * 0.03, w, foot], [0, 0, w, at.top], [at.right, 0, w, foot], [0, 0, at.left, foot]] : [[0, 0, w, h]]).map(([left, top, right, bottom]) => {
+    const scale = Math.min(cam.scale, ((right - left) * 0.9) / box.width, ((bottom - top) * 0.9) / box.height)
+    return { ...from, from, scale, cx: box.x + box.width / 2 + (w - left - right) / 2 / scale, cy: box.y + box.height / 2 + ((h - top - bottom) / 2 + (cam.dy || 0)) / scale }
+  }).reduce((a, b) => (b.scale > a.scale ? b : a))
+}
+/** The style that holds a note of the slate where camera `from` has it on the screen, while `cam` shows the slate; without `from`, where it is. */
+export const heldStill = (from, cam) => { const k = from && from.scale / cam.scale; return from ? { scale: k, translate: `${cam.cx - from.cx * k}px ${cam.cy - from.cy * k + ((from.dy || 0) - (cam.dy || 0)) / cam.scale}px` } : { scale: '', translate: '' } }
+
 /**
  * Where a step's own notes stand on a phone or a tablet held upright, when the deck says so (step.phone.place: { id: { x, y } }):
  * words that are beside a drawing on a wide screen go over it on a tall one. Note id -> { x, y }; none on other screens.

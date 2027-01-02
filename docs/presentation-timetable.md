@@ -119,7 +119,7 @@ the same check stands before anything it sends.
 | `player.mjs`, `TimedPlayer.jsx` | Play, stop, go to, look around, carry on; and the controls. |
 
 A slow machine draws fewer pictures of the same seconds. A tab nobody looks at stops, and waits to be asked. With less motion the steps
-are finished pictures that fade into one another, with no pointers, finished words, and lights that are on or off. Without 3D it plays flat. If its files don't come, or the timetable can't be played, the
+are finished pictures that fade into one another, with no pointers, finished words, and lights that are on or off. Without 3D it plays flat; a step whose frame only holds its words keeps them in that place, and shows its notes beside them. If its files don't come, or the timetable can't be played, the
 presentation plays by its steps.
 
 The music and the small sounds are the timetable's own. The sound set for the presentation in the editor is not asked for while it

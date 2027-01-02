@@ -374,7 +374,7 @@ export function mountLift(stage) {
       twin.removeAttribute(CULLED) // far from the view until now, so set aside there
       twin.querySelectorAll('[id]').forEach((each) => each.removeAttribute('id'))
       // as strong as on its flat step: a phone dims the words it cuts
-      Object.assign(twin.style, { opacity: String(levels.get(id) ?? 1), transition: 'none', visibility: '' })
+      Object.assign(twin.style, { opacity: String(levels.get(id) ?? 1), transition: 'none', visibility: '', translate: '', scale: '' })
       const options = parts.nodes.get(id), clear = edged && isClear(options)
       // over a space of its own, or in a light that leaves little of the slate's ground, the words may need another ink
       let changed = false
