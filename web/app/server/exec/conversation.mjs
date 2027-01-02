@@ -846,7 +846,7 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
       // (an infographic's own sheet knows best which facts it lacks: infographics/pipeline.mjs ownSheet)
       ownSay = writes.find(({ method, body }) => method === 'infographics.create' && typeof body?.says === 'string')?.body.says ?? own?.say ?? null
       // (numbers with no source are drawn with their marks: how many, and what can be said of them)
-      const page = writes.find(({ method }) => method === 'infographics.create')
+      const page = writes.findLast(({ method }) => method === 'infographics.create' || method === 'infographics.update')
       const marked = (page?.body?.operations ?? []).find((op) => op?.kind === 'update_slate' && op.changes?.infographic)?.changes.infographic.provenance?.content, open = unsourcedIds(marked).length
       if (open) tell = [tell, noSourceSaid('drawn', { said: typed ?? message, page: marked.lang }, open)].filter(Boolean).join(' ')
       execId = outcome.result.execId

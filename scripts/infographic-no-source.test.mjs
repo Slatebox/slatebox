@@ -1,7 +1,7 @@
 // A page whose numbers have no source yet is drawn all the same, and every such number says so: a chip beside or under
 // it, in every kind of section, every look and every frame, in the lines of a poster and in the headline. A chip is easy
 // to read and covers nothing. Once the person says yes, the chips are gone.
-import { answerToNoSource } from '../web/app/server/infographics/no-source.mjs'
+import { answerToNoSource, noSourceSaid } from '../web/app/server/infographics/no-source.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { compile } from '../web/app/imports/api/common/infographics/compile.mjs'
@@ -149,10 +149,36 @@ test('no source yet: a poster with no room beside its numbers names them in one 
 test('no source yet: what people say to it, read by rule in five languages; anything more is the agent\'s to read', () => {
   const says = {
     go: ['yes please continue with the full infographic, we can vet the numbers after', 'continue', 'go ahead', 'just draw it', 'Continue please!', 'yes, go on, we will check them later', 'sí, continúa, luego verificamos los números', 'continuez, on vérifiera les chiffres plus tard', 'mach weiter, wir prüfen die Zahlen später', 'sim, continue, depois verificamos os números'],
-    use: ['use them', 'yes, use them as they are', 'keep them', 'they are fine', 'use all of them', 'úsalos como están', 'sí, úsalos', 'déjalos así', 'utilise-les tels quels', 'oui, garde-les', 'verwende sie so', 'nimm sie so', 'ja, lass sie so', 'use-os como estão', 'sim, pode usar'],
+    use: ['use them', 'yes, use them as they are', 'use all of them', 'you can use them', 'ok, use the numbers', 'they are correct', 'I approve them', 'úsalos como están', 'sí, úsalos', 'usa los números', 'son correctos', 'úsalo como está', 'utilise-les tels quels', 'oui, utilisez-les', 'utilise-le tel quel', 'ils sont justes', 'verwende sie so', 'ja, verwende die Zahlen', 'nimm sie so', 'sie stimmen', 'use-os como estão', 'sim, pode usar', 'use os números', 'use-o como está', 'estão corretos'],
     out: ['take them out', 'remove them', 'please leave them out', 'without the numbers', 'quítalos', 'sin los números', 'enlève-les', 'sans les chiffres', 'nimm sie raus', 'ohne die Zahlen', 'tire-os', 'sem os números', 'remova os números'],
-    yes: ['yes', 'Yes please', 'ok', 'sí', 'oui', 'ja', 'sim', 'sure'],
-    none: ['', 'no', 'don\'t use them', 'do not use these', 'no los uses', 'ne les utilise pas', 'nicht verwenden', 'não use', 'use them but make it blue', 'take out the second one', 'use these: 1.1°C and 419 ppm', 'are they right?', 'it comes from https://www.ipcc.ch/report', 'the last one is wrong', 'make it shorter', 'use the blue theme', 'remove the footer', 'yes and add a ring'],
+    yes: ['yes', 'Yes please', 'sí', 'oui', 'ja', 'sim', 'yes, of course'],
+    ok: ['ok', 'sure', 'vale', "d'accord", 'gerne', 'pode ser'],
+    none: ['', 'use them but make it blue', 'take out the second one', 'use these: 1.1°C and 419 ppm', 'are they right?', 'it comes from https://www.ipcc.ch/report', 'the last one is wrong', 'make it shorter', 'use the blue theme', 'remove the footer', 'yes and add a ring'],
   }
   for (const [answer, all] of Object.entries(says)) for (const words of all) assert.equal(answerToNoSource(words) ?? 'none', answer, words)
+})
+
+// Nobody's yes is made up: only what is plainly one takes the marks off. What is said against them, or leaves it open, or asks for
+// other numbers leaves them on, and the person is told how they come off.
+const NOT_A_YES = {
+  en: ['no', 'ok no', 'no, don\'t use them', 'do not use these numbers', 'use our numbers', 'use the sources', 'they are not correct', 'yes but not the numbers', 'never use them', 'use no numbers', 'leave them as they are', 'that is fine', 'I can\'t approve them'],
+  es: ['No use los números', 'No los use', 'no los deje', 'ok no', 'no están bien', 'no los uses', 'usa nuestros números', 'usa las fuentes', 'no son correctos', 'sí pero no los números', 'nunca los uses', 'no quite los números', 'déjalos así'],
+  fr: ['non', 'ok non', 'ne les utilise pas', "n'utilise pas les chiffres", 'utilise nos chiffres', 'utilise les sources', 'ils ne sont pas corrects', 'oui mais pas les chiffres', "ne les utilisez jamais", "ne les enlève pas", 'laisse-les comme ça', 'je ne les approuve pas'],
+  de: ['nein', 'ok nein', 'verwende sie nicht', 'nicht verwenden', 'verwende keine Zahlen', 'verwende unsere Zahlen', 'verwende die Quellen', 'sie stimmen nicht', 'ja aber nicht die Zahlen', 'verwende sie nie', 'nimm sie nicht raus', 'lass sie so', 'nutze sie lieber nicht'],
+  pt: ['não', 'ok não', 'não use', 'não use os números', 'não os use', 'use os nossos números', 'use as fontes', 'não estão corretos', 'sim mas não os números', 'nunca use os números', 'não tire os números', 'deixe assim', 'não pode usar'],
+}
+for (const [lang, all] of Object.entries(NOT_A_YES)) test(`no source yet: what is not plainly a yes is none (${lang}): the marks stay, and nothing is taken out either`, () => {
+  for (const words of all) assert.equal(answerToNoSource(words) ?? 'none', 'go', words)
+})
+test('no source yet: a yes with any other word beside it is none, whatever the word', () => {
+  for (const clear of ['use them', 'úsalos', 'utilise-les', 'verwende sie', 'use-os', 'yes', 'sí', 'oui', 'ja', 'sim'])
+    for (const more of ['no', 'not', 'nicht', 'pas', 'não', 'but', 'pero', 'mais', 'aber', 'mas', 'our', 'sources', 'maybe', 'quizás', 'vielleicht', 'marks', 'xyz', 'nobody', 'keine', 'jamás', 'if', 'later'])
+      for (const words of [`${clear} ${more}`, `${more} ${clear}`, `${clear}, ${more}`, `${more}, ${clear}`]) assert.ok(!['use', 'yes', 'ok'].includes(answerToNoSource(words)), `"${words}" → ${answerToNoSource(words)}`)
+})
+
+test('no source yet: what the reply tells people to say is understood, for one number and for more, in each language', () => {
+  for (const page of ['en', 'es', 'fr', 'de', 'pt']) for (const n of [1, 4]) {
+    const told = [...noSourceSaid('drawn', { said: '', page }, n).matchAll(/["«„]\s*([^"»“]+?)\s*["»“]/g)].map(([, words]) => words)
+    assert.deepEqual(told.map(answerToNoSource), ['use', 'out'], `${page}, ${n}: ${told.join(' / ')}`)
+  }
 })

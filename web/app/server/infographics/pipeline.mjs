@@ -21,7 +21,7 @@ import { readOwnFacts } from '../own-facts.mjs'
 import { abortOf, cutOff, OVER_BUDGET, toolArgs } from './answer.mjs'
 import { BUDGET_WORDS, droppedWords, imageTokensOf, overWords, pngSize, runBudget } from './budget.mjs'
 import { checkFacts, factsRequest, FACTS_TOOL, needsApproval } from './facts.mjs'
-import { contentFrom, contentProblems, dropUnbackedProductClaims, dropUnsourcedClaims, headerCells, normalizeContent, PLAN_TOOL, planRequest, retryTurns, tidyComparisons, tidyTimelines, withIcons } from './content.mjs'
+import { contentFrom, contentProblems, dropUnbackedProductClaims, dropUnsourcedClaims, factsOnPage, headerCells, normalizeContent, PLAN_TOOL, planRequest, retryTurns, tidyComparisons, tidyTimelines, withIcons } from './content.mjs'
 import { comparisonAsk, countedLists, listOf, plainAsks, requestedCounts, sectionForCount } from './compare.mjs'
 import { atStep } from './steps.mjs'
 import { boxCheck, critiqueRequest, mergeFixes, readFixes, CRITIQUE_TOOL } from './check.mjs'
@@ -391,7 +391,8 @@ export async function planInfographic(context, input) {
   let leftOut = ''
   if (compiled.some((v) => (v.operations || []).length > PLAN_OPERATIONS)) {
     const fitted = fitOperations(content, deps.compileVariants, base, { checkContent: deps.checkContent, maxSections: config.maxSections, keep: keptCounts(content, input.brief) })
-    content = fitted.content
+    // (a number that went with a section left out is not on the page: nobody is told of it, or asked about it)
+    content = { ...fitted.content, facts: factsOnPage(fitted.content, fitted.content.facts) }
     compiled = deps.compileVariants(content, base)
     const hero = content.sections.find(s => s.kind === 'hero' && s.data?.pieces)
     const poster = hero && compiled[0]?.operations?.some(op => op.style?.part?.slot === 'key' && op.style.part.section === hero.id)

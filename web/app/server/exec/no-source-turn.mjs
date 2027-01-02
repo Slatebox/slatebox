@@ -61,10 +61,11 @@ export function createNoSourceTurn({ previewCall, plans }) {
     async answered({ message, history = [], selection = null, waits = null, ...at }) {
       const said = answerToNoSource(message)
       if (!said || selection) return null
-      const answer = said === 'yes' ? 'use' : said
+      // ("ok" to a question is a yes; to "they are marked" it is none)
+      const last = history.at(-1)?.reply, answer = said === 'yes' ? 'use' : said === 'ok' ? (!waits && toldOfNoSource(last) && /\?\s*$/.test(last) ? 'use' : 'go') : said
       if (waits) return ofPreview({ answer, preview: waits, message, ...at })
       // (said of anything else, "take them out" is not about these numbers)
-      if (!toldOfNoSource(history.at(-1)?.reply)) return null
+      if (!toldOfNoSource(last)) return null
       const there = await ofSlate({ answer, message, ...at })
       if (there) return there
       const words = infographicBefore(history)

@@ -30,12 +30,13 @@ const OUT = any(
   '(?:nimm|nehmen sie|lass|lasst|streich|streiche|streichen sie) (?:sie|die|diese|es|die zahlen|diese zahlen)(?: alle)? (?:raus|heraus|weg|aus)', '(?:entferne|entfernen sie|losche|loschen sie|streiche|streich) (?:sie|die|diese|die zahlen|diese zahlen)(?: alle)?', 'ohne (?:sie|die|diese|zahlen|die zahlen|diese zahlen)',
   '(?:tira|tire|remova|remove|retire|retira|apaga|apague|elimine|elimina)(?:-?(?:os|as|o|a))?(?: todos| todas)?(?: (?:os|esses|estes) numeros)?', 'sem (?:eles|elas|numeros|os numeros|esses numeros)',
 )
+// Their yes to the numbers as they are. "Leave them", "keep it so" and "that's fine" are not here: they may mean the marks.
 const USE = any(
-  '(?:use|keep|leave|print|show|accept|approve|take) (?:them|those|these|it|all|all of them|them all|the numbers|those numbers|these numbers|that number)(?: all)?(?: just)?(?: as they are| as it is| as is| like that| like this| that way)?', '(?:they|it|those|these|the numbers) (?:are|is|look|looks) (?:all )?(?:fine|ok|okay|right|correct|good|true)', "(?:they're|it's|that's) (?:all )?(?:fine|ok|okay|right|correct|good)", 'i approve(?: them| it)?', 'approved',
-  '(?:usa|use|utiliza|utilice|deja|deje|conserva|acepta|aprueba)(?:los|las|lo|la)?(?: todos| todas)?(?: asi| tal cual| como estan| tal como estan)?(?: los numeros| las cifras)?', '(?:estan|esta) (?:todos )?bien', 'son correct[oa]s', 'los apruebo',
-  '(?:utilise|utilisez|garde|gardez|laisse|laissez|prends|prenez|accepte|acceptez)(?:[- ](?:les|le|la|ca))?(?: tous| toutes)?(?: (?:tels quels|telles quelles|comme ca|ainsi))?', "(?:ils|elles) sont (?:bons|bonnes|corrects|correctes|justes)", 'je les approuve', 'tels quels',
-  '(?:verwende|verwenden sie|nutze|benutze|nimm|nehmen sie|behalte|behalten sie|lass|lassen sie|ubernimm) (?:sie|die|diese|es|alle|die zahlen|diese zahlen)(?: alle)?(?: einfach)?(?: so)?(?: wie sie sind)?', '(?:sie|die zahlen) (?:stimmen|passen|sind richtig|sind ok|sind in ordnung)', 'passt so', 'so lassen',
-  '(?:usa|use|usar|utilize|utiliza|utilizar|deixa|deixar|deixe|mantem|mantenha|aceito|aprova|aprove)(?:-?(?:os|as|o|a))?(?: eles| todos)?(?: assim| como estao| do jeito que estao| tal como estao)?(?: os numeros)?', '(?:estao|esta) (?:todos )?(?:certos|corretos|bem|bom|ok)',
+  '(?:you can |you may |we can )?(?:use|accept|approve) (?:(?:all )?(?:the|those|these|that) numbers?|all of them|them all|them|those|these|it|all)(?: all)?(?: just)?(?: (?:as they are|as it is|as is|like that|like this|that way|anyway))?', "(?:they|it|those|these|the numbers|all of them) (?:are|is) (?:all )?(?:right|correct|true)", "(?:they're|it's) (?:all )?(?:right|correct|true)", 'i approve(?: of)?(?: them| it| all of them| the numbers)?', 'approved',
+  '(?:usa|use|utiliza|utilice|acepta|acepte|aprueba|apruebe) (?:todos |todas )?(?:los|las|esos|esas|estos|estas) (?:numeros|cifras)(?: asi| tal cual| (?:tal )?como estan)?', '(?:usa|use|utiliza|utilice|acepta|acepte|aprueba|apruebe)(?:los|las|lo|la)(?: todos| todas)?(?: asi| tal cual| (?:tal )?como estan?)?', '(?:puedes|podemos|puede) (?:usar|utilizar)(?:los|las|lo|la| los numeros| las cifras)', '(?:los|las|lo|la) apruebo', 'apruebo (?:los numeros|las cifras)', '(?:(?:los numeros|las cifras|todos|todas) )?(?:son|estan) (?:todos |todas )?correct[oa]s', 'es correct[oa]',
+  '(?:utilise|utilisez|accepte|acceptez|approuve|approuvez)(?: tous| toutes)? (?:les|ces) (?:chiffres|nombres)(?: tels quels| comme ca)?', '(?:utilise|utilisez|accepte|acceptez|approuve|approuvez)[- ](?:les|le|la)(?: tous| toutes)?(?: (?:tels? quels?|telles? quelles?|comme ca|ainsi))?', '(?:vous pouvez|tu peux|on peut) (?:les|le|la) utiliser', "je (?:les |le |la |l')(?:approuve|valide)", "(?:ils|elles|les chiffres) sont (?:tous |toutes )?(?:corrects|correctes|justes|exacts|exactes)", '(?:il|elle) est (?:correcte?|juste|exacte?)',
+  '(?:verwende|verwenden sie|nutze|nutzen sie|benutze|benutzen sie|ubernimm|ubernehmen sie|akzeptiere) (?:die zahlen|diese zahlen|alle zahlen|die zahl|diese zahl|sie|diese|alle|es)(?: alle)?(?: einfach)?(?: so)?(?:,? wie sie (?:sind|ist))?', '(?:nimm|nehmen sie) (?:sie|die zahlen|diese zahlen)(?: alle)?(?: einfach)?(?: so|(?: so)?,? wie sie sind)', 'du kannst sie (?:alle )?(?:so )?(?:verwenden|nutzen|benutzen)', '(?:sie|die zahlen) stimmen(?: alle)?', '(?:sie|die zahl) stimmt', '(?:sie|die zahlen) sind (?:alle )?(?:richtig|korrekt)', 'ich gebe sie frei', 'freigegeben',
+  '(?:use|usa|utilize|utiliza|aceite|aceita|aprove|aprova)(?: todos)? (?:os|esses|estes) numeros(?: assim| (?:tal )?como estao| do jeito que estao)?', '(?:use|usa|utilize|utiliza|aceite|aceita|aprove|aprova)-?(?:os|as|o|a)(?: todos| todas)?(?: assim| (?:tal )?como esta(?:o)?| do jeito que esta(?:o)?)?', '(?:voce )?pode usar(?:-?(?:os|as|o|a))?(?: todos)?(?: os numeros)?(?: assim| como esta(?:o)?)?', '(?:eu )?(?:aprovo|aceito)(?: os numeros)?', '(?:os numeros )?(?:estao|sao) (?:todos )?(?:certos|corretos)', 'esta (?:certo|correto)',
 )
 const GO = any(
   'continue', 'go on', 'go ahead', 'carry on', 'keep going', 'proceed', 'finish(?: it)?', '(?:just )?(?:draw|make|create|show|do|finish)(?: me)? (?:it|the (?:full |whole )?(?:infographic|page|poster))', 'draw', 'full infographic',
@@ -52,33 +53,56 @@ const LATER = any(
   '(?:pruf|uberpruf|kontrollier|check)\\p{L}*\\b[^.;!?]{0,40}\\b(?:spater|danach|nachher|hinterher)', '(?:spater|danach|nachher|hinterher)\\b[^.;!?]{0,40}\\b(?:pruf|uberpruf|kontrollier|check)\\p{L}*',
   '(?:verific|revis|confer|corrig)\\p{L}*\\b[^.;!?]{0,40}\\b(?:depois|mais tarde)', '(?:depois|mais tarde)\\b[^.;!?]{0,40}\\b(?:verific|revis|confer|corrig)\\p{L}*',
 )
-const YES = any('yes', 'yeah', 'yep', 'yup', 'sure', 'ok', 'okay', 'of course', 'absolutely', 'please do', 'fine', 'si', 'claro', 'vale', 'de acuerdo', 'por supuesto', 'oui', "d'accord", 'bien sur', 'ja', 'gern', 'gerne', 'klar', 'natürlich', 'naturlich', 'in ordnung', 'sim', 'pode ser', 'pode', 'com certeza')
+const YES = any('yes', 'yeah', 'yep', 'yup', 'of course', 'absolutely', 'please do', 'si', 'claro(?: que s(?:i|im))?', 'por supuesto', 'oui', 'bien sur', 'ja', 'naturlich', 'sim', 'com certeza')
+// Said of anything: a yes where it was asked whether to use them, and nothing but "I see" where it was told that they are marked.
+const OK = any('ok', 'okay', 'sure', 'fine', 'alright', 'all right', 'vale', 'de acuerdo', "d'accord", 'gern', 'gerne', 'klar', 'in ordnung', 'pode ser', 'pode')
+// What may stand beside a yes and leaves it whole. Nothing else may: a yes is the whole message, or it is none.
+const COURTESY = any(
+  'please', 'pls', 'thanks', 'thank you', 'then', 'just', 'now', 'and', 'so', 'with the (?:full |whole )?(?:infographic|page|poster)', 'por favor', 'gracias', 'entonces', 'pues', 'y', 'con la infografia', "s'il (?:te|vous) plait", 'stp', 'svp', 'merci', 'alors', 'donc', 'et', "avec l'infographie",
+  'bitte', 'danke', 'dann', 'einfach', 'und', 'mit der infografik', 'obrigad[oa]', 'entao', 'e', 'com o infografico',
+)
+const AGAINST = any(
+  'no', 'not', 'nope', 'never', 'none', 'but', 'without', "don't", 'dont', "can't", 'cant', 'cannot', "won't", "aren't", "isn't", "shouldn't", 'rather', 'wait', 'stop', 'pero', 'sino', 'nunca', 'jamas', 'tampoco', 'ni', 'sin',
+  'non', 'ne', 'pas', 'jamais', 'mais', 'plutot', 'sans', 'nein', 'nicht', 'nichts', 'nie', 'niemals', 'kein\\p{L}{0,2}', 'aber', 'lieber', 'ohne', 'nao', 'mas', 'sem',
+)
+// The verbs and pronouns this is talked about with, in any form: with these words alone nothing else is asked for.
+const TALK = any(
+  '(?:use|using|take|leave|keep|show|print|accept|approve|remove|delete|drop|fine|good|right|correct|true|ok|mark|marks|marked)', '(?:us|utiliz|quit|elimin|borr|sac|retir|dej|conserv|acept|aprueb|aprob)(?:o|a|e|as|es|en|an|ar)?(?:los|las|lo|la)?', '(?:bien|correct[oa]s?|nuestr[oa]s?|estos|estas|esos|esas|fuentes?|marcas?|nunca)',
+  '(?:utilis|gard|laiss|enlev|retir|supprim|ot|accept|approuv|prend|pren)(?:e|es|ez|er|s)?', "(?:bons?|bonnes?|corrects?|correctes?|justes?|exacts?|sont|sources?|nos|notre|mes|mon|ca|comme|ainsi|je|j|n|ils|elles|ces|marques?)",
+  '(?:verwend|nutz|benutz|nimm|nehm|behalt|lass|entfern|losch|streich|ubernehm|ubernimm)(?:e|en|t|st)?', '(?:raus|heraus|weg|stimmen|stimmt|richtig|korrekt|gut|passt|passen|sind|ist|wie|unsere?n?|meine?n?|quellen?|diese|ich|markierung(?:en)?)',
+  '(?:us|utiliz|tir|remov|apag|deix|mant|mantenh|aceit|aprov)(?:o|a|e|as|es|em|am|ar|er|em)?(?:-?(?:os|as|o|a))?', '(?:certos?|corretos?|bem|bom|nossos?|nossas?|meus?|minhas?|esses|estes|fontes?|esta|sao|marcas?)',
+)
 // What may stand around an answer without changing it.
 const AROUND = any(
-  "please|pls|thanks|thank you|then|so|just|now|all|and|it|the|this|that|these|those|them|with|for|me|we|i|you|can|could|will|would|let's|us|to|full|whole|infographic|page|poster|one|number|numbers|figures|facts|data|source|sources|no|a|of|on|as|is|are|do|want|like|anyway|out|in|my|our",
+  "please|pls|thanks|thank you|then|so|just|now|all|and|it|the|this|that|these|those|them|with|for|me|we|i|you|can|could|will|would|let's|us|to|full|whole|infographic|page|poster|one|number|numbers|figures|facts|data|source|sources|no|a|of|on|as|is|are|do|want|like|anyway|out|in|my|our|they",
   'por favor|gracias|entonces|como|estan|con|la|el|los|las|lo|y|una|un|todo|toda|todos|numeros|cifras|infografia|completa|completo|podemos|pagina|ya|me|nos|que|de|se|asi',
   "s'il te plait|s'il vous plait|stp|svp|merci|avec|le|les|l'infographie|infographie|complete|et|on|peut|pourra|chiffres|nombres|donc|alors|tout|toute|nous|les|des|du",
   'bitte|danke|dann|mit|der|die|das|den|ganze|ganzen|kompletten|infografik|und|wir|konnen|zahlen|es|sie|einfach|alle|ja|doch|uns|seite|so',
   'obrigad[oa]|entao|como|estao|assim|com|o|os|e|inteir[oa]|infografico|infografica|podemos|numeros|depois|por|favor|tudo|pode|eles',
 )
+const NO_SOURCE = any('(?:have|has|with|without) (?:no|a|any)? ?sources?', 'no tienen? fuente', 'sin fuente', 'ne ont pas de source', 'sans source', 'ohne quelle', 'keine quelle', 'nao tem fonte', 'sem fonte')
 const gone = (words, ...patterns) => patterns.reduce((left, pattern) => left.replace(pattern, ' '), words)
 
 /**
- * What a message says to numbers that have no source: 'use' (their yes), 'out' (take them out), 'yes' (a bare yes to
- * whatever was asked), 'go' (go on with the page; nothing is said of the numbers), or null when it says anything else as
- * well: another wish, a number by name, a link. Then the agent reads it.
+ * What a message says to numbers that have no source: 'use' (their yes), 'yes' (a bare yes to whatever was asked), 'ok' (a yes only
+ * to a question), 'out' (take them out), 'go' (the page stays with its marks: go on with it, or something said of the numbers that
+ * is not plainly a yes, a no above all), or null when it says anything else as well: another wish, a number by name, a link. Then
+ * the agent reads it. Nobody's yes is made up: 'use', 'yes' and 'ok' are the whole message, word for word, or they are not given.
  */
 export function answerToNoSource(message) {
-  const words = plain(message).trim()
+  const words = plain(message).trim().replace(/(?<!\p{L})([nj])'/gu, '$1e ')
   if (!words || words.length > 240 || /\d|https?:|www\.|\?/.test(String(message))) return null
-  const has = (pattern) => { pattern.lastIndex = 0; return pattern.test(words) }
-  const left = gone(words, LATER, OUT, USE, GO, YES, AROUND).match(/\p{L}{2,}/gu) ?? []
-  if (left.length) return null
-  if (has(OUT)) return 'out'
-  if (has(LATER)) return 'go'
-  const on = has(GO)
-  if (has(USE)) return 'use'
-  return on ? 'go' : has(YES) ? 'yes' : null
+  const has = (pattern) => { pattern.lastIndex = 0; return pattern.test(words) }, nothing = (left) => !/\p{L}/u.test(left)
+  if (nothing(gone(words, USE, GO, YES, OK, COURTESY))) {
+    if (has(USE)) return 'use'
+    if (has(GO)) return 'go'
+    if (has(YES)) return 'yes'
+    if (has(OK)) return 'ok'
+  }
+  if (!nothing(gone(words, LATER, OUT, USE, GO, YES, OK, COURTESY, AGAINST, AROUND, TALK))) return null
+  // ("no, take them out" says so; "no los quite" says the opposite)
+  if (has(OUT)) { AGAINST.lastIndex = 0; return AGAINST.test(gone(words.replace(/^(?:no|nope|non|nein|nao)\s*[,.;!:-]+\s*/, ''), OUT, NO_SOURCE)) ? 'go' : 'out' }
+  return [LATER, USE, GO, YES, OK, AGAINST, TALK].some(has) ? 'go' : null
 }
 
 /** The newest message that asked for an infographic, or null. history: [{ message, reply }], the newest last. */
@@ -143,7 +167,8 @@ const ANSWERS = Object.entries({
 /** The language somebody is told about their page in: that of their words, or the page's own where they leave it open ("continue", a bare topic). */
 function toldIn(said, page) {
   const words = plain(String(said ?? '').replace(/^\s*(?:make|create|draw)\s+(?:an?\s+)?infographic\s+(?:about|from|on)\s+/i, '')), lang = spokenTo(words)
-  if (lang !== 'en') return lang
+  // (a page in a language these words are not said in, an Italian one: in English)
+  if (lang !== 'en') return page && !SAID.drawn[String(page).slice(0, 2).toLowerCase()] ? 'en' : lang
   const all = words.match(/[\p{L}'-]+/gu) ?? [], scores = ANSWERS.map(([id, list]) => [id, all.filter((word) => list.has(word)).length]), best = Math.max(...scores.map(([, n]) => n))
   const own = String(page ?? '').slice(0, 2).toLowerCase(), open = scores.filter(([, n]) => n === best).map(([id]) => id)
   return open.includes(own) ? own : open[0]

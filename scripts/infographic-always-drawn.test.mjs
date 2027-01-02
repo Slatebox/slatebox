@@ -228,3 +228,37 @@ test('an infographic asked for in Spanish tells its steps, one after the other, 
   await old
   assert.equal(await at.call('making'), null)
 })
+
+test('a page with marks that the agent changes: the reply says what has no source still, and how the marks come off', async () => {
+  const at = tab(), made = await say(at, ASKS.en[0])
+  await at.call('keep', made.id)
+  program = "return await slatebox.infographics.update({ shareId: 'share1', layout: 'grid' })"
+  const next = await say(at, 'no, use the grid layout and make it lighter', { history: [{ message: ASKS.en[0], reply: made.tell }] })
+  assert.deepEqual(next.asked, ['program'])
+  assert.match(next.tell, /4 numbers on it have no source yet .*use them as they are/)
+  assert.ok(marks(next).length >= 1 || next.relaid)
+})
+const NO = { en: 'ok no', es: 'No use los números', fr: "n'utilise pas les chiffres", de: 'verwende sie nicht', pt: 'não use os números' }
+for (const lang of Object.keys(ASKS)) test(`a no (${lang}) is never a yes: every mark stays, nobody approved anything, and the reply says how they come off`, async () => {
+  page = pageIn(lang)
+  const at = tab(), made = await say(at, ASKS[lang][0])
+  for (const words of [NO[lang], 'use the sources', 'ok']) {
+    const said = await say(at, words, { revise: made.id, history: [{ message: ASKS[lang][0], reply: made.tell }] })
+    assert.deepEqual(said.asked, [], words)
+    assert.ok(said.reply && !said.canvas, words)
+    if (words === NO[lang]) assert.match(said.reply, ASKS[lang][1])
+  }
+  await at.call('keep', made.id)
+  const before = await marksOnSlate(), said = await say(at, NO[lang], { history: [{ message: ASKS[lang][0], reply: made.tell }] })
+  assert.match(said.reply, ASKS[lang][1])
+  assert.equal(await marksOnSlate(), before)
+  assert.ok((await recordOnSlate()).facts.every(({ approved }) => approved !== true))
+})
+test('"ok" is a yes to the question whether to use them, and "no" to it draws them with their marks', async () => {
+  for (const [words, approved] of [['ok', true], ['no', false]]) {
+    const made = await say(tab(), words, { history: [{ message: ASKS.en[0], reply: QUESTION }] })
+    assert.ok(!made.reply, made.reply)
+    assert.equal(marks(made).length > 0, !approved, words)
+    assert.ok(made.picker.content.facts.every((one) => (one.approved === true) === approved), words)
+  }
+})
