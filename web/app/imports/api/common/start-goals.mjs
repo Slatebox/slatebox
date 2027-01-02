@@ -11,7 +11,7 @@
 
 import { NEW_PRESENTATION, styleAsked } from './presentation-style-words.mjs'
 import { MESSAGE_MAX, fitsWords } from './words-limit.mjs'
-import { spelledOut } from './make/topic-first.mjs'
+import { WAYS, spelledOut } from './make/ways.mjs'
 
 /**
  * The first turn's goals, in the order they show. kind:
@@ -144,20 +144,7 @@ const ABOUT = /\b(?:about|on|for|covering|explaining|introducing|of)\s+(.{2,})$/
 // On an empty slate the thing itself is the order, as the page that reads them shows it ("pitch deck for my bakery", "I need a
 // presentation for my class about volcanoes"), in the languages people write here. A talk or a speech is not: "talk about pricing with the team".
 //   to: what the slate is written in, where that is not English; about: the words its topic follows; near: the other ones; this: not a topic
-const WAYS = [
-  { said: '(?:(?:i|we) (?:need|want)|(?:i|we) would like|(?:i|we)[\'’]d like) ', one: '(?:an?|one|some) ', like: 'new|short|quick|simple|small|little|nice|good|great|\\d{1,3}[- ](?:slide|minute|min|page|step)',
-    it: 'presentation|pitch deck|slide deck|slide ?show|slides|deck', about: 'about|covering', near: 'on|for|of' },
-  { to: 'German', said: '(?:bitte )?(?:mache?|erstelle?|gestalte|baue?|schreibe?|(?:ich|wir) (?:brauchen?|möchten?|will|wollen|hätten? gern)) (?:bitte )?(?:mir |uns )?(?:bitte )?', one: 'eine?n? ', like: '(?:kurz|neu|klein|einfach|schön|gut)e[nrs]?',
-    it: 'präsentation|vortrag|referat|folien', info: 'infografik(?:en)?', course: '(?:online-?)?kurs|lernkurs|schulung', about: 'über|zum thema|zu dem thema|zum|zur|zu', near: 'für|von|vom', this: 'dies\\p{L}*' },
-  { to: 'Spanish', said: '(?:por favor,? )?(?:haz(?:me|nos)?|cr[eé]a(?:me|nos)?|prep[aá]ra(?:me|nos)?|necesit(?:o|amos)|quiero|queremos|quisiera) ', one: '(?:una?|unas) ', like: 'breve|corta|nueva|buena',
-    it: 'presentaci[oó]n|diapositivas', info: 'infograf[ií]a', course: 'curso|taller de formación', about: 'sobre|acerca de', near: 'para|del|de', this: 'est[aeo]s?' },
-  { to: 'Portuguese', said: '(?:por favor,? )?(?:faça|faz|crie|cria|prepare|prepara|(?:preciso|precisamos) de|quero|queremos|queria) ', one: '(?:uma?|uns) ', like: 'breve|curta|nova|boa',
-    it: 'apresenta[cç][aã]o|slides', info: 'infogr[aá]fico', course: 'curso', about: 'sobre', near: 'para|do|da|dos|das|de', this: '(?:est|ess)[ae]s?' },
-  { to: 'French', said: '(?:(?:fais|faites|crée|créez|prépare|préparez)(?:[- ](?:moi|nous))?|je (?:veux|voudrais)|nous voulons|il (?:me|nous) faut|(?:j[\'’]ai|nous avons) besoin d[\'’]) ?', one: '(?:une|un|des) ', like: 'courte|petite|nouvelle|belle',
-    it: 'pr[eé]sentation|diaporama|exposé', info: 'infographie', course: 'cours|formation', about: 'sur', near: 'pour|du|des|de', this: '(?:ce|cet|cette|ces|ceci|ça)' },
-  { to: 'Italian', said: '(?:per favore,? )?(?:fa(?:i|mmi|cci)|crea(?:mi|ci)?|prepara(?:mi|ci)?|(?:ho|abbiamo) bisogno di|(?:mi|ci) serve|vorrei|voglio|vogliamo) ', one: '(?:una?|delle) ', like: 'breve|corta|nuova|bella',
-    it: 'presentazione|diapositive|slide', info: 'infografica', course: 'corso', about: 'sull[aeo]|sul|sui|sugli|su', near: 'per|della|dello|del|dei|di', this: 'quest[aeio]' },
-].map(({ to, said, one, like, it, info, course, about, near, this: these }) => ({
+const NAMED = WAYS.map(({ to, said, one, like, it, info, course, about, near, this: these }) => ({
   to, starts: Object.fromEntries(Object.entries({ presentation: it, infographic: info, course }).filter(([, nouns]) => nouns).map(([kind, nouns]) =>
     [kind, new RegExp(`^(?<wish>${said})?(?<thing>(?:${one})?(?:(?:${like}) ){0,2}(?:${nouns}) (?<join>${about}|${near}) (?<rest>\\S.*))$`, 'isu')])),
   about: new RegExp(`^(?:${about})$`, 'iu'), then: new RegExp(`^(?<who>(?:[^\\s.,:;!?]+ ){1,5}?)(?:${about}) (?<topic>\\S.*)$`, 'isu'), these: these && new RegExp(`^${these}(?!\\p{L})`, 'iu'),
@@ -175,7 +162,7 @@ const ON_THE_DRAWING = /(?<!\p{L})(?:by (?:(?:mon|tues|wednes|thurs|fri|satur|su
 const ELSEWHERE = /(?<!\p{L})(?:in|with|using|as) (?:an? )?(?:gamma|google)(?!\p{L})/iu
 /** A presentation by its own name, and nothing that orders it; kind: or an infographic or a course, in another language than English. → { brief, to } or null */
 export function namedTopic(words, kind = 'presentation') {
-  for (const { to, starts, about, then, these } of WAYS) {
+  for (const { to, starts, about, then, these } of NAMED) {
     const found = starts[kind]?.exec(words)?.groups
     if (!found) continue
     // (in English what may follow is known from the orders: "a deck on the back of the house drawing" is a place)

@@ -5,6 +5,7 @@ import { bareMessage, makeMessage } from './message.mjs'
 import { hasStarters } from './kinds.mjs'
 import { makeOf } from './list.mjs'
 import { toAsk, readMake } from './read.mjs'
+import { sureWish } from './ways.mjs'
 import { lookAsk, lookFor } from './ready-look.mjs'
 
 // a working board on the slate that is open: the library's own, previewed and then kept, as its card there does
@@ -70,7 +71,9 @@ export const onlyNames = (row, first) => !String(first).toLowerCase().replace(ne
   .replace(/(?<!\p{L})(?:please|make|create|build|write|design|draw|start|do|need|want|would|like|give|help|with|for|a|an|the|new|some|i|we|me|us|to|can|could|you)(?!\p{L})/gu, ' ').replace(/[^\p{L}\p{N}]/gu, '')
 /** The answer, with what was said before it. */
 export function paneMessage(goal, text) {
-  const row = makeOf(goal.id), words = String(text ?? '').trim()
+  const row = makeOf(goal.id), words = String(text ?? '').trim(), first = row?.opens === 'topic' && words ? sureWish(goal.first, row.id) : null
+  // ("presentation for investors", then "volcanoes": what it is about, and whom it is for)
+  if (first?.asks) return makeMessage(row, first.who ? `${words}, ${first.who}` : words, goal)
   if (!goal.first || (row?.opens === 'topic' && words && onlyNames(row, goal.first))) return makeMessage(row, words || goal.first, goal)
   return makeMessage(row, words ? `${goal.first.replace(/[.\s]+$/, '')}. ${words}` : goal.first, goal)
 }
