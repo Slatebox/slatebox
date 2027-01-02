@@ -282,3 +282,25 @@ test('a page loaded again in this tab saves what the last one could not, and ask
   assert.equal(box('Ports').value, '22')
   assert.match(host.querySelector('[role="alert"]').textContent, /“80”/)
 })
+
+// ─── The checks about the whole slate ──────────────────────────────────
+
+test('no trust boundary yet: a person reads it on any part or line, in the words the agent reads', async () => {
+  const words = () => server.answer().findings.find((f) => f.key === 'no-boundary')?.text
+  server.change({ notes: { browser: { element: 'actor' } } })
+  await show('note', 'api')
+  assert.doesNotMatch(host.textContent, /trust boundary yet/, 'one typed part: nothing to put a boundary around')
+  await choose('What it is', 'process')
+  await wait(5)
+  assert.match(words(), /^No trust boundary yet\./)
+  const shown = () => host.querySelector('[role="list"][aria-label="Checks on the whole slate"]')?.textContent ?? ''
+  assert.ok(shown().includes(words()), shown())
+  await show('line', LINE)
+  assert.ok(shown().includes(words()), shown())
+  // typed as the boundary: it is gone
+  await show('note', 'browser')
+  await choose('What it is', 'boundary')
+  await wait(5)
+  assert.equal(words(), undefined)
+  assert.equal(shown(), '')
+})

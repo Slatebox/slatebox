@@ -129,14 +129,14 @@ export default function SecurityPanel({ slate, kind, id }) {
         )
       })}
       {zoneName && <p className="sb-value" style={{ margin: 0 }}>Inside the trust boundary {zoneName}.</p>}
-      {panel.findings.length > 0 && (
-        <div role="list" aria-label="Checks">
-          <div className="sb-label">Checks</div>
-          {panel.findings.map((x) => (
+      {[['Checks', panel.findings], ['Checks on the whole slate', panel.slateFindings]].map(([label, findings]) => findings.length > 0 && (
+        <div key={label} role="list" aria-label={label}>
+          <div className="sb-label">{label}</div>
+          {findings.map((x) => (
             <p key={x.key} role="listitem" className="sb-value" style={{ margin: '0 0 4px' }}><strong>{SEVERITY[x.severity]}:</strong> {x.text}</p>
           ))}
         </div>
-      )}
+      ))}
       {panel.stride.length > 0 && (
         <details>
           <summary className="sb-label" style={{ cursor: 'pointer' }}>STRIDE questions</summary>
