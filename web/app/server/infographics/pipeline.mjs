@@ -183,7 +183,7 @@ export function settlePlan(args, facts, { topic, checkContent, maxSections, smal
   const mended = withScene(withoutPosterWords(mendFoot(mendFacts(drawn), topic), topic), topic)
   // (the page's language is what its marks are said in; a title alone may be a name: "Los Angeles traffic", "Le café en chiffres",
   // and its sources may be in another one, so the words beside its numbers tell, never the fact sheet)
-  const lang = mended.lang ?? langOf([String(topic ?? '').slice(0, 400), mended.title, mended.subtitle, mended.keyMessage, ...mended.sections.map(({ heading }) => heading), ...mended.sections.flatMap((section) => (listOf(section) ?? []).flatMap(({ label, note }) => [label, note]))].filter(Boolean).join(' '))
+  const lang = mended.lang ?? langOf([String(topic ?? '').slice(0, 400), mended.title, mended.subtitle, mended.keyMessage, ...mended.sections.map(({ heading }) => heading), ...mended.sections.flatMap((section) => (listOf(section) ?? []).flatMap((item) => [item?.label, item?.note]))].filter(Boolean).join(' '))
   const content = { ...mended, ...(lang && { lang }) }
   if (dropped.length) fixed.push(`left out ${dropped.length} comparison ${dropped.length === 1 ? 'claim' : 'claims'} no source backs (${dropped.slice(0, 4).join('; ')})`)
   if (unsaid.length) fixed.push(`left out ${unsaid.length} ${unsaid.length === 1 ? 'sentence' : 'sentences'} about a product no source backs (${unsaid.slice(0, 4).join('; ')})`)

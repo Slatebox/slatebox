@@ -136,6 +136,8 @@ test('the marks are in the language of the page where its title is a name or has
   const facts = ['Share of adults who drink coffee every day in the United States', 'The amount of water it takes to make one cup of coffee at home'].map((text, i) => ({ id: `f${i + 1}`, text, display: `${i + 31}%`, value: i + 31, source: { kind: 'none' }, status: 'unsourced' }))
   const page = { title: 'Kaffee weltweit', keyMessage: 'Kaffee ist beliebt', sections: [{ id: 'n', kind: 'stat', heading: 'Zahlen', data: { items: [{ label: 'der Erwachsenen trinken täglich Kaffee', value: { fact: 'f1' } }, { label: 'Wasser für eine Tasse', value: { fact: 'f2' } }] } }], variants: [] }
   assert.equal(settlePlan(page, facts, { topic: 'Infografik Kaffee', checkContent, maxSections: 6 }).content.lang, 'de')
+  // (an empty item of a plan is named as what is wrong with it, and breaks nothing)
+  assert.ok(settlePlan({ ...page, sections: [{ ...page.sections[0], data: { items: [null, ...page.sections[0].data.items] } }] }, facts, { topic: 'Infografik Kaffee', checkContent, maxSections: 6 }).problems.length)
 })
 
 test('a wall across a whole scene is as wide as the band: the room of a team meeting has no slanted end', async () => {
