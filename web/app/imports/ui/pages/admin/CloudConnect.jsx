@@ -23,13 +23,31 @@ import { CONNECT_WORDS, PLANS_URL } from '../../../api/common/connect-words.mjs'
 
 const when = (d) => (d ? new Date(d).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) : '–')
 
+const FLOW_HEADS = ['Flow', 'What Slatebox Cloud sees', 'What it keeps']
+// Three columns side by side; on a phone each flow is a block of its own, with the heads as labels. (The roles keep it
+// a table for a screen reader, whatever its display.)
+const flowSx = {
+  width: '100%', borderCollapse: 'collapse',
+  '& td, & th': { textAlign: 'left', verticalAlign: 'top', overflowWrap: 'anywhere' },
+  '@media (min-width:600px)': { '& td, & th': { py: 0.75, pr: 2, borderBottom: '1px solid', borderColor: 'divider' }, '& [data-flow-label]': { display: 'none' } },
+  '@media (max-width:599.95px)': {
+    '&, & tbody, & tr, & td': { display: 'block' }, '& thead': { position: 'absolute', width: '1px', height: '1px', overflow: 'hidden', clip: 'rect(0 0 0 0)' },
+    '& tr': { py: 1.5, borderTop: '1px solid', borderColor: 'divider' }, '& tbody tr:first-of-type': { pt: 0, borderTop: 0 },
+    '& td + td': { mt: 0.75 }, '& td:first-of-type': { fontWeight: 600 },
+  },
+}
+
 export function DataFlows() {
   return (
-    <Box component="table" sx={{ width: '100%', borderCollapse: 'collapse', '& td, & th': { textAlign: 'left', verticalAlign: 'top', py: 0.75, pr: 2, borderBottom: '1px solid', borderColor: 'divider' } }} data-connect-flows="">
-      <thead><tr><th>Flow</th><th>What Slatebox Cloud sees</th><th>What it keeps</th></tr></thead>
-      <tbody>
+    <Box component="table" role="table" sx={flowSx} data-connect-flows="">
+      <thead role="rowgroup"><tr role="row">{FLOW_HEADS.map((head) => <th key={head} role="columnheader">{head}</th>)}</tr></thead>
+      <tbody role="rowgroup">
         {CONNECT_DATA_FLOWS.map((row) => (
-          <tr key={row.id} data-connect-flow={row.id}><td>{row.flow}</td><td>{row.sees}</td><td>{row.stores}</td></tr>
+          <tr key={row.id} role="row" data-connect-flow={row.id}>
+            {[row.flow, row.sees, row.stores].map((words, i) => (
+              <td key={FLOW_HEADS[i]} role="cell">{i > 0 && <Typography variant="caption" component="div" color="text.secondary" aria-hidden="true" data-flow-label="">{FLOW_HEADS[i]}</Typography>}{words}</td>
+            ))}
+          </tr>
         ))}
       </tbody>
     </Box>

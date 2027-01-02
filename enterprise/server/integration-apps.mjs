@@ -64,6 +64,8 @@ export const VENDOR_CONSOLES = Object.freeze({
   lovable: { label: 'Lovable › Workspace settings › API keys & OAuth › OAuth clients', url: 'https://lovable.dev' },
   salesforce: { label: 'Salesforce Setup › External Client App Manager', url: 'https://login.salesforce.com' },
   microsoft: { label: 'Microsoft Entra admin center › App registrations', url: 'https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade' },
+  // an app of its own, for Azure only: never the one Continue with Microsoft uses
+  azure: { label: 'Microsoft Entra admin center › App registrations (an app only for Azure)', url: 'https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade' },
   vanta: { label: 'Vanta › Settings › Developer Console (Build Integrations, Public)', url: 'https://app.vanta.com/settings/developer-console' },
   google: { label: 'Google Cloud console › Credentials', url: 'https://console.cloud.google.com/apis/credentials' },
   // Slatebox Classes: the Slatebox app in Clever's developer dashboard, and the partner app in ClassLink's Partner Portal

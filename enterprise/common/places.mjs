@@ -82,14 +82,14 @@ export function verbOfTool(tool) {
 /**
  * Suggested places for a custom server's tools: [{ tool, verb, place, kind, confirm: true }], each place one that
  * takes the tool's kind (a change: write; a lookup: read). tools: [{ name, title?, kind: 'lookup'|'change'|'destructive' }]
- * (normalizeTools' groups). Destructive tools, and tools whose words say no verb, get none. Nothing here is saved
+ * (normalizeTools' groups). Destructive tools, tools that can spend money, and tools whose words say no verb, get none. Nothing here is saved
  * or shown: a person confirms each one first.
  */
 export function suggestPlaces(tools = []) {
   const out = []
   for (const tool of Array.isArray(tools) ? tools.slice(0, 200) : []) {
     const kind = tool?.kind === 'lookup' || tool?.group === 'lookup' ? 'lookup' : tool?.kind === 'change' || tool?.group === 'change' ? 'change' : null
-    if (!kind || tool?.destructive || tool?.kind === 'destructive' || typeof tool?.name !== 'string') continue
+    if (!kind || tool?.destructive || tool?.money || tool?.kind === 'destructive' || typeof tool?.name !== 'string') continue
     const verb = verbOfTool(tool)
     if (!verb) continue
     for (const place of VERB_PLACES[verb][kind]) {

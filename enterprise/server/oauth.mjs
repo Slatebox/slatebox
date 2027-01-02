@@ -603,10 +603,13 @@ export function checkCallback(query, flow, now = Date.now()) {
   return { code: query.code }
 }
 
+// A renewal only the person can put right: the grant ended, or (Microsoft) their organization asks for another step.
+const SIGN_IN_AGAIN = new Set(['invalid_grant', 'interaction_required', 'consent_required', 'login_required'])
+
 /** A token answer, checked: a bearer access token, its lifetime and an optional refresh token. */
 export function tokenResult(json, now = Date.now()) {
   if (!json || typeof json !== 'object') return null
-  if (typeof json.error === 'string') return { error: json.error === 'invalid_grant' ? 'invalid_grant' : 'token_error' }
+  if (typeof json.error === 'string') return { error: SIGN_IN_AGAIN.has(json.error) ? 'invalid_grant' : 'token_error' }
   const access = json.access_token
   if (typeof access !== 'string' || !access || access.length > OAUTH_LIMITS.tokenChars || /\s/.test(access)) return null
   if (json.token_type && String(json.token_type).toLowerCase() !== 'bearer') return null

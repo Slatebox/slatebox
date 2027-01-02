@@ -925,7 +925,9 @@ export default function InviteWalkthrough({ open, onClose, shareId = null, slate
                           <>
                             <Typography component="span" sx={{ display: 'block', fontWeight: 700, fontSize: 14.5, lineHeight: 1.35 }}>{toolLabel(tool)}</Typography>
                             <Typography component="span" variant="body2" color={tool.destructive ? 'error' : 'text.secondary'} sx={{ display: 'block', lineHeight: 1.4 }} data-invite-change-words="">
-                              {tool.destructive
+                              {tool.money
+                                ? `Can spend or move money.${tool.policy === 'allow' ? '' : ' Off unless you turn it on.'} Each use waits on a card only you see and approve.`
+                                : tool.destructive
                                 ? 'Deletes, closes or merges things outside Slatebox. Off unless you turn it on; even then each one waits for your approval and cannot be undone from Slatebox.'
                                 : '→ lands as a card on the slate: nothing changes until you approve it'}
                             </Typography>
@@ -1004,8 +1006,8 @@ export default function InviteWalkthrough({ open, onClose, shareId = null, slate
         {step === 'consent' || step === 'inviting' ? (
           <>
             <Button onClick={() => (upgrade ? onClose() : (setStep('choose'), setError('')))}>{upgrade ? 'Cancel' : 'Back'}</Button>
-            <Button variant="contained" data-invite-go="" disabled={step === 'inviting' || !name.trim() || !chosen.length} onClick={invite} sx={{ px: 3, py: 1, flex: { xs: 1, sm: 'none' } }}>
-              {step === 'inviting' ? (integrationMode ? 'Connecting…' : 'Inviting…') : upgrade ? `Save ${name || 'agent'} ⬡` : `${integrationMode ? 'Connect' : 'Invite'} ${name || 'agent'} ⬡`}
+            <Button variant="contained" data-invite-go="" disabled={step === 'inviting' || !name.trim() || !chosen.length} onClick={invite} sx={{ px: { xs: 2, sm: 3 }, py: 1, flex: { xs: 1, sm: 'none' } }}>
+              {step === 'inviting' ? (integrationMode ? 'Connecting…' : 'Inviting…') : upgrade ? `Save ${name || 'agent'}\u00a0⬡` : `${integrationMode ? 'Connect' : 'Invite'} ${name || 'agent'}\u00a0⬡`}
             </Button>
           </>
         ) : step === 'signin' || step === 'waiting' ? (

@@ -13,11 +13,16 @@
 //     ones (delete, close, merge, force ...) start off with a plain warning. A change is never
 //     made during an ask: it lands on the slate as an action card a person approves (outside.mjs),
 //     unless its inviter lets the agent act without asking (never for a destructive one).
+//   - A tool that can spend or move money says so beside its group (money: true, money.mjs), whatever
+//     its annotations or an administrator's word for it say: never a lookup, off until its person
+//     turns it on, and each use waits for that person alone.
 //   - Tools only an MCP App may call (visibility ['app']) are never offered to the model.
 //   - The model sees descriptions clamped to 1,000 characters, inside a data envelope that names
 //     who wrote them.
 import { createHash } from 'node:crypto'
 import { cutToFold, keptText } from '/imports/api/common/kept-text.mjs'
+import { asksBeforeSpending } from '../common/spending.mjs'
+import { moneyTool, startsOn } from './money.mjs'
 
 export const DESCRIPTION_CHARS = 1000
 export const SHOWN_DESCRIPTION_CHARS = 4000
@@ -72,16 +77,24 @@ const ANSWER_NOUNS = new Set(['view', 'views', 'diagram', 'diagrams', 'chart', '
  *     never turns a change into a lookup that runs during an ask with no card.
  *   - Any other annotation is a change; with none, the name decides: a name that only reads is a
  *     lookup, anything else (a name that says nothing included) is a change.
+ *   - A tool that can spend or move money is never a lookup, whatever anyone says (money.mjs).
+ * address: its server's, which decides for the known payment servers.
+ * Money counts only while settings.connectors.askBeforeSpending is on (../common/spending.mjs).
  * override: an administrator's word for it in the gallery recipe (recipe.tools), which wins here;
  * reconcile never lets it loosen what a person consented to.
  */
-export function classifyTool(tool, override = null) {
+export function classifyTool(tool, override = null, address = null) {
+  const kind = kindOf(tool, override)
+  return kind === 'lookup' && moneyTool(tool, address) ? 'change' : kind
+}
+function kindOf(tool, override) {
   if (['lookup', 'change', 'destructive'].includes(override)) return override
   const nameWords = wordsOf(tool?.name)
   const words = [...nameWords, ...wordsOf(tool?.title || tool?.annotations?.title)]
   const first = words[0] || ''
   const destructiveName = words.some((w) => DESTRUCTIVE_WORDS.has(w)) && !(READ_WORDS.has(nameWords[0]) && !AMBIGUOUS.has(nameWords[0]) && !DESTRUCTIVE_WORDS.has(nameWords[0]))
-  const writeName = words.some((w) => WRITE_WORDS.has(w) && !(AMBIGUOUS.has(w) && w !== first) && !(READ_WORDS.has(first) && AMBIGUOUS.has(w)))
+  // "get_order" reads an order: after a reading verb the word is a thing, not what the tool does (one that also buys is money.mjs's).
+  const writeName = words.some((w) => WRITE_WORDS.has(w) && !(AMBIGUOUS.has(w) && w !== first) && !(READ_WORDS.has(first) && (AMBIGUOUS.has(w) || (w === 'order' && asksBeforeSpending()))))
   const readName = words.some((w) => READ_WORDS.has(w) && !(AMBIGUOUS.has(w) && w !== first)) && !writeName && !destructiveName
   const a = tool?.annotations || {}
   if (destructiveName || a.destructiveHint === true) return 'destructive'
@@ -118,13 +131,13 @@ export function destructiveArgs(args) {
   return visit(args, 0)
 }
 
-export const isLookup = (tool) => classifyTool(tool) === 'lookup'
+export const isLookup = (tool, address = null) => classifyTool(tool, null, address) === 'lookup'
 
 /** A tool as Slatebox stores it: the raw description for "Show all tools", the hash, the group. */
-export function normalizeTool(tool, override = null) {
+export function normalizeTool(tool, override = null, address = null) {
   if (!tool || typeof tool.name !== 'string' || !TOOL_NAME.test(tool.name)) return null
   if (appOnly(tool)) return null
-  const kind = classifyTool(tool, override)
+  const kind = classifyTool(tool, override, address)
   const lookup = kind === 'lookup'
   return {
     name: tool.name,
@@ -139,16 +152,17 @@ export function normalizeTool(tool, override = null) {
     },
     group: lookup ? 'lookup' : 'change',
     ...(kind === 'destructive' && { destructive: true }),
+    ...(moneyTool(tool, address) && { money: true, ...(startsOn(tool, address) && { startsOn: true }) }),
     hash: toolHash(tool),
   }
 }
 
-/** overrides: { toolName: 'lookup' | 'change' | 'destructive' }, a gallery recipe's (recipe.tools). */
-export function normalizeTools(tools, overrides = null) {
+/** overrides: { toolName: 'lookup' | 'change' | 'destructive' }, a gallery recipe's (recipe.tools). address: the server's. */
+export function normalizeTools(tools, overrides = null, address = null) {
   const seen = new Set()
   const out = []
   for (const tool of tools || []) {
-    const normal = normalizeTool(tool, overrides && typeof overrides === 'object' && Object.hasOwn(overrides, tool?.name) ? overrides[tool.name] : null)
+    const normal = normalizeTool(tool, overrides && typeof overrides === 'object' && Object.hasOwn(overrides, tool?.name) ? overrides[tool.name] : null, address)
     if (!normal || seen.has(normal.name)) continue
     seen.add(normal.name)
     out.push(normal)
@@ -156,8 +170,8 @@ export function normalizeTools(tools, overrides = null) {
   return out
 }
 
-/** The policy each tool starts with: lookups and changes allowed, destructive changes off. */
-export const defaultPolicy = (tool) => (tool.destructive ? 'off' : 'allow')
+/** The policy each tool starts with: lookups and changes allowed; destructive changes and money tools off. */
+export const defaultPolicy = (tool) => (tool.destructive || (tool.money && !tool.startsOn) ? 'off' : 'allow')
 export const POLICIES = ['allow', 'off']
 
 /**
@@ -166,8 +180,11 @@ export const POLICIES = ['allow', 'off']
  * reported in `changed` and is not callable; a new tool is reported in `added` and is off.
  * allowed: the lookups that may run during an ask. writable: the outside changes that may be
  * proposed (each lands as an action card; none runs during the ask unless acting without asking).
+ * A tool that can spend or move money, consented to before Slatebox knew that (its entry does not say
+ * money), stays off until its person allows it again.
  */
 export function reconcile(approved, listed) {
+  const guarded = asksBeforeSpending()
   const byName = new Map((listed || []).map((tool) => [tool.name, tool]))
   const allowed = []
   const writable = []
@@ -179,6 +196,7 @@ export function reconcile(approved, listed) {
       if (entry.policy === 'allow') missing.push(entry.name)
       continue
     }
+    if (now.money && !entry.money && !now.startsOn) continue
     if (now.hash !== entry.hash) {
       if (entry.policy === 'allow') changed.push({ name: entry.name, before: entry.description || '', after: now.description })
       continue
@@ -186,8 +204,8 @@ export function reconcile(approved, listed) {
     if (entry.policy !== 'allow') continue
     // Never looser than what the person consented to: a tool they allowed as a change (or a
     // destructive one) stays one, whatever an administrator's recipe word says now.
-    const tool = (entry.group === 'change' && now.group === 'lookup') || (entry.destructive && !now.destructive)
-      ? { ...now, group: 'change', ...((entry.destructive || now.destructive) && { destructive: true }) }
+    const tool = (entry.group === 'change' && now.group === 'lookup') || (entry.destructive && !now.destructive) || (guarded && entry.money && !now.money)
+      ? { ...now, group: 'change', ...((entry.destructive || now.destructive) && { destructive: true }), ...(((guarded && entry.money) || now.money) && { money: true }) }
       : now
     // Lookups run during an ask; changes are only ever proposed (action cards).
     if (tool.group === 'lookup') allowed.push(tool)
@@ -246,7 +264,10 @@ export function capabilitySummary(tools) {
       name: tool.name,
       title: tool.title || tool.name.replace(/[_-]+/g, ' '),
       destructive: Boolean(tool.destructive),
-      lands: tool.destructive
+      ...(tool.money && { money: true }),
+      lands: tool.money
+        ? `can spend or move money: ${tool.startsOn ? '' : 'off unless you turn it on, and '}each one waits on a card only you see and approve`
+        : tool.destructive
         ? 'deletes, closes or merges things outside Slatebox: off unless you turn it on, and each one waits for your approval'
         : 'changes things outside Slatebox: each one lands as a card you approve first',
     })),
@@ -333,6 +354,15 @@ export function requestClauses(request) {
     .map((clause) => clause.trim().replace(LEAD, '').trim())
     .filter(Boolean)
 }
+
+// "order 200 mugs", "pay this invoice", "place an order": words that may ask to spend or move money.
+// Only a hint that the planner of changes is worth asking first: it decides, and when it plans nothing
+// the ask is looked up as any other. Nothing is ever refused by these words.
+const SPEND_VERBS = /^(buy|purchase|pay|refund|charge|check\s?out|re-?order(?!\s+(the\s+|these\s+|this\s+|my\s+)?(notes?|list|items?|steps?|tasks?|cards?)\b)|order(?!.*\bby\b)|donate|subscribe|invoice|bill|capture(?=.*\b(payments?|funds?|charges?|orders?|money)\b)|top\s?up|book|reserve|ship|(place|submit|make|send|create|confirm|complete|finish|cancel|transfer|withdraw|issue)\s+(an?|the|my|our|this|that|another|one)?\s*(\w+\s+){0,3}?(order|payment|purchase|checkout|invoice|refund|payout|subscription|shipment|transfer|money|funds|donation)\b)/i
+// "Order status for A-17", "Refund rate last quarter", "Bill of materials", "Book club list": the first word is a thing.
+const SPEND_NOUNS = /^\w+(\s+(of|is|are|was|were|status|statuses|history|histories|totals?|sums?|rates?|volumes?|counts?|numbers?|amounts?|details?|info|information|dates?|times?|lists?|clubs?|reports?|reviews?|summary|summaries|trends?|stats|statistics|metrics?|data|records?|logs?|equity|values?|averages?|breakdown|overview|issues?|errors?|problems?|terms|types?|methods?|processors?|process|policy|policies|pages?|forms?|flow|flows|confirmations?|tracking|updates?|ids?)\b|\s*[:?]|$)/i
+/** Whether the person's own words may ask to spend or move money, and one of these tools can. */
+export const asksToSpend = (request, tools = []) => tools.some((tool) => tool?.money) && requestClauses(request).some((clause) => SPEND_VERBS.test(clause) && !(SPEND_NOUNS.test(clause) && !/^(check\s?out|donate)$/i.test(clause.trim())))
 
 /**
  * Whether the person's own words ask for a change one of these tools makes: a clause that asks for

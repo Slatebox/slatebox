@@ -7,12 +7,15 @@
 
 export const SECRET_IN_ID = 'That looks like a client secret. Paste it in Client secret instead.'
 
+const MICROSOFT_ID = Object.freeze({
+  test: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+  looks: 'a Microsoft client id looks like 00000000-0000-0000-0000-000000000000 (Application (client) ID on the app\'s Overview page)',
+})
+
 // provider → { test, looks }: looks says, in plain words, what the vendor's client id looks like.
 export const CLIENT_ID_SHAPES = Object.freeze({
-  microsoft: Object.freeze({
-    test: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
-    looks: 'a Microsoft client id looks like 00000000-0000-0000-0000-000000000000 (Application (client) ID on the app\'s Overview page)',
-  }),
+  microsoft: MICROSOFT_ID,
+  azure: MICROSOFT_ID,
   linear: Object.freeze({
     test: /^[0-9a-f]{32}$/i,
     looks: 'a Linear client id is 32 letters and digits (0-9, a-f), shown on the OAuth application\'s page',

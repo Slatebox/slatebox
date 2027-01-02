@@ -147,7 +147,7 @@ export default function ActivityLog({ team }) {
       <Box sx={(theme) => ({ ...card(theme), display: 'flex', flexWrap: 'wrap', gap: 2, alignItems: 'center', justifyContent: 'space-between' })}>
         <Box sx={{ display: 'grid', gap: 0.5 }}>
           <Badge result={chain} />
-          {chain && <Typography variant="body2" color="text.secondary">{keptFor({ cloud, keptDays: chain.keptDays })}</Typography>}
+          {chain && <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>{keptFor({ cloud, keptDays: chain.keptDays })}</Typography>}
         </Box>
         <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
           <Button variant="outlined" startIcon={<FileDownloadOutlined />} disabled={Boolean(exporting) || Boolean(gate)} onClick={() => exportAs('csv')} data-audit-export="csv">

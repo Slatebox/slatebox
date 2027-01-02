@@ -167,7 +167,7 @@ test('proposeKnownWrite: the notes the agent may see, fixed arguments over the e
   const slate = { _id: 's', shareId: 'sh', nodes: [{ options: { id: 'n1', text: 'Launch plan', xPos: 0, yPos: 0, width: 200, height: 80 }, relationships: { associations: [] } }] }
   const write = checkAgentPlan(GAMMA.recipe).writes.find((w) => w.key === 'deck')
   const tool = { name: 'generate', title: 'Generate', hash: 'a'.repeat(64) }
-  const doc = { name: 'Gamma', contextLevel: 'slate' }
+  const doc = { name: 'Gamma', address: GAMMA.url, contextLevel: 'slate' }
   const made = proposeKnownWrite({ doc, write, tool, packed: packContext({ slate, level: 'slate', request: 'x' }), extra: { title: 'Q1 plan', format: 'social', inputText: 'mine' } })
   assert.deepEqual(made.proposal.args, { title: 'Q1 plan', format: 'presentation', inputText: 'Launch plan', cardOptions: { dimensions: '16x9' }, sharingOptions: { externalAccess: 'view' } }, 'the entry never replaces the notes or a fixed argument')
   assert.equal(made.proposal.destructive, false)

@@ -810,6 +810,8 @@ test('Sync to GitHub: fix rows, refusals, the last sync and shares-with, in word
   assert.equal(living.repoSyncStateWords({ on: false, state: 'ok' }), 'Not synced')
   assert.equal(living.publicConfirmWords('acme/api', 1), 'acme/api is public. Anyone on the internet will be able to read this slate, which only your team can see now.')
   assert.equal(living.publicConfirmWords('acme/api', 4), 'acme/api is public. Anyone on the internet will be able to read these 4 slates, including ones only your team can see now.')
+  assert.equal(living.publicConfirmWords('acme/api', 4, 'github-infrastructure'), 'acme/api is public. Anyone on the internet will be able to read these 4 slates, including ones only your team can see now. With a cloud connected, the Runtime map and Drift are among them: what runs in your cloud.')
+  assert.equal(living.publicConfirmWords('acme/api', 4, 'github-architecture'), living.publicConfirmWords('acme/api', 4), 'a recipe that reads no cloud says nothing of one')
   assert.equal(living.defaultBranchWarning('main'), 'Changes go straight to main with no review. Anyone watching main sees each update.')
   assert.deepEqual(living.repoSyncModeChoices('trunk').map((c) => c.label), ['Pull request', 'Commit to a branch', 'Commit to trunk'])
   assert.deepEqual(living.repoChoices([{ value: 'acme/web' }], { perRepo: true }).map((o) => o.label), ['Each repository it reads', 'acme/web'])

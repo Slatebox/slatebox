@@ -6,6 +6,7 @@
 // install where recipes are off sees the one switch; everyone else sees no recipe controls.
 import { useEffect, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
+import { Tracker } from 'meteor/tracker'
 import useServerAdmin from '/imports/ui/common/useServerAdmin'
 import recipesApi from './recipesApi'
 import { recipesAvailability } from './recipesModel.mjs'
@@ -13,8 +14,18 @@ import { recipesAvailability } from './recipesModel.mjs'
 let asked = null
 const listeners = new Set()
 
+// While the page signs in, the server would answer for nobody, and that answer would stay until a reload (the same early
+// question that hid the admin pages: ui/common/useServerAdmin.js).
+const signInOver = () => new Promise((resolve) => {
+  Tracker.autorun((run) => {
+    if (Meteor.loggingIn()) return
+    run.stop()
+    resolve()
+  })
+})
+
 export function refreshCatalog() {
-  asked = recipesApi.catalog().then((answer) => ({ answer }), (error) => ({ error }))
+  asked = signInOver().then(() => recipesApi.catalog()).then((answer) => ({ answer }), (error) => ({ error }))
   asked.then(() => listeners.forEach((l) => l()))
   return asked
 }

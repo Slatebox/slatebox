@@ -28,7 +28,7 @@ const { ENDED_COLLECTION, SETTLE_MS, WAIT_MS } = await import(`${app}/connection
 const { default: tokens } = await import(`${app}/api-token-auth.mjs`)
 const { oauth, OAuthClients } = await import(`${app}/oauth/meteor.js`)
 const { teamsCore } = await import(`${app}/teams/store.js`)
-const { revokeCredentials } = await import(`${app}/sso/accounts.mjs`)
+const { revokeCredentials, settleSession } = await import(`${app}/sso/accounts.mjs`)
 const { removeAccountRows } = await import(`${app}/methods/account-rows.js`)
 const { APILinks, LoginLinks, Passkeys, SlateApiTokens } = await import('../web/app/imports/api/common/models.js')
 await import(`${app}/methods/team-member-slates.js`)
@@ -282,6 +282,21 @@ test('let back into the team, or the account turned on again: nothing is deleted
   await daysLater()
   await connections.run()
   assert.equal(await present(left.anaOne.gone), left.anaOne.gone.length)
+  assert.deepEqual(await db[ENDED_COLLECTION].find({}).toArray(), [])
+})
+
+test('the company\'s sign-in turns somebody off, and lets them in again within the days it waits: nothing is deleted', async () => {
+  const sso = { connectionId: 'conn', subject: 's', refreshToken: 'held', checkedAt: new Date(0) }
+  await db.users.updateOne({ _id: 'ana' }, { $set: { 'services.sso': sso } })
+  const credentials = { apiTokens: SlateApiTokens, loginLinks: LoginLinks, apiLinks: APILinks, passkeys: Passkeys }
+  assert.equal(await settleSession({ users: db.users, credentials }, await db.users.findOne({ _id: 'ana' }), { status: 'revoked' }), 'revoked')
+  for (const _id of ['anaOne', 'anaTwo']) assert.equal((await db.slateApiTokens.findOne({ _id })).forgetWhy, 'put-out', _id)
+  await connections.run()
+  assert.deepEqual((await db[ENDED_COLLECTION].find({}).toArray()).map(({ _id, why }) => [_id, why]).sort(), [['anaOne', 'put-out'], ['anaTwo', 'put-out']])
+  await db.users.updateOne({ _id: 'ana' }, { $set: { 'services.sso': { ...sso, refreshToken: 'new' } } })
+  await daysLater()
+  await connections.run()
+  for (const _id of ['anaOne', 'anaTwo']) assert.equal(await present(left[_id].gone), left[_id].gone.length, _id)
   assert.deepEqual(await db[ENDED_COLLECTION].find({}).toArray(), [])
 })
 

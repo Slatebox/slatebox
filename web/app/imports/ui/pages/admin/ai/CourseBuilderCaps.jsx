@@ -60,7 +60,7 @@ export default function CourseBuilderCaps() {
   }
 
   const field = (f) => (
-    <TextField size="small" fullWidth={!f.part} value={form[f.key] ?? ''} label={f.part ? undefined : f.label} helperText={f.part ? undefined : f.help}
+    <TextField size="small" fullWidth={!f.part} value={form[f.key] ?? ''} helperText={f.part ? undefined : f.help}
       inputProps={{ inputMode: f.dollars ? 'decimal' : 'numeric', 'aria-label': f.label, 'data-course-cap-field': f.key }}
       onChange={(e) => setForm({ ...form, [f.key]: e.target.value })} />
   )
@@ -105,8 +105,14 @@ export default function CourseBuilderCaps() {
           </TableBody>
         </Table>
       </Box>
-      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 2 }}>
-        {COURSE_CAP_FIELDS.filter((f) => !f.tier && shown(f)).map((f) => <Box key={f.key}>{field(f)}</Box>)}
+      {/* These names are sentences: each stands whole above its box, and the two boxes of a row start level. */}
+      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))' }, columnGap: 2, rowGap: 0.5 }}>
+        {COURSE_CAP_FIELDS.filter((f) => !f.tier && shown(f)).map((f) => (
+          <Box component="label" key={f.key} sx={{ display: 'grid', gap: 0.5, alignContent: 'start', mb: 1.5, '@supports (grid-template-rows: subgrid)': { gridRow: 'span 2', gridTemplateRows: 'subgrid' } }}>
+            <Typography component="span" variant="body2" sx={{ alignSelf: 'end' }} data-course-cap-label="">{f.label}</Typography>
+            {field(f)}
+          </Box>
+        ))}
       </Box>
       <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
         <Button variant="contained" disableElevation disabled={busy} onClick={() => save(false)}>Save</Button>

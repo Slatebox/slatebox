@@ -47,7 +47,7 @@ export const STAYS = Object.freeze({
 export const HOLDS_NONE = Object.freeze(`
   accountConfirmations accountLeftovers agentPresenceKeys agentRunDays aiAgents aiAudit aiBindingVersions aiBindings aiChoices
   aiContent aiControlState aiModels aiProviders aiSurfacesStatus apiLinks approvalRequests archivedSlates
-  attestationKeys audit auditChains auditCheckpoints auditExports auditLeases cachedImages canvaAccounts claims
+  attestationKeys audit auditChains auditCheckpoints auditExports auditLeases cachedImages canvaAccounts claims cloudAccounts
   classroomImports classroomLinks classroomPosts collaboration collaborators connectCounters
   connectGrants connectHandoffs connectInstalls connectOAuthStates connectPendingRevokes connectSeen connectSignins
   connectState connectorCloudCatalog connectorOAuthApps courseRatings courseReports courseSuggestions

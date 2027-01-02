@@ -36,8 +36,13 @@ Lambda environment variables, instance user data, tags other than Name, or any s
    Slatebox's principal, a random ExternalId for this connection, and a role name
    (`SlateboxReadOnly-<8 hex>`).
 2. They tick the box that lets the stack create a named IAM role and click **Create stack**.
-3. Back in Slatebox they type their 12-digit account number. Slatebox assumes
+3. Back in Slatebox they type their 12-digit account number (with or without its dashes). Slatebox assumes
    `arn:aws:iam::<account>:role/SlateboxReadOnly-<…>` with the ExternalId and shows what it can see.
+
+The link is AWS's documented quick-create form (`#/stacks/create/review`), and no parameter of the
+template is `NoEcho`: AWS ignores those in a link, so the person would be asked for the ExternalId.
+Pressing Connect again before finishing gives the same role and ExternalId, so a stack already made
+still works; a connection that works is never replaced by one that is not finished.
 
 To cut access they delete the stack. Slatebox keeps only the account number, role name and
 ExternalId for a connection. The role's keys last 15 minutes and live only in one run's memory.
@@ -66,11 +71,12 @@ Slatebox's side needs one AWS principal that is allowed to assume customers' rol
    is the principal every customer's role trusts. Rotate the key yearly; customers' roles do not
    change when it rotates. (The ARN must not change: a role trusts that exact ARN.)
 
-2. **Host the role template** where CloudFormation can fetch it: upload
+2. **Host the role template** where CloudFormation can fetch it (an S3 address, nothing else): upload
    `enterprise/server/infra/providers/aws-role.cfn.yaml` to an S3 bucket in that account with public
    read on that one object (for example
-   `https://slatebox-public.s3.us-east-1.amazonaws.com/infra/aws-role.cfn.yaml`). Re-upload it when
-   the template changes in the repo.
+   `https://<bucket>.s3.us-east-1.amazonaws.com/aws-role.cfn.yaml`). New buckets block public access:
+   turn off *Block all public access* on that bucket first, and keep nothing else in it. Re-upload it
+   when the template changes in the repo.
 
 3. **Give the server the principal**, on the server only (never in a browser-visible setting):
    - `settings.infra.aws.principalArn`: the user's ARN.
@@ -79,7 +85,9 @@ Slatebox's side needs one AWS principal that is allowed to assume customers' rol
      `settings.infra.aws.secret`, the secret access key sealed with the server's vault under
      `SLATEBOX_KEY_ENCRYPTION_KEY`, owner `{ ownerType: 'infra', ownerId: 'aws-principal', provider: <accessKeyId> }`),
      or the server's secret env `SLATEBOX_AWS_ACCESS_KEY_ID` and `SLATEBOX_AWS_SECRET_ACCESS_KEY`
-     (with `SLATEBOX_AWS_PRINCIPAL_ARN`), from the Kubernetes secret like the other keys.
+     (with `SLATEBOX_AWS_PRINCIPAL_ARN` and `SLATEBOX_AWS_TEMPLATE_URL`), from the Kubernetes secret
+     like the other keys. A Deployment that lists its variables one by one (Slatebox Cloud's does)
+     needs a line for each of the four: a key only in the secret never reaches the server.
 
 Without the principal's ARN and key, `principalFrom()` returns null and AWS is not offered; without
 the template address, **Connect AWS** says the template is not set.

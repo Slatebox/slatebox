@@ -606,7 +606,7 @@ export default function Main() {
           manage={getCanManageSlate} busy={areAIRequestsOutstanding} huddle={getSlateHuddleType} onSettings={handleSettings} onOutput={handleOutput}
           onHistory={handleSnapshots} onShare={() => setOpenShareDialog(true)}
           onRename={setSlateName} navOpen={canvasNavOpen} onOpenNav={() => setCanvasNavOpen(true)} /> :
-          <Toolbar sx={{ gap: 1.5, minHeight: '64px !important' }}>
+          <Toolbar sx={{ gap: 1.5, minHeight: '64px !important', '@media (max-width:359.95px)': { gap: 0.5, px: 1 } }}>
             {loadedUser && (!mdmq || !isMainDrawerOpen) && <IconButton color="inherit" aria-label="Open navigation" onClick={handleDrawerOpen}><MenuIcon /></IconButton>}
             <Box component={Link} to="/" aria-label="My slates" sx={{ display: 'inline-flex', alignItems: 'center', gap: 1, color: 'inherit', textDecoration: 'none' }}>
               <img src="/brand/slatebox.svg" alt="" width="29" height="29" />

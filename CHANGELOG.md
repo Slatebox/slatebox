@@ -20,6 +20,45 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Added
+
+- **Ask before a connected service spends money, off until you turn it on.** With `connectors.askBeforeSpending`, tools that buy, pay,
+  charge, refund or book start off. Each time an agent wants to use one, a card waits under Agents on the slate. Only the person who
+  connected the service sees it and can approve it, signed in: never another editor, an API key, a recipe or "Act without asking".
+  A tool Slatebox can't place asks the same way, so services you add by address may ask more often than before. A payment card number
+  or a delivery address is never sent. The first start with it on turns off such tools people had allowed, once, and Integrations
+  names them with a Review tools button ([docs/integrations.md](docs/integrations.md#ask-before-spending)).
+- **Living architecture: infrastructure can sign in to Google Cloud and Azure, off until it is set up.** Click Connect, approve on
+  Google's or Microsoft's own page, then pick the projects or subscriptions to draw. Read-only. Each stays switched off until the
+  server's owner has set it up (docs/infra-gcp.md, docs/infra-azure.md). Azure uses a Microsoft app of its own, never the one people
+  sign in to Slatebox with: an administrator enters it in the new **Microsoft Azure** row of the Integration apps tab, on the
+  admin pages.
+
+### Changed
+
+- **Stripe's card names the day.** From January 11, 2027, Stripe's server takes agent API keys only, and the card now says so.
+
+### Fixed
+
+- **Integrations, recipes and the admin pages fit a phone better,** down to the narrowest: nothing is cut at the right edge, and a
+  recipe's buttons no longer cover its cards.
+- **Slatebox may ask you once more before it writes to a public repository.** When a slate shows what runs in your cloud, your yes is for
+  the clouds and accounts on the slates its card names, so a recipe you said yes to before you connected a cloud asks again. If a card changed while your
+  page was open, you look at it again first.
+- **Approve a change that waits, and the recipe says it was made.** Its card used to go without a word.
+- Security fixes: update as soon as you can.
+- **Links and agents' names can be read in the dark theme.**
+- **Copy says when your browser didn't allow it,** and selects the words so you can copy them yourself.
+- **Connect again, and the account you chose last stays.** Signing in to a connection while its sign-in before was being renewed could
+  bring the old one back.
+- **A school's Microsoft administrator is asked to approve signing in, and nothing else.** The approval link on the schools
+  page now names exactly what sign-in uses, and an administrator who says no is no longer told that Slatebox was approved.
+- **Connect AWS** fills in the whole stack page, keeps an unfinished connection's role when you press it again, and takes the
+  account number with its dashes. A self-hosted server takes `SLATEBOX_AWS_TEMPLATE_URL`, the address of its own role template.
+- **A connection that needs you to sign in again says so.** When the other service answers that you have to sign in, agree
+  or take another step there, Slatebox now says "Sign in again". It used to say it couldn't renew the sign-in and to try
+  again in a minute, which never helped. This is the same for every connected service.
+
 ## [2.103.0] - 2027-01-01
 
 ### Highlights

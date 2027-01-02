@@ -12,12 +12,13 @@
 // they are, and the other sources join that keeper.
 // Free everywhere: no plan check anywhere here, on Cloud or self-hosted.
 import { randomBytes } from 'node:crypto'
-import { EACH_READ_REPO, REPO_SYNC_ERRORS, WRITE_STOPS, defaultRepoSync, normalizeRepoSync, permissionWords, repoSyncBlock, repoSyncLine, recipeSlug } from '../../common/recipes/repo-sync.mjs'
+import { EACH_READ_REPO, REPO_SYNC_ERRORS, WRITE_STOPS, cloudsOf, defaultRepoSync, normalizeRepoSync, permissionWords, publicAlso, publicYesOf, repoSyncBlock, repoSyncLine, recipeSlug, yesCoversClouds } from '../../common/recipes/repo-sync.mjs'
 import { defaultTriggers } from '../../common/recipes/manifest.mjs'
 import { genericFilesFor, slateMapRows } from '../../recipes/github-mermaid-sync/files-generic.mjs'
 import { infraFilesFor } from '../../recipes/github-mermaid-sync/files-infra.mjs'
 import { sourcePaths } from '../../recipes/github-mermaid-sync/sources.mjs'
 import { shownPullRequest } from '/imports/api/common/pr-ready-words.mjs'
+import { saidMark } from './public-gate.mjs'
 import { byRoleKey } from './role-keys.mjs'
 
 export const KEEPER = 'github-mermaid-sync'
@@ -30,6 +31,8 @@ const FAILURES_TO_PAUSE = 5
 const SAVES_PER_HOUR = 30
 // an agent's yes to a public repository or the default branch: issued with the 409, used once, for 10 minutes
 const AGENT_CONFIRM_MS = 10 * 60 * 1000
+// the repositories of a recipe that are checked, and shown, before a yes to public ones
+const CHECKED = 12
 
 const tag = (text) => {
   let h = 0x811c9dc5
@@ -41,9 +44,6 @@ export const keeperId = (ownerId, repo, branch, projectId = '') => {
   const p = projectId ? `|${projectId}` : ''
   return `rs-${tag(`${ownerId}|${repo}|${branch}${p}`)}${tag(`${branch}|${repo}|${ownerId}${p}`)}`
 }
-
-/** Whether a person's confirmation (public repository) covers a repository: one named, or each listed for '@read'. */
-export const confirmedFor = (confirmed, repo) => Boolean(confirmed && (confirmed.repo === repo || (Array.isArray(confirmed.repos) && confirmed.repos.includes(repo))))
 
 /** Living architecture: code's sync is fixed (its companion keeps docs/architecture/ through slatebox/architecture, for each repository it reads). */
 export const fixedSync = (manifest) => repoSyncBlock(manifest).layout === 'c4'
@@ -79,10 +79,10 @@ export function syncState(instance, keeper) {
 /**
  * deps: { instances, runs, store, permissions, recipeFor, projects, queue, clock, record, refuse, purge,
  *         syncMapChanged, resolveMatch, matchFor, nextDueFor, repoCheck(userId, repo, { branch }), connectUrl,
- *         origin(), refreshCompanions(archId, options), mayReachOutside(principal), watchSlatesFor }
+ *         gate (public-gate.mjs: cloudsNow, mapsNow, asking, askedOn, giveYes), origin(), refreshCompanions(archId, options), mayReachOutside(principal), watchSlatesFor }
  */
 export function createRepoSync(deps) {
-  const { instances, runs, permissions, recipeFor, projects, queue, clock, record, refuse, purge, syncMapChanged = () => {}, resolveMatch = async (_m, match) => match, matchFor, nextDueFor = () => null, repoCheck = null, connectUrl = async () => null, origin = () => '', refreshCompanions = async () => [], mayReachOutside, watchSlatesFor } = deps
+  const { instances, runs, permissions, recipeFor, projects, queue, clock, record, refuse, purge, syncMapChanged = () => {}, resolveMatch = async (_m, match) => match, matchFor, nextDueFor = () => null, repoCheck = null, gate = { cloudsNow: async (instance) => cloudsOf(instance), mapsNow: async () => new Map(), asking: async () => [], askedOn: async () => null, giveYes: async () => null }, connectUrl = async () => null, origin = () => '', refreshCompanions = async () => [], mayReachOutside, watchSlatesFor } = deps
   const manifestOf = (instance) => recipeFor(instance)?.manifest || null
   const usesCompanion = (instance) => instance?.recipeId === ARCHITECTURE
   const modeOf = (keeper) => keeper?.config?.mode || 'pull_request'
@@ -203,6 +203,7 @@ export function createRepoSync(deps) {
       for (const k of existing) if (!wanted.has(`${k.config?.repo}|${k.config?.branch}`)) await detach(k, sourceId)
       if (!sync || !repos.length) return []
       const listed = await projects.listSlates(source.projectId, { folders: true }).catch(() => [])
+      const clouds = await gate.cloudsNow(source)
       for (const repo of repos) {
         const branch = await branchIn(source, repo, sync)
         let keeper = await keeperOf(source, repo, branch)
@@ -254,7 +255,7 @@ export function createRepoSync(deps) {
           }
           before = (keeper.config?.sources || []).find((s) => s.instanceId === sourceId) || null
           // its own yes to a public repository goes with its own files, never the keeper's other sources
-          const next = { instanceId: sourceId, recipeId: source.recipeId, name: source.name, folder: sync.folder, layout, files, ...(confirmedFor(sync.confirmedPublic, repo) && { confirmedPublic: true }) }
+          const next = { instanceId: sourceId, recipeId: source.recipeId, name: source.name, folder: sync.folder, layout, files, ...publicYesOf(source, repo, clouds) }
           const keeps = new Set(sourcePaths(next))
           const retired = [...new Set([...(before?.retired || []), ...(before ? sourcePaths(before) : [])])].filter((f) => !keeps.has(f) && f.startsWith(sync.folder)).slice(-100)
           if (retired.length) next.retired = retired
@@ -297,10 +298,12 @@ export function createRepoSync(deps) {
           if (!same) await permissions.grant(principal.userId, keeper, kind, scope, null, { grantedFor: sourceId })
         }
         // a first run at once; changed files wait for the keeper's recipe.updated (debounced), unless asked now
+        // (a yes that no longer covers it too: the keeper's next run says what waits)
+        const yesChanged = Boolean(before) && Boolean(before.confirmedPublic) !== Boolean(publicYesOf(source, repo, clouds).confirmedPublic)
         if (keeper.state === 'active' && (wasDraft || run)) {
           await queue.enqueue(keeper, { kind: 'manual', by: source.ownerId, reason: wasDraft ? 'first run' : 'files changed' }).catch(() => null)
           if (wasDraft) await record('recipe.enabled', keeper, { outcome: 'repo_sync' })
-        } else if (keeper.state === 'active' && JSON.stringify(before?.files || []) !== JSON.stringify(files)) {
+        } else if (keeper.state === 'active' && (yesChanged || JSON.stringify(before?.files || []) !== JSON.stringify(files))) {
           // folded with the recipe.updated the same source run sends: one sync for both (a full one)
           if (queue.trigger) await queue.trigger(keeper._id, { kind: 'recipe_event', event: RECIPE_UPDATED.event, from: sourceId, full: true }, { debounceMs: RECIPE_UPDATED_DEBOUNCE_MS }).catch(() => null)
           else await queue.enqueue(keeper, { kind: 'manual', by: source.ownerId, reason: 'files changed' }).catch(() => null)
@@ -328,13 +331,23 @@ export function createRepoSync(deps) {
     }
   }
 
-  /** The team-only slates a recipe would put in a public repository: its count, or fresh (no slates yet: whatever it makes). */
+  /** Whether a public repository waits for the person's yes: a slate only the team can see, none made yet, or a cloud it draws. */
+  const asksFor = (team) => Boolean(team.fresh || team.privateSlates || team.clouds)
+
+  /** The team-only slates a recipe would put in a public repository: its count, or fresh (no slates yet: whatever it makes); clouds: its slates may name what runs in one. */
   async function teamOnlyIn(instance) {
     const ids = new Set(Object.values(instance?.slateMap || {}))
-    if (!instance || !ids.size) return { privateSlates: 0, fresh: true }
+    if (!instance || !ids.size) return { privateSlates: 0, fresh: true, ...(cloudsOf(instance).length && { clouds: true }) }
     const listed = await projects.listSlates(instance.projectId, { folders: true }).catch(() => [])
     const privateSlates = listed.filter((s) => ids.has(s._id) && (s.slateVisibility ?? s.visibility) !== 'public').length
-    return { privateSlates, fresh: false }
+    return { privateSlates, fresh: false, ...(cloudsOf(instance).length && { clouds: true }) }
+  }
+
+  /** The mark of what a page shows before a yes to a public repository, with a cloud: where it writes, which of them are public (of those it checks), its clouds. */
+  const shownMark = (repos, open, clouds) => saidMark([[...repos].sort(), open.filter((repo) => repos.slice(0, CHECKED).includes(repo)).sort(), clouds])
+  const shown = async (instance, repos, open) => {
+    const clouds = instance ? await gate.cloudsNow(instance) : []
+    return clouds.length ? { said: shownMark(repos, open, clouds) } : {}
   }
 
   /** One repository's facts and what to fix (no fix when all is well). */
@@ -356,14 +369,14 @@ export function createRepoSync(deps) {
     if (repo === EACH_READ_REPO) {
       const repos = instance ? targetRepos({ ...instance, repoSync: { on: true, repo: EACH_READ_REPO } }) : []
       const each = []
-      for (const one of repos.slice(0, 12)) {
+      for (const one of repos.slice(0, CHECKED)) {
         const { facts, fix } = await factsFor(principal, one, { writeMode, branch, installId })
         each.push({ repo: one, installed: Boolean(facts), private: facts ? facts.private !== false : true, ...(fix && { fix }) })
       }
       const publicRepos = each.filter((r) => r.installed && !r.private).map((r) => r.repo)
       const first = each.find((r) => r.fix)
       Object.assign(out, { installed: each.every((r) => r.installed), canRead: true, canWrite: !each.some((r) => ['app_cannot_write', ...WRITE_STOPS].includes(r.fix?.code)), private: !publicRepos.length, repos: each, ...(first && { fix: first.fix }) })
-      if (publicRepos.length) out.publicWarning = { ...(await teamOnlyIn(instance)), repos: publicRepos }
+      if (publicRepos.length) out.publicWarning = { ...(await teamOnlyIn(instance)), repos: publicRepos, ...(await shown(instance, repos, publicRepos)) }
       return out
     }
     const { facts, fix } = await factsFor(principal, repo, { writeMode, branch, installId })
@@ -393,7 +406,7 @@ export function createRepoSync(deps) {
     // a public repository: the person says yes first, unless every slate the recipe has is public now
     if (facts.private === false) {
       const team = await teamOnlyIn(instance)
-      if (team.fresh || team.privateSlates) out.publicWarning = team
+      if (asksFor(team)) out.publicWarning = { ...team, ...(await shown(instance, [repo], [repo])) }
     }
     return out
   }
@@ -422,14 +435,50 @@ export function createRepoSync(deps) {
   }
 
   /**
+   * The yes to a public repository given on a card that waits for it: slates mapped by hand (Diagrams as code), or the pull
+   * request of a recipe built from words. It is for what that card said and nothing else (public-gate.mjs giveYes), so
+   * whoever says it sends what they were shown (confirmSaid, the card's why.said); an agent asks its person with the
+   * card's own words first. A card that says something else by now is no yes: it is looked at again.
+   * → the recipe, or null: no card was named and nothing waits for one.
+   */
+  async function confirmOnCard(principal, instance, { confirmPublic, confirmCard, confirmSaid, confirmationId }) {
+    const isPrivate = async (repo) => (repoCheck ? await repoCheck(principal.userId, repo, { branch: null }).catch(() => null) : null)?.private === true
+    const maps = instance.recipeId === KEEPER ? await gate.mapsNow(instance, { copies: true }) : null
+    if (confirmCard === null) {
+      const repo = instance.config?.repo
+      const cards = await gate.asking(instance)
+      if (maps ? !repo || !maps.size : !cards.length) return null
+      if (maps && (![...maps.values()].some((m) => m.held) || (await isPrivate(repo)))) return instance
+      refuse(409, 'confirm_public', `${maps ? `${repo} is public, and a slate here shows` : 'A change here shows'} what runs in your cloud. Say yes on the change that waits for it.`, { cards, onlyClouds: true })
+    }
+    const asked = await gate.askedOn(instance, confirmCard)
+    const changed = () => refuse(409, 'card_changed', 'This change is not the one you saw any more. Look at it again, then approve it.', { cards: [confirmCard] })
+    if (!asked || (confirmSaid !== null && confirmSaid !== asked.said)) changed()
+    // (its slate was changed since, and holds nothing of a cloud now: the card still has the file as it was)
+    if (asked.mapped && !asked.slates.some((s) => maps?.has(s.shareId))) refuse(409, 'slate_changed', 'This slate has changed since, so there is nothing to say yes to. Press Run now for a new change.')
+    if (await isPrivate(asked.repo)) return instance
+    const agent = principal.kind === 'agent'
+    if (!confirmPublic || (agent && !(await agentConfirmed(principal, instance, 'public', asked.said, confirmationId)))) refuse(409, 'confirm_public', `${asked.fact} Anyone on the internet will be able to read it there. Confirm to go on.`, { repo: asked.repo, repos: [asked.repo], cardId: asked.cardId, onlyClouds: true, ...(await issueConfirmation(principal, instance, 'public', asked.said)) })
+    if (!agent && confirmSaid === null) changed()
+    const after = await gate.giveYes(instance, asked, { by: principal.userId, at: new Date(clock()) })
+    if (!after) changed()
+    await record('recipe.repo_sync_confirmed', instance, { kind: 'public', repo: asked.repo, viaAgent: agent ? principal.tokenId || principal.clientId || 'agent' : null })
+    return after
+  }
+
+  /**
    * recipes.setRepoSync: on, changed or off. Refusals: 400 bad_repo_sync {problems}, 409 confirm_public
    * {count}, 409 confirm_default_branch, 409 folder_taken {by}, 409 mode_conflict, 409 github_not_installed
-   * {connectUrl}, 409 github_app_missing, 403 app_cannot_write {fixUrl}. An agent's confirmPublic or
+   * {connectUrl}, 409 github_app_missing, 403 app_cannot_write {fixUrl}, 409 card_changed. An agent's confirmPublic or
    * confirmDefaultBranch counts only with the confirmationId its first call was given.
    */
-  async function setRepoSync(principal, instance, { repoSync, confirmPublic = false, confirmDefaultBranch = false, allowHeld = null, confirmationId = null }) {
+  async function setRepoSync(principal, instance, { repoSync, confirmPublic = false, confirmDefaultBranch = false, allowHeld = null, confirmationId = null, confirmCard = null, confirmSaid = null, confirmClouds = null }) {
     const manifest = manifestOf(instance)
     if (!manifest) refuse(404, 'unknown_recipe', 'There is no such recipe.')
+    if (confirmCard !== null || (instance.recipeId === KEEPER && repoSync?.on === true) || (instance.spec && confirmPublic && !Object.keys(repoSync || {}).length)) {
+      const said = await confirmOnCard(principal, instance, { confirmPublic, confirmCard, confirmSaid, confirmationId })
+      if (said) return said
+    }
     if (!repoSyncBlock(manifest).offered) refuse(400, 'bad_repo_sync', 'This recipe keeps files itself; it has no Sync to GitHub option.', { problems: ['This recipe keeps files itself.'] })
     const current = instance.repoSync || null
     // the slug is fixed when sync is first turned on: a later rename never moves the files or the pull request
@@ -452,7 +501,9 @@ export function createRepoSync(deps) {
     if (value.mode === 'default_branch' && value.repo === EACH_READ_REPO) refuse(400, 'bad_repo_sync', 'Commit to the default branch of one repository at a time.', { problems: ['Commit to the default branch of one repository at a time.'] })
     // GitHub's facts for each repository it writes to (one named, or each it reads)
     const repos = value.repo === EACH_READ_REPO ? targetRepos({ ...instance, repoSync: { ...value, on: true } }) : [value.repo]
-    const keptPublic = current?.confirmedPublic ? [...new Set([...(current.confirmedPublic.repos || []), ...(current.confirmedPublic.repo ? [current.confirmedPublic.repo] : [])])].filter((r) => repos.includes(r)) : []
+    // a yes given before a cloud was connected is no yes any more, for any repository: what runs there would go with it
+    const clouds = await gate.cloudsNow(instance)
+    const keptPublic = current?.confirmedPublic && yesCoversClouds(current.confirmedPublic, clouds) ? [...new Set([...(current.confirmedPublic.repos || []), ...(current.confirmedPublic.repo ? [current.confirmedPublic.repo] : [])])].filter((r) => repos.includes(r)) : []
     let confirmedDefaultBranch = current?.confirmedDefaultBranch && current.confirmedDefaultBranch.repo === value.repo ? current.confirmedDefaultBranch : null
     const publicRepos = []
     for (const repo of repos) {
@@ -481,13 +532,19 @@ export function createRepoSync(deps) {
     const unconfirmed = publicRepos.filter((r) => !keptPublic.includes(r))
     if (unconfirmed.length) {
       const team = await teamOnlyIn(instance)
-      if (team.fresh || team.privateSlates) {
-        const target = unconfirmed.slice().sort().join(',')
-        const said = confirmPublic && (await agentConfirmed(principal, instance, 'public', target, confirmationId))
+      if (asksFor(team)) {
+        const target = [unconfirmed.slice().sort().join(','), ...clouds].join('|')
+        // (with a cloud, the yes is for the clouds the page showed: confirmSaid, its check's mark; confirmClouds, the wizard's)
+        const mark = clouds.length ? shownMark(repos, publicRepos, clouds) : null
+        const same = !mark || principal.kind === 'agent' || confirmSaid === mark || (Array.isArray(confirmClouds) && yesCoversClouds({ clouds: confirmClouds }, clouds))
+        const said = confirmPublic && same && (await agentConfirmed(principal, instance, 'public', target, confirmationId))
+        const also = publicAlso(instance.recipeId)
+        const onlyClouds = !team.fresh && !team.privateSlates
+        const go = `${also && `${also} `}Confirm to go on.`
         const where = unconfirmed.length === 1 ? `${unconfirmed[0]} is public` : `${unconfirmed.join(', ')} are public`
-        if (!said) refuse(409, 'confirm_public', team.fresh ? `${where}. Anyone on the internet will be able to read what this recipe keeps there, including slates only your team can see. Confirm to go on.` : `${where}. Anyone on the internet will be able to read these ${team.privateSlates} slate${team.privateSlates === 1 ? '' : 's'}, including ones only your team can see now. Confirm to go on.`, { count: team.privateSlates, repos: unconfirmed, ...(await issueConfirmation(principal, instance, 'public', target)) })
+        if (!said) refuse(409, 'confirm_public', onlyClouds ? `${where}. Anyone on the internet will be able to read what this recipe keeps there. ${go}` : team.fresh ? `${where}. Anyone on the internet will be able to read what this recipe keeps there, including slates only your team can see. ${go}` : `${where}. Anyone on the internet will be able to read these ${team.privateSlates} slate${team.privateSlates === 1 ? '' : 's'}, including ones only your team can see now. ${go}`, { count: team.privateSlates, repos: unconfirmed, ...(mark && { said: mark }), ...(also && { also }), ...(onlyClouds && { onlyClouds }), ...(await issueConfirmation(principal, instance, 'public', target)) })
         const all = [...new Set([...keptPublic, ...unconfirmed])]
-        confirmedPublic = { at: now, by: principal.userId, repos: all, ...(all.length === 1 && value.repo !== EACH_READ_REPO && { repo: all[0] }) }
+        confirmedPublic = { at: now, by: principal.userId, repos: all, ...(clouds.length && { clouds }), ...(all.length === 1 && value.repo !== EACH_READ_REPO && { repo: all[0] }) }
       }
     }
     if (confirmedPublic && value.repo !== EACH_READ_REPO && !confirmedPublic.repo) confirmedPublic.repo = value.repo
@@ -571,10 +628,12 @@ export function createRepoSync(deps) {
         ...(write?.kind === 'github.commit' && said('replaced').length && { replaced: said('replaced'), onto: wrote.find((w) => w.onto)?.onto || null }),
         waiting: said('waiting'),
         warnings: (lastSync.warnings || []).filter((w) => mine(`${w}`.split(':')[0])),
-        error: failed || stopped || (heldPublic ? { code: 'confirm_public', words: `${repo} is public now. Confirm to keep syncing.`, fix: 'confirm' } : null),
+        error: failed || stopped || (heldPublic ? { code: 'confirm_public', words: cloudsOf(instance).length ? `${repo} is public, and this recipe draws what runs in your cloud. Confirm to keep syncing.` : `${repo} is public now. Confirm to keep syncing.`, fix: 'confirm' } : null),
       }
     }
     const { allowHeld, slug, updatedBy, viaAgent, ...shown } = sync
+    // (which clouds its yes is for, never which account)
+    if (shown.confirmedPublic?.clouds) shown.confirmedPublic = { ...shown.confirmedPublic, clouds: [...new Set(shown.confirmedPublic.clouds.map((cloud) => cloud.split(':')[0]))] }
     // its pull request now: waiting for a merge, or merged (pr-waiting.mjs keeps it on the keeper)
     const pullRequest = keepers.map((k) => shownPullRequest(k.pullRequest)).find((p) => p?.state === 'open') || shownPullRequest(keeper?.pullRequest) || null
     return { ...shown, updated: sync.updated ? new Date(sync.updated).toISOString() : undefined, keeperId: keeper?._id ?? null, state: stopped && keeper.state === 'active' && !keeper.lock ? 'failing' : syncState(instance, keeper), last, pullRequest, sharesWith, grants, line: repoSyncLine(sync), permission: permissionWords(sync), ...(fixedSync(manifest) && { fixed: true }), ...(repoSyncBlock(manifest).perRepo && { perRepo: true }) }

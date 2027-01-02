@@ -217,7 +217,7 @@ export default function Feedback() {
   return (
     <AppPage navigation={<AdminNavigation feedbackNew={page?.counts?.new} />} title={FEEDBACK_PAGE.title} subtitle={selfHosted ? FEEDBACK_PAGE.selfHostSubtitle : FEEDBACK_PAGE.cloudSubtitle} data-admin-feedback="">
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
-      <Box sx={{ display: 'grid', gap: 3 }}>
+      <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 3 }}>
         {selfHosted && <CentralCard />}
         <DigestCard digest={digest} onOpen={setOpen} />
         <Box>
@@ -227,10 +227,10 @@ export default function Feedback() {
             {statusTabs(page?.counts).map((t) => <Tab key={t.id} value={t.id} label={`${t.label} (${t.count})`} data-feedback-tab={t.id} />)}
           </AdminTabs>
           <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', my: 2 }}>
-            <TextField size="small" label="Search" value={q} onChange={(e) => setQ(e.target.value)} sx={{ minWidth: 220 }} />
-            <TextField size="small" label="Tag" value={tag} onChange={(e) => setTag(e.target.value)} sx={{ width: 160 }} />
+            <TextField size="small" label="Search" value={q} onChange={(e) => setQ(e.target.value)} sx={{ width: { xs: '100%', sm: 220 } }} />
+            <TextField size="small" label="Tag" value={tag} onChange={(e) => setTag(e.target.value)} sx={{ width: { xs: '100%', sm: 160 } }} />
             {!selfHosted && (
-              <TextField select size="small" label="From" value={source} onChange={(e) => setSource(e.target.value)} sx={{ width: 220 }}>
+              <TextField select size="small" label="From" value={source} onChange={(e) => setSource(e.target.value)} sx={{ width: { xs: '100%', sm: 220 } }}>
                 <MenuItem value="all">Everywhere</MenuItem>
                 <MenuItem value="cloud">{SOURCE_LABELS.cloud}</MenuItem>
                 <MenuItem value="selfhost">{SOURCE_LABELS.selfhost}</MenuItem>

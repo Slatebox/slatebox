@@ -36,6 +36,7 @@
 import { randomBytes } from 'node:crypto'
 import { AGAIN_PATH, CALLBACK_PATH, CLIENT_DOCUMENT_PATH, clientDocument, START_PATH } from './oauth.mjs'
 import { INSTALL_LIMITS } from './signin.mjs'
+import { adminConsentPage } from './microsoft/routes.mjs'
 import { isReturnPath } from './recipes/install-return.mjs'
 
 export const COOKIE_PREFIX = 'sb_agent_signin_'
@@ -128,7 +129,10 @@ function sendPage(res, status, page) {
 // null for a state that is not a Connect state (every other sign-in goes on as before), else
 // { location } (back to the paired server, with a code only) or { status, html }. The vendors' consoles
 // keep the one registered callback.
-export function signInRoutes({ signIn, origin, userFor = async () => null, personFor = userFor, installers = {}, statelessInstall = null, connectCallback = null, log = () => {} }) {
+// adminConsent(query): what an administrator who approved Slatebox for a whole organization at the vendor
+// is told (Microsoft sends them here with admin_consent and no state: infra/providers/azure.mjs
+// azureAdminConsentAnswer). → { status, ok, title, message }. Nothing is signed in and nothing is stored.
+export function signInRoutes({ signIn, origin, userFor = async () => null, personFor = userFor, installers = {}, statelessInstall = null, connectCallback = null, adminConsent = null, log = () => {} }) {
   const secure = () => /^https:/.test(origin())
   const cookie = (flowId, value, maxAge) =>
     `${COOKIE_PREFIX}${flowId}=${value}; Path=/connectors/oauth; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure() ? '; Secure' : ''}`
@@ -181,8 +185,16 @@ export function signInRoutes({ signIn, origin, userFor = async () => null, perso
             return res.status(brokered.status || 400).send(brokered.html)
           }
         }
-        // No state at all, and a code: an install begun on the vendor's own Marketplace page.
         const query = req.query || {}
+        if (adminConsent && query.state === undefined && query.code === undefined && typeof query.admin_consent === 'string') {
+          noStore(res)
+          const answer = adminConsent(query)
+          log({ kind: 'admin_consent', ok: answer.ok })
+          res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+          res.setHeader('Content-Type', 'text/html; charset=utf-8')
+          return res.status(answer.status).send(adminConsentPage(answer))
+        }
+        // No state at all, and a code: an install begun on the vendor's own Marketplace page.
         if (statelessInstall && query.state === undefined && typeof query.code === 'string' && query.error === undefined) {
           noStore(res)
           try {

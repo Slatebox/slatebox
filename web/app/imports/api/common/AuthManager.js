@@ -4,6 +4,9 @@ import { Meteor } from 'meteor/meteor'
 import CONSTANTS from './constants'
 import { Permissions } from './models'
 import { decideClaims, serverAdminSelector, splitClaims } from './server-admin-rules.mjs'
+import { createAdminAsker } from './server-admin-asked.mjs'
+
+const asker = createAdminAsker({ ask: () => Meteor.callAsync(CONSTANTS.methods.admin.status) })
 
 export default class AuthManager {
   // Server only: (userId, orgId) -> whether this person's team claims count in this team now. Someone off a school's
@@ -25,16 +28,12 @@ export default class AuthManager {
 
   // Whether this person is an administrator of this Slatebox server (the uberMensch claim, a row in
   // no team). The server reads the row; a browser never has it (the permissions publication sends a
-  // team's rows only), so it asks the server, which answers for the signed-in account alone.
+  // team's rows only), so it asks the server, which answers for the signed-in account alone. An answer given
+  // before the sign-in reached the server is no answer: it is asked again (server-admin-asked.mjs).
   static async isServerAdmin(userId) {
     if (typeof userId !== 'string' || !userId) return false
     if (Meteor.isServer) return Boolean(await Permissions.findOneAsync(serverAdminSelector(userId), { fields: { _id: 1 } }))
-    if (userId !== Meteor.userId()) return false
-    try {
-      return (await Meteor.callAsync(CONSTANTS.methods.admin.status))?.admin === true
-    } catch {
-      return false
-    }
+    return asker.settle(userId, () => Meteor.userId() === userId)
   }
 
   // claims: one claim or a list. The team claims always include the team 'admin' claim (a team

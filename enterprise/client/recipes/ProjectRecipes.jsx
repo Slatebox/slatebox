@@ -18,6 +18,7 @@ import { useTracker } from 'meteor/react-meteor-data'
 import { Link, useLocation, useNavigate } from '/imports/ui/router'
 import { useProjectsChanged } from '/imports/ui/components/projects/useProjects'
 import { useTheme } from '@mui/material/styles'
+import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Chip from '@mui/material/Chip'
@@ -26,6 +27,7 @@ import Menu from '@mui/material/Menu'
 import MenuItem from '@mui/material/MenuItem'
 import Switch from '@mui/material/Switch'
 import FormControlLabel from '@mui/material/FormControlLabel'
+import Checkbox from '@mui/material/Checkbox'
 import Typography from '@mui/material/Typography'
 import Dialog from '@mui/material/Dialog'
 import DialogTitle from '@mui/material/DialogTitle'
@@ -56,8 +58,8 @@ import { describeSpec as describeLines, specChanges } from '/imports/api/common/
 import { RecipesOffSwitch } from './RecipesAdmin'
 import { AutoApplySwitch, RecipeCardFrame, RecipeCardLines, RECIPE_GRID_SX } from './RecipeCardParts'
 import {
-  INTEGRATION_WORDS, CREDITS_ACTION, boardCall, CREDITS_PAUSED_LINE, canPause, canTakeOver, connectGithub, canResume, creditsPaused, customManifestOf, downloadName, grantsOf, instanceChip, formatTokens, groupCatalog, nextRunLine, githubReady, offersSchedule, outputsLine, recipeErrorWords, runStatusLine, runsFor, waitsOnRun, withLatestRun, scheduleOf, scheduleZoneWords, updateLine, validateConfig, validateCron, withSchedule, withoutEmptyMaps,
-  studentSavesLine, syncsToLine, writePermissionText, recipePullRequest,
+  PUBLIC_CONFIRM_LABEL, INTEGRATION_WORDS, CREDITS_ACTION, boardCall, CREDITS_PAUSED_LINE, canPause, canTakeOver, connectGithub, canResume, creditsPaused, customManifestOf, downloadName, grantsOf, instanceChip, formatTokens, groupCatalog, nextRunLine, githubReady, offersSchedule, outputsLine, recipeErrorWords, runStatusLine, runsFor, waitsOnRun, withLatestRun, scheduleOf, scheduleZoneWords, updateLine, validateConfig, validateCron, withSchedule, withoutEmptyMaps,
+  studentSavesLine, syncsToLine, waitingWords, writePermissionText, recipePullRequest,
 } from './recipesModel.mjs'
 import { nestUnderParents, parentIdOf, recipeListName } from '../../common/recipes/sync-naming.mjs'
 
@@ -81,19 +83,26 @@ function download(path, content) {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
+// (a card that waits for a yes to a public repository: said marks what it shows)
+const asksYes = (why) => Boolean(why?.said)
+
 // Changes waiting for the owner's approval: what each is, approve or decline, its files to download.
 function WaitingChanges({ instance, waiting, onChanged }) {
   const mine = instance.ownerId === Meteor.userId()
   const [busy, setBusy] = useState(null)
   const [note, setNote] = useState('')
-  if (!waiting?.length) return null
-  async function decide(cardId, decision) {
+  const [agreed, setAgreed] = useState(null) // what was just said yes to: a card as it was shown (why.said)
+  // what came of the last one stays to be read when nothing waits any more
+  if (!waiting?.length) return note ? <Typography role="status" variant="body2" sx={{ mb: 2 }}>{note}</Typography> : null
+  async function decide({ cardId, why }, decision) {
     setBusy(cardId); setNote('')
     try {
+      // the yes to a public repository: for this card, as it is shown here (repo-sync.mjs confirmOnCard)
+      if (decision === 'approve' && asksYes(why)) await recipesApi.setRepoSync({ instanceId: instance._id, repoSync: {}, confirmPublic: true, confirmCard: cardId, confirmSaid: why.said })
       const done = await recipesApi.decideWrite({ cardId, decision })
       setNote(decision === 'approve' ? (done?.state === 'done' ? 'Done: the change was made.' : 'It could not be made. See Runs.') : 'Declined.')
       await onChanged()
-    } catch (e) { setNote(recipeErrorWords(e)) } finally { setBusy(null) }
+    } catch (e) { setAgreed(null); setNote(recipeErrorWords(e)); await onChanged() } finally { setBusy(null) }
   }
   return (
     <Box component="section" sx={{ display: 'grid', gap: 1.5, mb: 2 }} data-recipe-waiting="">
@@ -107,17 +116,20 @@ function WaitingChanges({ instance, waiting, onChanged }) {
               {c.files.map((f) => <Button key={f.path} size="small" onClick={() => download(f.path, f.content)}>Download {downloadName(f.path)}</Button>)}
             </Box>
           )}
+          {c.why && <Alert severity="warning" data-recipe-waiting-why="">{waitingWords(c.why, mine)}</Alert>}
+          {asksYes(c.why) && mine && <FormControlLabel control={<Checkbox checked={agreed === c.why.said} disabled={busy !== null} onChange={(e) => setAgreed(e.target.checked ? c.why.said : null)} inputProps={{ 'data-recipe-waiting-confirm': '' }} />} label={PUBLIC_CONFIRM_LABEL} />}
           {mine
             ? (
               <Box sx={{ display: 'flex', gap: 1 }}>
-                {c.target && <Button size="small" variant="contained" disableElevation disabled={busy !== null} onClick={() => decide(c.cardId, 'approve')}>Approve</Button>}
-                <Button size="small" disabled={busy !== null} onClick={() => decide(c.cardId, 'decline')}>Decline</Button>
+                {c.target && <Button size="small" variant="contained" disableElevation disabled={busy !== null || (asksYes(c.why) && agreed !== c.why.said)} onClick={() => decide(c, 'approve')}>Approve</Button>}
+                <Button size="small" disabled={busy !== null} onClick={() => decide(c, 'decline')}>Decline</Button>
               </Box>
             )
             : <Typography variant="caption" color="text.secondary">The person this recipe runs for approves it.</Typography>}
         </Box>
       ))}
-      {note && <Typography role="status" variant="body2">{note}</Typography>}
+      {/* (a reason its card gives already is not said twice) */}
+      {note && !waiting.some((c) => c.why?.words === note) && <Typography role="status" variant="body2">{note}</Typography>}
     </Box>
   )
 }
@@ -204,9 +216,9 @@ function RecipeDetails({ instance, live = instance, title = null, manifest, canE
   const syncGrants = (got?.grants || []).some((g) => g?.via === 'repoSync') || Boolean(instance.repoSync?.on || got?.recipe?.repoSync?.on)
   const tabs = DETAIL_TABS.filter(([id]) => (id !== 'outside' || (manifest?.writes || []).length || syncGrants) && (id === 'runs' || canEdit))
   return (
-    <Dialog open onClose={onClose} fullWidth maxWidth="lg" aria-labelledby="recipe-details-title">
+    <Dialog open onClose={onClose} fullWidth maxWidth={tab === 'settings' ? 'sm' : 'lg'} aria-labelledby="recipe-details-title">
       <DialogTitle id="recipe-details-title">{title || instance.name}</DialogTitle>
-      <DialogContent dividers sx={{ display: 'grid', gap: 2, alignContent: 'start', minHeight: 360 }}>
+      <DialogContent dividers sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 2, alignContent: 'start', minHeight: 360 }}>
         {connectGithub(instance) && <Typography variant="body2" color="warning.main">{connectGithub(instance)}</Typography>}
         {call && (
           <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap', alignItems: 'center' }} data-recipe-board-call={instance._id}>
@@ -215,13 +227,13 @@ function RecipeDetails({ instance, live = instance, title = null, manifest, canE
           </Box>
         )}
         {runNote && <Typography role="status" variant="body2">{runNote}</Typography>}
-        <Box role="tablist" aria-label="Recipe" sx={{ display: 'flex', gap: 0.5, borderBottom: 1, borderColor: 'divider' }}>
+        <Box role="tablist" aria-label="Recipe" sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, borderBottom: 1, borderColor: 'divider' }}>
           {tabs.map(([id, label]) => <ProjectTab key={id} id={`recipe-${id}`} selected={tab === id} onSelect={() => setTab(id)}>{label}</ProjectTab>)}
         </Box>
         <Box role="tabpanel" aria-labelledby={`project-tab-recipe-${tab}`}>
           {tab === 'runs' && <RecipeRunsTable instance={instance} canEdit={canEdit} />}
           {tab === 'settings' && (
-            <Box sx={{ display: 'grid', gap: 2, maxWidth: 640 }}>
+            <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 2 }}>
               <ConfigForm schema={schema} recipeId={instance.recipeId} projectId={instance.projectId} value={config} onChange={setConfig} errors={errors} githubReady={githubReady(manifest)} hidden={instance.companionOf ? COMPANION_KEEPS : []} fileNames={got?.recipe?.fileNames} />
               {canSchedule && (
                 <Box sx={{ display: 'grid', gap: 1 }} data-recipe-schedule="">

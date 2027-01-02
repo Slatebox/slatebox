@@ -11,9 +11,13 @@
 //   - A card shows everything it sends, or it is not proposed (fitsOnCard).
 //   - Destructive by its tool, or by its own arguments (an update that closes or cancels): marked, so
 //     it never runs without a person, and a place entry never offers one at all.
+//   - One that can spend or move money (money.mjs): marked, so only its connection's owner sees and
+//     approves it, and a place entry never offers one. One with a card number or a postal address in
+//     it is never proposed.
 import { CONTEXT_LEVELS } from './context.mjs'
 import { fitsOnCard, notesContent } from './outside.mjs'
 import { destructiveArgs, plainText } from './tools.mjs'
+import { judgeCall } from './money.mjs'
 import { nestArgs } from './agent-plans.mjs'
 
 /**
@@ -48,14 +52,18 @@ export const knownWriteArgs = (write, content = null) =>
 
 /**
  * One call of a change as a proposal (an action card's makings), or why not:
- *   { proposal: { tool, args, hash, title, destructive, write, content? } } or { refused: 'too_long' }.
+ *   { proposal: { tool, args, hash, title, destructive, money?, unsure?, write, content? } }, { refused: 'too_long' },
+ *   or { refused: 'private', say } (a card number or a postal address: say is why, in plain words).
+ * address: its server's.
  * tool: the allowed tool's definition (its hash is what approving checks again); filled: the notes
  * Slatebox filled in ({ key, words }), named on the card by count.
  */
-export function proposalOf({ tool, args, write = null, filled = null }) {
+export function proposalOf({ tool, args, write = null, filled = null, address = null }) {
+  const verdict = judgeCall(tool, args, address)
+  if (verdict.refused) return { refused: 'private', say: verdict.refused }
   // Shown in full or not proposed: a card never sends what it does not show.
   if (!fitsOnCard(args, write?.fields || {}, filled)) return { refused: 'too_long' }
-  return { proposal: { tool: tool.name, args, hash: tool.hash, title: tool.title, destructive: Boolean(tool.destructive) || destructiveArgs(args), write, ...(filled && { content: filled }) } }
+  return { proposal: { tool: tool.name, args, hash: tool.hash, title: tool.title, destructive: Boolean(tool.destructive) || destructiveArgs(args), ...(verdict.money && { money: true }), ...(verdict.unsure && { unsure: true }), write, ...(filled && { content: filled }) } }
 }
 
 /**
@@ -74,9 +82,10 @@ export function proposeKnownWrite({ doc, write, tool, packed, ids = [], extra = 
   const filled = content ? { key: write.content, words: content.words } : null
   // The entry's own values never replace a fixed argument or the notes.
   const args = { ...extra, ...(knownWriteArgs(write, content) || {}) }
-  const made = proposalOf({ tool, args, write, filled })
+  const made = proposalOf({ tool, args, write, filled, address: doc?.address || null })
   if (made.refused) return made
   // A place entry never proposes a destructive change, whatever its arguments say.
   if (made.proposal.destructive) return { refused: 'destructive' }
+  if (made.proposal.money) return { refused: 'money', ...(made.proposal.unsure && { unsure: true }) }
   return made
 }

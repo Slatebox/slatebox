@@ -74,11 +74,11 @@ export default function LiveAdmin() {
     const pilot = form.pilot.split(/[\n,]+/).map((line) => line.trim()).filter(Boolean)
     change({ zoom: { pilot, installUrl: form.installUrl.trim() || null } })
   }
-  const field = (name, label) => <TextField size="small" label={label} value={form[name]} disabled={busy} onChange={(e) => { setNote(''); setForm({ ...form, [name]: e.target.value }) }} sx={{ maxWidth: 360 }} />
+  const field = (name, label, hint) => <TextField size="small" label={label} helperText={hint} value={form[name]} disabled={busy} onChange={(e) => { setNote(''); setForm({ ...form, [name]: e.target.value }) }} sx={{ maxWidth: 360 }} />
 
   return (
     <Card variant="outlined" id="live" data-admin-live="">
-      <CardContent sx={{ display: 'grid', gap: 1.5 }}>
+      <CardContent sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 1.5, overflowWrap: 'anywhere' }}>
         <Typography variant="h6" component="h2">{W.title}</Typography>
         <Typography variant="body2" color="text.secondary">{W.adminIntro}</Typography>
         <FormControlLabel control={<Switch checked={view.on} disabled={busy} onChange={(e) => setOn(e.target.checked)} />} label={view.on ? W.adminSwitch : W.adminSwitchOff} />
@@ -94,10 +94,10 @@ export default function LiveAdmin() {
             <Typography variant="body2" color="text.secondary">{C.adminPlanSpend(dollars(view.spend.planTodayMicros))}</Typography>
           </>
         )}
-        <Box sx={{ display: 'grid', gap: 1 }}>
+        <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 1 }}>
           {field('sessionMinutes', W.sessionMinutes)}
           {field('perPod', W.perPod)}
-          {field('retentionDays', W.serverRetention)}
+          {field('retentionDays', W.serverRetention, W.serverRetentionHint)}
           {view.cloud && (
             <>
               <Typography variant="body2" fontWeight={650}>{C.adminAllowances}</Typography>
@@ -109,7 +109,7 @@ export default function LiveAdmin() {
           )}
           <Box><Button variant="outlined" disabled={busy} onClick={saveNumbers}>{W.save}</Button></Box>
         </Box>
-        <Box sx={{ display: 'grid', gap: 0.5 }}>
+        <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 0.5 }}>
           <Typography variant="body2" fontWeight={650}>{W.zoom}</Typography>
           {ZOOM.map((name) => {
             const line = zoomLine(name, view.zoom[name], { cloud: Boolean(view.cloud) })
@@ -125,7 +125,7 @@ export default function LiveAdmin() {
         </Box>
         {/* a self-hosted server registers its own Zoom app: the addresses to give Zoom (no prices) */}
         {!view.cloud && (
-          <Box sx={{ display: 'grid', gap: 0.5 }} data-admin-live-zoom-setup="">
+          <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 0.5 }} data-admin-live-zoom-setup="">
             <Typography variant="body2" fontWeight={650}>{ZOOM_WORDS.setupTitle}</Typography>
             <Typography variant="body2" color="text.secondary">{ZOOM_WORDS.setupIntro}</Typography>
             <Box component="ol" sx={{ m: 0, pl: 3 }}>

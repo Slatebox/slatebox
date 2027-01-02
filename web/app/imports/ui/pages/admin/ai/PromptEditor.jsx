@@ -159,7 +159,7 @@ function PublishDialog({ prompt, row, rollback = false, onClose, onDone }) {
         <Typography variant="body2" mb={1}>What changes against the text served now ({sourceText(prompt.live).toLowerCase()}):</Typography>
         <PromptDiff before={prompt.live.body} after={row.body} beforeLabel={`Now: ${sourceText(prompt.live)}`} afterLabel={`Version ${row.version}`} suggestion={suggestion} />
         <Typography variant="body2" mt={2}>{rollback ? 'Serving it again' : 'Publishing'} first runs the lint, then {prompt.evalCases.length} checks with this part's samples on its binding's model (charged to you).</Typography>
-        <TextField label="Why (kept in the change history)" value={reason} onChange={(e) => setReason(e.target.value)} fullWidth multiline minRows={2} inputProps={{ maxLength: 500 }} sx={{ mt: 2 }} />
+        <TextField label="Why" helperText="Kept in the change history." value={reason} onChange={(e) => setReason(e.target.value)} fullWidth multiline minRows={2} inputProps={{ maxLength: 500 }} sx={{ mt: 2 }} />
         {error && <Alert severity="warning" sx={{ mt: 2 }}>{error}</Alert>}
         <EvalResults evalRun={evalRun} />
         {evalRun?.failed > 0 && (
@@ -278,7 +278,7 @@ export default function PromptEditor({ id, titles, onClose, onChanged }) {
         )}
         {tab === 'compare' && (
           <Box>
-            <TextField select size="small" label="Compare the editor's text with" value={compareTo} onChange={(e) => setCompareTo(e.target.value)} sx={{ minWidth: 300, mb: 2 }}>
+            <TextField select size="small" label="Compare the editor's text with" value={compareTo} onChange={(e) => setCompareTo(e.target.value)} sx={{ minWidth: 'min(300px, 100%)', maxWidth: '100%', mb: 2 }}>
               <MenuItem value="live">What is served now</MenuItem>
               <MenuItem value="0">The built-in text (version 0)</MenuItem>
               {prompt.versions.map((v) => <MenuItem key={v.version} value={String(v.version)}>Version {v.version} ({statusText(v, prompt.labels).toLowerCase()})</MenuItem>)}

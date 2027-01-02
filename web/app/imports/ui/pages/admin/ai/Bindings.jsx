@@ -161,8 +161,8 @@ export default function Bindings() {
         A part that is not set uses the default (a sub-part follows its parent first). A model that cannot do what a part needs is listed but cannot be chosen. A part on a model can name a fallback model, asked once when its own model fails or its answer cannot be used.
       </Typography>
       {listed.surfaces.map(row)}
-      <Stack direction="row" spacing={2} alignItems="center" sx={{ mt: 2 }}>
-        <TextField size="small" label="Note (optional, kept in the change history)" value={noteText} onChange={(e) => setNoteText(e.target.value)} sx={{ flex: 1 }} inputProps={{ maxLength: 500 }} />
+      <Stack direction="row" spacing={2} alignItems="flex-start" sx={{ mt: 2 }}>
+        <TextField size="small" label="Note (optional)" helperText="Kept in the change history." value={noteText} onChange={(e) => setNoteText(e.target.value)} sx={{ flex: 1 }} inputProps={{ maxLength: 500 }} />
         <Button variant="contained" disabled={busy || !changes.length} onClick={save}>Save{changes.length ? ` (${changes.length})` : ''}</Button>
       </Stack>
     </Box>

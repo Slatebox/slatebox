@@ -255,7 +255,7 @@ transcripts.
   calls, or stop every call at the end of its current minute), the longest call, calls at once per
   server, the most days any team keeps transcripts, and each Zoom piece (each can be turned off here;
   one is on only where the settings file turns it on), who can use Slatebox inside Zoom first
-  (`zoom.pilot`) and the Add Slatebox to Zoom address (`zoom.installUrl`). What an administrator
+  (`zoom.pilot`) and the Add to Zoom address (`zoom.installUrl`). What an administrator
   stores there (SystemSettings `live`) wins over the settings file for `on`, `hold`, `limits`,
   `retentionDays`, `zoom` and, on Slatebox Cloud, `allowances` and `dailyBudgetMicros`.
 

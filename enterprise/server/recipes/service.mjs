@@ -44,11 +44,12 @@ import { compileSpec } from './recipe-for.mjs'
 import { describeSpec, specBranch, specHash, specIntegrations, stripRecipe } from '/imports/api/common/recipe-spec.mjs'
 import { renderSpecMd } from '/imports/api/common/architecture/spec-md.mjs'
 import { architectureSlateUrl } from '/imports/api/common/architecture-public.mjs'
-import { repoIsPrivate } from './public-view.mjs'
+import { INFRASTRUCTURE_RECIPE, repoIsPrivate } from './public-view.mjs'
 import { createRepoSync } from './repo-sync.mjs'
+import { cardSaid } from './public-gate.mjs'
 import { byRoleKey } from './role-keys.mjs'
 import { filesIn } from '../../common/recipes/install-plan.mjs'
-import { normalFolder, repoSyncBlock, repoSyncLine } from '../../common/recipes/repo-sync.mjs'
+import { cloudsOf, normalFolder, repoSyncBlock, repoSyncLine } from '../../common/recipes/repo-sync.mjs'
 import { recipePrincipal } from './principal.mjs'
 import { isKeeper, parentIdOf, recipeListName } from '../../common/recipes/sync-naming.mjs'
 import { ARCHITECTURE, COMPANION_BRANCH, COMPANION_FOLDER, DIAGRAMS_AS_CODE, MAX_SLATES, companionBranch, companionId, companionReady, companionRepos, companionScope, companionFiles, documentsFor, followedFor, pageHide, pagesFor } from './companions.mjs'
@@ -169,7 +170,7 @@ export function watchSlatesFor(manifest, config) {
  * }
  */
 export function createRecipeService(deps) {
-  const { store, queue, runner, clock = Date.now, recipeFor, catalog, projects, switches, permissions, outbound, sealer, checkHookUrl = () => {}, slateIdFor, runUndo, ownAccount = async () => true, connected = async () => false, connectUrl = async () => null, firstName = async () => null, namesFor = async () => firstName, isServerAdmin = async () => false, audit = async () => {}, notify = async () => {}, origin = () => '' } = deps
+  const { store, queue, runner, clock = Date.now, recipeFor, catalog, projects, switches, permissions, outbound, sealer, publicGate = null, checkHookUrl = () => {}, slateIdFor, runUndo, ownAccount = async () => true, connected = async () => false, connectUrl = async () => null, firstName = async () => null, namesFor = async () => firstName, isServerAdmin = async () => false, audit = async () => {}, notify = async () => {}, origin = () => '' } = deps
   const newId = deps.randomId || (() => Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 10))
   const { instances, runs, hooks, deliveries, notes, grants, cards } = store
   const resolveMatch = deps.resolveMatch || (async (_manifest, match) => match)
@@ -335,7 +336,7 @@ export function createRecipeService(deps) {
   // Sync to GitHub on every recipe (repo-sync.mjs): free everywhere, no plan check
   const repoSync = createRepoSync({
     instances, runs, store, permissions, recipeFor, projects, queue, clock, record, refuse, purge, syncMapChanged, resolveMatch, matchFor, nextDueFor,
-    repoCheck: deps.repoCheck || null, connectUrl, origin, refreshCompanions, mayReachOutside, watchSlatesFor,
+    repoCheck: deps.repoCheck || null, ...(publicGate && { gate: publicGate }), connectUrl, origin, refreshCompanions, mayReachOutside, watchSlatesFor,
   })
   // the stored choice as a recipe shows it (the full view, with its keeper, is recipes.repoSyncStatus)
   const syncShown = (instance) => (instance.repoSync ? { on: Boolean(instance.repoSync.on), repo: instance.repoSync.repo ?? null, folder: instance.repoSync.folder ?? null, mode: instance.repoSync.mode || 'pull_request', branch: instance.repoSync.branch ?? null, keeperId: instance.repoSync.keeperId ?? null, line: repoSyncLine(instance.repoSync) } : null)
@@ -349,17 +350,22 @@ export function createRecipeService(deps) {
     onKeeperGrantRevoked: (keeper, grant) => repoSync.onKeeperGrantRevoked(keeper, grant),
 
     /** recipes.setRepoSync: Sync to GitHub on, changed or off. Turning it on reaches outside Slatebox (recipes:grant for an agent). */
-    async setRepoSync(principal, instanceId, { repoSync: given, confirmPublic = false, confirmDefaultBranch = false, allowHeld = null, confirmationId = null } = {}) {
+    async setRepoSync(principal, instanceId, { repoSync: given, confirmPublic = false, confirmDefaultBranch = false, allowHeld = null, confirmationId = null, confirmCard = null, confirmSaid = null, confirmClouds = null } = {}) {
       const { instance } = await instanceFor(principal, instanceId, 'editor', 'change where its slates sync')
-      const turningOn = given?.on === true || (given?.on === undefined && instance.repoSync?.on === true)
+      // (a yes with no setting beside it: to a public repository, for the pull request of a recipe built from words)
+      const onlyYes = confirmPublic === true && !Object.keys(given || {}).length
+      const turningOn = given?.on === true || onlyYes || typeof confirmCard === 'string' || (given?.on === undefined && instance.repoSync?.on === true)
       if (turningOn) {
         needOutside(principal, 'let a recipe write to GitHub')
         ownerOnly(principal, instance, 'sync it to GitHub')
         await requireOn(instance.orgId)
       }
-      const after = await repoSync.setRepoSync(principal, instance, { repoSync: given || {}, confirmPublic: confirmPublic === true, confirmDefaultBranch: confirmDefaultBranch === true, allowHeld, confirmationId: typeof confirmationId === 'string' ? confirmationId : null })
+      const after = await repoSync.setRepoSync(principal, instance, { repoSync: given || {}, confirmPublic: confirmPublic === true, confirmDefaultBranch: confirmDefaultBranch === true, allowHeld, confirmClouds, ...Object.fromEntries(Object.entries({ confirmationId, confirmCard, confirmSaid }).map(([key, v]) => [key, typeof v === 'string' ? v : null])) })
       return { recipe: await publicInstance(after, principal.userId), repoSync: await repoSync.repoSyncStatus(after) }
     },
+
+    /** The clouds, projects, subscriptions and accounts these settings draw for a person: what a yes to a public repository is for (the install wizard). */
+    cloudsIn: (principal, config) => (publicGate ? publicGate.cloudsNow({ ownerId: principal.userId, config }) : cloudsOf({ config })),
 
     /** recipes.checkRepoSync: whether a repository is ready for Sync to GitHub, and what to fix first. */
     async checkRepoSync(principal, { repo, writeMode = 'pull_request', branch = null, folder = null, instanceId = null, projectId = null, installId = null } = {}) {
@@ -433,6 +439,8 @@ export function createRecipeService(deps) {
           // line: what the change is about ("acme/api #7", "ENG-212", "Checkout v2: target date Mar 31, 2027")
           cardId: c._id, kind: c.kind, target: c.target, line: targetLine(c.target), created: new Date(c.created).toISOString(),
           ...(c.kind === 'github.pull_request' && Array.isArray(c.body?.files) && { files: c.body.files.slice(0, 40).map((f) => ({ path: String(f.path), content: String(f.content ?? '') })), summary: String(c.body.body || '').slice(0, 4000) }),
+          // why it still waits (a yes to a public repository): said when it was sent, or approved, and did not go
+          ...(c.why?.words && { why: { code: c.why.code, words: c.why.words, ...(c.why.fact && { fact: c.why.fact }), ...(c.why.mapped && { mapped: true }), ...(c.why.own && { own: true }), ...(cardSaid(c) && { said: cardSaid(c) }) } }),
         }))),
       }
     },
@@ -520,6 +528,10 @@ export function createRecipeService(deps) {
         }
         set.config = checkConfig(manifest, given, { partial: instance.state === 'draft' })
         if (manifest.id === DIAGRAMS_AS_CODE && set.config.repo) await branchFree(set.config, instance._id)
+        // a cloud it draws, or drew before, may still be named on its slates (Sync to GitHub asks before a public repository holds them)
+        // (added to the row, never written over it: a run may be keeping the account it reads at the same moment)
+        const drawn = cloudsOf({ config: set.config, cloudsDrawn: cloudsOf(instance) }).filter((cloud) => !(instance.cloudsDrawn || []).includes(cloud))
+        if (drawn.length) await instances.updateOne({ _id: instance._id }, { $addToSet: { cloudsDrawn: { $each: drawn } } })
         const complete = !validate(manifest.configSchema, set.config)
         set.match = complete ? await resolveMatch(manifest, matchOf(entry, set.config), instance.ownerId) : matchOf(entry, set.config)
         set.watchSlates = await checkWatched(entry, set.config, instance.projectId, instance.ownerId)
@@ -1118,7 +1130,7 @@ export function createRecipeService(deps) {
       const now = new Date(clock())
       await grants.updateMany({ instanceId: instance._id, revokedAt: null }, { $set: { revokedAt: now, revokedBy: principal.userId, reason: 'transferred' } })
       const state = instance.state === 'draft' ? 'draft' : 'paused'
-      await instances.updateOne({ _id: instance._id }, { $set: { ...(taken && { 'match.github': taken.github }), ownerId: principal.userId, state, pausedReason: state === 'paused' ? 'person' : null, pausedBy: principal.userId, applyMode: 'suggest', nextDueAt: null, updated: now }, $inc: { rev: 1 } })
+      await instances.updateOne({ _id: instance._id }, { $unset: { publicYes: '' }, $set: { ...(taken && { 'match.github': taken.github }), ownerId: principal.userId, state, pausedReason: state === 'paused' ? 'person' : null, pausedBy: principal.userId, applyMode: 'suggest', nextDueAt: null, updated: now }, $inc: { rev: 1 } })
       await record('recipe.transferred', instance)
       // Living architecture's Diagrams as code ran for the person before, with their permission: they
       // go now (their pull request stays on GitHub). They are made again for the new owner, without a
@@ -1202,8 +1214,11 @@ export function createRecipeService(deps) {
         const listed = await projects.listSlates(projectId, { folders: true, userId: principal.userId })
         return { options: listed.slice(0, 500).map((s) => ({ value: s.shareId, label: s.name || 'Untitled slate' })) }
       }
-      const options = deps.pickerOptions ? await deps.pickerOptions(principal.userId, manifest, picker) : []
-      return { options: (options || []).slice(0, 500) }
+      const options = (deps.pickerOptions ? await deps.pickerOptions(principal.userId, manifest, picker) : []) || []
+      // The names in a cloud somebody connected (projects, subscriptions, clusters), and the link of their AWS role: theirs, and their agent's
+      // once its token may reach outside Slatebox for them.
+      if (picker === 'infra-providers' && options.some((o) => o.places || o.link || o.clusters?.length)) needOutside(principal, 'see what is in a connected cloud')
+      return { options: options.slice(0, 500) }
     },
 
     /**
@@ -1227,8 +1242,9 @@ export function createRecipeService(deps) {
       if (principal?.kind !== 'person' || !principal.userId) refuse(403, 'session_required', 'Only you, signed in to Slatebox, can disconnect a cloud.')
       if (!deps.clouds) refuse(409, 'recipes_off', RECIPES_OFF)
       const out = await deps.clouds.disconnect(principal.userId, provider).catch((error) => refuse(error?.status || 400, error?.code || 'invalid_request', error?.message || 'Not disconnected.'))
+      const drawn = await forgetCloud(principal.userId, provider)
       await audit({ action: 'recipe.cloud_disconnected', details: { provider } }).catch?.(() => {})
-      return out
+      return { ...out, ...(drawn && { drawn: true }) }
     },
 
     /** They connected GitHub (again): their recipes that waited for it, or for a repository of it, go on. */
@@ -1266,6 +1282,7 @@ export function createRecipeService(deps) {
     async onProjectDeleted(projectId) {
       const rows = await instances.find({ projectId }).toArray()
       for (const instance of rows) await purge(instance._id)
+      await publicGate?.forgetGone(projectId)
       await hooks.deleteMany({ 'scope.projectId': projectId })
       return { deleted: rows.length }
     },
@@ -1602,8 +1619,25 @@ export function createRecipeService(deps) {
     }
   }
 
+  // A cloud disconnected: what the person's recipes kept of its last answer goes with it, instead of being drawn again by a push.
+  // → whether there was an answer (a slate then shows it until its recipe's next run)
+  async function forgetCloud(userId, provider) {
+    let drawn = false
+    for (const row of await instances.find({ ownerId: userId, recipeId: INFRASTRUCTURE_RECIPE }).toArray()) {
+      const kept = await store.ledger.findOne({ _id: `${row._id}:live:${provider}` })
+      drawn ||= Boolean(kept?.data?.ok)
+      await store.ledger.deleteMany({ _id: `${row._id}:live:${provider}` })
+      const drift = Object.entries(row.cursor?.drift || {})
+      if (drift.some(([, from]) => from === provider)) await instances.updateOne({ _id: row._id }, { $set: { 'cursor.drift': Object.fromEntries(drift.filter(([, from]) => from !== provider)) } })
+    }
+    return drawn
+  }
+
   async function purge(instanceId) {
-    await clearSyncNotes(await instances.findOne({ _id: instanceId }))
+    const going = await instances.findOne({ _id: instanceId })
+    await clearSyncNotes(going)
+    // its slates stay: what a cloud put on them is kept in mind
+    if (going) await publicGate?.markGone(going)
     await runs.updateMany({ instanceId, state: 'queued' }, { $set: { state: 'cancelled', finishedAt: new Date(clock()) } })
     const hookRows = await hooks.find({ 'scope.instanceId': instanceId }).toArray()
     for (const hook of hookRows) await deliveries.deleteMany({ hookId: hook._id })

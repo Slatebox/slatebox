@@ -13,6 +13,14 @@
 // Hetzner: its REST API, GET only, with the person's read-only token.
 // Each answer is reduced to names: { id, kind, name, region, status } per resource, nothing else kept.
 
+import { asksBeforeSpending } from '../../../../common/spending.mjs'
+import { moneyTool } from '../../../money.mjs'
+import { plainLookup } from '../../../plain-names.mjs'
+
+// Its name has to say plainly that it looks something up too, while Slatebox asks before a tool spends: any other call
+// would wait for a person then (money.mjs), and nobody is asked here.
+const plainlyReads = (tool) => !asksBeforeSpending() || plainLookup(tool.name)
+
 export const READ_LIMITS = Object.freeze({ toolsPerProvider: 12, resourcesPerKind: 200, pages: 3 })
 
 // a tool name that changes something: never called, whatever its annotations say
@@ -22,7 +30,8 @@ const READS = /(^|[-_.\s])(list|get|describe|show|read|search|find)([-_.\s]|$)|(
 /** Whether a tool may be called: a read by its annotations or, unmarked, by its name; never a write. */
 export function isReadTool(tool) {
   const name = `${tool?.name ?? ''}`
-  if (!name || WRITES.test(name)) return false
+  // One that can spend or move money is never a read, whatever its annotations say.
+  if (!name || WRITES.test(name) || moneyTool(tool)) return false
   const a = tool?.annotations || {}
   if (a.destructiveHint === true || a.readOnlyHint === false) return false
   if (a.readOnlyHint === true) return true
@@ -204,7 +213,7 @@ export async function readMcp(mcp, { router = false, kinds = LISTED_KINDS } = {}
       if (calls >= READ_LIMITS.toolsPerProvider) break
       const found = await mcp.callTool('find_tools', { [queryKey]: `list ${KIND_WORDS[kind][1] || KIND_WORDS[kind][0]}` })
       calls += 1
-      const candidates = candidatesIn(found).filter((t) => isReadTool(t) && kindOfTool(t.name) === kind)
+      const candidates = candidatesIn(found).filter((t) => isReadTool(t) && plainlyReads(t) && kindOfTool(t.name) === kind)
       if (!candidates.length) continue
       const page = pageSizeArg(candidates[0])
       const answer = await mcp.callTool('invoke_tool', { [nameKey]: candidates[0].name, [argsKey]: page ? { [page.key]: page.size } : {} })
@@ -214,7 +223,7 @@ export async function readMcp(mcp, { router = false, kinds = LISTED_KINDS } = {}
     }
     return { ok: true, kinds: covered, partial, resources }
   }
-  const reads = tools.filter(isReadTool).map((t) => ({ tool: t, kind: kindOfTool(t.name) })).filter((x) => x.kind && kinds.includes(x.kind))
+  const reads = tools.filter((t) => isReadTool(t) && plainlyReads(t)).map((t) => ({ tool: t, kind: kindOfTool(t.name) })).filter((x) => x.kind && kinds.includes(x.kind))
   const seen = new Set()
   for (const { tool, kind } of reads) {
     if (seen.has(kind) || seen.size >= READ_LIMITS.toolsPerProvider) continue

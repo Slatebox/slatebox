@@ -69,7 +69,7 @@ function GlobalSwitch({ open, onClose, onDone }) {
         {turningOff && (
           <TextField label="What people see" value={message} onChange={(e) => setMessage(e.target.value)} fullWidth inputProps={{ maxLength: 300 }} sx={{ mb: 2 }} />
         )}
-        <TextField label="Why (kept in the change history)" value={reason} onChange={(e) => setReason(e.target.value)} fullWidth multiline minRows={2} inputProps={{ maxLength: 500 }} autoFocus />
+        <TextField label="Why" helperText="Kept in the change history." value={reason} onChange={(e) => setReason(e.target.value)} fullWidth multiline minRows={2} inputProps={{ maxLength: 500 }} autoFocus />
         {error && <Alert severity="warning" sx={{ mt: 2 }}>{error}</Alert>}
       </DialogContent>
       <DialogActions>

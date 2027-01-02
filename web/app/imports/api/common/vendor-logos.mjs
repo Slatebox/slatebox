@@ -109,6 +109,7 @@ export const MONOGRAMS = Object.freeze({
   classlink: Object.freeze({ title: 'ClassLink', reason: 'Not checked yet: ClassLink gives partners its logo through the Partner Portal, which Slatebox has applied to.', ask: 'https://www.classlink.com/company/prospective-partners' }),
   slack: Object.freeze({ title: 'Slack', reason: 'Slack\'s brand terms (slack.com/terms-of-service/slack-brand) say "Don\'t use the Slack logo (with or without your company logo)"; a Slack Marketplace app may say in words that it is integrated with Slack. Other uses need Slack\'s approval.', ask: 'https://slack.com/terms-of-service/slack-brand' }),
   microsoft: Object.freeze({ title: 'Microsoft', reason: MICROSOFT, ask: 'https://www.microsoft.com/en-us/legal/intellectualproperty/trademarks' }),
+  azure: Object.freeze({ title: 'Microsoft Azure', reason: MICROSOFT, ask: 'https://www.microsoft.com/en-us/legal/intellectualproperty/trademarks' }),
   microsoft365: Object.freeze({ title: 'Microsoft 365', reason: MICROSOFT, ask: 'https://www.microsoft.com/en-us/legal/intellectualproperty/trademarks' }),
   microsoftlearn: Object.freeze({ title: 'Microsoft Learn', reason: MICROSOFT }),
   visio: Object.freeze({ title: 'Visio', reason: MICROSOFT }),

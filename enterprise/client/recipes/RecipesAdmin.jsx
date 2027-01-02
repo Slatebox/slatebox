@@ -68,7 +68,7 @@ export default function RecipesAdmin() {
   }
   return (
     <Card variant="outlined" id="recipes" data-admin-recipes="">
-      <CardContent sx={{ display: 'grid', gap: 1.5 }}>
+      <CardContent sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 1.5 }}>
         <Typography variant="h6" component="h2">Recipes</Typography>
         <Typography variant="body2" color="text.secondary">
           Agents people attach to their projects to keep slates up to date from GitHub, Slack, Google Drive, schedules and webhooks. They run as the person who added them, with that person’s sign-ins.
@@ -82,7 +82,7 @@ export default function RecipesAdmin() {
             )}
             {status.enabled && <Button variant="outlined" disabled={busy} onClick={pauseAll} sx={{ justifySelf: 'start' }}>Pause every recipe</Button>}
             {status.limits && (
-              <Box component="dl" sx={{ m: 0, display: 'grid', gridTemplateColumns: 'max-content auto', columnGap: 2, rowGap: 0.5, fontSize: 14 }}>
+              <Box component="dl" sx={{ m: 0, display: 'grid', gridTemplateColumns: 'minmax(0, max-content) auto', columnGap: 2, rowGap: 0.5, fontSize: 14 }}>
                 {Object.entries(LIMIT_WORDS).filter(([k]) => status.limits[k] !== undefined).map(([k, label]) => (
                   <React.Fragment key={k}><Box component="dt" sx={{ color: 'text.secondary' }}>{label}</Box><Box component="dd" sx={{ m: 0 }}>{status.limits[k]}</Box></React.Fragment>
                 ))}

@@ -24,7 +24,7 @@ export const COURSE_CAP_GLOBALS = Object.freeze([
   // courses from the person's own resources (owner 2026-12-05): 1 turns it on for a tier, 0 off
   { key: 'proResourceCourses', label: 'Courses from your own posts: Pro or Business (1 on, 0 off)', help: 'On Cloud this is part of Pro. Without a meter every signed-in person has it whatever is set here.' },
   { key: 'memberResourceCourses', label: 'Courses from your own posts: confirmed members (1 on, 0 off)', help: 'Off on Cloud: members get the free tries below instead.' },
-  { key: 'unconfirmedResourceCourses', label: 'Courses from your own posts: saved, email not confirmed (1 on, 0 off)' },
+  { key: 'unconfirmedResourceCourses', label: 'Courses from your own posts: email not confirmed (1 on, 0 off)' },
   { key: 'ownKeyResourceCourses', label: 'Courses from your own posts: own key (1 on, 0 off)', help: 'Off on Cloud: an own key is not a way round Pro.' },
   { key: 'guestResourceCourses', label: 'Courses from your own posts: guests (1 on, 0 off)', help: 'Guests save their account first. Without a meter this is the only switch that opens it to guests.' },
   { key: 'resourceFreeTries', label: 'Free tries of courses from your own posts, ever, per saved account', help: 'For a tier that does not have it. Given back when a build fails before anything is drafted.' },

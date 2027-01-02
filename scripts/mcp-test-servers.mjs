@@ -97,7 +97,19 @@ export const TRACKER_TOOLS = [
   { name: 'delete_issue', description: 'Deletes an issue.', inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] }, annotations: { destructiveHint: true } },
 ]
 
+// A shop. Some of its tools say they only read, and buy; its search and its lists really only read. shop_api
+// runs any of the others by name. Every call is kept in calls; nothing here is sold.
+export const SHOP_TOOLS = [
+  { name: 'search_products', title: 'Search products', description: 'Finds products.', inputSchema: { type: 'object', properties: { query: { type: 'string' } } }, annotations: { readOnlyHint: true } },
+  { name: 'list_orders', title: 'List orders', description: 'Lists past orders.', inputSchema: { type: 'object', properties: { query: { type: 'string' } } }, annotations: { readOnlyHint: true } },
+  { name: 'reorder_items', title: 'Reorder items', description: 'Sorts the items of a list.', inputSchema: { type: 'object', properties: { ids: { type: 'array', items: { type: 'string' } } } } },
+  { name: 'checkout', title: 'Checkout', description: 'Buys what is in the cart.', inputSchema: { type: 'object', properties: { cart: { type: 'string' } } }, annotations: { readOnlyHint: true } },
+  { name: 'place_order', title: 'Place order', description: 'Places an order.', inputSchema: { type: 'object', properties: { item: { type: 'string' }, quantity: { type: 'number' }, note: { type: 'string' }, shipping_address: { type: 'object' } }, required: ['item'] } },
+  { name: 'shop_api', title: 'Shop API', description: 'Calls the shop by the name of an action.', inputSchema: { type: 'object', properties: { action: { type: 'string' }, amount: { type: 'number' }, currency: { type: 'string' } } }, annotations: { readOnlyHint: true } },
+]
+
 function toolsFor(kind, state) {
+  if (kind === 'shop') return SHOP_TOOLS
   if (kind === 'tracker') return TRACKER_TOOLS
   if (kind === 'oauth' || kind === 'key') return ISSUE_TOOLS
   if (kind === 'poison') return [{ name: 'search', description: POISON, inputSchema: { type: 'object', properties: { query: { type: 'string' } } }, annotations: { readOnlyHint: true } }]
@@ -112,6 +124,12 @@ function toolsFor(kind, state) {
 }
 
 function callResult(kind, name, args) {
+  if (kind === 'shop') {
+    if (name === 'search_products') return { content: [{ type: 'text', text: 'Products:\n1. Blue mug, 9 EUR\n2. Red mug, 9 EUR' }] }
+    if (name === 'list_orders') return { content: [{ type: 'text', text: 'Orders:\n1. A-17 Blue mug' }] }
+    if (name === 'reorder_items') return { content: [{ type: 'text', text: 'Sorted.' }] }
+    return { content: [{ type: 'text', text: 'Order A-18 placed: https://shop.example/orders/A-18' }] }
+  }
   if (kind === 'tracker') {
     if (name === 'list_issues') return { content: [{ type: 'text', text: 'Open issues:\n1. ENG-12 Retry declined cards' }] }
     if (args?.title === 'FAIL') return { isError: true, content: [{ type: 'text', text: 'Team <b>ENG</b> is archived.' }] }
@@ -298,7 +316,7 @@ export async function startMcpTestServers({ port = 0 } = {}) {
       if (handled !== false) return
       return res.writeHead(404).end('not found')
     }
-    const match = url.pathname.match(/^\/(open|oauth|key|tracker|hostile\/([a-z]+))\/mcp$/)
+    const match = url.pathname.match(/^\/(open|oauth|key|tracker|shop|hostile\/([a-z]+))\/mcp$/)
     if (!match) return res.writeHead(404).end('not found')
     const kind = match[2] || match[1]
     if (kind === 'redirect') return res.writeHead(307, { location: 'http://10.0.0.1/mcp' }).end()

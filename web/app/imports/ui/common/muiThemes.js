@@ -47,8 +47,11 @@ const sbTheme = createTheme({
   components: {
     // 'Archivo Narrow Wait' stands in while Archivo Narrow loads: Arial Bold at 82%, its letters as wide (0.8200 measured on
     // the alphabet), so the same words take the same lines and nothing moves when the real face arrives.
+    // A plain link in the page's words (an <a> with no style of its own) takes the theme's link color, as MUI's Link does.
+    // The browser's own blue can't be read on the dark theme's greens. :where gives it no weight, so any other style wins.
     MuiCssBaseline: {
-      styleOverrides: `
+      styleOverrides: (theme) => `
+        :where(.MuiTypography-root a:not([class]), .MuiTableCell-root a:not([class])) { color: ${theme.palette.primary.main}; }
         @font-face { font-family: 'Archivo Narrow'; font-weight: 700; font-style: normal; src: url('/brand/ArchivoNarrow-Bold.ttf') format('truetype'); font-display: swap; }
         @font-face { font-family: 'Archivo Narrow Wait'; font-weight: 700; font-style: normal; src: local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold'), local('LiberationSans-Bold'); size-adjust: 82%; }
       `,

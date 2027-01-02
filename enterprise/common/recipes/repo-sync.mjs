@@ -288,6 +288,46 @@ export function permissionWords(repoSync) {
 /** Why the person a recipe runs for may not write to a repository (GitHub's word on them). */
 export const WRITE_STOPS = Object.freeze(['person_cannot_write', 'connect_to_write'])
 
+// what to draw of a cloud (config.live): a Google Cloud project, an Azure subscription
+const PLACES = Object.freeze({ projects: 'project', subscriptions: 'subscription' })
+/** One entry of config.live as a yes names it: its provider, and each project or subscription picked. */
+export const cloudNames = (entry) => (typeof entry?.provider !== 'string' ? [] : [
+  entry.provider,
+  ...Object.entries(PLACES).flatMap(([key, word]) => (Array.isArray(entry[key]) ? entry[key] : []).map((id) => `${entry.provider}:${word}:${id}`)),
+])
+/**
+ * The clouds a recipe's slates may name: those it draws (config.live) and those it drew before (cloudsDrawn, kept by
+ * recipes.update and by each run as it reads one, with its account: what an earlier run drew can still be on a slate
+ * after the cloud is taken off). Each as 'provider', 'provider:project:<id>', 'provider:subscription:<id>' or
+ * 'provider:account:<tag>'.
+ */
+export function cloudsOf(instance) {
+  const live = Array.isArray(instance?.config?.live) ? instance.config.live.flatMap(cloudNames) : []
+  return [...new Set([...live, ...(Array.isArray(instance?.cloudsDrawn) ? instance.cloudsDrawn : [])])].filter((cloud) => typeof cloud === 'string').sort()
+}
+
+/** Whether a person's yes to a public repository covers a repository: one named, or each listed for '@read'. */
+export const confirmedFor = (confirmed, repo) => Boolean(confirmed && (confirmed.repo === repo || (Array.isArray(confirmed.repos) && confirmed.repos.includes(repo))))
+
+/** Whether that yes was given with every one of these clouds connected (confirmedPublic.clouds). One connected later asks again. */
+export const yesCoversClouds = (confirmed, clouds) => clouds.every((provider) => (confirmed?.clouds || []).includes(provider))
+
+/**
+ * What a source's own row says of a public repository, for the keeper that writes it: { confirmedPublic?: true } its
+ * person's yes stands, { clouds?: true } its slates may name what runs in a cloud (held without a yes, whoever may see them).
+ * clouds: with the accounts connected now (server public-gate.mjs cloudsNow).
+ */
+export function publicYesOf(instance, repo, clouds = cloudsOf(instance)) {
+  const confirmed = instance?.repoSync?.confirmedPublic
+  return { ...(confirmedFor(confirmed, repo) && yesCoversClouds(confirmed, clouds) && { confirmedPublic: true }), ...(clouds.length && { clouds: true }) }
+}
+
+/**
+ * What a yes to a public repository says besides the slates' count. Living architecture: infrastructure reads the
+ * connected clouds, so its files hold more than the repository does.
+ */
+export const publicAlso = (recipeId) => (recipeId === 'github-infrastructure' ? 'With a cloud connected, the Runtime map and Drift are among them: what runs in your cloud.' : '')
+
 /**
  * Every code a sync can stop on, in words, with its fix: link (a page on GitHub), switchToPr (one
  * click: back to a pull request), pickBranch, pickFolder, confirm (the person says yes).

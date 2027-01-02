@@ -72,7 +72,8 @@ import { exampleFailed, examplePreview } from '../AgentStarters'
 import { STARTER_COPY, applyExampleFallback, changeRetryRequest, runExample, wordsOnlyChange } from '../../../api/common/agent-starters.mjs'
 import { useAtom, useAtomValue, useSetAtom } from 'jotai'
 import { agentStarterRun, askableAgentsAtom, exampleDecision, feedbackOpenAtom, openChatWithAtom } from '../../jotai/atoms'
-import { AGENT_ASK_MAX, agentChatReply, agentErrorReply, agentHeard, agentOfTurn, mentionItems, routeMessage } from '../../../api/common/agent-mention.mjs'
+import { openAgentAtom } from '../agentPresenceAtoms.mjs'
+import { AGENT_ASK_MAX, agentChatReply, agentErrorReply, agentHeard, agentOfTurn, mentionItems, routeMessage, waitsOnChip } from '../../../api/common/agent-mention.mjs'
 import { FEEDBACK_WORDS, KINDS as FEEDBACK_KINDS, feedbackDraft, isFeedbackRequest } from '../../../api/common/feedback.mjs'
 import FeedbackChatCard from '../feedback/FeedbackChatCard'
 import { markAgentKept } from '../GuestSaveNudge'
@@ -90,6 +91,7 @@ import { lazyInside as lazy } from '../../common/guarded'
 import { plainColor } from '../../../api/common/svg-values.mjs'
 import { firstHearing } from '../../../api/common/workshop-notice.mjs'
 import { HISTORY_KEPT_HERE, ownerOf, wordsBelong } from '../../../api/common/clear-browser-storage.mjs'
+import { agentInk } from '../../../api/common/agent-colors.mjs'
 
 // What stands in the tray under the message box: loaded the first time it is open.
 const PlayPreview = lazy(() => import('../PlayPreview.jsx'))
@@ -190,7 +192,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   const map = Boolean(model.lanes[0].station)
   const ofPlan = words => Boolean(planned) && words === planned
   const storageKey = (map ? 'slatebox-map-studio:' : 'slatebox-workshop-studio:') + Meteor.userId() + ':' + shareId
-  const keep = turns => turns.slice(-2 * TALK_KEPT).map(({ role, content, files, shownFiles, quiet, preview: shownHere, answers, batch, either, stopped, catalog, opens, adds, boards: asked, again, choices, pay, feedback, example, routed, pendingPreview, kept, agent, id, design: ofDesign, retry, signIn }) => ({ role, content: role === 'user' ? content : content.slice(0, map ? 800 : 1000),
+  const keep = turns => turns.slice(-2 * TALK_KEPT).map(({ role, content, files, shownFiles, quiet, preview: shownHere, answers, batch, either, stopped, catalog, opens, adds, boards: asked, again, choices, pay, feedback, example, routed, pendingPreview, kept, agent, chip, id, design: ofDesign, retry, signIn }) => ({ role, content: role === 'user' ? content : content.slice(0, map ? 800 : 1000),
     // The files sent with it; words of the page's own (the plan's drawing), sent and never shown; the turn a preview stands in; a question
     // of Slatebox's with answers to tap (its files wait with it); a preview that has to be answered first; a stop.
     ...(Array.isArray(files) && { files: files.filter(f => typeof f?.name === 'string').slice(0, 10).map(f => ({ name: f.name.slice(0, 120), kind: String(f.kind || ''), ...(typeof f.id === 'string' && { id: f.id }) })), ...(shownFiles === true && { shownFiles: true }) }),
@@ -199,6 +201,8 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     ...(typeof id === 'string' && { id: id.slice(0, 40) }), ...(ofDesign === true && { design: true }), ...(retry === true && { retry: true }), ...(signIn === true && { signIn: true }),
     // An invited agent's answer: its turn carries its name and colour, as on a plain slate's Ask Slatebox (agentOfTurn).
     ...(role === 'assistant' && agentOfTurn(agent) && { agent: agentOfTurn(agent) }),
+    // One of its changes waits in its details, seen by this person only: the turn opens them.
+    ...(role === 'assistant' && typeof chip === 'string' && chip && { chip }),
     // The turn of a preview waiting for Keep: Keep says it in the past tense (`kept`), Discard marks it (preview-words.mjs).
     ...(role === 'assistant' && pendingPreview === true && { pendingPreview: true, ...(typeof kept === 'string' && { kept: kept.slice(0, 1000) }) }),
     // A routed action's card (Connect, Download, Share, a vote…), until it settles into its words.
@@ -301,6 +305,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   // The invited agent being asked now ({ name, color }): the wait is its turn, not Slatebox's thinking dots.
   const [askingAgent, setAskingAgent] = useState(null)
   const mentionList = mentionItems(agents, { replyingTo: replying?.agentId ?? null })
+  const openAgentDetails = useSetAtom(openAgentAtom)
   const [chatWith, setChatWith] = useAtom(openChatWithAtom)
   useEffect(() => {
     if (!chatWith?.agentId) return
@@ -589,6 +594,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
       const result = await agent.ask(asking, [], { askId: 'turn-' + Date.now() })
       const reply = agentChatReply(agent.name, result)
       if (mounted.current) append(userTurn(said), { role: 'assistant', content: reply, ...(who && { agent: who }) })
+      if (mounted.current && waitsOnChip(result)) setHistory(prev => keep(prev.map((turn, i) => (i === prev.length - 1 ? { ...turn, chip: agent.agentId } : turn))))
       return replyAnswer(reply)
     } catch (e) {
       const { text: reply } = agentErrorReply(agent.name, e)
@@ -1435,7 +1441,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   const chips = [
     // Who the next message goes to, after "@name" or its chip's Ask in chat: × hands the conversation back to Slatebox.
     replying && <Box key="replying" data-replying-to={replying.name} sx={{ ...chipBox, borderColor: plainColor(replying.color, 'divider') }}>
-      <span>Replying to <b style={{ color: plainColor(replying.color) }}>{replying.name}</b></span>
+      <span>Replying to <Box component="b" sx={{ color: theme => agentInk(replying.color, theme.palette.mode === 'dark') }}>{replying.name}</Box></span>
       <IconButton size="small" aria-label={`Stop replying to ${replying.name}`} data-replying-clear="" onClick={() => setReplyingTo(null)} sx={cross}><Close sx={{ fontSize: 16 }} /></IconButton>
     </Box>,
     design.tag && React.cloneElement(design.tag, { key: 'about' }),
@@ -1531,7 +1537,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
         if (turn.preview && drawing?.turn === turn.id) return <ChatTurn who="slatebox" key={index}>{card}</ChatTurn>
         return turn.role === 'user'
           ? yourWords(turn, index)
-          : <ChatTurn who={turn.agent ? 'agent' : 'slatebox'} agent={turn.agent ?? null} key={index} after={(landed.under(turn.id) || turn.opens || turn.catalog || turn.feedback || turn.routed || turn.design || (last && (turn.retry || turn.signIn || (broughtHere && turn.content === PANE_WORDS.discarded))) || (last && (turn.adds || turn.boards || turn.choices || turn.answers || turn.either))) && <>
+          : <ChatTurn who={turn.agent ? 'agent' : 'slatebox'} agent={turn.agent ?? null} key={index} after={(landed.under(turn.id) || turn.opens || turn.catalog || turn.feedback || turn.routed || turn.chip || turn.design || (last && (turn.retry || turn.signIn || (broughtHere && turn.content === PANE_WORDS.discarded))) || (last && (turn.adds || turn.boards || turn.choices || turn.answers || turn.either))) && <>
             {turn.answers && last && <Answers inSight items={turn.answers.map(({ label, message }) => ({ label, disabled: busy, onClick: () => send(message) }))} />}
             {turn.either && last && waits && <Answers label="Which first" inSight items={[
               { label: PANE_WORDS.keepAnd(turn.either.next), disabled: blocked || stale || drawingStale || redrawing, onClick: keepShown },
@@ -1544,6 +1550,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
             {last && turn.retry && !busy && <Button {...buttonsInSight()} size="small" variant="outlined" data-turn-next="retry" sx={{ textTransform: 'none' }} onClick={retry}>Try again</Button>}
             {last && turn.signIn && <Box {...buttonsInSight()}><SignInToAsk shareId={shareId} words={request.trim() || (history.findLast(row => row.role === 'user')?.content ?? '')} /></Box>}
             {/* A routed action's card: the same card Ask Slatebox shows on a plain slate (RoutedIntentCard). */}
+            {turn.chip && <Button size="small" data-turn-next="chip" onClick={() => openAgentDetails(turn.chip)}>Open its details</Button>}
             {turn.routed && <RoutedIntentCard routed={turn.routed} shareId={shareId} host={cardHost} context={routedContext}
               onChange={next => settleRouted(index, next)} onSuggestion={actionId => revealSuggestion(shareId, actionId)} />}
             {/* Feedback said here: send it, edit it in Send feedback, dismiss it, or take it back to the slate. */}

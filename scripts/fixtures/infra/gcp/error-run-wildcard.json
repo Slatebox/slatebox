@@ -1,0 +1,7 @@
+{
+  "error": {
+    "code": 400,
+    "message": "Location must be a valid Google Cloud region, and cannot be the \"-\" wildcard.",
+    "status": "INVALID_ARGUMENT"
+  }
+}

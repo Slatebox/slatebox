@@ -9,13 +9,19 @@
 // Google Cloud API hosts listed in GCP_HOSTS, and a custom verb (the ":verb" ending of a Google path)
 // only when it is one of the two searches in READ_VERBS. Nothing here creates, changes or deletes
 // anything, and scripts/infra-gcp.test.mjs proves no other call is reachable. The sign-in (the one
-// POST, to Google's token endpoint) lives apart in ../gcp-connect.mjs.
+// POST, to Google's token endpoint) lives apart in ../cloud-connect.mjs.
 //
-// Scope: https://www.googleapis.com/auth/cloud-platform.read-only (Google calls it "sensitive": the
-// OAuth app needs Google's verification before people outside the test users can grant it; see
-// ../gcp-connect.mjs for the owner's steps). What a person sees is still bounded by their own IAM
-// roles on each project: Viewer (roles/viewer) covers every list below; Cloud Asset Viewer
-// (roles/cloudasset.viewer) adds the one-call search.
+// Scopes: read-only ones and nothing else (docs/infra-gcp.md has the owner's steps). Each API's lists
+// take a read-only scope of their own, and those are what is asked for: GCP_NARROW_READ_SCOPES. Google's
+// pages disagree about one of them. The projects:search page (updated 2025-06-11) takes
+// cloudplatformprojects.readonly; Resource Manager's own API description
+// (cloudresourcemanager.googleapis.com/$discovery/rest?version=v3, revision 20261210) and Google's list of
+// scopes (updated 2026-09-14) name only the broader cloud-platform.read-only for it. So that broader one
+// (CLOUD_READONLY_SCOPE) stands in for projects, buckets and DNS where Google turns the narrow one down
+// (askScopes; all read 2026-12-22). Cloud Asset Inventory, Cloud SQL Admin, Pub/Sub and Cloud Functions
+// have no read-only scope at all, so a person's sign-in never reads them (a write scope is never asked
+// for): they are named as not read, and drift never calls one of them missing. What a person sees is still
+// bounded by their own IAM roles on each project: Viewer (roles/viewer) covers every list below.
 //
 // How a project is read, per project:
 //   1. Cloud Asset Inventory, GET cloudasset.googleapis.com/v1/projects/{id}:searchAllResources
@@ -25,16 +31,25 @@
 //      list call instead (LISTS): Compute (instances, networks, subnetworks, firewalls, forwarding
 //      rules), GKE (clusters with their node pools), Cloud SQL, Cloud Storage, Cloud Run, Cloud DNS,
 //      Memorystore for Redis, Pub/Sub and Cloud Functions. A list whose API is off is skipped and
-//      named in `skipped` with its reason (api_off, scope, forbidden); the rest still land. Google
-//      documents the read-only Cloud scope on Resource Manager, Storage and DNS; the others may answer
-//      "insufficient scopes" (reason scope) until the owner adds their narrow read-only scope
-//      (../gcp-connect.mjs, step 6). Nothing here ever asks for a read-write scope.
+//      named in `skipped` with its reason (api_off, scope, forbidden) and the kinds it would have
+//      shown; the rest still land.
+// Every region at once ("-") is asked only of the APIs whose reference takes it: GKE, Memorystore and Cloud
+// Functions. Cloud Run refuses it ("cannot be the "-" wildcard", run v2 services.list, updated 2026-02-10),
+// and Google has no call that names the regions a project uses, so Cloud Run is read region by region: the
+// ones picked, or every one Google lists for the project (GET run.googleapis.com/v1/projects/{id}/locations),
+// at most GCP_LIMITS.runRegions a project and GCP_LIMITS.regionReads a run.
+// An answer that says some region or zone could not be reached (`unreachable`, `unreachables`,
+// `missingZones`, Cloud SQL's warnings) is named in `skipped` too, with its kinds and those regions: what
+// it left out is not gone. One kind not fully read never makes the rest of the run doubtful.
+// ctx.scopes (what the person allowed) decides which of these are asked at all: a list none of them
+// covers is not called, and is named in `skipped` once.
 // Projects come from Resource Manager (GET cloudresourcemanager.googleapis.com/v3/projects:search),
 // ACTIVE ones only, unless the caller names them.
 //
 // Bounded: at most GCP_LIMITS.resources resources a run (2000), GCP_LIMITS.projects projects (50) and
 // GCP_LIMITS.pages pages per listing (40). Whatever was cut short is named in `capped`, so the slate
-// can say "showing 2000 of more" instead of pretending it saw everything.
+// can say "showing 2000 of more" instead of pretending it saw everything; where only some kinds were cut
+// short, the entry names them (`onlyKinds`).
 //
 // Kept small and safe: a resource's attrs are a fixed short list per kind (status, machine type,
 // version, tier and the like). Labels, environment variables, metadata, startup scripts, keys and
@@ -47,9 +62,10 @@
 //                                  force renews it once after a 401
 //   bases?                         { [host key]: origin } a development fake (tests); else GCP_BASES
 //   limits?                        overrides for GCP_LIMITS (tests)
+//   scopes?                        the scopes the sign-in holds; without them every list is tried
 //   signal?                        an AbortSignal: a stopped run stops between pages
 // }
-// inventory(ctx, { regions, projects }) -> { resources, edges, projects, source, capped, skipped }
+// inventory(ctx, { regions, projects }) -> { resources, edges, projects, source, capped, skipped, notes }
 //   resources: [{ id, provider: 'gcp', kind, name, region, parentId, attrs }]
 //   edges:     [{ from, to, kind }]  kind: 'network' (sits in a network or subnet), 'protects'
 //              (a firewall guards a network), 'routes' (a load balancer sends to its target)
@@ -58,6 +74,45 @@
 
 export const GCP_PROVIDER_ID = 'gcp'
 export const CLOUD_READONLY_SCOPE = 'https://www.googleapis.com/auth/cloud-platform.read-only'
+
+// The read-only scope each API's lists take, the narrowest there is.
+export const GCP_NARROW_READ_SCOPES = Object.freeze({
+  resourcemanager: 'https://www.googleapis.com/auth/cloudplatformprojects.readonly',
+  compute: 'https://www.googleapis.com/auth/compute.readonly',
+  container: 'https://www.googleapis.com/auth/container.read-only',
+  run: 'https://www.googleapis.com/auth/run.readonly',
+  storage: 'https://www.googleapis.com/auth/devstorage.read_only',
+  dns: 'https://www.googleapis.com/auth/ndev.clouddns.readonly',
+  redis: 'https://www.googleapis.com/auth/redis.read-only',
+})
+// What the broader read-only scope can stand in for (each of the three pages names it too).
+const BROAD_FOR = Object.freeze(['resourcemanager', 'storage', 'dns'])
+/** Every scope Slatebox may ever hold for Google Cloud, all read-only. */
+export const GCP_READ_SCOPES = Object.freeze([CLOUD_READONLY_SCOPE, ...Object.values(GCP_NARROW_READ_SCOPES)])
+// The scopes each API's lists take, any one of them (none: Google has no read-only one, so a sign-in never reads it).
+export const API_SCOPES = Object.freeze({
+  ...Object.fromEntries(Object.entries(GCP_NARROW_READ_SCOPES).map(([api, scope]) => [api, Object.freeze([scope, ...(BROAD_FOR.includes(api) ? [CLOUD_READONLY_SCOPE] : [])])])),
+  cloudasset: Object.freeze([]), sqladmin: Object.freeze([]), pubsub: Object.freeze([]), cloudfunctions: Object.freeze([]),
+})
+// What each API's lists draw, in words (a scope left unticked is said with them).
+const AREA_WORDS = Object.freeze({
+  compute: 'virtual machines and networks', container: 'GKE clusters', run: 'Cloud Run services',
+  storage: 'Cloud Storage buckets', dns: 'Cloud DNS zones', redis: 'Memorystore',
+})
+const covered = (scopes, api) => !Array.isArray(scopes) || (API_SCOPES[api.split('.')[0]] || []).some((scope) => scopes.includes(scope))
+/** Whether a sign-in holding these scopes can list the person's projects: without that there is nothing to pick. */
+export const listsProjects = (scopes) => Array.isArray(scopes) && covered(scopes, 'resourcemanager.projects')
+/**
+ * What to ask Google for, of the scopes Google verified for this Slatebox. The narrow ones; the broader
+ * read-only one only while one of the three it stands in for is not verified, and then in their place.
+ */
+export function askScopes(verified = []) {
+  const has = (scope) => verified.includes(scope)
+  const broad = has(CLOUD_READONLY_SCOPE) && !BROAD_FOR.every((api) => has(GCP_NARROW_READ_SCOPES[api]))
+  return [...(broad ? [CLOUD_READONLY_SCOPE] : []), ...Object.entries(GCP_NARROW_READ_SCOPES).filter(([api, scope]) => has(scope) && !(broad && BROAD_FOR.includes(api))).map(([, scope]) => scope)]
+}
+/** What was asked for and not allowed, in words: areas `asked` would have read and `held` does not. */
+export const leftOut = (asked, held) => Object.keys(AREA_WORDS).filter((api) => covered(asked, api) && !covered(held, api)).map((api) => AREA_WORDS[api])
 
 export const GCP_BASES = Object.freeze({
   resourcemanager: 'https://cloudresourcemanager.googleapis.com',
@@ -75,7 +130,16 @@ export const GCP_BASES = Object.freeze({
 export const GCP_HOSTS = Object.freeze(Object.values(GCP_BASES).map((base) => new URL(base).host))
 // The only custom verbs (".../projects:search") a call may end in: both are searches.
 export const READ_VERBS = Object.freeze(['search', 'searchAllResources'])
-export const GCP_LIMITS = Object.freeze({ resources: 2000, projects: 50, pages: 40, pageSize: 500 })
+// runRegions: Google listed 43 Cloud Run regions on 2026-12-18; each region answers 3,000 reads a minute a project.
+export const GCP_LIMITS = Object.freeze({ resources: 2000, projects: 50, pages: 40, pageSize: 500, runRegions: 60, regionReads: 1500, regionsAtOnce: 8 })
+// Google's own list of Cloud Run regions (docs.cloud.google.com/run/docs/locations, updated 2026-12-18): read
+// only where Google does not list a project's regions itself. A region added since is then said to be not read.
+export const RUN_REGIONS = Object.freeze({
+  asOf: '2026-12-18',
+  regions: Object.freeze(('africa-south1 asia-east1 asia-east2 asia-northeast1 asia-northeast2 asia-northeast3 asia-south1 asia-south2 asia-southeast1 asia-southeast2 asia-southeast3 australia-southeast1 australia-southeast2 '
+    + 'europe-central2 europe-north1 europe-north2 europe-southwest1 europe-west1 europe-west10 europe-west12 europe-west2 europe-west3 europe-west4 europe-west6 europe-west8 europe-west9 me-central1 me-central2 me-west1 '
+    + 'northamerica-northeast1 northamerica-northeast2 northamerica-south1 southamerica-east1 southamerica-west1 us-central1 us-east1 us-east4 us-east5 us-south1 us-west1 us-west2 us-west3 us-west4').split(' ')),
+})
 
 /** The connect card (gallery style): what it is, what it reads, how to connect. Plain words. */
 export const GCP_CARD = Object.freeze({
@@ -87,19 +151,18 @@ export const GCP_CARD = Object.freeze({
   reads: Object.freeze([
     'The Google Cloud projects you can see',
     'Virtual machines, networks, subnets, firewall rules and load balancers',
-    'GKE clusters, node pools and what runs in them',
-    'Cloud SQL, Memorystore, Pub/Sub, Cloud Storage buckets and Cloud DNS zones',
-    'Cloud Run services and Cloud Functions',
+    'GKE clusters and node pools, and Cloud Run services',
+    'Cloud Storage buckets, Cloud DNS zones and Memorystore',
   ]),
-  never: 'Read only. Slatebox never creates, changes or deletes anything in Google Cloud, and never reads your data, secrets or settings values.',
+  never: 'Slatebox only reads. It never creates, changes or deletes anything in Google Cloud, never opens your files or databases, and never keeps secrets or settings values.',
   lands: 'Draws your Google Cloud setup on the architecture slate and marks what changed since the last look.',
   connect: Object.freeze([
     'Click Connect.',
-    'Pick your Google account and allow "View your data across Google Cloud services" (read only).',
-    'Pick the projects to draw. You see only what your own Google Cloud roles let you see.',
+    'Pick your Google account and leave every box ticked: each one only lets Slatebox look.',
+    'Pick the projects to draw. You see only what your own Google Cloud roles let you see. Google has no read-only permission for Cloud SQL, Pub/Sub or Cloud Functions, so they are not drawn.',
   ]),
   signIn: 'google',
-  scopes: Object.freeze([CLOUD_READONLY_SCOPE]),
+  scopes: Object.freeze(Object.values(GCP_NARROW_READ_SCOPES)),
   cost: 'Uses your Google account',
   accessLinks: Object.freeze([
     Object.freeze({ label: 'Your Google third-party connections', href: 'https://myaccount.google.com/connections' }),
@@ -198,7 +261,7 @@ const pick = (source, keys) => {
 
 // Google's two error shapes (google.rpc.Status details, and Compute's older errors[]) as one code:
 // api_off (the API is not turned on in that project), scope (the sign-in's scope does not cover that
-// API: see gcp-connect.mjs), forbidden (the person's roles), not_found, busy, gcp_failed.
+// API: docs/infra-gcp.md), forbidden (the person's roles), not_found, busy, gcp_failed.
 export function errorCode(status, json) {
   const reasons = [...(json?.error?.details || []), ...(json?.error?.errors || [])].map((d) => d?.reason).filter(Boolean)
   if (reasons.some((x) => x === 'SERVICE_DISABLED' || x === 'accessNotConfigured')) return 'api_off'
@@ -219,7 +282,7 @@ function reader(ctx) {
     assertReadOnly('GET', url, hosts)
     if (ctx.signal?.aborted) throw new GcpError('stopped', 'The run was stopped.')
     const token = await ctx.token({ force: retried }).catch(() => null)
-    if (!token) throw new GcpError('needs_sign_in', 'Connect Google Cloud again on the Integrations page.', 401)
+    if (!token) throw new GcpError('needs_sign_in', 'Connect Google Cloud again in the recipe\'s settings.', 401)
     calls += 1
     let response
     try {
@@ -228,7 +291,7 @@ function reader(ctx) {
       throw new GcpError('gcp_unreachable', 'Couldn\'t reach Google Cloud. Try again in a minute.', 502)
     }
     if (response.status === 401 && !retried) return readOnlyGet(url, true)
-    if (response.status === 401) throw new GcpError('needs_sign_in', 'Connect Google Cloud again on the Integrations page.', 401)
+    if (response.status === 401) throw new GcpError('needs_sign_in', 'Connect Google Cloud again in the recipe\'s settings.', 401)
     let json = null
     try {
       json = await response.json()
@@ -241,7 +304,7 @@ function reader(ctx) {
     return json || {}
   }
   /** Every page of a listing (pageToken), until it ends, the page budget runs out or enough are in. */
-  async function* pages(url, { tokenParam = 'pageToken', what }, capped) {
+  async function* pages(url, { tokenParam = 'pageToken', what, onlyKinds = null }, capped) {
     let next = null
     for (let page = 0; page < limits.pages; page += 1) {
       const u = new URL(url)
@@ -251,9 +314,9 @@ function reader(ctx) {
       next = typeof json.nextPageToken === 'string' && json.nextPageToken ? json.nextPageToken : null
       if (!next) return
     }
-    if (next) capped.push({ what, limit: limits.pages, unit: 'pages' })
+    if (next) capped.push({ what, limit: limits.pages, unit: 'pages', ...(onlyKinds && { onlyKinds: [...onlyKinds] }) })
   }
-  return { readOnlyGet, pages, bases, limits, calls: () => calls }
+  return { readOnlyGet, pages, bases, limits, regionReads: 0, calls: () => calls }
 }
 
 /** The ACTIVE projects the person can see: [{ projectId, name, number }]. */
@@ -327,11 +390,23 @@ async function viaAssets(r, project, capped, room, keep) {
 
 // Each list: where it reads, how a page's items are found, and how one item becomes a resource.
 // add(resource) returns false once the run is full; edge(from, to, kind) records a link.
+// words: what it lists, said when it could not be read. missed(page): the regions, zones or things an answer
+// itself says it left out. Compute and Storage answer without them only when asked to (returnPartialSuccess);
+// else one zone that is down fails the whole list.
 const aggregated = (page, key) => Object.values(page.items || {}).flatMap((scope) => scope?.[key] || [])
+const strings = (value) => (Array.isArray(value) ? value.filter((x) => typeof x === 'string' && x) : [])
+// Compute: `unreachables`, or a zone whose own warning says so (UNREACHABLE)
+const zonesMissed = (page) => [...strings(page.unreachables), ...Object.entries(page.items || {}).filter(([, scope]) => scope?.warning?.code === 'UNREACHABLE').map(([name]) => name), ...(page.warning?.code === 'UNREACHABLE' && !page.unreachables?.length ? ['some zones'] : [])]
+const locationsMissed = (page) => strings(page.unreachable)
+// Memorystore puts a stand-in named "-" where a region did not answer
+const isStandIn = (i) => last(i?.name) === '-'
 export const LISTS = Object.freeze([
   {
     api: 'compute.instances',
-    url: (b, p, n) => `${b.compute}/compute/v1/projects/${p}/aggregated/instances?maxResults=${n}`,
+    words: 'virtual machines',
+    kinds: ['compute'],
+    url: (b, p, n) => `${b.compute}/compute/v1/projects/${p}/aggregated/instances?maxResults=${n}&returnPartialSuccess=true`,
+    missed: zonesMissed,
     items: (page) => aggregated(page, 'instances'),
     map(i, p, edge) {
       const id = fullName(i.selfLink)
@@ -344,18 +419,25 @@ export const LISTS = Object.freeze([
   },
   {
     api: 'compute.networks',
+    words: 'networks',
+    kinds: ['network'],
     url: (b, p, n) => `${b.compute}/compute/v1/projects/${p}/global/networks?maxResults=${n}`,
     items: (page) => page.items || [],
     map: (i) => ({ id: fullName(i.selfLink), kind: 'network', name: i.name, region: 'global', parentId: null, attrs: pick(i, { autoSubnets: 'autoCreateSubnetworks', routingMode: (x) => x.routingConfig?.routingMode }) }),
   },
   {
     api: 'compute.subnetworks',
-    url: (b, p, n) => `${b.compute}/compute/v1/projects/${p}/aggregated/subnetworks?maxResults=${n}`,
+    words: 'subnets',
+    kinds: ['subnet'],
+    url: (b, p, n) => `${b.compute}/compute/v1/projects/${p}/aggregated/subnetworks?maxResults=${n}&returnPartialSuccess=true`,
+    missed: zonesMissed,
     items: (page) => aggregated(page, 'subnetworks'),
     map: (i) => ({ id: fullName(i.selfLink), kind: 'subnet', name: i.name, region: regionOf(last(i.region)), parentId: fullName(i.network), attrs: pick(i, { cidr: 'ipCidrRange', purpose: 'purpose' }) }),
   },
   {
     api: 'compute.firewalls',
+    words: 'firewall rules',
+    kinds: ['firewall'],
     url: (b, p, n) => `${b.compute}/compute/v1/projects/${p}/global/firewalls?maxResults=${n}`,
     items: (page) => page.items || [],
     map(i, p, edge) {
@@ -366,7 +448,10 @@ export const LISTS = Object.freeze([
   },
   {
     api: 'compute.forwardingRules',
-    url: (b, p, n) => `${b.compute}/compute/v1/projects/${p}/aggregated/forwardingRules?maxResults=${n}`,
+    words: 'load balancers',
+    kinds: ['loadBalancer'],
+    url: (b, p, n) => `${b.compute}/compute/v1/projects/${p}/aggregated/forwardingRules?maxResults=${n}&returnPartialSuccess=true`,
+    missed: zonesMissed,
     items: (page) => aggregated(page, 'forwardingRules'),
     map(i, p, edge) {
       const id = fullName(i.selfLink)
@@ -379,9 +464,12 @@ export const LISTS = Object.freeze([
   },
   {
     api: 'container.clusters',
+    words: 'GKE clusters',
+    kinds: ['cluster', 'nodePool'],
     // GKE lists every cluster in one answer (no pages); node pools ride along.
     url: (b, p) => `${b.container}/v1/projects/${p}/locations/-/clusters`,
     items: (page) => page.clusters || [],
+    missed: (page) => strings(page.missingZones),
     map(c, p, edge, add) {
       const id = `//container.googleapis.com/projects/${p}/locations/${c.location}/clusters/${c.name}`
       const region = regionOf(c.location)
@@ -398,7 +486,10 @@ export const LISTS = Object.freeze([
   },
   {
     api: 'sqladmin.instances',
+    words: 'Cloud SQL databases',
+    kinds: ['database'],
     url: (b, p, n) => `${b.sqladmin}/v1/projects/${p}/instances?maxResults=${n}`,
+    missed: (page) => (page.warnings || []).filter((w) => w?.code === 'REGION_UNREACHABLE' || w?.code === 'MAX_RESULTS_EXCEEDS_LIMIT').map((w) => String(w.region || 'some regions')),
     items: (page) => page.items || [],
     map(i, p, edge) {
       const id = `//cloudsql.googleapis.com/projects/${p}/instances/${i.name}`
@@ -409,13 +500,23 @@ export const LISTS = Object.freeze([
   },
   {
     api: 'storage.buckets',
-    url: (b, p, n) => `${b.storage}/storage/v1/b?project=${p}&maxResults=${n}`,
+    words: 'Cloud Storage buckets',
+    kinds: ['bucket'],
+    url: (b, p, n) => `${b.storage}/storage/v1/b?project=${p}&maxResults=${n}&returnPartialSuccess=true`,
+    // bucket names, not regions
+    missed: (page) => strings(page.unreachable).map(() => 'some buckets'),
     items: (page) => page.items || [],
     map: (i) => ({ id: `//storage.googleapis.com/${i.name}`, kind: 'bucket', name: i.name, region: regionOf(i.location), parentId: null, attrs: pick(i, { storageClass: 'storageClass', locationType: 'locationType' }) }),
   },
   {
     api: 'run.services',
-    url: (b, p, n) => `${b.run}/v2/projects/${p}/locations/-/services?pageSize=${n}`,
+    words: 'Cloud Run services',
+    kinds: ['container'],
+    // one region at a time: Google refuses "-" here
+    regional: true,
+    locations: (b, p) => `${b.run}/v1/projects/${p}/locations?pageSize=100`,
+    url: (b, p, n, region) => `${b.run}/v2/projects/${p}/locations/${region}/services?pageSize=${n}`,
+    missed: locationsMissed,
     items: (page) => page.services || [],
     map(s, p, edge) {
       const id = fullName(s.name, 'run')
@@ -429,6 +530,8 @@ export const LISTS = Object.freeze([
   },
   {
     api: 'dns.managedZones',
+    words: 'Cloud DNS zones',
+    kinds: ['dns'],
     url: (b, p, n) => `${b.dns}/dns/v1/projects/${p}/managedZones?maxResults=${n}`,
     items: (page) => page.managedZones || [],
     map(z, p, edge) {
@@ -439,8 +542,11 @@ export const LISTS = Object.freeze([
   },
   {
     api: 'redis.instances',
+    words: 'Memorystore',
+    kinds: ['cache'],
     url: (b, p, n) => `${b.redis}/v1/projects/${p}/locations/-/instances?pageSize=${n}`,
-    items: (page) => page.instances || [],
+    items: (page) => (page.instances || []).filter((i) => !isStandIn(i)),
+    missed: (page) => [...locationsMissed(page), ...(page.instances || []).filter(isStandIn).map((i) => String(i.name).split('/')[3])],
     map(i, p, edge) {
       const id = fullName(i.name, 'redis')
       if (i.authorizedNetwork) edge(id, networkName(p, i.authorizedNetwork), 'network')
@@ -449,20 +555,86 @@ export const LISTS = Object.freeze([
   },
   {
     api: 'pubsub.topics',
+    words: 'Pub/Sub topics',
+    kinds: ['queue'],
     url: (b, p, n) => `${b.pubsub}/v1/projects/${p}/topics?pageSize=${n}`,
     items: (page) => page.topics || [],
     map: (t) => ({ id: fullName(t.name, 'pubsub'), kind: 'queue', name: last(t.name), region: 'global', parentId: null, attrs: {} }),
   },
   {
     api: 'cloudfunctions.functions',
+    words: 'Cloud Functions',
+    kinds: ['function'],
     url: (b, p, n) => `${b.cloudfunctions}/v2/projects/${p}/locations/-/functions?pageSize=${n}`,
     items: (page) => page.functions || [],
+    missed: locationsMissed,
     // Never serviceConfig's environment variables or secrets: name, state, runtime.
     map: (f) => ({ id: fullName(f.name, 'cloudfunctions'), kind: 'function', name: last(f.name), region: regionOf(f.name.split('/')[3]), parentId: null, attrs: pick(f, { status: 'state', runtime: (x) => x.buildConfig?.runtime, environment: 'environment' }) }),
   },
 ])
 
-async function viaLists(r, project, capped, skipped, room, keep) {
+const REGION = /^[a-z]+-[a-z]+\d+$/
+// Refusals that read the same in every region: one is enough.
+const SAME_EVERYWHERE = new Set(['api_off', 'scope', 'forbidden'])
+const stops = (error) => error?.code === 'needs_sign_in' || error?.code === 'stopped'
+
+/**
+ * A list Google answers only one region at a time: the regions to read (the ones picked, or every one Google
+ * lists for the project), read a few at once, every page of each. → { answers: [pages of one region],
+ * unread: [regions], reason, listed (false: Google did not list the regions, its published list was read) }
+ */
+async function byRegion(r, list, project, wanted, capped) {
+  let regions = []
+  let listed = true
+  try {
+    for await (const page of r.pages(list.locations(r.bases, project), { what: `${project}: ${list.api} regions`, onlyKinds: list.kinds }, capped)) {
+      for (const l of page.locations || []) if (REGION.test(l?.locationId || '')) regions.push(l.locationId)
+    }
+  } catch (error) {
+    if (stops(error) || error?.code === 'api_off') throw error
+    listed = false
+    regions = [...RUN_REGIONS.regions, ...[...wanted].filter((x) => REGION.test(x) && !RUN_REGIONS.regions.includes(x))]
+  }
+  regions = [...new Set(regions)].sort().filter((x) => !wanted.size || wanted.has(x))
+  const max = Math.min(r.limits.runRegions, Math.max(0, r.limits.regionReads - r.regionReads))
+  if (regions.length > max) capped.push({ what: `${project}: ${list.api}`, limit: max, unit: 'regions', onlyKinds: [...list.kinds] })
+  regions = regions.slice(0, max)
+  r.regionReads += regions.length
+  const answers = []
+  const unread = []
+  let reason = null
+  const one = async (region) => {
+    const pages = []
+    try {
+      for await (const page of r.pages(list.url(r.bases, project, Math.min(r.limits.pageSize, 500), region), { what: `${project}: ${list.api} in ${region}`, onlyKinds: list.kinds }, capped)) pages.push(page)
+    } catch (error) {
+      if (stops(error)) throw error
+      // the pages that came before it still count
+      return { region, pages, error }
+    }
+    return { region, pages }
+  }
+  // The first on its own: an API that is off, or a role that may not look, answers for them all.
+  for (let at = 0; at < regions.length;) {
+    const batch = regions.slice(at, at + (at === 0 ? 1 : r.limits.regionsAtOnce))
+    at += batch.length
+    for (const got of await Promise.all(batch.map(one))) {
+      if (got.pages.length) answers.push(got.pages)
+      if (!got.error) continue
+      if (!answers.length && SAME_EVERYWHERE.has(got.error.code)) throw got.error
+      unread.push(got.region)
+      reason = reason || got.error.code || 'gcp_failed'
+    }
+    // Google is not answering for this just now: the rest is not asked.
+    if (unread.length > 5) {
+      unread.push(...regions.slice(at))
+      break
+    }
+  }
+  return { answers, unread, reason, listed }
+}
+
+async function viaLists(r, project, lists, capped, skipped, room, keep, wanted) {
   const resources = []
   const edges = []
   let full = false
@@ -478,25 +650,57 @@ async function viaLists(r, project, capped, skipped, room, keep) {
   const edge = (from, to, kind) => {
     if (from && to) edges.push({ from, to, kind })
   }
-  for (const list of LISTS) {
+  // A region that was not asked for is not missed.
+  const asked = (place) => !wanted.size || !REGION.test(regionOf(last(place))) || wanted.has(regionOf(last(place)))
+  for (const list of lists) {
     if (full) break
+    const missed = new Set()
+    const take = (page) => {
+      for (const place of list.missed?.(page) || []) if (asked(place)) missed.add(REGION.test(regionOf(last(place))) ? regionOf(last(place)) : place)
+      for (const item of list.items(page)) {
+        const resource = list.map(item, project, edge, add)
+        if (resource) add(resource)
+        if (full) return
+      }
+    }
     try {
-      const url = list.url(r.bases, project, Math.min(r.limits.pageSize, 500))
-      const source = list.noPages ? [await r.readOnlyGet(url)] : r.pages(url, { what: `${project}: ${list.api}` }, capped)
-      for await (const page of source) {
-        for (const item of list.items(page)) {
-          const resource = list.map(item, project, edge, add)
-          if (resource && !add(resource)) break
+      if (list.regional) {
+        const { answers, unread, reason, listed } = await byRegion(r, list, project, wanted, capped)
+        for (const page of answers.flat()) if (!full) take(page)
+        if (unread.length) skipped.push({ project, api: list.api, reason, kinds: [...list.kinds], regions: unread })
+        if (!listed) skipped.push({ project, api: list.api, reason: 'regions_not_listed', kinds: [...list.kinds] })
+      } else {
+        const url = list.url(r.bases, project, Math.min(r.limits.pageSize, 500))
+        const source = list.noPages ? [await r.readOnlyGet(url)] : r.pages(url, { what: `${project}: ${list.api}`, onlyKinds: list.kinds }, capped)
+        for await (const page of source) {
+          take(page)
           if (full) break
         }
-        if (full) break
       }
     } catch (error) {
-      if (error?.code === 'needs_sign_in' || error?.code === 'stopped') throw error
-      skipped.push({ project, api: list.api, reason: error?.code || 'gcp_failed' })
+      if (stops(error)) throw error
+      skipped.push({ project, api: list.api, reason: error?.code || 'gcp_failed', kinds: [...list.kinds] })
     }
+    if (missed.size) skipped.push({ project, api: list.api, reason: 'unreachable', kinds: [...list.kinds], regions: [...missed].sort() })
   }
   return { resources, edges, full }
+}
+
+// What this run could not read, by name, in one sentence. An API that is off has nothing to show, and a scope
+// that was never asked for is said when connecting, so neither is repeated here.
+function notReadWords(skipped, capped) {
+  const said = new Map()
+  const say = (api, project, regions) => {
+    const words = LISTS.find((list) => list.api === api)?.words
+    if (!words) return
+    if (!said.has(words)) said.set(words, new Set())
+    said.get(words).add(`${regions?.length ? `${regions.slice(0, 4).join(', ')}${regions.length > 4 ? ` and ${regions.length - 4} more` : ''} in ` : ''}${project}`)
+  }
+  for (const x of skipped) if (x.project && x.reason !== 'api_off' && x.reason !== 'regions_not_listed') say(x.api, x.project, x.regions)
+  for (const c of capped) if (c.onlyKinds) say(c.what.split(': ')[1]?.split(' ')[0], c.what.split(': ')[0])
+  if (!said.size) return null
+  const parts = [...said].map(([words, where]) => `${words} (${[...where].slice(0, 3).join('; ')}${where.size > 3 ? `; and ${where.size - 3} more projects` : ''})`)
+  return `Not fully read this time, so none of these is called missing: ${parts.join(', ')}.`
 }
 
 /**
@@ -507,7 +711,14 @@ export async function inventory(ctx, { regions = [], projects = null } = {}) {
   const r = reader(ctx)
   const capped = []
   const skipped = []
+  const notes = []
   const source = {}
+  // Only what the sign-in's scopes cover is asked for; the rest is named once, with what it would have shown.
+  const searchable = covered(ctx.scopes, 'cloudasset.searchAllResources')
+  const lists = LISTS.filter((list) => covered(ctx.scopes, list.api))
+  for (const list of LISTS) if (!lists.includes(list)) skipped.push({ project: null, api: list.api, reason: 'scope', kinds: [...list.kinds] })
+  const unticked = Array.isArray(ctx.scopes) ? leftOut(GCP_READ_SCOPES, ctx.scopes) : []
+  if (unticked.length) notes.push(`Not read, because their boxes were left unticked at Google: ${unticked.join(', ')}. Connect Google Cloud again to add them.`)
   const named = Array.isArray(projects) ? projects.map((p) => (typeof p === 'string' ? p : p?.projectId)).filter((p) => PROJECT_ID.test(p || '')) : null
   const ids = named ? named.slice(0, r.limits.projects) : (await listProjects(ctx, { capped })).map((p) => p.projectId)
   if (named && named.length > r.limits.projects) capped.push({ what: 'projects', limit: r.limits.projects, unit: 'projects' })
@@ -519,20 +730,28 @@ export async function inventory(ctx, { regions = [], projects = null } = {}) {
   for (const project of ids) {
     if (full) break
     const room = r.limits.resources - resources.length
-    let got
-    try {
-      got = await viaAssets(r, project, capped, room, inRegion)
-      source[project] = 'asset'
-    } catch (error) {
-      if (error?.code === 'needs_sign_in' || error?.code === 'stopped') throw error
-      skipped.push({ project, api: 'cloudasset.searchAllResources', reason: error?.code || 'gcp_failed' })
-      got = await viaLists(r, project, capped, skipped, room, inRegion)
+    let got = null
+    if (searchable) {
+      try {
+        got = await viaAssets(r, project, capped, room, inRegion)
+        source[project] = 'asset'
+      } catch (error) {
+        if (error?.code === 'needs_sign_in' || error?.code === 'stopped') throw error
+        // the lists below show the rest; only the search shows what runs inside GKE
+        skipped.push({ project, api: 'cloudasset.searchAllResources', reason: error?.code || 'gcp_failed', kinds: ['namespace', 'workload', 'service', 'ingress'] })
+      }
+    }
+    if (!got) {
+      got = await viaLists(r, project, lists, capped, skipped, room, inRegion, wanted)
       source[project] = 'lists'
     }
     resources.push(...got.resources)
     edges.push(...got.edges)
     if (got.full) full = true
   }
+  const notRead = notReadWords(skipped, capped)
+  if (notRead) notes.push(notRead)
+  if (skipped.some((x) => x.reason === 'regions_not_listed')) notes.push(`Google did not list its Cloud Run regions, so Slatebox read the ones Google had published on ${RUN_REGIONS.asOf}. A service in a newer region is not shown.`)
   if (full) capped.push({ what: 'resources', limit: r.limits.resources, unit: 'resources' })
   // Edges only between resources that landed; each once.
   const have = new Set(resources.map((x) => x.id))
@@ -544,7 +763,7 @@ export async function inventory(ctx, { regions = [], projects = null } = {}) {
     return true
   })
   for (const res of resources) if (res.parentId && !have.has(res.parentId)) res.parentId = null
-  return { resources, edges: kept, projects: ids, source, capped, skipped, calls: r.calls() }
+  return { resources, edges: kept, projects: ids, source, capped, skipped, notes, calls: r.calls() }
 }
 
 export const gcpProvider = Object.freeze({
@@ -552,7 +771,7 @@ export const gcpProvider = Object.freeze({
   name: 'Google Cloud',
   connect: Object.freeze({
     kind: 'oauth',
-    scopes: Object.freeze([CLOUD_READONLY_SCOPE]),
+    scopes: Object.freeze(Object.values(GCP_NARROW_READ_SCOPES)),
     help: 'Click Connect, pick your Google account and allow read-only access to Google Cloud. Slatebox sees only the projects and resources your own Google Cloud roles let you see, and never changes anything.',
   }),
   card: GCP_CARD,

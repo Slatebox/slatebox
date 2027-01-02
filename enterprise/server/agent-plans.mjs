@@ -12,6 +12,8 @@
 //              never reads what the server said; and a fixed way to turn the answer into notes.
 //   dedupe     notes with the same words in one group are one note.
 import { changeClauses, classifyTool, destructiveArgs, plainText, requestClauses, writtenText } from './tools.mjs'
+import { asksBeforeSpending } from '../common/spending.mjs'
+import { moneyArgs, moneyTool } from './money.mjs'
 import { safeLink } from './results.mjs'
 import { entryKind, entrySends, PLACE_CLIENT_HOOKS, PLACE_FORMATS, PLACE_LIMITS, PLACE_PICK, PLACE_RECIPE, PLACE_TITLES, PLACE_VERBS, PLACES } from '../common/places.mjs'
 import { LISTED_CATALOG } from '../common/recipes/catalog.mjs'
@@ -702,6 +704,10 @@ export function checkPlaces(raw, card = {}, { actions = null } = {}) {
       const named = tools.some((name) => classifyTool({ name }) === 'destructive' || recipe.tools?.[name] === 'destructive')
       if (named || destructiveArgs(write.args || {})) {
         say('it deletes or closes something, so it is never offered.')
+        continue
+      }
+      if (asksBeforeSpending() && (tools.some((name) => moneyTool({ name }, card?.url)) || moneyArgs(write.args || {}))) {
+        say('it can spend money, so it is never offered.')
         continue
       }
     }

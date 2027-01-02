@@ -42,8 +42,10 @@ import { askableAgentsAtom, conversationOpen, openChatWithAtom } from '/imports/
 import { enterpriseSlots } from '/imports/api/client/enterprise-slots.mjs'
 import Hexagon from '/imports/ui/components/AgentMark.jsx'
 import { GALLERY, NATIVE_CARDS, OWN_ADDRESS_CARDS } from '../common/gallery.mjs'
-import { addDecision } from '../common/integration-words.mjs'
+import { addDecision, stillAsks } from '../common/integration-words.mjs'
 import { hrefFor } from '../common/integrations-overview.mjs'
+import { openFirst } from '../common/card-order.mjs'
+import { asksBeforeSpending } from '../common/spending.mjs'
 import { DriveFiles } from './GoogleIntegration'
 
 // What a chip says about an agent that can't be asked right now (everyone sees it; its ghosts stay
@@ -300,8 +302,10 @@ export function AgentChanges({ c, shareId, canEdit, waiting }) {
   useEffect(() => () => { live.current = false }, [])
   const load = () => Meteor.callAsync('connectors.outsideActions', { shareId, connectionId: c._id })
     .then((answer) => live.current && setState(answer)).catch((e) => live.current && setNote(errorText(e)))
-  // Read again whenever its waiting suggestions change (a card kept or discarded on the canvas).
-  useEffect(() => { load() }, [c._id, waiting]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Read again whenever its waiting suggestions change (a card kept or discarded on the canvas), and whenever one of
+  // its owner's own cards does (cardsAt, published to them alone: those are never on the canvas).
+  const cardsAt = c.cardsAt ? +new Date(c.cardsAt) : 0
+  useEffect(() => { load() }, [c._id, waiting, cardsAt]) // eslint-disable-line react-hooks/exhaustive-deps
   const run = (fn) => async () => {
     setBusy(true)
     setNote('')
@@ -315,9 +319,11 @@ export function AgentChanges({ c, shareId, canEdit, waiting }) {
     if (live.current) setBusy(false)
   }
   const agent = state?.agents?.find((a) => a.connectionId === c._id)
-  const cards = (state?.cards || []).slice(0, 6)
+  // Six at most. Where some are private (asksBeforeSpending) every one still to decide, first: this is the only place those are.
+  const cards = asksBeforeSpending() ? openFirst(state?.cards || [], 6) : (state?.cards || []).slice(0, 6)
   const owner = c.removable && !c.mine // the slate's owner, who may narrow how it acts here
-  const mayApprove = c.mine || (agent?.approvers === 'editors' && canEdit)
+  // One that can spend money is only ever its owner's to approve (the server sends it to no one else).
+  const mayApproveCard = (card) => c.mine || (!card.money && agent?.approvers === 'editors' && canEdit)
   if (!state || (!cards.length && !c.mine && !owner)) return null
   return (
     <Box sx={{ mt: 1.25 }} data-agent-changes={c.name}>
@@ -329,28 +335,32 @@ export function AgentChanges({ c, shareId, canEdit, waiting }) {
           {/* Everything approving it sends, in full, while it waits. */}
           {(card.state === 'waiting' || card.state === 'failed') && card.preview?.body && <Typography variant="caption" component="div" sx={{ whiteSpace: 'pre-wrap' }} data-agent-change-body="">{card.preview.body}</Typography>}
           {(card.state === 'waiting' || card.state === 'failed') && (card.preview?.more || []).map((line) => <Typography key={line} variant="caption" color="text.secondary" component="div" data-agent-change-more="">{line}</Typography>)}
+          {card.money && ['waiting', 'failed', 'unclear'].includes(card.state) && <Typography variant="caption" color="text.secondary" component="div" data-agent-change-money="">{card.unsure ? `Slatebox can't tell what this does in ${card.system}, so it asks you first.` : 'This could spend or move money.'} Only you see this card.</Typography>}
+          {card.said && <Typography variant="caption" component="div" sx={{ whiteSpace: 'pre-wrap' }} data-agent-change-said="">{card.system} answered: {card.said}</Typography>}
           {card.destructive && card.state === 'waiting' && <Typography variant="caption" color="error" component="div">Deletes, closes or merges something; Slatebox cannot undo it.</Typography>}
           {(card.state === 'failed' || card.state === 'unclear') && <Typography variant="caption" component="div">{card.error}</Typography>}
           {card.state === 'unclear' && <Typography variant="caption" color="text.secondary" component="div">Look in {card.system} first: it may already be there.</Typography>}
           {card.stopped && <Typography variant="caption" component="div" data-agent-change-stopped="">{card.stopped}</Typography>}
           {card.link && <Typography variant="caption" component="div"><a href={card.link} target="_blank" rel="noopener noreferrer">{card.link}</a></Typography>}
           {card.actedWithoutAsking && <Typography variant="caption" color="text.secondary" component="div">Done without asking.</Typography>}
-          {['waiting', 'failed', 'unclear'].includes(card.state) && canEdit && (
+          {['waiting', 'failed', 'unclear'].includes(card.state) && (canEdit || (card.money && c.mine)) && (
             <Box sx={{ display: 'flex', gap: 1, mt: 0.5 }}>
-              {mayApprove && <Button size="small" variant={card.state === 'unclear' ? 'outlined' : 'contained'} disabled={busy} data-agent-change-approve="" onClick={run(() => Meteor.callAsync('connectors.approve', { cardId: card.cardId, ...(card.state === 'unclear' && { again: true }) }))}>{card.state === 'unclear' ? 'Try again anyway' : card.state === 'failed' ? 'Try again' : 'Approve'}</Button>}
+              {mayApproveCard(card) && <Button size="small" variant={card.state === 'unclear' ? 'outlined' : 'contained'} disabled={busy} data-agent-change-approve="" onClick={run(() => Meteor.callAsync('connectors.approve', { cardId: card.cardId, ...(card.state === 'unclear' && { again: true }) }))}>{card.state === 'unclear' ? 'Try again anyway' : card.state === 'failed' ? 'Try again' : 'Approve'}</Button>}
               <Button size="small" disabled={busy} data-agent-change-decline="" onClick={run(() => Meteor.callAsync('connectors.decline', { cardId: card.cardId }))}>{card.state === 'unclear' ? 'Dismiss' : 'Decline'}</Button>
             </Box>
           )}
-          {['waiting', 'failed', 'unclear'].includes(card.state) && !mayApprove && <Typography variant="caption" color="text.secondary" component="div">Only {c.inviterName || 'the person who invited it'} can approve it.</Typography>}
+          {['waiting', 'failed', 'unclear'].includes(card.state) && !mayApproveCard(card) && <Typography variant="caption" color="text.secondary" component="div">Only {c.inviterName || 'the person who invited it'} can approve it.</Typography>}
         </Box>
       ))}
       {(c.mine || owner) && agent && (
         <Box sx={{ display: 'grid', gap: 1, mt: 1 }} data-agent-acting-settings="">
           <TextField select size="small" label="Changes outside Slatebox" value={c.mine ? (agent.actWithoutAsking ? 'on' : 'off') : agent.actWithoutAsking ? 'on' : 'off'}
             inputProps={{ 'data-agent-acting': '' }}
+            SelectProps={{ renderValue: (value) => (value === 'on' ? 'Act without asking' : 'Ask first') }}
+            helperText={agent.actWithoutAsking ? `${stillAsks({ start: true })} still waits on a card.` : 'Each change waits on a card.'}
             onChange={(e) => run(() => Meteor.callAsync('connectors.setActing', { connectionId: c._id, actWithoutAsking: e.target.value }))()}>
             <MenuItem value="off">Ask first: each waits on a card</MenuItem>
-            <MenuItem value="on" disabled={!c.mine || agent.lockedByOwner || Boolean(cardOf(c)?.alwaysAsk)}>{cardOf(c)?.alwaysAsk ? `${c.name} always asks first` : 'Act without asking (not deleting, closing or merging)'}</MenuItem>
+            <MenuItem value="on" sx={{ whiteSpace: 'normal' }} disabled={!c.mine || agent.lockedByOwner || Boolean(cardOf(c)?.alwaysAsk)}>{cardOf(c)?.alwaysAsk ? `${c.name} always asks first` : `Act without asking (not ${stillAsks()})`}</MenuItem>
             {owner && agent.lockedByOwner && <MenuItem value="inherit">Let {c.inviterName || 'its inviter'} choose again</MenuItem>}
           </TextField>
           {agent.lockedByOwner && <Typography variant="caption" color="text.secondary" component="div" data-agent-acting-locked="">{owner ? `You turned acting without asking off here; ${c.inviterName || 'its inviter'} cannot turn it back on until you let them.` : 'This slate\'s owner turned acting without asking off here.'}</Typography>}

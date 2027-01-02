@@ -17,7 +17,7 @@ import Snackbar from '@mui/material/Snackbar'
 import { useTheme } from '@mui/material/styles'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import { agentOrigin } from 'slateboxjs'
-import { collaborationUsers, huddleSpeaking, openChatWithAtom } from '../../jotai/atoms'
+import { collaborationUsers, conversationMinimised, huddleSpeaking, openChatWithAtom } from '../../jotai/atoms'
 import { AgentDetails, inviteAvailableAtom, inviteRequestAtom, openAgentAtom, rosterOnSlateAtom, togglePaused, useRosterAgents } from '../AgentPresenceListener'
 import AgentTasksPanel, { agentTasksOpenAtom, useAgentTasks } from '../AgentTasksPanel'
 import { agentChanges, cornerModel, cornerPlace } from '../../../api/common/corner-model.mjs'
@@ -91,6 +91,8 @@ export default function CornerPresence({ slate, localCollaborator = null, canEdi
   const theme = useTheme()
   const colors = pillColors(theme)
   const narrow = useMediaQuery('(max-width:599.95px)')
+  // Where Ask Slatebox is a sheet over the canvas, not a panel beside it (the canvas page's own width for it).
+  const sheet = useMediaQuery('(max-width:999.95px)')
   const presenceOnly = Boolean(phoneView || embed)
   const signedIn = useTracker(() => Boolean(Meteor.userId() && !Meteor.user()?.isAnonymous), [])
   const others = useAtomValue(collaborationUsers)
@@ -109,6 +111,7 @@ export default function CornerPresence({ slate, localCollaborator = null, canEdi
   const setInvite = useSetAtom(inviteRequestAtom)
   const [tasksOpen, setTasksOpen] = useAtom(agentTasksOpenAtom)
   const [wantOpen, setWantOpen] = useAtom(openAgentAtom)
+  const [chatMinimised, setChatMinimised] = useAtom(conversationMinimised)
 
   const people = useMemo(() => [
     { key: 'you', name: 'You', color: localCollaborator?.color, you: true, speaking: Boolean(speaking?.you) },
@@ -132,15 +135,18 @@ export default function CornerPresence({ slate, localCollaborator = null, canEdi
   const [told, setTold] = useState('')
 
   // Asked to open one agent's details (just invited, or from Ask Slatebox): once it is on the roster,
-  // open them at the agent trigger (the menu closes first, so its row is no anchor to keep).
+  // open them at the agent trigger (the menu closes first, so its row is no anchor to keep), or at the pill where
+  // there is no trigger (a phone viewing the slate). Ask Slatebox's sheet covers them there: it goes down to its bar.
   useEffect(() => {
     if (!wantOpen) return
     const agent = agents.find((a) => a.agentId === wantOpen)
-    if (!agent || !trigger.current) return
+    if (!agent || !(trigger.current || pill)) return
+    if (sheet && chatOpen) setChatMinimised(true)
     setMenuOpen(false)
+    setListOpen(false)
     setDetails(agent.key)
     setWantOpen(null)
-  }, [wantOpen, agents, setWantOpen])
+  }, [wantOpen, agents, setWantOpen, pill, sheet, chatOpen, setChatMinimised])
 
   // "Ask in chat" on an agent's details: they close, so Ask Slatebox (replying to that agent) is in sight.
   const chatWith = useAtomValue(openChatWithAtom)
@@ -175,7 +181,7 @@ export default function CornerPresence({ slate, localCollaborator = null, canEdi
     return () => { watch?.disconnect(); moved() }
   }, [pill, model.hidden, narrow && chatOpen, placed])
   if (!shareId) return null
-  const hiddenNow = model.hidden || (narrow && chatOpen)
+  const hiddenNow = model.hidden || (narrow && chatOpen && !chatMinimised)
   const pause = async () => {
     setBusy(true)
     try {
@@ -223,7 +229,8 @@ export default function CornerPresence({ slate, localCollaborator = null, canEdi
       </Box>
       <Guarded what="The list of people" again={listOpen} onClose={() => setListOpen(false)}>
       <PeopleList anchorEl={peopleButton.current} open={listOpen && !hiddenNow} onClose={() => setListOpen(false)} people={people}
-        rows={presenceOnly ? model.rows : []} agents={agents} paused={model.agents.paused} colors={colors} />
+        rows={presenceOnly ? model.rows : []} agents={agents} paused={model.agents.paused} colors={colors}
+        onAgent={embed ? null : (key) => { setListOpen(false); setDetails(key) }} />
       </Guarded>
       <Guarded what="The agents menu" again={menuOpen} onClose={() => setMenuOpen(false)}>
       {!presenceOnly && (

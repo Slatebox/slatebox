@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { useReleaseHold } from '../../../../api/client/release-hold.mjs'
 import { Meteor } from 'meteor/meteor'
 import Alert from '@mui/material/Alert'
@@ -9,6 +9,7 @@ import FormControlLabel from '@mui/material/FormControlLabel'
 import Switch from '@mui/material/Switch'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
+import CopyButton from '/imports/ui/common/CopyButton'
 
 // Admin › AI control › Apps that sign in to Slatebox: the automation services (Zapier, Make) that sign in
 // to this server as Slatebox's own OAuth clients (server/oauth/integrations.mjs). An administrator
@@ -23,10 +24,10 @@ function ServiceRow({ service, onChanged }) {
   const [redirects, setRedirects] = useState(service.redirects.join('\n'))
   const [secret, setSecret] = useState('')
   useReleaseHold(secret) // (shown once)
+  const shownSecret = useRef(null)
   const [problem, setProblem] = useState('')
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
-  const [copied, setCopied] = useState(false)
   useEffect(() => { setRedirects(service.redirects.join('\n')) }, [service.redirects.join('\n')])
   const send = async (input, done) => {
     setBusy(true)
@@ -41,15 +42,6 @@ function ServiceRow({ service, onChanged }) {
       setProblem(failure(err, 'That did not work.'))
     } finally {
       setBusy(false)
-    }
-  }
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(secret)
-      setCopied(true)
-      setTimeout(() => setCopied(false), 2000)
-    } catch {
-      setCopied(false)
     }
   }
   const saveRedirects = () => send({ redirects: linesOf(redirects) }, 'Redirects saved.')
@@ -68,13 +60,13 @@ function ServiceRow({ service, onChanged }) {
       <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
         Client secret: {service.hasSecret ? <Box component="span" sx={mono}>{service.secretFingerprint}</Box> : 'none yet.'}
       </Typography>
-      <TextField size="small" fullWidth multiline minRows={2} sx={{ mt: 1.5 }} label="Redirect addresses (one per line, https)" value={redirects} onChange={(e) => setRedirects(e.target.value)}
+      <TextField size="small" fullWidth multiline minRows={2} sx={{ mt: 1.5 }} label="Redirect addresses" value={redirects} onChange={(e) => setRedirects(e.target.value)}
         inputProps={{ spellCheck: false, 'data-oauth-integration-redirects': service.integration }}
-        helperText={`Paste the redirect address ${service.name} gives you for this app.`} />
+        helperText={`Paste the redirect address ${service.name} gives you for this app. One per line, https.`} />
       {secret && (
         <Alert severity="info" sx={{ mt: 1 }} data-oauth-integration-secret={service.integration}
-          action={<Button size="small" color="inherit" onClick={copy}>{copied ? 'Copied' : 'Copy'}</Button>}>
-          Give {service.name} this client secret now. It is not shown again: <Box component="span" sx={{ ...mono, wordBreak: 'break-all' }}>{secret}</Box>
+          action={<CopyButton color="inherit" value={secret} target={shownSecret} />}>
+          Give {service.name} this client secret now. It is not shown again: <Box component="span" ref={shownSecret} sx={{ ...mono, wordBreak: 'break-all' }}>{secret}</Box>
         </Alert>
       )}
       {problem && <Alert severity="warning" sx={{ mt: 1 }}>{problem}</Alert>}

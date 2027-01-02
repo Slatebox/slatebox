@@ -116,8 +116,9 @@ export function schoolSignInProblem(service, query = {}) {
  */
 export function schoolRedirectFor(service, query = {}) {
   const q = query && typeof query === 'object' ? query : {}
+  // Microsoft's refusal carries admin_consent=True too, beside its error: the error decides.
   if (service === 'microsoft' && !q.code && typeof q.admin_consent === 'string') {
-    return q.admin_consent.toLowerCase() === 'true' ? '/schools?approved=microsoft' : '/schools?problem=microsoft'
+    return q.admin_consent.toLowerCase() === 'true' && !q.error ? '/schools?approved=microsoft' : '/schools?problem=microsoft'
   }
   // An admin who declines on the admin-consent page comes back with only an error: no code, and no
   // state, since that request never came from Meteor's sign-in (which always sends one).
@@ -138,9 +139,15 @@ export function readSchoolsPage(search = '') {
   }
 }
 
+/** What a school's administrator is asked to approve: what sign-in asks for, whatever else the app lists. */
+export const SCHOOL_CONSENT_SCOPES = 'openid email profile'
+
 /**
  * Microsoft's admin-consent address for this server's app: a Microsoft 365 admin opens it, signs in,
- * and approves Slatebox for the whole school. Null without a valid client id.
+ * and approves Slatebox for the whole school. Null without a valid client id. The v2 address, with its
+ * scopes named: the administrator is asked for those and no other. (The older one, /adminconsent with no
+ * v2.0, asks for everything the app lists; learn.microsoft.com/entra/identity-platform/v2-admin-consent,
+ * read 2026-12-22.)
  */
 export function microsoftAdminConsentUrl({ clientId, origin } = {}) {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(clientId || ''))) return null
@@ -150,8 +157,8 @@ export function microsoftAdminConsentUrl({ clientId, origin } = {}) {
   } catch {
     return null
   }
-  const params = new URLSearchParams({ client_id: clientId, redirect_uri: `${base.origin}/_oauth/microsoft` })
-  return `https://login.microsoftonline.com/organizations/adminconsent?${params.toString()}`
+  const params = new URLSearchParams({ client_id: clientId, scope: SCHOOL_CONSENT_SCOPES, redirect_uri: `${base.origin}/_oauth/microsoft` })
+  return `https://login.microsoftonline.com/organizations/v2.0/adminconsent?${params.toString()}`
 }
 
 const GOOGLE_ID = /^[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com$/
@@ -233,8 +240,9 @@ export function itMessage(service, { clientId = '', origin = 'https://app.slateb
       'I tried to sign in to Slatebox (a whiteboard for classes) with my school Microsoft account, and Microsoft said it needs admin approval.',
       '',
       'To approve it for our school:',
-      consent ? `1. Open this link as a Microsoft 365 admin and click Accept: ${consent}` : '1. Sign in to Slatebox with Continue with Microsoft as a Microsoft 365 admin and tick "Consent on behalf of your organization".',
-      '2. Or, in the Microsoft Entra admin center, go to Enterprise applications > Slatebox > Permissions and click Grant admin consent.',
+      // Never "Grant admin consent" in Entra: it approves everything the app lists, not only sign-in.
+      ...(consent ? [`1. Open this link as a Microsoft 365 admin and click Accept: ${consent}`, `2. Or sign in at ${site} with Continue with Microsoft as a Microsoft 365 admin and tick "Consent on behalf of your organization".`]
+        : [`1. Sign in at ${site} with Continue with Microsoft as a Microsoft 365 admin and tick "Consent on behalf of your organization".`]),
       '',
       `Slatebox asks Microsoft for name, email address and profile only (openid, email, profile). The sites to allow and Slatebox's student privacy terms are at ${page}.`,
       '',

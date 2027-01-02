@@ -132,6 +132,8 @@ test('/_oauth/<service> sends a school answer to /schools, and leaves sign-in (a
   assert.equal(schoolRedirectFor('microsoft', { error: 'access_denied', error_description: 'AADSTS90094: x' }), '/schools?problem=microsoft')
   assert.equal(schoolRedirectFor('microsoft', { admin_consent: 'True', tenant: 't' }), '/schools?approved=microsoft')
   assert.equal(schoolRedirectFor('microsoft', { admin_consent: 'False', error: 'access_denied' }), '/schools?problem=microsoft')
+  // Microsoft's own example of a refusal says admin_consent=True beside its error (v2-admin-consent, read 2026-12-22)
+  assert.equal(schoolRedirectFor('microsoft', { admin_consent: 'True', error: 'consent_required', error_description: 'AADSTS65004: The resource owner or authorization server denied the request.' }), '/schools?problem=microsoft')
   assert.equal(schoolRedirectFor('google', { code: 'abc', state: 'x' }), null, 'a sign-in goes on to Meteor')
   assert.equal(schoolRedirectFor('microsoft', { code: 'abc', admin_consent: 'True' }), null)
   assert.equal(schoolRedirectFor('google', { error: 'access_denied' }), null, 'a cancel goes on to Meteor')
@@ -166,17 +168,25 @@ test('the message for IT: Google Admin steps to mark Slatebox Trusted, with the 
   assert.match(SCHOOL_WORDS.google.title, /school needs to approve Slatebox/)
 })
 
-test('the message for IT: Microsoft admin consent link and the Entra steps', () => {
+test('the message for IT: Microsoft admin consent link, for signing in only', () => {
   const consent = microsoftAdminConsentUrl({ clientId: MS_ID, origin: ORIGIN })
   const url = new URL(consent)
-  assert.equal(`${url.origin}${url.pathname}`, 'https://login.microsoftonline.com/organizations/adminconsent')
+  // Restated 2026-12-22: the v2 address names what is asked. The older one asks for everything the app lists.
+  assert.equal(`${url.origin}${url.pathname}`, 'https://login.microsoftonline.com/organizations/v2.0/adminconsent')
+  assert.equal(url.searchParams.get('scope'), 'openid email profile')
+  assert.equal(url.searchParams.get('scope'), MICROSOFT_SCOPE, 'what Continue with Microsoft asks for, and nothing else')
+  assert.deepEqual([...url.searchParams.keys()].sort(), ['client_id', 'redirect_uri', 'scope'])
   assert.equal(url.searchParams.get('client_id'), MS_ID)
   assert.equal(url.searchParams.get('redirect_uri'), 'https://app.slatebox.com/_oauth/microsoft', 'the redirect the app already registers')
   assert.equal(microsoftAdminConsentUrl({ clientId: 'nope', origin: ORIGIN }), null)
   const text = itMessage('microsoft', { clientId: MS_ID, origin: ORIGIN })
   assert.ok(text.includes(consent))
-  assert.match(text, /Enterprise applications > Slatebox > Permissions/)
-  assert.match(text, /Grant admin consent/)
+  assert.match(text, /Consent on behalf of your organization/)
+  // Entra's own "Grant admin consent" approves everything the app lists, so no school is sent there
+  for (const t of [text, itMessage('microsoft', {}), read('docs/education/school-it-allowlist.md'), read('web/app/imports/ui/pages/Schools.jsx')]) {
+    assert.doesNotMatch(t, /Grant admin consent|Enterprise applications/i)
+    assert.doesNotMatch(t, /(organizations|common)\/adminconsent|\.default|user_impersonation/)
+  }
   assert.match(itMessage('microsoft', {}), /Consent on behalf of your organization/, 'no client id: the sign-in way')
   assert.equal(itMessage('github'), '')
   for (const t of [text, itMessage('google', { clientId: GOOGLE_ID })]) assert.doesNotMatch(t, /\bcolour|organisation|licence\b/i, 'US spelling')

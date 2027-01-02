@@ -7,7 +7,8 @@
 // actions) is the MIT app's server/classroom; this is only the grant it stands on.
 //
 // Google ends a person's whole grant to the app when any of its tokens is revoked, so a Classroom
-// grant is revoked only when Google Drive is not connected too (and Drive keeps its own: google.mjs).
+// grant is revoked only when neither Google Drive nor Google Cloud is connected too (each keeps its own:
+// google.mjs, infra/cloud-connect.mjs).
 import { SignInNeeded } from '../credentials.mjs'
 import { tokenResult } from '../oauth.mjs'
 import { GOOGLE_ADDRESS, GOOGLE_ISSUER } from './google.mjs'
@@ -18,10 +19,11 @@ export const CLASSROOM_ADDRESS = CLASSROOM_ACCOUNT_ADDRESS
 /**
  * vault         credentials.mjs
  * integrations  the integrations store (to know whether Google Drive is connected)
+ * cloudConnected(userId) -> whether Google Cloud is (it shares the grant just the same)
  * fetch         a guarded fetch that may POST to Google's token and revoke endpoints
  * config        () => googleSettings(...)
  */
-export function createClassroomGrant({ vault, integrations, fetch, config, now = Date.now }) {
+export function createClassroomGrant({ vault, integrations, cloudConnected = async () => false, fetch, config, now = Date.now }) {
   const cfg = () => config()
   const configured = () => {
     const c = cfg()
@@ -64,8 +66,9 @@ export function createClassroomGrant({ vault, integrations, fetch, config, now =
       const params = new URLSearchParams({ token: tokens.refreshToken || tokens.accessToken })
       await fetch(`${cfg().bases.oauth}/revoke`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: params.toString() }).catch(() => {})
     },
+    // whether anything else stands on the person's grant to this Google app: Drive, or Google Cloud
     async driveConnected(userId) {
-      return Boolean(await integrations.findOne({ ownerId: userId, address: GOOGLE_ADDRESS }))
+      return Boolean(await integrations.findOne({ ownerId: userId, address: GOOGLE_ADDRESS })) || Boolean(await cloudConnected(userId))
     },
   }
 }

@@ -62,9 +62,9 @@ export default function LibrarySyncCard() {
           </Box>
         )}
         {!account.set && (
-          <Box component="form" onSubmit={(event) => { event.preventDefault(); if (token.trim()) keepAccount(token.trim()) }} sx={{ display: 'flex', gap: 1, mt: 1, maxWidth: 520 }}>
+          <Box component="form" onSubmit={(event) => { event.preventDefault(); if (token.trim()) keepAccount(token.trim()) }} sx={{ display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, alignItems: { xs: 'flex-start', sm: 'stretch' }, gap: 1, mt: 1.5, maxWidth: 520 }}>
             <TextField size="small" fullWidth type="password" label="Slatebox Cloud API token" value={token} onChange={(event) => setToken(event.target.value)} disabled={account.canSave === false} slotProps={{ htmlInput: { ...secretInputAttrs('cloud api token'), 'data-library-cloud-token': '' } }} />
-            <Button type="submit" variant="outlined" disabled={!token.trim() || account.canSave === false}>Sign in</Button>
+            <Button type="submit" variant="outlined" sx={{ flexShrink: 0 }} disabled={!token.trim() || account.canSave === false}>Sign in</Button>
           </Box>
         )}
         {!account.set && account.canSave === false && <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>This server has no key to keep a token with. Its operator can set SLATEBOX_LIBRARY_TOKEN instead.</Typography>}

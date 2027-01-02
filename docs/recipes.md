@@ -140,6 +140,18 @@ most 30 an hour per recipe).
 **Public repositories.** If the repository is public and a slate it would hold is one only your
 team can see, Slatebox asks first: "acme/api is public. Anyone on the internet will be able to read
 these 3 slates, including ones only your team can see now." A recipe with no slates yet asks too.
+Living architecture: infrastructure adds that the Runtime map and Drift, what runs in your cloud, are
+among them once a cloud is connected. A yes is for the clouds connected when you gave it: connect
+another, or another account, project or subscription of the same one, and Slatebox asks again before it
+writes anything more of that recipe. The repository and the yes are read again right before each change
+is sent, an approved one too: what waits for a yes stays on its card and says why. A slate you map by
+hand (Diagrams as code) that shows what runs in your cloud, or a copy of one, asks the same way; the
+others go on. A recipe you built in your own words that reads such a slate waits too, for its own pull
+request: tick the box on its card, then approve it. Your yes is for what that card shows: its
+repository, its clouds and its slates. If the card changed while your page was open, you are asked to
+look again, and a card you decline takes your yes for its repository back. An agent asks its person
+first: `recipes_set_repo_sync` with an empty `repoSync`, `confirmPublic` and the card's id as
+`confirmCard` answers 409 with the words to show.
 Nothing of that recipe is written until you tick it, and each recipe gives its own yes: one recipe's
 yes never covers another's in the same pull request. Each run reads the slates again, so a slate made
 team-only later, or a private repository made public, is held: the pull request and the recipe's

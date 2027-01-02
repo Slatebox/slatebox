@@ -19,8 +19,9 @@ export function adminAnswerFor(answer, userId) {
 /**
  * ask() → the server's answer { admin, userId }. One question at a time per account, shared by every
  * component that wants it; only a real answer is kept.
- * → { read(userId) → Promise<true|false|null>, follow(userId, tell) → stop }
+ * → { read(userId) → Promise<true|false|null>, follow(userId, tell) → stop, settle(userId, still) → Promise<true|false> }
  *   follow tells the first real answer, however often it has to ask; stop ends the asking.
+ *   settle is follow as a promise: the first real answer, or false once still() says the account is no longer signed in.
  */
 export function createAdminAsker({ ask, setTimer = setTimeout, clearTimer = clearTimeout }) {
   const answers = new Map()
@@ -49,5 +50,14 @@ export function createAdminAsker({ ask, setTimer = setTimeout, clearTimer = clea
     return () => { live = false; clearTimer(timer) }
   }
 
-  return { read, follow }
+  async function settle(userId, still) {
+    for (let turn = 0; still(); turn += 1) {
+      const admin = await read(userId)
+      if (admin !== null) return still() && admin
+      await new Promise((go) => { setTimer(go, ASK_AGAIN_MS[Math.min(turn, ASK_AGAIN_MS.length - 1)]) })
+    }
+    return false
+  }
+
+  return { read, follow, settle }
 }

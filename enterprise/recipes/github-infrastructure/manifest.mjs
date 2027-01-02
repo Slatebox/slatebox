@@ -58,6 +58,9 @@ export const manifest = Object.freeze({
           properties: {
             provider: { type: 'string', enum: [...INFRA_PROVIDER_IDS] },
             regions: { type: 'array', maxItems: 12, items: REGION },
+            // what to draw of a cloud the person signs in to: Google Cloud projects, Azure subscriptions (none: not read)
+            projects: { type: 'array', maxItems: 50, uniqueItems: true, items: { type: 'string', pattern: '^[a-z][a-z0-9-]{4,28}[a-z0-9]$' } },
+            subscriptions: { type: 'array', maxItems: 50, uniqueItems: true, items: { type: 'string', pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' } },
           },
         },
       },

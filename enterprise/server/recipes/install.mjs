@@ -19,7 +19,8 @@
 // signed state (vendors/github/routes.mjs), Slack and Linear carry the wizard's address on their
 // sign-in flow (signin.mjs returnTo); backFor / returnTo answer that address only for the install's
 // own person.
-import { defaultRepoSync, normalizeRepoSync, repoSyncBlock } from '../../common/recipes/repo-sync.mjs'
+import { saidMark } from './public-gate.mjs'
+import { cloudsOf, defaultRepoSync, normalizeRepoSync, repoSyncBlock, yesCoversClouds } from '../../common/recipes/repo-sync.mjs'
 import { shownSync } from '../../common/recipes/manifest.mjs'
 import { randomBytes } from 'node:crypto'
 import { RECIPES_OFF } from '../../common/recipes/words.mjs'
@@ -81,6 +82,8 @@ export function createInstallService(deps) {
   const random = deps.random || randomBytes
   const builtinIds = () => new Set(catalog().map((m) => m.id))
   const now = () => new Date(clock())
+  // what a yes to a public repository is for: the clouds these picks draw, with their projects, subscriptions and accounts
+  const cloudsIn = async (principal, config) => (service.cloudsIn ? service.cloudsIn(principal, config) : cloudsOf({ config }))
   const RANK = { viewer: 1, commenter: 2, editor: 3, manager: 4, owner: 5 }
 
   async function requireOn() {
@@ -173,6 +176,7 @@ export function createInstallService(deps) {
     if (Object.keys(updates).length) await save(doc, updates)
     config = configOf(doc)
     const sync = manifest ? syncOf(doc, manifest) : null
+    const shownClouds = sync ? await cloudsIn(principal, config) : []
     const plan = installPlan(manifest, {
       key: doc.key, signedIn: true, connected: links, connectSeen: Boolean(doc.connectSeen), whereProjectId: doc.projectId || doc.where?.projectId || null,
       optionsSeen: Boolean(doc.optionsSeen), config, previewed: Boolean(doc.previewedAt), on: Boolean(doc.onAt), repoSync: sync, syncSeen: Boolean(doc.syncSeen),
@@ -200,7 +204,7 @@ export function createInstallService(deps) {
       picks: doc.picks || {}, ...(files.length && { fileNames: await Promise.resolve(fileNames(principal.userId, files)).catch(() => ({})) }), options: doc.options || {}, updates: doc.updates !== false, applyAuto: doc.applyAuto !== false, ...(doc.confirmPublic && { confirmPublic: true }), ...(doc.confirmDefaultBranch && { confirmDefaultBranch: true }),
       connect, plan, step: currentStep(plan),
       // Sync to GitHub (the sync step): off by default; Living architecture: code starts it on, each repository it reads
-      repoSync: sync, syncSeen: Boolean(doc.syncSeen), ...(doc.repoSyncError && { repoSyncError: doc.repoSyncError }),
+      repoSync: sync, ...(shownClouds.length && { confirmSaid: saidMark(shownClouds) }), syncSeen: Boolean(doc.syncSeen), ...(doc.repoSyncError && { repoSyncError: doc.repoSyncError }),
       projectId: doc.projectId || null, instanceId: doc.instanceId || null, previewed: Boolean(doc.previewedAt), on: Boolean(doc.onAt), runId: doc.runId || null,
       ...(doc.onAt && doc.instanceId && { slates: await Promise.resolve(slatesOf(doc.instanceId)).catch(() => null) }),
     }
@@ -367,6 +371,12 @@ export function createInstallService(deps) {
       // the same where it writes to each repository it reads: other repositories picked, and the yes is asked for again
       const read = (picks) => JSON.stringify([...(Array.isArray(picks?.repos) ? picks.repos : [])].sort())
       if (set.picks && set.confirmPublic === undefined && doc.confirmPublic && syncOf(doc, manifest)?.repo === '@read' && read(set.picks) !== read(doc.picks)) Object.assign(set, { confirmPublic: false, syncSeen: false })
+      // nor to a cloud switched on since: the yes keeps the clouds it was given with, and that step is asked again
+      const clouds = await cloudsIn(principal, configOf({ ...doc, ...set }))
+      // (and it is for the clouds that step showed: confirmSaid, the view's; where they are others by now it is asked again)
+      if (set.confirmPublic === true && clouds.length && patch.confirmSaid !== saidMark(clouds)) Object.assign(set, { confirmPublic: false, syncSeen: false })
+      if (set.confirmPublic === true) set.confirmClouds = clouds
+      else if (set.confirmPublic === undefined && doc.confirmPublic === true && !yesCoversClouds({ clouds: doc.confirmClouds }, clouds)) Object.assign(set, { confirmPublic: false, syncSeen: false })
       if (set.picks || set.options || set.updates !== undefined || set.where) set.previewedAt = null
       if (Object.keys(set).length) await save(doc, set)
       return view(principal, doc)
@@ -442,7 +452,10 @@ export function createInstallService(deps) {
       const sync = syncOf(doc, manifest)
       if (sync?.on && service.setRepoSync) {
         try {
-          await service.setRepoSync(principal, doc.instanceId, { repoSync: sync, confirmPublic: doc.confirmPublic === true, confirmDefaultBranch: doc.confirmDefaultBranch === true })
+          // (its own Settings may have switched a cloud on since the step was ticked)
+          const { recipe } = await service.get(principal, doc.instanceId)
+          const confirmPublic = doc.confirmPublic === true && yesCoversClouds({ clouds: doc.confirmClouds }, await cloudsIn(principal, recipe.config))
+          await service.setRepoSync(principal, doc.instanceId, { repoSync: sync, confirmPublic, confirmClouds: doc.confirmClouds || [], confirmDefaultBranch: doc.confirmDefaultBranch === true })
         } catch (error) {
           await save(doc, { repoSyncError: { code: String(error?.code || 'failed').slice(0, 60), words: String(error?.message || 'Sync to GitHub did not turn on.').slice(0, 300) } })
         }

@@ -7,7 +7,7 @@
 // delivery tables. The server checks everything again (enterprise/server/recipes/*): the UI only
 // leaves out what would be refused, so no control does nothing.
 import { specBranch } from '/imports/api/common/recipe-spec.mjs'
-import { EACH_READ_REPO, REPO_SYNC_ERRORS, normalizeRepoSync, permissionWords, repoSyncLine } from '../../common/recipes/repo-sync.mjs'
+import { EACH_READ_REPO, REPO_SYNC_ERRORS, normalizeRepoSync, permissionWords, publicAlso, repoSyncLine } from '../../common/recipes/repo-sync.mjs'
 import { LATER_WORDS, backWords, staysWords } from '../../common/recipes/undo-words.mjs'
 import { SYNC_TO_GITHUB, isKeeper, keeperRepo, syncLine } from '../../common/recipes/sync-naming.mjs'
 import { pullRequestCall } from '/imports/api/common/pr-ready-words.mjs'
@@ -1084,13 +1084,16 @@ export function repoChoices(options = [], { perRepo = false } = {}) {
 }
 
 /** "acme/api is public. Anyone on the internet will be able to read these 3 slates, including ones only your team can see now." */
-export function publicConfirmWords(repo, count) {
+export function publicConfirmWords(repo, count, recipeId = null, { onlyClouds = false } = {}) {
+  const also = publicAlso(recipeId)
   const n = Number.isInteger(count) && count > 0 ? count : null
   const where = `${repo || 'This repository'} is public. Anyone on the internet will be able to read`
-  if (n === 1) return `${where} this slate, which only your team can see now.`
-  return `${where} ${n ? `these ${n} slates` : 'these slates'}, including ones only your team can see now.`
+  const said = onlyClouds ? `${where} what this recipe keeps there.` : n === 1 ? `${where} this slate, which only your team can see now.` : `${where} ${n ? `these ${n} slates` : 'these slates'}, including ones only your team can see now.`
+  return also ? `${said} ${also}` : said
 }
 export const PUBLIC_CONFIRM_LABEL = 'I understand: anyone can read these slates there'
+/** What a card that waits for a yes to a public repository says: with a box to tick under it, what to do with that. */
+export const waitingWords = (why, mine) => (mine && why.fact && why.said ? `${why.fact} Tick the box below, then approve.` : why.words)
 
 /**
  * A fix row for a sync refusal or check: { code, words, fix, url } from REPO_SYNC_ERRORS, the server's own

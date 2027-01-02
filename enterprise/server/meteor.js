@@ -19,6 +19,7 @@ import { pagedById } from './paged-rows.mjs'
 import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
 import { Mongo } from 'meteor/mongo'
 import { Accounts } from 'meteor/accounts-base'
+import { ServiceConfiguration } from 'meteor/service-configuration'
 import { createAppRegistry } from '/server/actions/index.mjs'
 import { tokenLike } from '/server/actions/principal.mjs'
 import { deps, idempotency, limiter, quota } from '/server/actions/mount'
@@ -64,13 +65,15 @@ import { CLOUD_LIBRARY_LIMITS, CLOUD_ORIGIN, cloudLibraryOn, createCloudCatalog 
 import { createVault, HELD, SignInNeeded } from './credentials.mjs'
 import { connectGrantHooks, connectRefresher } from './connect/refresh.mjs'
 import { connectHost } from '/server/cloud-connect/host.mjs'
+import { asksBeforeSpending } from '../common/spending.mjs'
 import { installConnectOn } from '/imports/api/common/connect-protocol.mjs'
 import { vendorAccountSeen } from './vendor-accounts.mjs'
 import { credentialInUse } from './credential-users.mjs'
-import { createAccountRecords, credentialKind, CLASSROOM_ACCOUNT_ADDRESS } from './credential-accounts.mjs'
+import { createAccountRecords, credentialKind, CLASSROOM_ACCOUNT_ADDRESS, GOOGLE_CLOUD_ADDRESS } from './credential-accounts.mjs'
+import { createCloudConnect } from './infra/cloud-connect.mjs'
 import { createSignIn, probe } from './signin.mjs'
 import { createZoomInstall } from './zoom-install.mjs'
-import { migrateIntegrations, resumeLapsedIntegrations, retireSlackMcp } from './integrations-migrate.mjs'
+import { migrateIntegrations, resetMoneyTools, resumeLapsedIntegrations, retireSlackMcp } from './integrations-migrate.mjs'
 import { itemsFromLayout } from './translate.mjs'
 import { createGoogleService, googleConfiguration, googleSettings, GOOGLE_ADDRESS } from './google/google.mjs'
 import { createClassroomGrant } from './google/classroom-grant.mjs'
@@ -147,10 +150,16 @@ const CanvaAccounts = new Mongo.Collection('canvaAccounts')
 // Who each person is in Microsoft 365 (their sign-in name and organization: never a token, which is
 // in the vault). SharePoint and OneDrive import, and recipes that keep a slate in sync with a file.
 const MicrosoftAccounts = new Mongo.Collection('microsoftAccounts')
+// Google Cloud and Azure for Living architecture (infra/cloud-connect.mjs): one row per person and cloud, with the
+// names of the projects or subscriptions they can see (never a token, never published).
+const CloudAccounts = new Mongo.Collection('cloudAccounts')
 // SharePoint and OneDrive ship dark: settings.connectors.microsoftImport.enabled turns them on (off by default),
 // published for the page as Meteor.settings.public.microsoftImport.on (imports/api/common/microsoft-import/flag.mjs).
 Meteor.settings.public = Meteor.settings.public || {}
 Meteor.settings.public.microsoftImport = { on: microsoftImportOn(Meteor.settings) }
+// Asking before a connected tool spends money (settings.connectors.askBeforeSpending, off by default: ../common/spending.mjs).
+// The page is told only when it is on; absent, not false, while it is off.
+if (asksBeforeSpending()) Meteor.settings.public.askBeforeSpending = true
 // Vanta (evidence): each person's region and connection (never a token: the vault holds it), and
 // each file they sent into a Vanta document. Never published: read through vanta.status and vanta.sent.
 const VantaAccounts = new Mongo.Collection('vantaAccounts')
@@ -296,7 +305,8 @@ function storeOfLater(collection) {
 const credentialsStore = {
   get: (id) => McpCredentials.findOneAsync({ _id: id }),
   put: ({ _id, ...doc }) => McpCredentials.upsertAsync({ _id }, { $set: doc }),
-  update: (id, set) => McpCredentials.updateAsync({ _id: id }, { $set: set }),
+  // match: only where these fields stand (null: the field is missing, or null)
+  update: (id, set, match = {}) => McpCredentials.updateAsync({ ...match, _id: id }, { $set: set }),
   // The refresh lease: only one process holds a row at a time; an expired lease can be taken over.
   async claim(id, leaseId, until, at) {
     const changed = await McpCredentials.updateAsync({ _id: id, $or: [{ lease: null }, { 'lease.until': { $lt: at } }] }, { $set: { lease: { id: leaseId, until } } })
@@ -330,11 +340,14 @@ const clientsStore = {
   put: ({ _id, ...doc }) => McpClients.upsertAsync({ _id }, { $set: doc }),
 }
 
+// Changes a row only while its tools are still the ones that were read (settleTools): the whole list, in one look.
+const updateTools = (collection) => async (id, was, set) => (await collection.updateAsync({ _id: id, tools: { $eq: was } }, { $set: set })) > 0
 const connectionsStore = {
   insert: (doc) => McpConnections.insertAsync(doc),
   findOne: (query) => McpConnections.findOneAsync(query),
   find: (query) => McpConnections.find(query, { sort: { createdAt: 1 } }).fetchAsync(),
   update: (id, set) => McpConnections.updateAsync({ _id: id }, { $set: set }),
+  updateTools: updateTools(McpConnections),
   remove: (id) => McpConnections.removeAsync({ _id: id }),
 }
 
@@ -400,6 +413,14 @@ const microsoftAccountsStore = {
   remove: (userId) => MicrosoftAccounts.removeAsync({ _id: userId }),
   all: () => MicrosoftAccounts.find({}, { limit: 20000 }).fetchAsync(),
 }
+const cloudAccountsStore = {
+  get: (id) => CloudAccounts.findOneAsync({ _id: id }),
+  put: ({ _id, ...doc }) => CloudAccounts.upsertAsync({ _id }, { $set: doc }),
+  update: (id, set, match = {}) => CloudAccounts.updateAsync({ ...match, _id: id }, { $set: set }),
+  remove: (id) => CloudAccounts.removeAsync({ _id: id }),
+}
+// Which app "Continue with Microsoft" uses (Meteor's service configuration): Azure is never asked for through it.
+const microsoftSignInClientId = async () => (await ServiceConfiguration.configurations.findOneAsync({ service: 'microsoft' }))?.clientId || null
 const vantaAccountsStore = {
   get: (userId) => VantaAccounts.findOneAsync({ _id: userId }),
   put: ({ _id, ...doc }) => VantaAccounts.upsertAsync({ _id }, { $set: doc }),
@@ -448,6 +469,7 @@ const storeOf = (collection) => ({
   findOne: (query) => collection.findOneAsync(query),
   find: (query) => collection.find(query, { sort: { createdAt: 1 } }).fetchAsync(),
   update: (id, set) => collection.updateAsync({ _id: id }, { $set: set }),
+  updateTools: updateTools(collection),
   remove: (id) => collection.removeAsync({ _id: id }),
 })
 const integrationsStore = storeOf(Integrations)
@@ -621,6 +643,18 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
   let resumeGoogle = async () => {}
   const agentSave = (principal, input, mode) =>
     registry.run(principal, 'slates.applyOperations', { ...input, mode }, mode === 'save' ? { idempotencyKey: `${principal.runId}:${input.plan.operations[0]?.ids?.[0] || 'k'}` } : {})
+  // Google Drive, Classroom and Google Cloud share one Google app, and Google ends the whole grant on any
+  // revoke: one is revoked only when none of the others is connected.
+  const GOOGLE_GRANTS = {
+    [GOOGLE_ADDRESS]: (ownerId) => integrationsStore.findOne({ ownerId, address: GOOGLE_ADDRESS }),
+    [CLASSROOM_ACCOUNT_ADDRESS]: (ownerId) => classroomAccountsStore.get(ownerId),
+    [GOOGLE_CLOUD_ADDRESS]: (ownerId) => cloudAccountsStore.get(`${ownerId}:gcp`),
+  }
+  const googleSharedBeyond = async (ownerId, address) => {
+    if (!Object.hasOwn(GOOGLE_GRANTS, address)) return false
+    for (const [other, find] of Object.entries(GOOGLE_GRANTS)) if (other !== address && (await find(ownerId))) return true
+    return false
+  }
   const googleService = createGoogleService({
     vault,
     integrations: integrationsStore,
@@ -640,8 +674,7 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
       const url = await storeImage(png, `g_${slateId}_${randomBytes(6).toString('hex')}`)
       return { url, remove: () => deleteStoredFile(storedFileKey(url)) }
     },
-    // Google Classroom's sign-in stands on the same Google grant (sharedGrant below)
-    sharesGrant: async (userId) => Boolean(await classroomAccountsStore.get(userId)),
+    sharesGrant: async (userId) => Boolean(await classroomAccountsStore.get(userId)) || googleSharedBeyond(userId, GOOGLE_ADDRESS),
     onConnected: (integration) => resumeGoogle(integration),
     // The Drive agent's save (save_slate_to_drive): the slate drawn here, as Export draws it (one
     // fitted Letter page, PNG at 2x), through the export lane and the person's hourly export allowance.
@@ -673,7 +706,7 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
   // Google Classroom (the MIT app's server/classroom) on the same Google app, with its own grant per
   // person (google://classroom), offered once settings.classroom.enabled is on.
   startClassroom({
-    google: createClassroomGrant({ vault, integrations: integrationsStore, fetch: googleFetch, config: google }),
+    google: createClassroomGrant({ vault, integrations: integrationsStore, cloudConnected: (userId) => cloudAccountsStore.get(`${userId}:gcp`), fetch: googleFetch, config: google }),
     fetch: googleFetch,
     // a development server's one fake Google (settings.google.apiBase) answers Classroom too
     base: () => (google().devOrigins.length ? google().bases.drive : 'https://classroom.googleapis.com'),
@@ -781,6 +814,27 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
     if (refusal) console.log('[microsoft]', JSON.stringify({ action: 'microsoft.connect_refused', microsoftError: refusal.microsoftError, at: new Date().toISOString() }))
     return refusal
   }
+  // Living architecture: infrastructure reads the clouds a person connected (read-only; Hetzner's API: GET only).
+  // 8 MB: AWS's own cap for one answer (infra/providers/aws.mjs LIMITS.maxBodyBytes).
+  const cloudsFetch = createMcpFetch({ devOrigins: settings.devOrigins, userAgent: settings.userAgent, methods: ['GET', 'POST', 'DELETE'], maxRedirects: 0, maxBytes: 8 * 1024 * 1024, timeoutMs: 20000 })
+  // Google Cloud and Azure: a sign-in on the vendor's own page, each off until its owner's step is done.
+  const cloudConnect = createCloudConnect({
+    vault,
+    accounts: cloudAccountsStore,
+    signIn,
+    fetch: cloudsFetch,
+    google,
+    azureApp: async () => (await integrationApps.apps()).azure || null,
+    signInClientId: microsoftSignInClientId,
+    settings: () => Meteor.settings,
+    sharesGoogle: (userId) => googleSharedBeyond(userId, GOOGLE_CLOUD_ADDRESS),
+    audit: (entry) => console.log('[clouds]', JSON.stringify({ ...entry, at: new Date().toISOString() })),
+  })
+  Object.assign(natives, cloudConnect.natives)
+  restarts.googlecloud = (principal, flow) => cloudConnect.restart(principal.userId, 'gcp', flow)
+  restarts.azure = (principal, flow) => cloudConnect.restart(principal.userId, 'azure', flow)
+  refusals.googlecloud = (query) => cloudConnect.refusal('gcp', query)
+  refusals.azure = (query) => cloudConnect.refusal('azure', query)
   // Vanta, for evidence (its Build Integrations API): Vanta's API hosts only, no redirects; an
   // upload carries a signed-off version's PDF (at most 20 MB, server/evidence/bundles.mjs).
   const vantaFetch = vantaOnlyFetch(createMcpFetch({ devOrigins: settings.devOrigins, userAgent: settings.userAgent, methods: ['POST'], maxRedirects: 0, maxBytes: 256 * 1024, timeoutMs: 60000 }), { devOrigins: settings.devOrigins })
@@ -889,12 +943,10 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
     },
     // Async for every integration: the service awaits it (a plain null here once failed every non-Google disconnect).
     forget: async (integration) => (integration.address === GOOGLE_ADDRESS ? googleService.forget(integration.ownerId) : null),
-    // Google Drive and Google Classroom share one Google app, and Google ends the whole grant on any
-    // revoke: disconnecting (or sweeping) one while the other is connected forgets it here only.
+    // Google Drive, Google Classroom and Google Cloud share one Google app: disconnecting (or sweeping) one
+    // while another is connected forgets it here only.
     sharedGrant: async ({ ownerId, address }) => {
-      if (address === GOOGLE_ADDRESS) return Boolean(await classroomAccountsStore.get(ownerId))
-      if (address === CLASSROOM_ACCOUNT_ADDRESS) return Boolean(await integrationsStore.findOne({ ownerId, address: GOOGLE_ADDRESS }))
-      return false
+      return googleSharedBeyond(ownerId, address)
     },
     outside: outsideStore,
     placeMemory,
@@ -980,6 +1032,7 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
         await miroService.forgetPerson(id)
         await canvaService.forgetPerson(id)
         await microsoftService.forgetPerson(id)
+        await cloudConnect.forgetPerson(id)
         await vantaService.forgetPerson(id)
         await evidenceService.forgetPerson(id)
         // Slatebox Cloud Connect forgets the person's pseudonymous id and grants (tried again later when Cloud can't be reached)
@@ -1025,6 +1078,13 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
       return null
     })
     if (resumed?.resumed) console.log('[connectors]', JSON.stringify({ kind: 'integrations_resumed', ...resumed }))
+    // With askBeforeSpending on, tools that can spend money start off: ones allowed before that are turned off once (their person
+    // is told on Integrations). Off, this changes nothing.
+    const moneyReset = await resetMoneyTools({ connections: connectionsStore, integrations: integrationsStore }).catch((error) => {
+      console.warn('[connectors] turning off tools that can spend money failed', error?.message)
+      return null
+    })
+    if (moneyReset?.integrations || moneyReset?.agents) console.log('[connectors]', JSON.stringify({ kind: 'tools_reset', ...moneyReset }))
     // Slack moved to its Web API: integrations still at its MCP address ask to connect again.
     const retired = await retireSlackMcp({ connections: connectionsStore, integrations: integrationsStore }).catch((error) => {
       console.warn('[connectors] retiring Slack MCP failed', error?.message)
@@ -1042,7 +1102,7 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
   // Hourly: forget (and revoke) only true orphans: a sign-in never finished (no integration) or tokens
   // with no account record. Linear, Miro, Vanta and compliance-tool sign-ins have no integration row:
   // their own account rows keep them (credential-accounts.mjs) until the person disconnects or the grant fails.
-  const hasAccount = createAccountRecords({ linear: linearAccountsStore, miro: miroAccountsStore, canva: canvaAccountsStore, microsoft: microsoftAccountsStore, vanta: vantaAccountsStore, evidence: evidenceAccountsStore, classroom: classroomAccountsStore })
+  const hasAccount = createAccountRecords({ linear: linearAccountsStore, miro: miroAccountsStore, canva: canvaAccountsStore, microsoft: microsoftAccountsStore, vanta: vantaAccountsStore, evidence: evidenceAccountsStore, classroom: classroomAccountsStore, clouds: cloudAccountsStore })
   const sweep = () => {
     if (!isUnlocked()) return Promise.resolve()
     const kinds = {}
@@ -1097,10 +1157,11 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
     // gallery can mark an agent "On this slate" and the chip can say what it adds.
     // The host only to the agent's own inviter (an internal server's address is theirs to share).
     // Someone outside the slate's team is told the name its inviter gave themselves, or none.
-    const shown = async ({ _id, ownerId, address, galleryId, host, ...fields }, nameOf) => ({
-      ...fields, ...(nameOf && { inviterName: (await nameOf(ownerId)) || '' }), ...(viewer && ownerId === viewer && { host }), galleryId: galleryId || cardFor(address)?.id || null, retired: retiredFor(address)?.why || null, mine: Boolean(viewer && ownerId === viewer), removable: Boolean(viewer && (ownerId === viewer || ownsSlate)),
+    const shown = async ({ _id, ownerId, address, galleryId, host, cardsAt, ...fields }, nameOf) => ({
+      // cardsAt: when one of its owner's private cards last changed, told to them alone.
+      ...fields, ...(nameOf && { inviterName: (await nameOf(ownerId)) || '' }), ...(viewer && ownerId === viewer && { host, ...(cardsAt && { cardsAt }) }), galleryId: galleryId || cardFor(address)?.id || null, retired: retiredFor(address)?.why || null, mine: Boolean(viewer && ownerId === viewer), removable: Boolean(viewer && (ownerId === viewer || ownsSlate)),
     })
-    const cursor = McpConnections.find({ slateId, status: { $ne: 'removed' } }, { fields: { name: 1, inviterName: 1, host: 1, status: 1, ownerId: 1, slateId: 1, contextLevel: 1, colorIndex: 1, agentId: 1, createdAt: 1, address: 1, galleryId: 1, joinedBy: 1, integrationId: 1 } })
+    const cursor = McpConnections.find({ slateId, status: { $ne: 'removed' } }, { fields: { name: 1, inviterName: 1, host: 1, status: 1, ownerId: 1, slateId: 1, contextLevel: 1, colorIndex: 1, agentId: 1, createdAt: 1, cardsAt: 1, address: 1, galleryId: 1, joinedBy: 1, integrationId: 1 } })
     return publishShownComments(this, { name: 'mcpConnections', cursor, follow: (again) => followReader(this, found.slate, firstNamesReader, again), fieldsOf: shown })
   })
 
@@ -1110,9 +1171,7 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
     ...(cloud && { cloudLibrary: await cloud.catalog.status() }),
   })
   // Recipes read Slack and Google as the person who set them up, through the same vault, fetches and read gate.
-  // and Living architecture: infrastructure reads the clouds a person connected (read-only; Hetzner's API: GET only)
-  const cloudsFetch = createMcpFetch({ devOrigins: settings.devOrigins, userAgent: settings.userAgent, methods: ['GET', 'POST', 'DELETE'], maxRedirects: 0, maxBytes: 4 * 1024 * 1024, timeoutMs: 20000 })
-  setRecipeConnectors({ vault, integrations: integrationsStore, slack: { fetch: slackFetch, config: slackConfig, gates: gatesStore }, google: { fetch: googleFetch, config: google }, linear: { fetch: linearFetch, accounts: linearAccountsStore, service: linearService }, microsoft: microsoftImportHere() ? { fetch: microsoftFetch, accounts: microsoftAccountsStore } : null, clouds: { fetch: cloudsFetch } })
+  setRecipeConnectors({ vault, integrations: integrationsStore, slack: { fetch: slackFetch, config: slackConfig, gates: gatesStore }, google: { fetch: googleFetch, config: google }, linear: { fetch: linearFetch, accounts: linearAccountsStore, service: linearService }, microsoft: microsoftImportHere() ? { fetch: microsoftFetch, accounts: microsoftAccountsStore } : null, clouds: { fetch: cloudsFetch, signIns: cloudConnect } })
   return { service, zoomInstall, google: googleService, slack: slackService, linear: linearService, syncedCards, miro: miroService, canva: canvaService, microsoft: microsoftService, vanta: vantaService, evidence: evidenceService, slackEvents: slackEventsStore, signIn, origin: appOrigin, userFor, personFor, findGallery, configured, community: () => communitySource(), integrationApps, vault, signInFetch, connectFlows }
 }
 

@@ -21,8 +21,8 @@ export const SECRET_FORMATS = Object.freeze({
   'scaleway.accessKey': { pattern: /^SCW[A-Z0-9]{17}$/, hint: 'A Scaleway access key starts with SCW and is 20 characters.' },
   'scaleway.secretKey': { pattern: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, hint: 'A Scaleway secret key looks like 1a2b3c4d-1a2b-1a2b-1a2b-1a2b3c4d5e6f.' },
   'scaleway.projectId': { pattern: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, hint: 'A Scaleway Project ID looks like 1a2b3c4d-1a2b-1a2b-1a2b-1a2b3c4d5e6f.' },
-  // AWS: the 12-digit account number (not a secret, but never an email either)
-  'aws.accountId': { pattern: /^\d{12}$/, hint: 'An AWS account number is 12 digits.' },
+  // AWS: the 12-digit account number, also as AWS's console shows it, 1234-5678-9012 (not a secret, but never an email either)
+  'aws.accountId': { pattern: /^\d{4}[ -]?\d{4}[ -]?\d{4}$/, hint: 'An AWS account number is 12 digits.' },
 })
 
 const norm = (s) => `${s ?? ''}`.trim().toLowerCase()

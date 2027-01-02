@@ -34,6 +34,8 @@ function reposOf(trigger, config) {
 // list that failed for a passing reason: the registry's partialProviders; a list not read at all: unread),
 // or other regions than last time, names nothing gone; nor anything of a kind either read may not have
 // listed whole (partial; Kubernetes marks its kinds partial for drift only, so not there).
+// what a cloud was asked for: its regions, and the projects or subscriptions picked
+const askedFor = (entry) => [entry.regions, entry.projects, entry.subscriptions].flatMap((x) => (Array.isArray(x) ? x : []))
 const asked = (row) => JSON.stringify(row.asked ?? row.regions ?? [])
 function liveChanges(before, after) {
   if (!before?.ok || !after?.ok) return null
@@ -55,7 +57,7 @@ async function readClouds(ctx, config, { fresh }) {
   const out = []
   for (const entry of wanted) {
     const kept = (await ctx.ledger.get(`live:${entry.provider}`)) ?? null
-    if (fresh && kept?.ok && ctx.now() - kept.at < LIVE_FRESH_MS && JSON.stringify(kept.asked ?? kept.regions ?? []) === JSON.stringify(entry.regions || [])) {
+    if (fresh && kept?.ok && ctx.now() - kept.at < LIVE_FRESH_MS && asked(kept) === JSON.stringify(askedFor(entry))) {
       out.push(kept)
       continue
     }
@@ -65,13 +67,15 @@ async function readClouds(ctx, config, { fresh }) {
     }
     let answer
     try {
-      answer = await clouds.list({ provider: entry.provider, regions: entry.regions || [] })
+      answer = await clouds.list({ provider: entry.provider, regions: entry.regions || [], ...(entry.projects && { projects: entry.projects }), ...(entry.subscriptions && { subscriptions: entry.subscriptions }) })
     } catch (error) {
       answer = { provider: entry.provider, ok: false, error: error?.code || 'unreachable' }
     }
     if (!answer?.ok) {
-      const why = answer?.error === 'sign_in_needed' ? 'connect it again in the recipe\'s settings' : answer?.error === 'not_set_up' ? 'it is not on here yet' : 'no answer this run'
+      const why = answer?.error === 'sign_in_needed' ? 'connect it again in the recipe\'s settings' : answer?.error === 'not_set_up' ? 'it is not on here yet' : answer?.error === 'nothing_picked' ? 'pick what to draw in the recipe\'s settings' : 'no answer this run'
       ctx.log('warn', 'cloud_unanswered', `${entry.provider}: ${why}; nothing is marked as drift for it`)
+      // disconnected: what it answered before is not kept either (a run at work when it was disconnected may have kept it once more)
+      if (kept?.ok && answer?.error === 'sign_in_needed') await ctx.ledger.upsert([{ key: `live:${entry.provider}`, kind: 'live', data: { provider: entry.provider, ok: false, at: ctx.now() } }])
       out.push({ provider: entry.provider, ok: false, error: answer?.error || 'unreachable' })
       continue
     }
@@ -81,8 +85,8 @@ async function readClouds(ctx, config, { fresh }) {
     const cut = all.slice(LIVE_KEPT).map((r) => r.kind)
     const row = {
       provider: entry.provider, ok: true, at: ctx.now(), regions: answer.regions || entry.regions || [], kinds: answer.kinds || [], partial: [...new Set([...(answer.partial || []), ...cut])], resources: keptNow,
-      // asked for: the regions (kept apart from what a cloud read when none is picked), whether it reads only some, whether this run read only part
-      asked: entry.regions || [], ...(answer.regionScoped && { regionScoped: true }), ...((answer.partialRun || cut.length) && { partialRun: true }), ...(answer.unread && { unread: true }),
+      // asked for: the regions, projects or subscriptions (kept apart from what a cloud read when none is picked), whether it reads only some, whether this run read only part
+      asked: askedFor(entry), ...(answer.regionScoped && { regionScoped: true }), ...((answer.partialRun || cut.length) && { partialRun: true }), ...(answer.unread && { unread: true }),
     }
     const changed = liveChanges(kept, row)
     if (changed && (changed.added || changed.gone)) ctx.log('info', 'cloud_changed', `${entry.provider}: ${changed.added} new and ${changed.gone} gone since the last read${row.partialRun || row.unread ? ' (only part of it was read this time, so nothing is called gone)' : ''}`)

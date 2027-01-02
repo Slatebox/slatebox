@@ -1,0 +1,7 @@
+{
+  "locations": [
+    { "name": "projects/shop-dev/locations/europe-west1", "locationId": "europe-west1", "displayName": "Belgium" },
+    { "name": "projects/shop-dev/locations/us-central1", "locationId": "us-central1", "displayName": "Iowa" }
+  ],
+  "nextPageToken": "locations-2"
+}

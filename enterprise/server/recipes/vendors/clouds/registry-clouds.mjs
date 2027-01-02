@@ -12,26 +12,27 @@
 //   scaleway    infra:scaleway  access key, secret key and Project ID (providers/scaleway.mjs saveConnection)
 //   aws         infra:aws       { accountId, roleName, externalId } (not a secret: Slatebox's own principal
 //                               signs; the ExternalId is kept here so only this connection's role is assumed)
-//   gcp         google://cloud  the Google sign-in (infra/gcp-connect.mjs, once its connect page exists)
-//   azure       infra:azure     the Microsoft sign-in (once its connect page exists)
+//   gcp         google://cloud  the Google sign-in (infra/cloud-connect.mjs, which keeps and renews it)
+//   azure       infra:azure     the Microsoft sign-in (the same)
 //   kubernetes  —               the person's own cluster connections; a run reads only their snapshots
 //                               (connections.snapshotsFor(ownerId)), never another person's cluster
 //
 // Owner setup (docs/infra-providers.md): Connect is off for AWS until Slatebox's principal and the role
 // template are set (settings.infra.aws), for Google Cloud until Google approved the read-only scope
-// (settings.connectors.google.verifiedScopes), for Azure until settings.infra.azure.enabled (the Entra
-// permission is added), for Kubernetes until settings.infra.kubernetes.enabled (the reporter image is
+// (settings.connectors.google.verifiedScopes), for Azure until its own Microsoft app is entered and
+// settings.infra.azure.enabled, for Kubernetes until settings.infra.kubernetes.enabled (the reporter image is
 // published). Linode and Scaleway need nothing.
 //
 // deps: { vault: () => { tokenFor, save, remove, describe }, fetch: () => fetch, settings: () => object,
-//         env, master, open, kubernetes: () => service | null, inventoryAll, randomBytes }
+//         env, master, open, kubernetes: () => service | null,
+//         signIns: () => infra/cloud-connect.mjs's service | null (Google Cloud, Azure), inventoryAll, randomBytes }
 import { randomBytes as cryptoRandomBytes } from 'node:crypto'
-import { infraProvider, NO_CONNECT_PAGE, OWNER_SETUP, REGISTRY_PROVIDER_IDS } from '../../../../common/recipes/infra-providers.mjs'
+import { infraProvider, OWNER_SETUP, REGISTRY_PROVIDER_IDS } from '../../../../common/recipes/infra-providers.mjs'
 import { inventoryAll as registryInventoryAll, providerCard } from '../../../infra/registry.mjs'
 import * as aws from '../../../infra/providers/aws.mjs'
 import * as scaleway from '../../../infra/providers/scaleway.mjs'
 import { LINODE_API } from '../../../infra/providers/linode.mjs'
-import { gcpOffered } from '../../../infra/gcp-connect.mjs'
+import { azureOffered, gcpOffered } from '../../../infra/cloud-connect.mjs'
 import { liveFromInventory } from './registry-shape.mjs'
 
 const refuse = (status, code, message) => Object.assign(new Error(message), { status, code })
@@ -47,7 +48,7 @@ const parse = (text) => {
 
 export const isRegistryProvider = (id) => REGISTRY_PROVIDER_IDS.includes(id)
 
-export function createRegistryClouds({ vault, fetch, settings = () => ({}), env = {}, master = null, open = null, kubernetes = () => null, inventoryAll = registryInventoryAll, randomBytes = cryptoRandomBytes, log = () => {} }) {
+export function createRegistryClouds({ vault, fetch, settings = () => ({}), env = {}, master = null, open = null, kubernetes = () => null, signIns = () => null, inventoryAll = registryInventoryAll, randomBytes = cryptoRandomBytes, log = () => {} }) {
   const conf = () => settings() || {}
   const principal = () => {
     try {
@@ -56,6 +57,8 @@ export function createRegistryClouds({ vault, fetch, settings = () => ({}), env 
       return null
     }
   }
+  // where AWS's page fetches the role template: beside the other three values, in settings or the environment
+  const templateUrl = () => conf().infra?.aws?.templateUrl || env.SLATEBOX_AWS_TEMPLATE_URL || null
   const k8s = () => {
     const service = kubernetes()
     return service?.connections ? service : null
@@ -65,13 +68,12 @@ export function createRegistryClouds({ vault, fetch, settings = () => ({}), env 
     const p = infraProvider(id)
     if (!p?.registry) return 'unknown'
     const setUp = {
-      aws: () => Boolean(principal() && conf().infra?.aws?.templateUrl),
+      aws: () => Boolean(principal() && templateUrl()),
       gcp: () => gcpOffered(conf()),
-      azure: () => conf().infra?.azure?.enabled === true,
+      azure: () => azureOffered(conf()),
       kubernetes: () => conf().infra?.kubernetes?.enabled === true && Boolean(k8s()),
     }[id]
     if (setUp && !setUp()) return OWNER_SETUP[id]
-    if (p.connectPage === false) return NO_CONNECT_PAGE
     return null
   }
   // a sealed value, or null when there is none (a missing sign-in is "not connected", never an error)
@@ -83,6 +85,8 @@ export function createRegistryClouds({ vault, fetch, settings = () => ({}), env 
       throw error
     }
   }
+  // AWS's own page for the stack that adds this connection's role
+  const awsLink = (c) => aws.quickCreateLink({ templateUrl: templateUrl(), principalArn: principal()?.principalArn, externalId: c.externalId, roleName: c.roleName })
   const awsConnection = async (userId) => {
     const c = parse(await sealed(userId, infraProvider('aws').address))
     return c && c.accountId ? c : null
@@ -102,8 +106,9 @@ export function createRegistryClouds({ vault, fetch, settings = () => ({}), env 
     }
     if (id === 'aws') {
       const c = parse(await sealed(userId, p.address).catch(() => null))
-      return { connected: Boolean(c?.accountId), ...(c && !c.accountId && { waiting: true }) }
+      return { connected: Boolean(c?.accountId), ...(c && !c.accountId && { waiting: true, link: awsLink(c) }) }
     }
+    if (p.via === 'oauth') return (await signIns()?.status(userId, id)) || { connected: false }
     const doc = await Promise.resolve(vault().describe(userId, p.address)).catch(() => null)
     return { connected: Boolean(doc && doc.status !== 'needs_sign_in') }
   }
@@ -112,12 +117,20 @@ export function createRegistryClouds({ vault, fetch, settings = () => ({}), env 
   async function option(userId, id) {
     const p = infraProvider(id)
     const card = providerCard(id)
-    const why = notReady(id)
+    // set up, but nothing to sign in with on this server (no Google client or Microsoft app, no key to seal with): not offered either
+    const why = notReady(id) || (p.via === 'oauth' && !(await Promise.resolve(signIns()?.ready(id)).catch(() => false)) ? OWNER_SETUP[id] : null)
     const now = why ? { connected: false } : await status(userId, id).catch(() => ({ connected: false }))
     return {
       value: p.id, label: p.name, via: p.via, connected: now.connected, available: !why,
       ...(why && { setupNote: why }),
-      ...(now.waiting && { waiting: true }),
+      ...(now.waiting && { waiting: true, ...(now.link && { link: now.link }) }),
+      ...(p.places && { pick: { ...p.places } }),
+      ...(now.again && { again: true }),
+      ...(now.places && { places: now.places }),
+      ...(now.more && { more: true }),
+      ...(now.note && { note: now.note }),
+      ...(now.retry && { retry: true }),
+      ...(now.left && { left: now.left }),
       ...(now.clusters && { clusters: now.clusters }),
       summary: card.summary, never: card.never, steps: [...card.steps],
       ...(p.fields && { fields: p.fields.map((f) => ({ ...f })) }),
@@ -128,7 +141,8 @@ export function createRegistryClouds({ vault, fetch, settings = () => ({}), env 
   }
 
   /**
-   * Connect with what the person pasted (Linode, Scaleway) or AWS's two steps (start: the stack to create;
+   * Connect: a sign-in in the vendor's own window (Google Cloud, Azure: { connected: false, flowId, authHost }),
+   * or with what the person pasted (Linode, Scaleway) or AWS's two steps (start: the stack to create;
    * finish: the account number, checked by taking the role once). Checked with one read before anything
    * is kept. → { connected } (AWS start: { connected: false, link })
    */
@@ -166,8 +180,12 @@ export function createRegistryClouds({ vault, fetch, settings = () => ({}), env 
     if (id === 'aws') {
       const who = principal()
       if (input.step === 'start') {
+        // begun before and not finished: the same role again, so a stack already made for it still works
+        const before = parse(await sealed(userId, p.address))
+        if (before?.accountId) return { connected: true }
+        if (before?.externalId) return { connected: false, link: awsLink(before) }
         const fresh = aws.newConnection({ randomBytes })
-        const link = aws.quickCreateLink({ templateUrl: conf().infra?.aws?.templateUrl, principalArn: who.principalArn, ...fresh })
+        const link = awsLink(fresh)
         await vault().save({ userId, address: p.address, resource: 'https://sts.amazonaws.com', issuer: 'key', kind: 'key', tokens: { accessToken: JSON.stringify(fresh) } })
         return { connected: false, link }
       }
@@ -188,19 +206,25 @@ export function createRegistryClouds({ vault, fetch, settings = () => ({}), env 
       await vault().save({ userId, address: p.address, resource: 'https://sts.amazonaws.com', issuer: 'key', kind: 'key', tokens: { accessToken: JSON.stringify({ accountId: connection.accountId, roleName: connection.roleName, externalId: connection.externalId }) } })
       return { connected: true }
     }
-    throw refuse(400, 'invalid_request', `${p.name} connects on its own page, not here.`)
+    if (p.via === 'oauth') {
+      const service = signIns()
+      if (!service) throw refuse(409, 'not_set_up', OWNER_SETUP[id])
+      return { connected: false, ...(await service.start(userId, id, { directory: input.directory })) }
+    }
+    throw refuse(400, 'invalid_request', `${p.name} connects another way.`)
   }
 
   async function disconnect(userId, id) {
     const p = infraProvider(id)
     if (id === 'scaleway') await scaleway.forgetConnection(vault(), userId)
     else if (['linode', 'aws'].includes(id)) await vault().remove(userId, p.address, { revoke: false })
+    else if (p?.via === 'oauth' && signIns()) return signIns().disconnect(userId, id)
     else throw refuse(400, 'invalid_request', `Disconnect ${p?.name || 'that cloud'} where it was connected.`)
     return { connected: false }
   }
 
-  /** One provider's connections for a run: [{ provider, key, ctx, regions }] (the registry's shape). */
-  async function connectionsFor(userId, id, regions) {
+  /** One provider's connections for a run: [{ provider, key, ctx, regions, only? }] (the registry's shape). */
+  async function connectionsFor(userId, id, regions, picked) {
     const p = infraProvider(id)
     // the guarded fetch, opened when a provider sends (Kubernetes reads stored snapshots and never does)
     const f = (url, init) => fetch()(url, init)
@@ -217,13 +241,10 @@ export function createRegistryClouds({ vault, fetch, settings = () => ({}), env 
       const who = principal()
       return connection && who ? [{ provider: id, ctx: { fetch: f, principal: () => who.credentials(), connection }, regions }] : []
     }
-    if (id === 'gcp') {
+    if (p.via === 'oauth') {
       if (!(await sealed(userId, p.address))) return []
-      return [{ provider: id, ctx: { fetch: f, token: ({ force = false } = {}) => vault().tokenFor(userId, p.address, { force }) }, regions }]
-    }
-    if (id === 'azure') {
-      if (!(await sealed(userId, p.address))) return []
-      return [{ provider: id, ctx: { fetch: f, accessToken: () => sealed(userId, p.address) }, regions }]
+      const ctx = await signIns()?.contextOf(userId, id)
+      return ctx ? [{ provider: id, ctx, regions, only: { [p.places.key]: picked } }] : []
     }
     if (id === 'kubernetes') {
       const service = k8s()
@@ -234,15 +255,35 @@ export function createRegistryClouds({ vault, fetch, settings = () => ({}), env 
     return []
   }
 
-  /** One run's read of one provider, as the recipe's answer. */
-  async function read(userId, id, { regions = [] } = {}) {
+  /**
+   * One run's read of one provider, as the recipe's answer. projects, subscriptions: what this recipe's
+   * settings picked (Google Cloud, Azure); with none picked nothing is read ('nothing_picked'), so a
+   * recipe never draws a project of the person's that its team was not meant to see.
+   */
+  async function read(userId, id, { regions = [], ...rest } = {}) {
     if (notReady(id)) return { provider: id, ok: false, error: 'not_set_up' }
-    const conns = await connectionsFor(userId, id, regions)
+    const p = infraProvider(id)
+    const picked = p.places ? (Array.isArray(rest[p.places.key]) ? rest[p.places.key] : []) : null
+    const conns = await connectionsFor(userId, id, regions, picked)
     if (!conns.length) return { provider: id, ok: false, error: 'sign_in_needed' }
+    if (picked && !picked.length) return { provider: id, ok: false, error: 'nothing_picked' }
     const inv = await inventoryAll(conns)
     for (const run of inv.runs || []) if (run.error) log({ vendor: 'clouds', provider: id, code: run.error.code })
     return liveFromInventory(id, inv, { regions })
   }
 
-  return { notReady, status, option, connect, disconnect, read }
+  /** Which accounts a provider is read as: an AWS connection, a Scaleway project, each cluster, a key. (Google Cloud and Azure: their projects and subscriptions say it.) */
+  async function accountKeys(userId, id) {
+    const p = infraProvider(id)
+    if (!p || p.places) return []
+    if (id === 'kubernetes') return (await clusters(userId)).map((c) => c.id)
+    if (id === 'aws') {
+      // (its external id: made for this one connection, and no account number is kept in a yes)
+      const connection = await awsConnection(userId)
+      return connection ? [`${connection.accountId}\n${connection.externalId}`] : []
+    }
+    return [await vault().signInOf(userId, p.address)].filter(Boolean)
+  }
+
+  return { notReady, status, option, connect, disconnect, read, accountKeys }
 }

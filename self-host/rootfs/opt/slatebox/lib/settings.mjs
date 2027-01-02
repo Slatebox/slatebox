@@ -55,7 +55,7 @@ export const SETTINGS = Object.freeze([
   'SLATEBOX_LIBRARY_TOKEN',
   // This server's own Canva integration (docs/canva.md) and its own AWS account's reader (docs/infra-aws.md).
   'SLATEBOX_CANVA_CLIENT_ID', 'SLATEBOX_CANVA_CLIENT_SECRET',
-  'SLATEBOX_AWS_PRINCIPAL_ARN', 'SLATEBOX_AWS_ACCESS_KEY_ID', 'SLATEBOX_AWS_SECRET_ACCESS_KEY',
+  'SLATEBOX_AWS_PRINCIPAL_ARN', 'SLATEBOX_AWS_ACCESS_KEY_ID', 'SLATEBOX_AWS_SECRET_ACCESS_KEY', 'SLATEBOX_AWS_TEMPLATE_URL',
   // Cutting out a photo (docs/cut-out.md): the folder inside the container that holds its files, mounted read only. Without it
   // nothing of cut out is offered; nothing is ever downloaded for it by itself.
   'SLATEBOX_CUTOUT_DIR',
@@ -80,6 +80,7 @@ export const PASSED_ON = Object.freeze({
   SLATEBOX_AWS_PRINCIPAL_ARN: null,
   SLATEBOX_AWS_ACCESS_KEY_ID: null,
   SLATEBOX_AWS_SECRET_ACCESS_KEY: null,
+  SLATEBOX_AWS_TEMPLATE_URL: null,
   SLATEBOX_CUTOUT_DIR: FOLDER,
   SLATEBOX_LINK_TOOLS: Object.freeze(['on', 'off', '1', '0', 'true', 'false']),
 })

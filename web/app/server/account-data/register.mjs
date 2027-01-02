@@ -283,6 +283,7 @@ export const ACCOUNT_DATA = Object.freeze({
   linearAccounts: row('their Linear', ['ownerId'], goes(LISTENER.enterprise, 'linearService.forgetPerson(id)')),
   miroAccounts: row('their Miro', ['ownerId'], goes(LISTENER.enterprise, 'miroService.forgetPerson(id)')),
   canvaAccounts: row('their Canva', ['ownerId'], goes(LISTENER.enterprise, 'canvaService.forgetPerson(id)')),
+  cloudAccounts: row('their Google Cloud and Azure', ['ownerId'], goes(LISTENER.enterprise, 'cloudConnect.forgetPerson(id)')),
   microsoftAccounts: row('their Microsoft', ['ownerId'], goes(LISTENER.enterprise, 'microsoftService.forgetPerson(id)')),
   vantaAccounts: row('their Vanta', ['ownerId'], goes(LISTENER.enterprise, 'vantaService.forgetPerson(id)')),
   vantaDeliveries: row('evidence they sent to Vanta', ['ownerId'], goes(LISTENER.enterprise, 'vantaService.forgetPerson(id)')),

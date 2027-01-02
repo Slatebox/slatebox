@@ -6,10 +6,11 @@
 // limit, the one channel or team: install-plan.mjs defaultPicks). A list that is empty says how to fill
 // it right here: "Add repos on GitHub" (GitHub's screen, back to this step), or for Slack the
 // /invite @Slatebox line to copy and "Check again".
-import React, { useState } from 'react'
+import React, { useRef, useState } from 'react'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
+import CopyButton from '/imports/ui/common/CopyButton'
 import ConfigForm from '../../ConfigForm'
 import { validateConfig, withoutEmptyMaps } from '../../recipesModel.mjs'
 import { SLACK_INVITE, comeBackTo } from '../wizardModel.mjs'
@@ -20,7 +21,7 @@ export default function Choose({ view, busy, set, refresh, installId }) {
   const picks = recipe.install.picks
   const [value, setValue] = useState(view.picks || {})
   const [errors, setErrors] = useState({})
-  const [copied, setCopied] = useState(false)
+  const invite = useRef(null)
   const schema = { ...recipe.configSchema, required: (recipe.configSchema.required || []).filter((k) => picks.includes(k)), properties: Object.fromEntries(Object.entries(recipe.configSchema.properties).filter(([k]) => picks.includes(k))) }
   const hidden = Object.keys(recipe.configSchema.properties).filter((k) => !picks.includes(k))
   const github = (view.connect || []).find((c) => c.vendor === 'github')
@@ -46,8 +47,8 @@ export default function Choose({ view, busy, set, refresh, installId }) {
       )}
       {slack && (
         <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }} data-install-slack-invite="">
-          <Typography variant="body2">Not listed? In the channel, send <code>{SLACK_INVITE}</code></Typography>
-          <Button size="small" onClick={() => navigator.clipboard?.writeText(SLACK_INVITE).then(() => setCopied(true), () => {})}>{copied ? 'Copied' : 'Copy'}</Button>
+          <Typography variant="body2">Not listed? In the channel, send <code ref={invite}>{SLACK_INVITE}</code></Typography>
+          <CopyButton value={SLACK_INVITE} target={invite} />
           <Button size="small" onClick={refresh}>Check again</Button>
         </Box>
       )}

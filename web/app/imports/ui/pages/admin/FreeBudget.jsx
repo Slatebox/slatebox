@@ -127,7 +127,7 @@ export default function FreeBudget() {
         {typeof data.proRequiredFrom === 'number' && ` (Pro from ${dateInput(data.proRequiredFrom)}.)`}
       </Typography>
       <Box sx={{ display: 'flex', gap: 2, alignItems: 'center', my: 2, flexWrap: 'wrap' }}>
-        <TextField select label="Pro needed" size="small" value={proMode} onChange={e => setProMode(e.target.value)} sx={{ minWidth: 260 }}>
+        <TextField select label="Pro needed" size="small" value={proMode} onChange={e => setProMode(e.target.value)} sx={{ minWidth: 'min(260px, 100%)' }}>
           {SWITCHES.map(([value, label]) => <MenuItem key={value} value={value}>{label}</MenuItem>)}
         </TextField>
         {proMode === 'date' && <TextField label="Pro needed from (UTC)" type="date" size="small" value={proDate} onChange={e => setProDate(e.target.value)} InputLabelProps={{ shrink: true }} />}

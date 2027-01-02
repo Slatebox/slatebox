@@ -4,11 +4,12 @@
 // Microsoft Azure, for the Living architecture infrastructure recipe: reads what runs in the Azure
 // subscriptions a person can see and hands it back as resources and edges. Read only, by design.
 //
-// Connect: one click, "Continue with Microsoft". It is the same Microsoft Entra app Slatebox already
-// uses for sign-in (web/app/server/social-signin/microsoft.js, ServiceConfiguration 'microsoft',
-// multi-tenant), asking for one more delegated permission: Azure Service Management
-// user_impersonation (https://management.azure.com/user_impersonation), plus offline_access so the
-// recipe keeps working with nobody present. Nobody registers an app of their own. The token is the
+// Connect (../cloud-connect.mjs): one click, on Microsoft's own page. The Microsoft Entra app is one of its
+// own, for this and nothing else (Admin › AI control › Integration apps, Microsoft Azure), never the one
+// "Continue with Microsoft" uses: schools approve that one, and an administrator who approves an app for a
+// whole organization can be shown everything the app lists. It asks for one delegated permission, Azure
+// Service Management user_impersonation (https://management.azure.com/user_impersonation), plus
+// offline_access so the recipe keeps working with nobody present. Nobody who connects registers an app. The token is the
 // person's own Azure access (their role assignments decide what it can see); it is sealed in the
 // vault (enterprise/server/credentials.mjs) and reaches this file only through ctx.accessToken(),
 // never logged and never returned. The owner steps (the API permission, consent) are in
@@ -34,8 +35,11 @@
 // pools, App Service apps and plans, Function apps, Container Apps and container instances.
 //
 // Caps: 2000 resources a run by default (subnets and node pools count), 50 pages a tenant, 20
-// tenants, 1000 subscriptions a tenant; when a cap is reached the result says what was cut, in
-// `capped`, and the rest is never fetched.
+// tenants, 1000 subscriptions a tenant, asked for 250 at a time (Microsoft recommends fewer than 300 a
+// query); when a cap is reached the result says what was cut, in `capped`, and the rest is never fetched.
+// An answer Azure itself cut short with no next page counts as cut: fewer rows came (count, over every page)
+// than match (totalRecords), which is how Microsoft says to tell ("Paging results", concepts/work-with-data,
+// read 2026-12-22). resultTruncated decides only where the two numbers are missing.
 //
 // Resource ids are Azure's own ids, lowercased (Azure spells the same id with different case in
 // different places). Settings never widen this list.
@@ -45,13 +49,13 @@ export const AZURE_NAME = 'Microsoft Azure'
 export const AZURE_ORIGIN = 'https://management.azure.com'
 export const AZURE_SCOPE = 'https://management.azure.com/user_impersonation'
 export const AZURE_API = Object.freeze({ tenants: '2022-12-01', subscriptions: '2022-12-01', resourceGraph: '2022-10-01' })
-export const AZURE_LIMITS = Object.freeze({ resources: 2000, pagesPerTenant: 50, tenants: 20, subscriptionsPerTenant: 1000, subscriptionsPerQuery: 1000, pageSize: 1000, retries: 2, retryMs: 30_000 })
+export const AZURE_LIMITS = Object.freeze({ resources: 2000, pagesPerTenant: 50, tenants: 20, subscriptionsPerTenant: 1000, subscriptionsPerQuery: 250, pageSize: 500, retries: 2, retryMs: 30_000 })
 
 // The sign-in: Microsoft identity platform v2, the work-or-school authority (Azure Resource Manager
 // is reached through a directory; a personal account signs in through the directory its Azure
 // subscription lives in). PKCE S256, like every Slatebox sign-in.
 export const AZURE_SIGNIN = Object.freeze({
-  app: 'microsoft-signin',
+  app: 'azure',
   authority: 'organizations',
   authorize: 'https://login.microsoftonline.com/{tenant}/oauth2/v2.0/authorize',
   token: 'https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token',
@@ -141,7 +145,7 @@ export const connect = Object.freeze({
   kind: 'oauth',
   app: AZURE_SIGNIN.app,
   scopes: AZURE_SIGNIN.scopes,
-  help: 'Click Connect and sign in with your Microsoft work account. Slatebox reads what runs in the Azure subscriptions you can see and never changes anything. The Reader role is all it needs. If your company blocks apps from asking, your Azure administrator approves Slatebox once.',
+  help: 'Click Connect and sign in with your Microsoft work account. Slatebox reads what runs in the Azure subscriptions you can see and never changes anything. The Reader role is all it needs. If your company does not let people approve apps, its Microsoft Entra administrator approves Slatebox for Azure once.',
 })
 
 // The gallery-style card: name, what it reads, how to connect, and where the person sees or ends
@@ -164,18 +168,18 @@ export const card = Object.freeze({
     'AKS clusters and node pools',
     'App Service, Functions and Container Apps',
   ]),
-  never: 'Never creates, changes, starts, stops or deletes anything, and never reads secrets, keys, connection strings or data inside your databases and storage.',
+  never: 'Slatebox only reads. Never creates, changes, starts, stops or deletes anything, never opens your databases or storage, and never keeps secrets, keys or connection strings.',
   connectSteps: Object.freeze([
     'Click Connect.',
-    'Sign in with your Microsoft work account and approve Slatebox reading your Azure resources.',
-    'Pick the regions to draw, or keep all of them.',
+    'Sign in with your Microsoft work account and approve. Microsoft words it as acting for you in Azure: it has no read-only choice, so Slatebox\'s own code holds it to three read calls.',
+    'Pick the subscriptions to draw.',
   ]),
   signIn: 'oauth',
   accessLinks: Object.freeze([
     Object.freeze({ label: 'Your Microsoft app permissions', href: 'https://myapplications.microsoft.com/' }),
     Object.freeze({ label: 'Azure role assignments (Reader is enough)', href: 'https://learn.microsoft.com/azure/role-based-access-control/built-in-roles/general#reader' }),
   ]),
-  admin: 'If your directory does not let people approve apps themselves, an Azure administrator grants consent to Slatebox once for everyone.',
+  admin: 'If your directory does not let people approve apps themselves, a Microsoft Entra administrator approves Slatebox for Azure once for everyone.',
 })
 
 /** The sign-in address on Microsoft's own page (PKCE S256), for the connectors sign-in to open. */
@@ -198,10 +202,31 @@ export function azureAuthorizeUrl({ clientId, redirectUri, state, codeChallenge,
   return AZURE_SIGNIN.authorize.replace('{tenant}', String(tenant).toLowerCase()) + '?' + params.toString()
 }
 
+/**
+ * The address where a company's Microsoft administrator approves Slatebox for Azure once for everyone:
+ * the v2 one, which asks for the permissions it names and no other.
+ */
+export function azureAdminConsentUrl({ clientId, redirectUri, tenant = AZURE_SIGNIN.authority }) {
+  if (!GUID.test(String(clientId || ''))) refuse(400, 'not_set_up', 'Azure is not set up on this server yet.')
+  if (!TENANT_AUTHORITY.test(String(tenant))) refuse(400, 'bad_tenant', 'That is not a Microsoft directory.')
+  const params = new URLSearchParams({ client_id: clientId, scope: AZURE_SCOPE, redirect_uri: redirectUri })
+  return `https://login.microsoftonline.com/${String(tenant).toLowerCase()}/v2.0/adminconsent?${params}`
+}
+
+/**
+ * What the administrator sees back in Slatebox. Microsoft's error answer carries admin_consent=True too, so
+ * the error is read first. Nothing is stored: Microsoft keeps the approval.
+ */
+export function azureAdminConsentAnswer(query = {}) {
+  if (typeof query.error === 'string' && query.error) return { status: 200, ok: false, title: 'Not approved', message: 'Slatebox was not approved for Azure. Nothing changed. You can close this window.' }
+  if (String(query.admin_consent || '').toLowerCase() === 'true') return { status: 200, ok: true, title: 'Slatebox is approved for Azure', message: 'People in your organization can now connect Azure in Slatebox. Each one sees only the subscriptions their own Azure roles let them see, and Slatebox only reads. You can close this window.' }
+  return { status: 400, ok: false, title: 'Approval didn\'t finish', message: 'Microsoft didn\'t finish the approval. Open the approval link again.' }
+}
+
 /** A grant is kept only when it is for Azure Resource Manager and asks for nothing but reading through it. */
 export function checkGrantedScopes(raw) {
   const granted = (Array.isArray(raw) ? raw : String(raw || '').split(/\s+/)).map((s) => String(s).trim()).filter(Boolean)
-  const known = new Set([AZURE_SCOPE, 'user_impersonation', 'offline_access', 'openid', 'profile', 'email'])
+  const known = new Set([AZURE_SCOPE, 'user_impersonation', `${AZURE_ORIGIN}/.default`, 'offline_access', 'openid', 'profile', 'email'])
   if (!granted.some((s) => s === AZURE_SCOPE || s === 'user_impersonation')) refuse(403, 'scope_missing', 'Microsoft did not grant reading Azure. Ask your Azure administrator to approve Slatebox.')
   const extra = granted.filter((s) => !known.has(s))
   if (extra.length) refuse(403, 'scope_wrong', 'Microsoft granted more than Slatebox asked for, so the sign-in was not kept.')
@@ -302,13 +327,21 @@ async function readJson(response, what) {
   }
 }
 
-/** One call, with Azure's throttling (429, Retry-After) honored a bounded number of times. */
+// How long Azure asks to wait: Retry-After (seconds), or Resource Graph's own header (hh:mm:ss).
+function waitMs(headers, attempt) {
+  const after = Number(headers?.get?.('retry-after'))
+  if (Number.isFinite(after) && after > 0) return after * 1000
+  const [, h, m, s] = /^(\d{1,2}):(\d{2}):(\d{2})/.exec(headers?.get?.('x-ms-user-quota-resets-after') || '') || []
+  const quota = (Number(h) * 3600 + Number(m) * 60 + Number(s)) * 1000
+  return quota > 0 ? quota : 2000 * (attempt + 1)
+}
+
+/** One call, with Azure's throttling (429 and the wait it names) honored a bounded number of times. */
 async function call(get, url, init, what, { sleep, retries = AZURE_LIMITS.retries }) {
   for (let attempt = 0; ; attempt++) {
     const response = await get(url, init)
     if (response.status === 429 && attempt < retries) {
-      const after = Number(response.headers?.get?.('retry-after'))
-      await sleep(Math.min(Number.isFinite(after) && after > 0 ? after * 1000 : 2000 * (attempt + 1), AZURE_LIMITS.retryMs))
+      await sleep(Math.min(waitMs(response.headers, attempt), AZURE_LIMITS.retryMs))
       continue
     }
     return readJson(response, what)
@@ -341,19 +374,37 @@ async function listAll(get, first, what, { sleep, max }) {
 }
 
 /**
+ * The subscriptions this sign-in can see, switched on ones only, by name: { items: [{ id, name }], more }
+ * (more: there are others past max).
+ */
+export async function listSubscriptions(ctx = {}, { max = 500 } = {}) {
+  if (typeof ctx.fetch !== 'function') throw new TypeError('listSubscriptions needs ctx.fetch')
+  const token = typeof ctx.accessToken === 'function' ? await ctx.accessToken({}) : null
+  if (!token) refuse(401, 'signed_out', 'Connect Azure first.')
+  const sleep = ctx.sleep || ((ms) => new Promise((r) => setTimeout(r, ms)))
+  const found = await listAll(readOnlyFetch(ctx.fetch, token), `${AZURE_ORIGIN}/subscriptions?api-version=${AZURE_API.subscriptions}`, 'your subscriptions', { sleep, max })
+  const items = found.items.filter(isOn).map((s) => ({ id: lower(s?.subscriptionId), name: text(s?.displayName, 120) || lower(s?.subscriptionId) })).filter((s) => s.id && GUID.test(s.id))
+  return { items: items.sort((a, b) => a.name.localeCompare(b.name)), more: found.cut }
+}
+const isOn = (s) => !s?.state || s.state === 'Enabled' || s.state === 'PastDue' || s.state === 'Warned'
+
+/**
  * The inventory: { resources, edges, capped, notes, scanned }.
  * ctx.fetch: a fetch (the server's egress fetch). ctx.accessToken({ tenantId }): the person's sealed
  * Azure token for that directory (no tenantId: the directory they signed in to); it may throw or
  * return null for a directory the grant does not reach, which is then skipped with a note.
+ * subscriptions: the ones the person picked, read in the directory they signed in to; one this sign-in
+ * no longer sees is named and counted as not read, so nothing in it is called gone.
  * ctx.limits: smaller caps (never larger than AZURE_LIMITS). ctx.sleep: for throttling.
  */
-export async function inventory(ctx = {}, { regions } = {}) {
+export async function inventory(ctx = {}, { regions, subscriptions = null } = {}) {
   const fetch = ctx.fetch
   if (typeof fetch !== 'function') throw new TypeError('inventory needs ctx.fetch')
   if (typeof ctx.accessToken !== 'function') refuse(401, 'signed_out', 'Connect Azure first.')
   const sleep = ctx.sleep || ((ms) => new Promise((r) => setTimeout(r, ms)))
   const limits = Object.fromEntries(Object.entries(AZURE_LIMITS).map(([k, v]) => [k, Math.max(1, Math.min(v, Number(ctx.limits?.[k]) || v))]))
   const wanted = cleanRegions(regions)
+  const picked = Array.isArray(subscriptions) ? [...new Set(subscriptions.map(lower).filter((s) => s && GUID.test(s)))] : null
   const capped = []
   const notes = []
   // directories this sign-in did not reach this run (drift never reads their resources as removed)
@@ -363,8 +414,9 @@ export async function inventory(ctx = {}, { regions } = {}) {
   if (!homeToken) refuse(401, 'signed_out', 'Connect Azure first.')
   const home = readOnlyFetch(fetch, homeToken)
 
-  // the directories: the one signed in to first, then the others the person belongs to
-  const tenantList = await listAll(home, `${AZURE_ORIGIN}/tenants?api-version=${AZURE_API.tenants}`, 'your directories', { sleep, max: limits.tenants })
+  // the directories: the one signed in to first, then the others the person belongs to (picked
+  // subscriptions were listed in the one signed in to, so then no other is asked)
+  const tenantList = picked ? { items: [], cut: false } : await listAll(home, `${AZURE_ORIGIN}/tenants?api-version=${AZURE_API.tenants}`, 'your directories', { sleep, max: limits.tenants })
   if (tenantList.cut) capped.push({ what: 'tenants', limit: limits.tenants, message: `Read the first ${limits.tenants} directories only.` })
   const tenants = []
   for (const t of tenantList.items) {
@@ -400,9 +452,9 @@ export async function inventory(ctx = {}, { regions } = {}) {
     if (subs.cut) capped.push({ what: 'subscriptions', tenant: tenant.id, limit: limits.subscriptionsPerTenant, message: `Read the first ${limits.subscriptionsPerTenant} subscriptions in ${tenant.name} only.` })
     // Enabled ones only (a disabled or deleted subscription answers nothing); each once across directories
     const ids = subs.items
-      .filter((s) => !s?.state || s.state === 'Enabled' || s.state === 'PastDue' || s.state === 'Warned')
+      .filter(isOn)
       .map((s) => lower(s?.subscriptionId))
-      .filter((s) => s && GUID.test(s) && !seenSubs.has(s))
+      .filter((s) => s && GUID.test(s) && !seenSubs.has(s) && (!picked || picked.includes(s)))
     for (const s of ids) seenSubs.add(s)
     scanned.tenants++
     scanned.subscriptions += ids.length
@@ -413,6 +465,7 @@ export async function inventory(ctx = {}, { regions } = {}) {
       const chunk = ids.slice(start, start + limits.subscriptionsPerQuery)
       let skipToken = null
       let pages = 0
+      let came = 0
       do {
         if (pages >= limits.pagesPerTenant) {
           capped.push({ what: 'pages', tenant: tenant.id, limit: limits.pagesPerTenant, message: `Read the first ${limits.pagesPerTenant} pages of resources in ${tenant.name} only.` })
@@ -437,8 +490,20 @@ export async function inventory(ctx = {}, { regions } = {}) {
           if (full) break
         }
         skipToken = typeof page?.$skipToken === 'string' && page.$skipToken ? page.$skipToken : null
+        came += Number.isInteger(page?.count) ? page.count : Array.isArray(page?.data) ? page.data.length : 0
+        // cut short with no way to the rest: said, so what is missing is never called gone
+        const short = Number.isInteger(page?.totalRecords) ? came < page.totalRecords : String(page?.resultTruncated).toLowerCase() === 'true'
+        if (!skipToken && !full && short) {
+          capped.push({ what: 'answer', tenant: tenant.id, limit: raw.length, message: `Azure sent only part of what it has in ${tenant.name}.` })
+          notes.push(`Azure sent only part of what it has in ${tenant.name}; pick fewer subscriptions or regions to see the rest.`)
+        }
       } while (skipToken && !full)
     }
+  }
+  for (const s of picked || []) {
+    if (seenSubs.has(s)) continue
+    notes.push(`Not read: the subscription ${s}. This sign-in no longer sees it, or it is switched off.`)
+    incomplete.push(s)
   }
   if (full) capped.push({ what: 'resources', limit: limits.resources, message: `Drew the first ${limits.resources} resources only; narrow the regions to see the rest.` })
 

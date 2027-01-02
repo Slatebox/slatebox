@@ -16,9 +16,10 @@ Parameters:
     AllowedPattern: '^arn:aws:iam::\d{12}:(user|role)/[\w+=,.@/-]+$'
   ExternalId:
     Type: String
+    # Not NoEcho: a quick-create link cannot fill in a NoEcho parameter (AWS ignores it), so the stack would
+    # ask the person for it. AWS does not treat an external ID as a secret.
     Description: This connection's ExternalId (filled in by Slatebox; do not change)
     AllowedPattern: '^sbx-[a-f0-9]{32}$'
-    NoEcho: true
   RoleName:
     Type: String
     Description: The role's name (filled in by Slatebox)

@@ -63,6 +63,7 @@ import { aiRefusal, userFields as meterUserFields } from '/server/metering/meteo
 import { createRunner } from './runner.mjs'
 import { createSlateSaveListener } from './slate-saves.mjs'
 import { createPermissions } from './permissions.mjs'
+import { createPublicGate } from './public-gate.mjs'
 import { createOutbound } from './webhooks/outbound.mjs'
 import { createInbound } from './webhooks/inbound.mjs'
 import { createPrWaiting, KEEPER as SYNC_KEEPER } from './pr-waiting.mjs'
@@ -432,7 +433,10 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
   }
   let runner = null
   let service = null
+  // the one gate before anything goes to GitHub (public-gate.mjs)
+  const publicGate = createPublicGate({ store, projects, slates: slatesAdapter(), accountsOf: async (userId, providers) => (await vendors.get('clouds')?.accountsOf?.(userId, providers)) || [] })
   const permissions = createPermissions({
+    publicGate,
     store, clock, audit, manifestFor: (instance) => recipeFor(instance)?.manifest || null,
     vendorOf: (kind) => vendors.get(String(kind).split('.')[0]) || null,
     emit: (event) => outbound.emit(event),
@@ -485,7 +489,7 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
   const reader = createRepoReader({ program: async () => (await import('./reading/generated/program.mjs')).default, log: (error) => console.warn('[recipes] reading', error.code, error.cause?.message || '') })
   runner = createRunner({
     reader,
-    store, queue, clock, recipeFor, projects: projects.inItsTeam, switches, vendors, slates: slatesAdapter(), presence, permissions, outbound, intercepts,
+    store, queue, clock, recipeFor, projects: projects.inItsTeam, switches, vendors, slates: slatesAdapter(), presence, permissions, publicGate, outbound, intercepts,
     complete: completeWith(), prompts: RECIPE_PROMPTS, claimUse: () => countAgentRequest(), withAI: withRecipeAI(runAIAction, (instance) => recipeFor(instance)?.manifest || null, { showsAnswer }), audit, notify, onPaused: tellOwner, firstName, quarantine: wordsOnly, origin: appOrigin,
     budgetOverrides: () => Meteor.settings.selfHosted?.recipes?.budgets || null,
     onUnexpected: (error, where) => console.warn('[recipes] run failed', where.recipeId, where.runId, String(error?.stack || error).split('\n').slice(0, 6).join(' | ')),
@@ -546,7 +550,7 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
     applyPreview: boards.applyPreview,
   })
   service = createRecipeService({
-    store, queue, runner, clock, runUndo,
+    publicGate, store, queue, runner, clock, runUndo,
     ownAccount: async (userId) => {
       const user = await Meteor.users.findOneAsync(userId, { fields: { isAnonymous: 1, isDisabled: 1, classroom: 1 } })
       return Boolean(user) && !user.isAnonymous && !user.isDisabled && !isStudentAccount(user)

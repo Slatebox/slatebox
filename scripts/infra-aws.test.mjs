@@ -314,6 +314,7 @@ test('AWS error codes are read from XML and JSON answers, never their messages',
 })
 
 // ---- connect ---------------------------------------------------------------------------------
+const query = (hash) => new URLSearchParams(hash.split('?')[1])
 test('connect: a new connection, its quick-create link and the finished connection', () => {
   const seq = [Buffer.alloc(16, 0xab), Buffer.from([1, 2, 3, 4])]
   const fresh = newConnection({ randomBytes: () => seq.shift() })
@@ -324,7 +325,12 @@ test('connect: a new connection, its quick-create link and the finished connecti
   const link = quickCreateLink({ templateUrl, principalArn, ...fresh })
   const [base, hash] = link.split('#')
   assert.equal(base, 'https://us-east-1.console.aws.amazon.com/cloudformation/home?region=us-east-1')
-  const params = new URLSearchParams(hash.split('?')[1])
+  // the route AWS documents for a quick-create link (CloudFormation User Guide, read 2026-12-21)
+  assert.equal(hash.split('?')[0], '/stacks/create/review')
+  // AWS ignores a NoEcho parameter in the link, so the person would be asked for a value only Slatebox knows
+  assert.doesNotMatch(TEMPLATE, /^\s+NoEcho:/m)
+  for (const name of [...query(hash).keys()].filter((k) => k.startsWith('param_'))) assert.match(TEMPLATE, new RegExp(`^  ${name.slice(6)}:$`, 'm'), name)
+  const params = query(hash)
   assert.equal(params.get('templateURL'), templateUrl)
   assert.equal(params.get('param_SlateboxPrincipal'), principalArn)
   assert.equal(params.get('param_ExternalId'), fresh.externalId)

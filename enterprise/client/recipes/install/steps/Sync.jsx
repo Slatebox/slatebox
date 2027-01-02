@@ -37,11 +37,15 @@ export default function Sync({ view, busy, set }) {
   const recipe = view.recipe
   const name = view.name || recipe?.label || null
   const [value, setValue] = useState(() => ({ ...defaultRepoSync(recipe, { name }), ...(repoSyncInput(view.repoSync) || {}) }))
-  const [confirmed, setConfirmed] = useState(Boolean(view.confirmPublic))
+  // the tick is for the clouds this step showed (view.confirmSaid): others by now take it away
+  const shown = view.confirmSaid || ''
+  const [agreed, setAgreed] = useState(view.confirmPublic ? shown : null)
+  const confirmed = agreed === shown
+  const setConfirmed = (yes) => setAgreed(yes ? shown : null)
   const [confirmedDefault, setConfirmedDefault] = useState(Boolean(view.confirmDefaultBranch))
   const check = useRepoCheck(value, { projectId: view.where?.projectId || null, instanceId: view.instanceId || null, installId: view.installId || null, reads: view.picks?.repos || null })
   // the ticks always go with the choice (unticked is false): a yes never outlives the choice it was given for
-  const go = () => set({ repoSync: value, syncSeen: true, confirmPublic: Boolean(value.on && confirmed), confirmDefaultBranch: Boolean(value.on && value.mode === 'default_branch' && confirmedDefault) })
+  const go = () => set({ repoSync: value, syncSeen: true, confirmPublic: Boolean(value.on && confirmed), ...(shown && { confirmSaid: shown }), confirmDefaultBranch: Boolean(value.on && value.mode === 'default_branch' && confirmedDefault) })
   return <SyncStep view={view} busy={busy} value={value} onChange={setValue} check={check} confirmed={confirmed} onConfirm={setConfirmed}
     confirmedDefault={confirmedDefault} onConfirmDefault={setConfirmedDefault} onContinue={go} />
 }

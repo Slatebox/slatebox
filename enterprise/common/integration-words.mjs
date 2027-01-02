@@ -6,6 +6,11 @@
 // scripts/integrations-polish.test.mjs): a connected card's ✓ line and next step, the one-line tool
 // summary, and the offer to let an integration make changes too.
 
+import { asksBeforeSpending } from './spending.mjs'
+
+/** What waits for a person even where an agent acts without asking; start: at the start of a sentence. */
+export const stillAsks = ({ start = false } = {}) => `${start ? 'D' : 'd'}eleting, closing${asksBeforeSpending() ? ', merging or spending money' : ' or merging'}`
+
 // What an integration's state says, where it can't be invited now.
 export const STATUS_WORDS = { paused: 'tools changed: review it on the Integrations page', needs_sign_in: 'needs sign-in' }
 
@@ -42,14 +47,31 @@ export function toolSummary(integration) {
   const off = tools.filter((tool) => tool.policy !== 'allow').length
   const parts = []
   if (lookups) parts.push(`Looks things up with ${plural(lookups, 'tool')}`)
-  if (changes) parts.push(`Makes changes with ${changes} (${integration.actWithoutAsking ? 'made without asking, except deleting, closing or merging' : 'you approve each one'})`)
+  if (changes) parts.push(`Makes changes with ${changes} (${integration.actWithoutAsking ? `made without asking, except ${stillAsks()}` : 'you approve each one'})`)
   if (off) parts.push(`${off} off`)
   return parts.length ? parts.join(' · ') : 'Nothing allowed yet'
 }
 
+const listed = (names) => {
+  const shown = names.slice(0, 4)
+  const rest = names.length - shown.length
+  return rest > 0 ? `${shown.join(', ')} and ${rest} more` : names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]
+}
+
+/**
+ * What the Integrations page says when Slatebox turned some of an integration's tools off because they
+ * can spend or move money (moneyOff: their names, until the person saves its tools again), or null.
+ */
+export function moneyOffLine(integration) {
+  const names = Array.isArray(integration?.moneyOff) ? integration.moneyOff : []
+  if (!names.length) return null
+  return `Slatebox turned off ${names.length === 1 ? 'a tool' : `${names.length} tools`} that can spend or move money: ${listed(names)}. Turn on what you want in Review tools. Each use then waits for you alone.`
+}
+
 /**
  * The first line of Review tools (integrations.review's answer): what is new or changed since this person
- * allowed its tools. "Nothing changed" only when no tool is new or changed. review.changed names the tools
+ * allowed its tools. "Nothing changed" only when no tool is new or changed, and Slatebox turned none off
+ * (review.moneyOff: the integration's list, those that can spend or move money, said first). review.changed names the tools
  * they allowed that changed (those stop it working until they look again); a tool marked added is new since,
  * and one marked changed that they had off changed too. A new tool runs only once they save.
  */
@@ -59,7 +81,9 @@ export function reviewHeadline(review) {
   const allowedChanged = review?.changed || []
   const added = tools.filter((tool) => tool.added).map(label)
   const otherChanged = tools.filter((tool) => tool.changed && !allowedChanged.includes(tool.name)).map(label)
+  const moneyOff = review?.moneyOff || []
   const parts = []
+  if (moneyOff.length) parts.push(`Slatebox turned off ${moneyOff.length === 1 ? 'a tool' : `${moneyOff.length} tools`} that can spend or move money: ${listed(moneyOff)}. Tick what you want back on, then save.`)
   if (allowedChanged.length) parts.push(`Changed since you allowed them: ${allowedChanged.join(', ')}. Look at them again before it works anywhere.`)
   if (added.length) parts.push(`New since you allowed these: ${added.join(', ')}. ${added.length === 1 ? 'It runs' : 'They run'} only once you save.`)
   if (otherChanged.length) parts.push(`Also changed: ${otherChanged.join(', ')}.`)
@@ -69,12 +93,13 @@ export function reviewHeadline(review) {
 /**
  * Whether its owner can let it make changes too: { kind: 'allow', count } for changes its server
  * offers that its consent has off; { kind: 'address', address } when it is connected at its card's
- * read-only address (one more sign-in at the full one); else null. Destructive ones are never offered.
+ * read-only address (one more sign-in at the full one); else null. Destructive ones, and ones that can
+ * spend money, are never offered: those are turned on one by one in Review tools.
  */
 export function changesOffer(integration) {
   if (integration.kind !== 'mcp') return null
   if (integration.writesAt) return { kind: 'address', address: integration.writesAt }
-  const count = (integration.tools || []).filter((tool) => tool.group === 'change' && !tool.destructive && tool.policy !== 'allow').length
+  const count = (integration.tools || []).filter((tool) => tool.group === 'change' && !tool.destructive && !tool.money && tool.policy !== 'allow').length
   return count ? { kind: 'allow', count } : null
 }
 

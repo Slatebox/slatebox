@@ -82,6 +82,35 @@ for (const [name, recipe, options] of [
     assert.deepEqual(await runs(recipe, readerOf(), options), await runs(recipe, here, options))
   })
 
+test('infrastructure with clouds: the projects, subscriptions and regions picked reach each cloud from the reader too, and what runs there is drawn', async () => {
+  const live = [
+    { provider: 'gcp', projects: ['shop-prod', 'shop-dev'], regions: ['us-central1'] },
+    { provider: 'azure', subscriptions: ['0b1f6471-1bf0-4dda-aec3-cb9272f09590'] },
+    { provider: 'aws', regions: ['us-east-1'] },
+  ]
+  const run = async (by) => {
+    const github = createFakeGithub()
+    github.addRepo(REPO, { files: FILES })
+    const ledger = memoryLedger(), asked = []
+    const t = createTestContext({ github, config: { repos: [REPO], live }, ledger, cursor: {}, trigger: { kind: 'manual' }, ai: () => null, instance: { id: 'i1' } })
+    // as the clouds answer: nothing where nothing was picked
+    t.ctx.vendor.clouds = { list: async (request) => {
+      asked.push(plain(request))
+      if (request.provider !== 'aws' && !(request.projects || request.subscriptions)?.length) return { provider: request.provider, ok: false, error: 'nothing_picked' }
+      return { provider: request.provider, ok: true, kinds: ['bucket'], resources: [{ kind: 'bucket', id: `${request.provider}-store`, name: `${request.provider}-store` }] }
+    } }
+    await by.run(infrastructure, t.ctx, { person: 'ana' })
+    return { asked, kept: live.map(({ provider }) => plain(ledger.rows.get(`live:${provider}`)?.data ?? null)), unanswered: t.log.filter((line) => JSON.stringify(line).includes('cloud_unanswered')).length }
+  }
+  const apart = await run(readerOf())
+  assert.deepEqual(apart.asked, [{ ...live[0] }, { ...live[1], regions: [] }, live[2]])
+  assert.equal(apart.unanswered, 0)
+  assert.deepEqual(apart.kept.map((row) => [row?.ok, row?.resources?.length]), [[true, 1], [true, 1], [true, 1]])
+  const inHere = await run(here)
+  const still = (one) => ({ ...one, kept: one.kept.map((row) => ({ ...row, at: 0 })) })
+  assert.deepEqual(still(apart), still(inHere))
+})
+
 test('a file synced with a slate reads the same, and the run is told of one that does not finish', async () => {
   const diagram = '%% slatebox:abc rev:3 hash:0123456789abcdef\nflowchart LR\n  a["A"] --> b["B"]\n'
   const markdown = `# Ours\n\n\`\`\`mermaid\n${diagram}\`\`\`\n\nAfter.\n`

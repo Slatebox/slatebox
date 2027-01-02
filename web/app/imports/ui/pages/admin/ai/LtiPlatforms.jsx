@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
@@ -8,13 +8,14 @@ import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import { plainInputAttrs } from '/imports/ui/common/secretInput.mjs'
 import { callForTeam } from '/imports/ui/common/page-team'
+import CopyButton from '/imports/ui/common/CopyButton'
 
 // Admin › Integration apps › LMSs (LTI 1.3): the learning management systems that open Slatebox
 // (Canvas, Moodle, Schoology, Blackboard Learn, D2L Brightspace, Sakai). An LMS that supports
 // Dynamic Registration takes a one-time link made here; any other is entered by hand with the
 // addresses it shows its administrator. Nothing here is secret: an LMS's addresses and ids, and
 // Slatebox's own (its public key set). People only (ltiPlatforms.*, server/lti).
-const mono = { fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: '0.75rem' }
+const mono = { fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: '0.75rem', overflowWrap: 'anywhere' }
 const failure = (err, fallback) => err?.reason || err?.message || fallback
 
 const TOOL_ROWS = [
@@ -37,21 +38,12 @@ const FORM_ROWS = [
 ]
 
 function CopyRow({ label, value }) {
-  const [copied, setCopied] = useState(false)
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(value)
-      setCopied(true)
-      setTimeout(() => setCopied(false), 2000)
-    } catch {
-      setCopied(false)
-    }
-  }
+  const words = useRef(null)
   return (
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
       <Typography variant="body2" sx={{ minWidth: 220 }}>{label}</Typography>
-      <Box component="code" sx={mono}>{value}</Box>
-      <Button size="small" onClick={copy}>{copied ? 'Copied' : 'Copy'}</Button>
+      <Box component="code" ref={words} sx={mono}>{value}</Box>
+      <CopyButton value={value} target={words} />
     </Box>
   )
 }

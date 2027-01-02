@@ -122,7 +122,7 @@ export default function Updates() {
     <AppPage navigation={<AdminNavigation />} title="Updates" subtitle="New versions of Slatebox come from GitHub, signed by Slatebox. Choose when this server applies them.">
       <ReleaseHold on={dirty} />
 
-      <Box sx={{ display: 'grid', gap: 3 }} data-testid="admin-updates">
+      <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 3 }} data-testid="admin-updates">
         {status.decision?.notice && <Alert severity="error">{status.decision.notice}</Alert>}
 
         <AccountSection title="This server" data-testid="updates-current">
@@ -199,10 +199,11 @@ export default function Updates() {
         <AccountSection title="Automatic updates" data-testid="updates-policy">
           <FormControlLabel control={<Switch checked={draft.auto} onChange={(e) => setDraft({ ...draft, auto: e.target.checked })} inputProps={{ 'aria-label': 'Apply updates automatically' }} />}
             label={draft.auto ? 'On: minor and patch releases are applied in the window below' : 'Off: you are told about each release and choose when to update'} />
-          <Box sx={{ display: 'grid', gap: 2, mt: 2, opacity: draft.auto ? 1 : 0.6 }}>
+          <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 2, mt: 2, opacity: draft.auto ? 1 : 0.6 }}>
             <Box>
               <Typography sx={{ fontWeight: 600, mb: 0.75 }} id="updates-days">Days</Typography>
               <ToggleButtonGroup size="small" color="primary" value={draft.window.days} aria-labelledby="updates-days"
+                sx={{ width: { xs: '100%', sm: 'auto' }, '& > button': { flex: { xs: '1 1 0', sm: 'none' }, minWidth: 0, px: { xs: 0, sm: 0.875 } } }}
                 onChange={(_, days) => days.length && setWindow({ days })}>
                 {DAYS.map((day) => <ToggleButton key={day.value} value={day.value} aria-label={day.label}>{day.short}</ToggleButton>)}
               </ToggleButtonGroup>
@@ -212,7 +213,7 @@ export default function Updates() {
               <TextField select label="For" size="small" value={draft.window.hours} onChange={(e) => setWindow({ hours: Number(e.target.value) })} sx={{ width: 130 }}>
                 {LENGTH_CHOICES.map((h) => <MenuItem key={h} value={h}>{h} hour{h === 1 ? '' : 's'}</MenuItem>)}
               </TextField>
-              <Autocomplete size="small" options={zones} value={draft.timeZone} disableClearable onChange={(_, zone) => setDraft({ ...draft, timeZone: zone })} sx={{ width: 280 }}
+              <Autocomplete size="small" options={zones} value={draft.timeZone} disableClearable onChange={(_, zone) => setDraft({ ...draft, timeZone: zone })} sx={{ width: 280, maxWidth: '100%' }}
                 renderInput={(params) => <TextField {...params} label="Time zone" />} />
             </Box>
             <Typography color="text.secondary">{windowWords(draft)}. Backups run at 03:00 by default, so the window starts after the night's backup.</Typography>

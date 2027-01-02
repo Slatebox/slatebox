@@ -162,7 +162,7 @@ export default function InstallWizard({ recipeKey, signedIn, Account = null, arm
   const recipe = view?.recipe || offline?.recipe || null
   const stepProps = { view, busy, set, refresh, act, setAsked, installId }
   return (
-    <Box sx={{ display: 'grid', gap: 2.5, maxWidth: 880, pb: { xs: 10, sm: 0 } }} data-install-wizard={recipeKey}>
+    <Box sx={{ display: 'grid', gap: 2.5, maxWidth: 880, pb: { xs: 2, sm: 0 } }} data-install-wizard={recipeKey}>
       {recipe && (
         <Box>
           <Typography component="p" variant="h5" fontWeight={700}>{recipe.label}</Typography>

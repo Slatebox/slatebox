@@ -54,7 +54,8 @@ const pendingOwner = (grantId) => ({ ownerType: 'connect-revoke', ownerId: grant
 const ownerOf = (doc, field) => ({ ownerType: 'mcp', ownerId: doc.ownerId, provider: `${doc.address}|${doc.issuer}|${field}` })
 
 /**
- * store: { get(id), put(doc), update(id, set), claim(id, leaseId, until, now) -> bool,
+ * store: { get(id), put(doc), update(id, set, match) -> how many rows changed (match: only where these fields stand,
+ *          null for one that is missing), claim(id, leaseId, until, now) -> bool,
  *          release(id, leaseId), remove(id) }
  * master: loadMasterKey() result (null: sign-in servers are not offered)
  * fetch: the guarded sign-in fetch; secretFor(registration) -> the pre-registered app's secret (or a
@@ -141,6 +142,8 @@ export function createVault({ store, master, fetch, secretFor = () => null, log 
       scopes: tokens.scopes || [],
       status: 'ok',
       lease: null,
+      // this sign-in and no other: what an older one's renewal brings back later is not written over it (standing)
+      signInId: randomBytes(9).toString('hex'),
       createdAt: new Date(now()),
       updatedAt: new Date(now()),
     }
@@ -155,15 +158,36 @@ export function createVault({ store, master, fetch, secretFor = () => null, log 
     return { kind: doc.kind, issuer: doc.issuer, status: doc.status, scopes: doc.scopes || [] }
   }
 
+  /** Which sign-in stands there, as an id that says nothing else and changes when it is made anew; null without one. */
+  async function signInOf(userId, address) {
+    const doc = await store.get(credentialId(userId, address))
+    if (!doc || doc.status === 'needs_sign_in') return null
+    return `${doc.signInId ?? (doc.createdAt ? new Date(doc.createdAt).getTime() : 'first')}`
+  }
+
   const fresh = (doc) => !doc.expiresAt || new Date(doc.expiresAt).getTime() - now() > VAULT_LIMITS.refreshAheadMs
 
+  /** Writes what became of this sign-in, while it is still the one kept: false when it was ended, or made anew, meanwhile. */
+  async function standing(doc, set) {
+    const changed = await store.update(doc._id, set, { signInId: doc.signInId ?? null })
+    return changed !== 0 && changed !== false
+  }
+  // Another sign-in took this one's place while it was renewed (the same person, perhaps another account): its token, never the old one's.
+  async function newerToken(doc) {
+    const current = await store.get(doc._id)
+    if (!current || current.status === 'needs_sign_in') throw new SignInNeeded('needs_sign_in', 'Sign in again to keep using this agent.')
+    if (fresh(current)) return openField(current, 'access')
+    throw new SignInNeeded('busy', 'This agent\'s sign-in is being renewed. Try again in a moment.')
+  }
+
   async function needsSignIn(doc) {
-    await store.update(doc._id, { status: 'needs_sign_in', access: null, refresh: null, lease: null, updatedAt: new Date(now()) })
+    if (!(await standing(doc, { status: 'needs_sign_in', access: null, refresh: null, lease: null, updatedAt: new Date(now()) }))) return newerToken(doc)
     throw new SignInNeeded('needs_sign_in', 'Sign in again to keep using this agent.')
   }
 
   // A sign-in made through Slatebox Cloud: renewed by Cloud, which opens the refresh token with this
   // server's grantKey for the length of the request. Cloud unreachable: renewing, with backoff.
+  // → the renewed tokens, or (a string) the token of the sign-in that took its place meanwhile
   async function renewThroughCloud(doc) {
     if (!connect) return needsSignIn(doc)
     if (doc.renewAt && new Date(doc.renewAt).getTime() > now()) throw new SignInNeeded('renewing', 'Renewing through Slatebox Cloud…')
@@ -176,7 +200,7 @@ export function createVault({ store, master, fetch, secretFor = () => null, log 
       if (CONNECT_SIGN_IN_AGAIN.has(error?.code)) return needsSignIn(doc)
       const attempts = (doc.renewAttempts || 0) + 1
       const wait = CONNECT_RENEW_BACKOFF_MS[Math.min(attempts, CONNECT_RENEW_BACKOFF_MS.length) - 1]
-      await store.update(doc._id, { status: 'renewing', renewAttempts: attempts, renewAt: new Date(now() + wait), updatedAt: new Date(now()) })
+      if (!(await standing(doc, { status: 'renewing', renewAttempts: attempts, renewAt: new Date(now() + wait), updatedAt: new Date(now()) }))) return newerToken(doc)
       throw new SignInNeeded('renewing', 'Renewing through Slatebox Cloud…')
     }
     return { accessToken: result.accessToken, refreshToken: null, expiresAt: result.expiresAt ?? null, scopes: result.scopes || [] }
@@ -219,6 +243,7 @@ export function createVault({ store, master, fetch, secretFor = () => null, log 
       await store.release(doc._id, leaseId)
       throw error
     }
+    if (typeof result === 'string') return result
     if (result.error === 'invalid_grant') return needsSignIn(doc)
     if (!result.error && doc.server?.allowedScopes?.length) {
       const beyond = (result.scopes || []).map(bareScope).filter((scope) => scope && !doc.server.allowedScopes.includes(scope))
@@ -242,8 +267,7 @@ export function createVault({ store, master, fetch, secretFor = () => null, log 
       lease: null,
       updatedAt: new Date(now()),
     }
-    await store.update(doc._id, set)
-    return result.accessToken
+    return (await standing(doc, set)) ? result.accessToken : newerToken(doc)
   }
 
   /**
@@ -402,5 +426,5 @@ export function createVault({ store, master, fetch, secretFor = () => null, log 
     return docs.length
   }
 
-  return { available, save, describe, tokenFor, remove, listConnect, wipeConnect, retryConnectRevokes }
+  return { available, save, describe, signInOf, tokenFor, remove, listConnect, wipeConnect, retryConnectRevokes }
 }

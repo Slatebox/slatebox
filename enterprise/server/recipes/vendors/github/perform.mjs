@@ -21,6 +21,8 @@
 //     exactly one branch (slatebox/architecture covers that branch, never slatebox/architecture-2)
 //   - a recipe built from words (onlyOurs) never replaces a file on the default branch that Slatebox
 //     did not write: the file must not exist yet, or carry the "Kept by Slatebox" line
+// Before each call that changes something (SENDS) the runtime's gate is asked (public-gate.mjs): a file of a recipe that is
+// gone goes nowhere, and what waits for a person's yes goes only while GitHub says the repository is private.
 import { matchAny } from '/imports/api/common/architecture/glob.mjs'
 import { branchStory, mergeable, rejoin, replacedLines, whose } from './rejoin.mjs'
 
@@ -347,21 +349,51 @@ export function syncErrorCode(error) {
   return null
 }
 
+const SENDS = Object.freeze(['createCheckRun', 'createComment', 'updateComment', 'createTree', 'createCommit', 'createRef', 'updateRef', 'createPull', 'updatePull', 'requestReviewers'])
+// a public repository is written only with the gate there to ask
+const NOBODY_ASKED = async () => ({ hold: { code: 'confirm_public', words: 'This repository is public. Nothing was sent.' } })
+class Held extends Error {
+  constructor(hold) {
+    super(hold.words || hold.code)
+    this.hold = hold
+  }
+}
+/** The client whose every call that changes something asks the gate first, at that moment. gate() → { gone?, hold? } */
+function guardedClient(client, repo, gate) {
+  const pass = async () => {
+    const { gone, hold } = (await gate()) || {}
+    if (gone?.length) throw new Held({ code: 'recipe_gone' })
+    if (hold && (await client.repo(repo))?.private !== true) throw new Held(hold)
+  }
+  return new Proxy({}, {
+    get(_none, name) {
+      const own = client[name]
+      if (!SENDS.includes(name) || typeof own !== 'function') return own
+      return async (...args) => {
+        await pass()
+        return own.apply(client, args)
+      }
+    },
+  })
+}
+
 /**
  * The write, done. Called only after the runtime's check said allow, or a person approved its card.
- * → { ref, ... } or { refused } (a hard limit GitHub's own answers showed)
+ * → { ref, ... } or { refused } (a hard limit GitHub's own answers showed), with { hold } when it waits for a yes
  */
-export async function performWrite(client, write, { grant = null, onlyOurs = false } = {}) {
+export async function performWrite(client, write, { grant = null, onlyOurs = false, gate = NOBODY_ASKED } = {}) {
   const limit = checkHardLimits(write, grant)
   if (limit) return { refused: limit.reason }
-  if (write.kind === 'github.check_run') return checkRun(client, write)
-  if (write.kind === 'github.pr_comment') return prComment(client, write)
+  const guarded = guardedClient(client, write.target.repo, gate)
   try {
-    if (write.kind === 'github.commit') return await commitTo(client, write, { grant })
-    const ask = () => pullRequest(client, write, { grant, onlyOurs: onlyOurs || write.body?.onlyOurs === true })
+    if (write.kind === 'github.check_run') return await checkRun(guarded, write)
+    if (write.kind === 'github.pr_comment') return await prComment(guarded, write)
+    if (write.kind === 'github.commit') return await commitTo(guarded, write, { grant })
+    const ask = () => pullRequest(guarded, write, { grant, onlyOurs: onlyOurs || write.body?.onlyOurs === true })
     // somebody else saved in between: once more from what is there now
     return await ask().catch((error) => (error?.moved ? ask() : Promise.reject(error)))
   } catch (error) {
+    if (error instanceof Held) return { refused: error.hold.code, hold: error.hold }
     if (error?.moved) return { refused: 'saved_meanwhile' }
     // Sync to GitHub says what to fix; any other write fails as before
     const code = write.body?.sync ? syncErrorCode(error) : null

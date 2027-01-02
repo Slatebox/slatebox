@@ -58,7 +58,7 @@ test('a secret is sealed and never returned: list and set show a fingerprint, th
   assert.ok(!JSON.stringify(audited).includes(SECRET), 'nor does the audit trail')
   assert.equal(listed.redirectUrl, 'https://slate.example.com/connectors/oauth/callback')
   assert.equal(listed.secretsAvailable, true)
-  assert.deepEqual(listed.apps.map((a) => a.provider), [...Object.keys(KNOWN_PROVIDERS), 'slack', 'linear', 'miro', 'vanta', 'canva', 'thoropass', 'classlink'], 'one row per known provider, then the native apps (Slack, Linear, Miro, Vanta, Canva, Thoropass, and ClassLink for Slatebox Classes); Clever is dormant')
+  assert.deepEqual(listed.apps.map((a) => a.provider), [...Object.keys(KNOWN_PROVIDERS), 'slack', 'linear', 'miro', 'vanta', 'canva', 'thoropass', 'classlink', 'azure'], 'one row per known provider, then the native apps (Slack, Linear, Miro, Vanta, Canva, Thoropass, ClassLink for Slatebox Classes, and since 2026-12-22 the app only for Azure); Clever is dormant')
   // ClassLink has a sign-in address of its own to register with the vendor
   assert.equal(listed.apps.find((a) => a.provider === 'classlink').redirectUrl, 'https://slate.example.com/oauth/classlink')
   assert.deepEqual(APP_PROVIDERS.filter((p) => p !== 'clever'), listed.apps.map((a) => a.provider))
@@ -353,7 +353,9 @@ test('a client id is tidied and must have its vendor\'s shape; a secret pasted a
   assert.equal(clientIdProblem('canva', 'OC-AaI8JyeJc_eN'), null)
   assert.match(clientIdProblem('canva', 'canva-app'), /starts with OC-/)
   assert.equal(clientIdProblem('canva', 'cnvca0123abcd'), SECRET_IN_ID)
-  assert.deepEqual(Object.keys(CLIENT_ID_SHAPES).sort(), ['canva', 'linear', 'microsoft', 'miro', 'slack', 'vanta'])
+  assert.deepEqual(Object.keys(CLIENT_ID_SHAPES).sort(), ['azure', 'canva', 'linear', 'microsoft', 'miro', 'slack', 'vanta'])
+  assert.match(clientIdProblem('azure', 'not-a-guid'), /looks like 00000000-0000-0000-0000-000000000000/)
+  assert.equal(clientIdProblem('azure', MS_SECRET), SECRET_IN_ID)
 
   const { rows, store } = setup()
   await refused(store.set({ actor: ADMIN, provider: 'microsoft', clientId: MS_SECRET }), /looks like a client secret\. Paste it in Client secret instead/, 400)

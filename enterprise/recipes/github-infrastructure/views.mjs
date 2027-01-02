@@ -19,6 +19,7 @@ import { boardText } from '../../common/recipes/board-text.mjs'
 import { infraProvider } from '../../common/recipes/infra-providers.mjs'
 import { blobUrl, commitUrl, iconCredits, IMPACT, roleLook, shortSha } from '../_github-code/look.mjs'
 import { BANDS, k8sIcon, kindWords, ROLE_OF } from './resources.mjs'
+import { CHECKED, DRIFT_WORDS, LIVE_FRAME, LIVE_NOTE, liveKey } from '../_github-code/cloud-signs.mjs'
 import { registryOf } from './extract.mjs'
 
 export const VIEW_ROLES = Object.freeze({ overview: 'infra-overview', cluster: 'infra-cluster', deploys: 'infra-deploys', runtime: 'infra-runtime', drift: 'infra-drift' })
@@ -28,7 +29,6 @@ const ENV_NAMES = Object.freeze({ prod: 'Production', staging: 'Staging', dev: '
 const envName = (env) => ENV_NAMES[env] || `${env}`.replace(/^./, (c) => c.toUpperCase())
 // drift on a box: red dashed for "not running", amber for "not in any repository"
 const DRIFT_LOOK = Object.freeze({ missing: { ...IMPACT.removed, borderStyle: 'dashed' }, unmanaged: { ...IMPACT.touched } })
-const DRIFT_WORDS = Object.freeze({ missing: 'In the repo, not running', unmanaged: 'Running, not in any repository' })
 const withCredits = (notes, nodes) => {
   const credit = iconCredits(nodes)
   return credit ? [...notes, credit] : notes
@@ -58,7 +58,7 @@ function resourceNode(m, r, { drift = null, cluster = null } = {}) {
 /** A running resource no repository declares, as a note. */
 function liveNode(item) {
   return {
-    key: `live:${item.provider}:${item.kind}:${item.name}`,
+    key: liveKey(item),
     text: [item.name, [kindWords(item.kind), providerName(item.provider), item.region].filter(Boolean).join(' · '), DRIFT_WORDS.unmanaged].join('\n'),
     tier: BANDS[{ domain: 'in', cdn: 'in', loadbalancer: 'in', ip: 'in', database: 'data', cache: 'data', bucket: 'data', volume: 'data', registry: 'data', queue: 'data' }[item.kind] || 'compute'],
     ...roleLook(ROLE_OF[item.kind] || 'service', { colors: DRIFT_LOOK.unmanaged }),
@@ -273,10 +273,10 @@ export function runtimeSlate(models, { drift = null, deploys = {} } = {}) {
   const live = (drift?.items || []).filter((d) => d.type === 'unmanaged').slice(0, 40).map(liveNode)
   if (live.length) {
     nodes.push(...live)
-    frames.push({ key: 'live:unmanaged', text: 'Running, not in any repository', members: live.map((n) => n.key) })
+    frames.push({ key: LIVE_FRAME, text: DRIFT_WORDS.unmanaged, members: live.map((n) => n.key) })
   }
   for (const [env, d] of Object.entries(deploys).sort()) notes.push({ key: `deploy:${env}`, text: `Deployed ${d.version} to ${env}${d.service ? ` (${d.service})` : ''} · ${new Date(d.at).toISOString().slice(0, 10)}`, anchor: 'legend' })
-  if (drift?.checked?.length) notes.push({ key: 'live', text: `Checked against what runs in ${drift.checked.map(providerName).join(', ')}`, anchor: 'legend' })
+  if (drift?.checked?.length) notes.push({ key: LIVE_NOTE, text: `${CHECKED} ${drift.checked.map(providerName).join(', ')}`, anchor: 'legend' })
   if (!nodes.length) notes.push({ key: 'empty', text: 'Nothing found yet: the map is drawn from Terraform, Kubernetes, Helm and docker-compose files, and the clouds you connect.', anchor: 'top-left' })
   return { role: VIEW_ROLES.runtime, key: 'runtime', name: 'Runtime map', folder: [{ key: 'infra', name: 'Infrastructure' }], graph: { nodes, edges, frames, layout: 'c4' }, notes: withCredits(notes, nodes) }
 }

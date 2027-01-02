@@ -16,6 +16,9 @@
 //   - "Act without asking" (per agent on an integration, and per slate; off by default; only the
 //     inviter turns it on, the inviter or the slate's owner turns it off; audited) makes the
 //     change during the ask; the card says it was done. A destructive change always waits.
+//   - A change that can spend or move money (money.mjs) never lands on the slate: its card is its
+//     inviter's alone (publicCard answers null to anyone else), in Agents under the canvas, and only
+//     they approve it, signed in, whatever approvers or acting without asking say.
 //   - Undo of the answer leaves a done card: nothing made outside Slatebox can be undone from here,
 //     and the undo says so.
 // Everything shown on a card is built here from the tool's typed arguments (the planner's words
@@ -32,7 +35,7 @@ export const APPROVERS = Object.freeze(['inviter', 'editors'])
 // other value): a change whose arguments do not fit on a card is not proposed at all.
 // runningMs: how long a change may run before its card is counted unclear (a lease).
 // keepDays: waiting cards; recordDays: done and declined ones, the slate's record of what was done.
-export const CARD_LIMITS = Object.freeze({ title: 200, body: 700, value: 160, target: 200, reason: 200, payload: 1000, text: 1400, perAsk: 3, keepDays: 7, recordDays: 365, runningMs: 5 * 60 * 1000 })
+export const CARD_LIMITS = Object.freeze({ title: 200, body: 700, value: 160, target: 200, reason: 200, payload: 1000, text: 1400, answer: 1000, perAsk: 3, keepDays: 7, recordDays: 365, runningMs: 5 * 60 * 1000 })
 
 const WRITE_FIRST = new Set(['create', 'add', 'update', 'edit', 'set', 'save', 'post', 'send', 'open', 'comment', 'reply', 'assign', 'label', 'move', 'rename', 'upload', 'publish', 'submit', 'start', 'run', 'invite', 'push', 'merge', 'close', 'delete', 'remove', 'archive', 'mark', 'write', 'make', 'new', 'file', 'reopen', 'resolve', 'complete', 'link', 'attach', 'tag', 'pin', 'schedule', 'cancel', 'transfer', 'fork'])
 const words = (name) => String(name || '').replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)
@@ -260,7 +263,11 @@ export function failureOf(raw) {
 }
 
 /** What anyone who can read the slate sees of a card: no account ids; its arguments in full (what approving it sends). */
-export function publicCard(doc, viewerId = null) {
+export function publicCard(doc, viewerId = null, { person = true } = {}) {
+  // Money: its owner's alone. Their own agent or token hears that it waits, never what is on it.
+  if (doc.money && (!viewerId || doc.ownerId !== viewerId)) return null
+  // Nothing the server said goes to them either: not its error, its link, its answer, or its own title for the tool.
+  const hidden = Boolean(doc.money) && !person
   const stopped = whyStopped(doc)
   return {
     cardId: doc._id,
@@ -269,18 +276,21 @@ export function publicCard(doc, viewerId = null) {
     actionId: doc.actionId || null,
     nodeId: doc.nodeId || null,
     system: doc.system,
-    label: doc.label,
+    label: hidden ? `Change in ${plainText(doc.system, 32)}` : doc.label,
     tool: doc.tool,
-    preview: doc.preview || {},
-    args: doc.args && typeof doc.args === 'object' ? doc.args : {},
+    preview: hidden ? {} : doc.preview || {},
+    args: !hidden && doc.args && typeof doc.args === 'object' ? doc.args : {},
     destructive: Boolean(doc.destructive),
+    ...(doc.money && { money: true }),
+    ...(doc.unsure && { unsure: true }),
     state: doc.state,
-    ...(doc.result?.link && { link: doc.result.link }),
+    ...(doc.result?.link && !hidden && { link: doc.result.link }),
     // Started, not made yet; or no longer waited for, and why: neither is a change that is done. Sentences, for an agent
     // that reads the state alone; the page asks only whether they are there.
     ...(doc.state === 'done' && doc.result?.following && { following: `${doc.system} is still making it, so it isn't finished yet. Look again in a minute.` }),
-    ...(stopped && { stopped }),
-    ...(doc.error && { error: doc.error }),
+    ...(stopped && !hidden && { stopped }),
+    ...(doc.result?.said && !hidden && { said: doc.result.said }),
+    ...(doc.error && !hidden && { error: doc.error }),
     // What approving spends elsewhere ("Approving uses your Gamma credits"), said before it is approved.
     ...(doc.cost && { cost: doc.cost }),
     // A card made from a place entry (places.run: "Make a Gamma version" in the Present menu).
@@ -310,3 +320,7 @@ export function actsWithoutAsking(connection, integration, slate = null) {
 /** A real API token (an app or script the person made), not a conversation, a teammate or an invited agent. */
 export const isApiToken = (principal) =>
   principal?.kind === 'agent' && !principal.connector && !principal.builtin && typeof principal.tokenId === 'string' && principal.tokenId.length > 0 && !/^(session|agent|connector):/.test(principal.tokenId)
+
+// Cards still to decide come before those that are done, each newest first, and are never cut: at most
+// `max` in all, or every one still to decide when there are more.
+export { openFirst } from '../common/card-order.mjs'

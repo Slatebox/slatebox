@@ -12,8 +12,10 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import provider, {
+  azureAdminConsentAnswer, azureAdminConsentUrl, listSubscriptions,
   ALLOWED_CALLS, AZURE_SCOPE, AzureRefused, azureAuthorizeUrl, card, checkGrantedScopes, checkReadOnlyCall, cleanRegions, connect, inventory, inventoryQuery, readOnlyFetch,
 } from '../enterprise/server/infra/providers/azure.mjs'
+import { inventoryAll } from '../enterprise/server/infra/registry.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const SOURCE = readFileSync(join(root, 'enterprise/server/infra/providers/azure.mjs'), 'utf8')
@@ -155,7 +157,8 @@ test('paging: subscriptions follow nextLink, Resource Graph follows $skipToken, 
   assert.deepEqual(graph.map((c) => c.body.options.$skipToken), [undefined, 'page-2', 'page-3'])
   for (const c of graph) {
     assert.deepEqual(c.body.subscriptions, ['aaaaaaaa-0000-4000-8000-000000000001', 'aaaaaaaa-0000-4000-8000-000000000002'])
-    assert.equal(c.body.options.$top, 1000)
+    // restated 2026-12-21: 500 a page (it was 1000), so one full answer stays under the 8 MB a cloud read may take
+    assert.equal(c.body.options.$top, 500)
     assert.equal(c.body.options.resultFormat, 'objectArray')
   }
   const fab = az.calls.filter((c) => c.method === 'POST' && c.tenant === T2)
@@ -271,6 +274,58 @@ test('throttling: a 429 is retried after Retry-After, a bounded number of times'
   assert.equal(always.calls.filter((c) => c.method === 'POST').length, 3)
 })
 
+test('throttling: with no Retry-After, the wait is the one Resource Graph names in its own header', async () => {
+  const waits = []
+  const az = fakeAzure({ overrides: { 'POST /providers/microsoft.resourcegraph/resources': (n) => (n === 1 ? json(429, fixture('error-throttled.json'), { 'x-ms-user-quota-remaining': '0', 'x-ms-user-quota-resets-after': '00:00:04' }) : null) } })
+  await inventory(ctxFor(az, { sleep: async (ms) => waits.push(ms) }), {})
+  assert.deepEqual(waits, [4000])
+})
+
+test('an answer Azure cut short with no next page is said, and nothing it left out is called gone', async () => {
+  // Restated 2026-12-22: Microsoft tells a cut answer by count below totalRecords, so this one has both numbers.
+  const answered = (extra) => fakeAzure({ overrides: { 'POST /providers/microsoft.resourcegraph/resources': (n, { tenant }) => (tenant === T2 ? json(200, { ...fixture('resourcegraph-fabrikam.json'), ...extra }) : null) } })
+  const az = answered({ totalRecords: 47, resultTruncated: 'true' })
+  const raw = await inventory(ctxFor(az), {})
+  assert.ok(raw.capped.some((c) => c.what === 'answer' && /only part/.test(c.message)))
+  assert.ok(raw.notes.some((n) => /only part of what it has in Fabrikam/.test(n)))
+  const inv = await inventoryAll([{ provider: 'azure', ctx: ctxFor(az) }])
+  assert.deepEqual(inv.partialProviders, ['azure'])
+  const cut = async (extra) => (await inventory(ctxFor(answered(extra)), {})).capped.some((c) => c.what === 'answer')
+  // fewer rows than match is cut short, whatever the flag says; every row that matches is not
+  assert.equal(await cut({ totalRecords: 47, resultTruncated: 'false' }), true)
+  assert.equal(await cut({ totalRecords: 47, resultTruncated: undefined }), true)
+  assert.equal(await cut({ totalRecords: 1, resultTruncated: 'true' }), false)
+  // the flag still decides where Azure sends no numbers
+  assert.equal(await cut({ totalRecords: undefined, count: undefined, resultTruncated: 'true' }), true)
+  assert.equal(await cut({ totalRecords: undefined, count: undefined, resultTruncated: 'false' }), false)
+  // three pages add up to the total: whole. A last page that leaves some out: cut.
+  const paged = (total) => fakeAzure({ overrides: { 'POST /providers/microsoft.resourcegraph/resources': (n, { tenant, body }) => (tenant === T1 && body.options.$skipToken === 'page-3' ? json(200, { ...fixture('resourcegraph-contoso-3.json'), totalRecords: total }) : null) } })
+  assert.deepEqual((await inventory(ctxFor(paged(21)), {})).capped, [])
+  assert.deepEqual((await inventory(ctxFor(paged(22)), {})).capped.map((c) => c.what), ['answer'])
+  // the pages that do go on are not cut
+  assert.deepEqual((await inventoryAll([{ provider: 'azure', ctx: ctxFor(fakeAzure()) }])).partialProviders, [])
+})
+
+test('many subscriptions: fewer than 300 in one query, as Microsoft recommends', async () => {
+  const many = Array.from({ length: 620 }, (_, i) => ({ subscriptionId: `cccccccc-0000-4000-8000-${String(i).padStart(12, '0')}`, displayName: `s${i}`, state: 'Enabled' }))
+  const az = fakeAzure({ overrides: { 'GET /tenants': () => json(200, { value: [] }), 'GET /subscriptions': () => json(200, { value: many }), 'POST /providers/microsoft.resourcegraph/resources': () => json(200, { data: [], count: 0, totalRecords: 0, resultTruncated: 'false' }) } })
+  await inventory(ctxFor(az), {})
+  const sizes = az.calls.filter((c) => c.method === 'POST').map((c) => c.body.subscriptions.length)
+  assert.deepEqual(sizes, [250, 250, 120])
+})
+
+test('an administrator approves for the whole company: the v2 address, the one permission named, and a plain answer', () => {
+  const clientId = '33333333-3333-4333-8333-333333333333'
+  const url = new URL(azureAdminConsentUrl({ clientId, redirectUri: 'https://app.slatebox.com/connectors/oauth/callback' }))
+  assert.equal(url.origin + url.pathname, 'https://login.microsoftonline.com/organizations/v2.0/adminconsent')
+  assert.equal(url.searchParams.get('scope'), AZURE_SCOPE)
+  assert.throws(() => azureAdminConsentUrl({ clientId, redirectUri: 'x', tenant: 'evil.com/x' }), (e) => e.code === 'bad_tenant')
+  assert.equal(azureAdminConsentAnswer({ admin_consent: 'True', tenant: T1 }).ok, true)
+  // Microsoft's own example of a refusal says admin_consent=True as well
+  assert.equal(azureAdminConsentAnswer({ admin_consent: 'True', error: 'consent_required', error_description: 'AADSTS65004' }).ok, false)
+  assert.equal(azureAdminConsentAnswer({}).status, 400)
+})
+
 test('errors: plain words, Azure\'s code only, never its message, the account or the token', async () => {
   const az = fakeAzure({ overrides: { 'POST /providers/microsoft.resourcegraph/resources': () => json(403, fixture('error-forbidden.json')) } })
   await assert.rejects(inventory(ctxFor(az), {}), (e) => {
@@ -296,14 +351,15 @@ test('a directory the sign-in does not reach is skipped with a note, the rest is
   assert.ok(!result.notes.join(' ').includes('interaction_required'))
 })
 
-test('connect: the Slatebox Microsoft sign-in app, PKCE, read-only scopes, and a grant asking for more is refused', () => {
+test('connect: an app of its own, PKCE, read-only scopes, and a grant asking for more is refused', () => {
   const clientId = '33333333-3333-4333-8333-333333333333'
   const url = new URL(azureAuthorizeUrl({ clientId, redirectUri: 'https://app.slatebox.com/connectors/oauth/callback', state: 's1', codeChallenge: 'c1' }))
   assert.equal(url.origin + url.pathname, 'https://login.microsoftonline.com/organizations/oauth2/v2.0/authorize')
   assert.equal(url.searchParams.get('scope'), 'https://management.azure.com/user_impersonation offline_access')
   assert.equal(url.searchParams.get('code_challenge_method'), 'S256')
   assert.equal(url.searchParams.get('client_id'), clientId)
-  assert.equal(connect.app, 'microsoft-signin')
+  // restated 2026-12-22: it was the app "Continue with Microsoft" uses, which schools approve for everyone in them
+  assert.equal(connect.app, 'azure')
   assert.throws(() => azureAuthorizeUrl({ clientId: 'nope', redirectUri: 'x', state: 's', codeChallenge: 'c' }), (e) => e.code === 'not_set_up')
   assert.throws(() => azureAuthorizeUrl({ clientId, redirectUri: 'x', state: 's', codeChallenge: 'c', tenant: 'evil.com/x' }), (e) => e.code === 'bad_tenant')
   assert.throws(() => azureAuthorizeUrl({ clientId, redirectUri: 'x', state: 's' }), (e) => e.code === 'bad_request')
@@ -325,4 +381,26 @@ test('the connect card: name, what it reads, how to connect, in plain US English
   const words = [card.job, card.lands, card.never, card.admin, connect.help, ...card.reads, ...card.connectSteps].join(' ')
   assert.ok(!/\bAI\b/.test(words), 'agent, not AI')
   assert.ok(!/\b(authoris|organis|recognis|colour|behaviour|licence)/i.test(words), 'US spelling')
+})
+
+test('picked subscriptions: only those are read, in the directory signed in to; one no longer seen is named and nothing in it is called gone', async () => {
+  const az = fakeAzure()
+  const seen = 'aaaaaaaa-0000-4000-8000-000000000001'
+  const gone = 'dddddddd-0000-4000-8000-00000000000d'
+  const out = await inventory(ctxFor(az), { subscriptions: [seen, gone] })
+  assert.ok(!az.calls.some((c) => c.path === '/tenants'), 'no other directory is looked at')
+  for (const c of az.calls.filter((x) => x.body?.subscriptions)) assert.deepEqual(c.body.subscriptions, [seen])
+  assert.equal(out.incomplete.length, 1)
+  assert.ok(out.notes.some((n) => /subscription/i.test(n)))
+  const none = fakeAzure()
+  await inventory(ctxFor(none), { subscriptions: [] })
+  assert.ok(!none.calls.some((c) => c.method === 'POST'), 'nothing picked, nothing queried')
+})
+
+test('the subscriptions to pick from: names and IDs of the ones that are on, by name', async () => {
+  const { items, more } = await listSubscriptions(ctxFor(fakeAzure()))
+  assert.equal(more, false)
+  assert.ok(items.length >= 1 && items.every((s) => Object.keys(s).join() === 'id,name'))
+  assert.deepEqual(items.map((s) => s.name), [...items.map((s) => s.name)].sort((a, b) => a.localeCompare(b)))
+  await assert.rejects(listSubscriptions({ fetch: async () => { throw new Error('unused') }, accessToken: async () => null }), { code: 'signed_out' })
 })

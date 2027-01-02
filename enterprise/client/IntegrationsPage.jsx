@@ -59,7 +59,7 @@ import { isCloudEdition } from '/imports/api/common/edition.mjs'
 import useServerAdmin from '/imports/ui/common/useServerAdmin'
 import { useSocialProviders } from '/imports/ui/social/SocialSignIn.jsx'
 import InviteWalkthrough, { fallbackGallery } from './InviteWalkthrough'
-import { changesOffer, reviewHeadline, toolSummary } from '../common/integration-words.mjs'
+import { changesOffer, moneyOffLine, reviewHeadline, stillAsks, toolSummary } from '../common/integration-words.mjs'
 import { GALLERY, NATIVE_CARDS, settingsLinkOf } from '../common/gallery.mjs'
 import { nativeConnectAddress } from '../common/connect-targets.mjs'
 import {
@@ -149,7 +149,7 @@ function ReviewDialog({ integration, onClose, onDone, onUpgrade }) {
     let live = true
     Meteor.callAsync('integrations.review', { integrationId: integration.integrationId }).then((answer) => {
       if (!live) return
-      setReview(answer)
+      setReview({ ...answer, moneyOff: integration.moneyOff })
       setAllowed(Object.fromEntries((answer.tools || []).map((tool) => [tool.name, tool.policy === 'allow'])))
     }).catch((e) => {
       if (!live) return
@@ -160,13 +160,13 @@ function ReviewDialog({ integration, onClose, onDone, onUpgrade }) {
   }, [integration.integrationId])
   const lookups = (review?.tools || []).filter((tool) => tool.group === 'lookup')
   const changes = (review?.tools || []).filter((tool) => tool.group === 'change')
-  // Changes its server offers that are off, not destructive: one click ticks them (Save keeps it).
-  const offChanges = changes.filter((tool) => !tool.destructive && !allowed[tool.name])
+  // Changes its server offers that are off, not destructive and not able to spend money: one click ticks them (Save keeps it).
+  const offChanges = changes.filter((tool) => !tool.destructive && !tool.money && !allowed[tool.name])
   const offer = changesOffer(integration)
   const toolRow = (tool) => (
     <FormControlLabel key={tool.name} data-review-tool={tool.name}
       control={<Checkbox checked={Boolean(allowed[tool.name])} onChange={(e) => setAllowed({ ...allowed, [tool.name]: e.target.checked })} />}
-      label={<span><b>{tool.title || tool.name}</b>{tool.changed ? ' (changed)' : tool.added ? ' (new)' : ''}{tool.destructive ? ' · deletes, closes or merges: each one still waits for your approval' : ''}<br /><Typography component="span" variant="caption" color="text.secondary">{tool.description || '(no description)'}</Typography></span>} />
+      label={<span><b>{tool.title || tool.name}</b>{tool.changed ? ' (changed)' : tool.added ? ' (new)' : ''}{tool.money ? ' · can spend or move money: each use waits for you alone' : tool.destructive ? ' · deletes, closes or merges: each one still waits for your approval' : ''}<br /><Typography component="span" variant="caption" color="text.secondary">{tool.description || '(no description)'}</Typography></span>} />
   )
   const save = async () => {
     setSaving(true)
@@ -191,9 +191,9 @@ function ReviewDialog({ integration, onClose, onDone, onUpgrade }) {
             <Typography variant="body2" sx={{ mb: 1 }}>
               {reviewHeadline(review)}
             </Typography>
-            {lookups.length > 0 && <Typography variant="overline">Look things up</Typography>}
+            {lookups.length > 0 && <Typography variant="overline" sx={{ lineHeight: 1.6 }}>Look things up</Typography>}
             {lookups.map(toolRow)}
-            {changes.length > 0 && <Typography variant="overline" sx={{ mt: 1 }}>Change things outside Slatebox (each waits on a card you approve)</Typography>}
+            {changes.length > 0 && <Typography variant="overline" sx={{ mt: 1, lineHeight: 1.6 }}>Change things outside Slatebox (each waits on a card you approve)</Typography>}
             {offChanges.length > 0 && (
               <Box><Button size="small" variant="outlined" data-review-allow-changes="" onClick={() => setAllowed({ ...allowed, ...Object.fromEntries(offChanges.map((tool) => [tool.name, true])) })}>
                 Let {integration.name} make changes too (you approve each one)
@@ -256,6 +256,7 @@ function IntegrationRow({ integration, onChanged, onDisconnected, onReview, onSi
             {integration.kind === 'slack' && <Chip size="small" variant="outlined" label="Every change waits for your approval" data-integration-always-asks="" />}
             {integration.signedIn && <Chip size="small" variant="outlined" label={integration.auth?.kind === 'key' ? 'Signed in with your key' : 'Signed in as you'} />}
           </Box>
+          {moneyOffLine(integration) && <Typography variant="body2" sx={{ mt: 0.75 }} data-integration-money-off="">{moneyOffLine(integration)}</Typography>}
           {integration.statusNote && <Typography variant="body2" sx={{ mt: 0.75 }} data-integration-status-note="">{integration.statusNote}</Typography>}
           <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.75 }} data-integration-tools="">
             {toolSummary(integration)}
@@ -282,7 +283,7 @@ function IntegrationRow({ integration, onChanged, onDisconnected, onReview, onSi
             label={<Typography variant="body2">Act without asking</Typography>} />
           <Typography variant="caption" color="text.secondary">
             {integration.actWithoutAsking
-              ? 'Its changes outside Slatebox are made at once on its slates (a slate can turn this off). Deleting, closing or merging still waits for you.'
+              ? `Its changes outside Slatebox are made at once on its slates (a slate can turn this off). ${stillAsks({ start: true })} still waits for you.`
               : 'Each change outside Slatebox waits on a card you approve on the slate.'}
           </Typography>
         </Box>
@@ -637,6 +638,13 @@ export default function IntegrationsPage() {
       <OverviewStrip counts={model.counts} attention={model.attention} onFix={(item) => runFix(item.fix, item.tileId ? findTile(model.tiles, item.tileId) : null)} onMore={() => goTab('connected')} />
       {error && <Typography role="alert" color="error">{error}</Typography>}
       {notice && <Box sx={card} role="status" data-integrations-notice=""><Typography variant="body2">{notice}</Typography></Box>}
+      {/* Tools turned off once because they can spend money: said here, in the open, until the person looks at them. */}
+      {(state.integrations || []).filter(moneyOffLine).map((integration) => (
+        <Box key={integration.integrationId} role="status" data-integrations-money-off={integration.name} sx={(t) => ({ ...card(t), display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' })}>
+          <Typography variant="body2" sx={{ flex: 1, minWidth: 220 }}><b>{integration.name}</b>: {moneyOffLine(integration)}</Typography>
+          <Button size="small" variant="outlined" data-integrations-money-review="" onClick={() => setReviewing(integration)}>Review tools</Button>
+        </Box>
+      ))}
       {backProblem && <Box sx={card} role="status" data-integrations-way-back=""><Typography variant="body2">{backProblem}</Typography></Box>}
       <Box sx={(t) => ({ borderBottom: '1px solid #e1e3d6', ...t.applyStyles('dark', { borderBottomColor: '#3a5244' }) })}>
         <Tabs value={choosing ? false : tab} onChange={(_event, next) => goTab(next)} aria-label="Integrations" variant="scrollable" scrollButtons="auto" allowScrollButtonsMobile sx={tabsSx}>

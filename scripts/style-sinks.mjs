@@ -8,7 +8,7 @@ import ts from 'typescript'
 
 const K = ts.SyntaxKind
 // What lets only a plain color, background, word or quoted address through (svg-values.mjs, canvasTheme and the like).
-export const CHECKS = new Set(['plainColor', 'plainColors', 'plainBackground', 'plainFont', 'cssUrl', 'tintCss', 'normalHex', 'loadsNothing'])
+export const CHECKS = new Set(['plainColor', 'plainColors', 'plainBackground', 'plainFont', 'cssUrl', 'tintCss', 'normalHex', 'agentInk', 'loadsNothing'])
 // Answers a number, or text a style cannot be broken with, whatever it is given.
 const NUMERIC = new Set(['Number', 'parseInt', 'parseFloat', 'min', 'max', 'round', 'floor', 'ceil', 'abs', 'sqrt', 'toFixed', 'length', 'spacing', 'clamp', 'trunc', 'sin', 'cos', 'hypot', 'pow', 'random', 'now'])
 const COLOR_MATH = new Set(['readableInk', 'alpha', 'darken', 'lighten', 'emphasize', 'getContrastText'])

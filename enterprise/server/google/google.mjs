@@ -24,6 +24,7 @@ import { SCOPE_WRONG, tokenResult } from '../oauth.mjs'
 import { normalizeTools, plainText, writtenText } from '../tools.mjs'
 import { safeLink } from '../results.mjs'
 import { ALL_CLASSROOM_SCOPES } from '/imports/api/common/google-classroom.mjs'
+import { GCP_READ_SCOPES } from '../infra/providers/gcp.mjs'
 import { slateOutline, docRequests, replaceRequests, slideRequests, groupsFromDoc, groupsFromCsv, groupsFromText, DOC_LIMITS } from './docs.mjs'
 
 export const GOOGLE_ADDRESS = 'google://drive'
@@ -34,8 +35,9 @@ export const DRIVE_FILE_SCOPE = 'https://www.googleapis.com/auth/drive.file'
 export const GOOGLE_SCOPES = Object.freeze([DRIVE_FILE_SCOPE])
 // Granted alongside by Google itself when a person already allowed them to this client; harmless.
 // Google Classroom's own scopes too: they are asked for on Classroom's own consent, under the same Google
-// app (/server/classroom), and Google may report them alongside; refusing them would revoke both.
-const TOLERATED = new Set([DRIVE_FILE_SCOPE, 'openid', 'email', 'profile', 'https://www.googleapis.com/auth/userinfo.email', 'https://www.googleapis.com/auth/userinfo.profile', ...ALL_CLASSROOM_SCOPES])
+// app (/server/classroom), and Google may report them alongside; refusing them would revoke both. The same
+// for Google Cloud's read-only ones (infra/cloud-connect.mjs).
+const TOLERATED = new Set([DRIVE_FILE_SCOPE, 'openid', 'email', 'profile', 'https://www.googleapis.com/auth/userinfo.email', 'https://www.googleapis.com/auth/userinfo.profile', ...ALL_CLASSROOM_SCOPES, ...GCP_READ_SCOPES])
 export const GOOGLE_LIMITS = Object.freeze({ uploadBytes: 20 * 1024 * 1024, downloadBytes: 2 * 1024 * 1024, files: 20, readChars: 6000, pictureBytesPerCall: 30 * 1024 * 1024, picturesPerHour: 60 })
 const FOLDER_MIME = 'application/vnd.google-apps.folder'
 const SLIDES_MIME = 'application/vnd.google-apps.presentation'
@@ -126,7 +128,7 @@ export function createGoogleService({
   // async ({ buffer, slateId }) -> { url, remove() } (or a bare url): a public https address Docs and
   // Slides fetch a picture from once, at insertion (they keep their own copy); removed right after.
   publishImage = null,
-  // async (userId) -> whether another sign-in (Google Classroom's) stands on the person's one Google grant to this app
+  // async (userId) -> whether another sign-in (Google Classroom’s, Google Cloud’s) stands on the person’s one Google grant to this app
   sharesGrant = async () => false,
   onConnected = async () => {}, // async (integration): the connector service resumes its agents on every slate
   itemsFromLayout, // translate.mjs

@@ -182,7 +182,7 @@ export function quickCreateLink({ templateUrl, principalArn, externalId, roleNam
     param_ExternalId: externalId,
     param_RoleName: roleName,
   })
-  return `https://${region}.console.aws.amazon.com/cloudformation/home?region=${region}#/stacks/quickcreate?${params}`
+  return `https://${region}.console.aws.amazon.com/cloudformation/home?region=${region}#/stacks/create/review?${params}`
 }
 
 /** The connection a customer finished: their account number, checked, with the stored ExternalId and role name. */
@@ -363,7 +363,7 @@ const READERS = [
     service: 'ec2',
     async read({ pages, call, add, edge, region, account }) {
       const ec2 = (action, list, item) => pages(async (token) => {
-        const x = await call.query('ec2', region, action, '2016-11-15', { MaxResults: '1000', NextToken: token })
+        const x = await call.query('ec2', region, action, '2016-11-15', { MaxResults: '200', NextToken: token })
         const r = x[`${action}Response`]
         return { items: many(at(r, `${list}.item`)).map((v) => (item ? item(v) : v)), next: r?.nextToken }
       })

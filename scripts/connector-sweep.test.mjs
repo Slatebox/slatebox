@@ -195,7 +195,8 @@ test('every sign-in address the vault is given is a kind credential-accounts.mjs
 
 test('the server wires the account records into the hourly sweep, and no longer by a Miro-only exception', () => {
   const src = readFileSync(new URL('../enterprise/server/meteor.js', import.meta.url), 'utf8')
-  assert.match(src, /createAccountRecords\(\{ linear: linearAccountsStore, miro: miroAccountsStore, canva: canvaAccountsStore, microsoft: microsoftAccountsStore, vanta: vantaAccountsStore, evidence: evidenceAccountsStore, classroom: classroomAccountsStore \}\)/)
+  // Restated 2026-12-21 (Google Cloud and Azure): their cloudAccounts rows keep their sign-ins too.
+  assert.match(src, /createAccountRecords\(\{ linear: linearAccountsStore, miro: miroAccountsStore, canva: canvaAccountsStore, microsoft: microsoftAccountsStore, vanta: vantaAccountsStore, evidence: evidenceAccountsStore, classroom: classroomAccountsStore, clouds: cloudAccountsStore \}\)/)
   assert.match(src, /service\.sweep\([^\n]*\{ inUse: credentialInUse, hasAccount: owned, onRemoved \}\)/)
   assert.doesNotMatch(src, /addCredentialUser\(async \(row\) => row\.address === MIRO_ADDRESS/)
 })

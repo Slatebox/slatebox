@@ -25,12 +25,14 @@ import { classroomRoster } from './roster.mjs'
 
 export const CLASSROOM_BASE = 'https://classroom.googleapis.com'
 // What Google may grant alongside on a Classroom consent, and is harmless: sign-in's own scopes, and
-// Google Drive's file scope when the person connected Drive under the same Slatebox app.
+// Google Drive's file scope and Google Cloud's read-only ones when the person connected those under the same
+// Slatebox app (enterprise/server/infra/providers/gcp.mjs GCP_READ_SCOPES).
 export const CLASSROOM_TOLERATED = Object.freeze([
   ...Object.values(CLASSROOM_SCOPES),
   'openid', 'email', 'profile',
   'https://www.googleapis.com/auth/userinfo.email', 'https://www.googleapis.com/auth/userinfo.profile',
   'https://www.googleapis.com/auth/drive.file',
+  ...['cloud-platform.read-only', 'cloudplatformprojects.readonly', 'compute.readonly', 'container.read-only', 'run.readonly', 'devstorage.read_only', 'ndev.clouddns.readonly', 'redis.read-only'].map((scope) => `https://www.googleapis.com/auth/${scope}`),
 ])
 
 export class ClassroomError extends Error {

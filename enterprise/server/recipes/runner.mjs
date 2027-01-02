@@ -23,7 +23,7 @@
 //                after this one's events (recipe_event) on a slate it saved are queued
 // Preview (mode preview) does 1–6 and reconciles in memory: nothing is saved anywhere.
 import { MAX_RECIPE_HOPS, optionalInUse } from '../../common/recipes/manifest.mjs'
-import { REPO_SYNC_ERRORS, WRITE_STOPS } from '../../common/recipes/repo-sync.mjs'
+import { REPO_SYNC_ERRORS, WRITE_STOPS, cloudsOf } from '../../common/recipes/repo-sync.mjs'
 import { budgetLimits, createBudget, BudgetExceeded } from './budgets.mjs'
 import { createRecipeContext } from './context.mjs'
 import { createRecipeAI, meterRefusal, recipeFeature } from './metering.mjs'
@@ -122,7 +122,7 @@ export function runNote(log) {
 }
 
 export function createRunner(deps) {
-  const { store, queue, clock = Date.now, recipeFor, projects, switches, vendors = new Map(), slates, presence = null, permissions, outbound, intercepts = null, complete, prompts = null, withAI = (_i, fn) => fn(), audit = async () => {}, notify = async () => {}, onPaused = async () => {}, firstName = async () => null, quarantine = (v) => v, origin = () => '', budgetOverrides = () => null, limits = RECIPE_LIMITS, claimUse = async () => true, reader = null } = deps
+  const { store, queue, clock = Date.now, recipeFor, projects, switches, vendors = new Map(), slates, presence = null, permissions, outbound, intercepts = null, complete, prompts = null, withAI = (_i, fn) => fn(), audit = async () => {}, notify = async () => {}, onPaused = async () => {}, firstName = async () => null, quarantine = (v) => v, origin = () => '', budgetOverrides = () => null, limits = RECIPE_LIMITS, claimUse = async () => true, reader = null, publicGate = null } = deps
 
   const emitSafe = (event) => outbound?.emit(event).catch(() => [])
 
@@ -204,7 +204,14 @@ export function createRunner(deps) {
     }
   }
 
-  async function openVendors(instance, manifest, signal, budget) {
+  /** What a run just read of a cloud, and as which account: kept on the recipe before the recipe is given it (Sync to GitHub's yes is for these). */
+  async function cloudsRead(instance, clouds) {
+    if (clouds.every((cloud) => (instance.cloudsDrawn || []).includes(cloud))) return
+    await store.instances.updateOne({ _id: instance._id }, { $addToSet: { cloudsDrawn: { $each: clouds } } })
+    instance.cloudsDrawn = cloudsOf({ cloudsDrawn: [...(instance.cloudsDrawn || []), ...clouds] })
+  }
+
+  async function openVendors(instance, manifest, signal, budget, { told = null } = {}) {
     const out = {}
     // what it needs, and an optional integration only when its settings ask for it
     const names = new Set([manifest.integration, ...Object.keys(manifest.needs || {}), ...optionalInUse(manifest, instance.config)].filter(Boolean))
@@ -212,7 +219,7 @@ export function createRunner(deps) {
       const vendor = vendors.get(name)
       if (!vendor) throw new SignInNeeded(name)
       try {
-        out[name] = await vendor.session(instance, { signal, budget })
+        out[name] = await vendor.session(instance, { signal, budget, ...(told && { told }) })
       } catch (error) {
         if (error?.name === 'SignInNeeded' || error?.code === 'sign_in_needed' || error?.status === 401) throw new SignInNeeded(name)
         throw error
@@ -246,11 +253,13 @@ export function createRunner(deps) {
 
   /** A slate of the project a recipe reads by its shareId (ctx.slates.read({ shareId })): what it
    * holds, its revision, and the recipe's own notes on it (metaNoteIds: its legend, its conflicts). */
-  async function readProjectSlate(instance, { shareId, legends = false, comments = false } = {}) {
+  async function readProjectSlate(instance, { shareId, legends = false, comments = false } = {}, { preview = false } = {}) {
     if (typeof shareId !== 'string') return null
     const hit = (await projectSlates(instance)).find((s) => s.shareId === shareId)
     if (!hit) return null
     await mayRead(instance, hit)
+    // (a recipe built from words makes of it what it likes: what the slate holds of a cloud is the recipe's from here on)
+    if (instance.spec && publicGate && !preview) await cloudsRead(instance, await publicGate.cloudsOn(instance, hit))
     const read = await slates.read(hit._id)
     if (!read) return null
     // legends: also the legend notes another recipe keeps there ("Synced from acme/api @ abc1234") and
@@ -926,12 +935,30 @@ export function createRunner(deps) {
     Object.assign(instance, set)
   }
 
+  // Sync to GitHub: each source's yes to a public repository as its recipe holds it now, never the keeper's own copy (a cloud
+  // connected since is not covered, and a refresh of the copy can have failed). A source whose recipe is gone is left out.
+  // cloudMaps: the slates mapped by hand that hold what runs in a cloud, and whether they wait for a yes (public-gate.mjs).
+  async function withYesNow(instance) {
+    const { config } = instance
+    const sources = []
+    for (const { confirmedPublic: _yes, clouds: _clouds, ...source } of Array.isArray(config?.sources) ? config.sources : []) {
+      const now = await publicGate.sourceNow(source.instanceId, config.repo)
+      if (now) sources.push({ ...source, ...now })
+    }
+    const maps = await publicGate.mapsNow(instance)
+    // (what was said yes to there: each slate, and the clouds on it)
+    const said = [...new Set(publicGate.yesesOf(instance).filter((yes) => yes.repo === config?.repo).flatMap((yes) => [`slate:${yes.shareId}`, ...yes.clouds]))].sort()
+    return { ...config, ...(config?.sources && { sources }), ...(maps.size && { cloudMaps: Object.fromEntries(maps) }), ...(said.length && { cloudYes: said }) }
+  }
+
   async function execute({ run, instance, manifest, recipe, signal, say, log, progress = { changes: [], writes: [] }, refusedBy = null }) {
     await keepKeys(instance)
+    const syncs = manifest.id === 'github-mermaid-sync'
+    if (syncs && publicGate) instance.config = await withYesNow(instance)
     const budget = createBudget(budgetLimits(manifest.cost.class, budgetOverrides()))
     let partial = null
     const principal = recipePrincipal(instance, run._id, manifest)
-    const vendorSessions = await openVendors(instance, manifest, signal, budget)
+    const vendorSessions = await openVendors(instance, manifest, signal, budget, { told: run.mode === 'preview' ? null : (clouds) => cloudsRead(instance, clouds) })
     // (the request feature AI control routes it by: the manifest's own agent feature, else recipes)
     // a preview asks its agent for at most limits.previewAgentMs from its start: it answers while its person waits
     const startedAt = run.startedAt ? new Date(run.startedAt).getTime() : clock()
@@ -940,7 +967,7 @@ export function createRunner(deps) {
     const { ctx, log: recipeLog, emitted, cursor, cursorChanged } = createRecipeContext({
       instance, run, manifest, signal, clock, budget, vendors: vendorSessions, ai, store, quarantine,
       readSlate: async (role, key = '') => {
-        if (role && typeof role === 'object') return readProjectSlate(instance, role)
+        if (role && typeof role === 'object') return readProjectSlate(instance, role, { preview: run.mode === 'preview' })
         const id = slateIdOf(instance, role, key)
         return id ? slates.read(id) : null
       },

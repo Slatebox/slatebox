@@ -6,7 +6,7 @@
 // file or environment (a self-hosted server may use those instead: signInProviders.<provider> or
 // SLATEBOX_<PROVIDER>_CLIENT_ID / _SECRET). The server: server/social-signin.
 import { ChartPanel, Ranking } from './AdminCharts'
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
@@ -18,6 +18,7 @@ import Skeleton from '@mui/material/Skeleton'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import AppPage from '../../common/AppPage'
+import CopyButton from '../../common/CopyButton'
 import AdminNavigation from './AdminNavigation'
 import CONSTANTS from '../../../api/common/constants'
 import { plainInputAttrs, secretInputAttrs } from '/imports/ui/common/secretInput.mjs'
@@ -44,7 +45,7 @@ function Provider({ provider, canStoreSecrets, onChanged }) {
   const [loginStyle, setLoginStyle] = useState(provider.loginStyle || 'auto')
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState(null)
-  const [copied, setCopied] = useState(false)
+  const redirect = useRef(null)
 
   const save = async (event) => {
     event.preventDefault()
@@ -73,9 +74,6 @@ function Provider({ provider, canStoreSecrets, onChanged }) {
       setBusy(false)
     }
   }
-  const copy = async () => {
-    try { await navigator.clipboard.writeText(provider.redirectUri); setCopied(true) } catch { setCopied(false) }
-  }
 
   return (
     <Box component="section" data-sign-in-provider={provider.service} aria-labelledby={`sign-in-${provider.service}`}
@@ -91,8 +89,8 @@ function Provider({ provider, canStoreSecrets, onChanged }) {
       <Box>
         <Typography variant="body2" sx={{ fontWeight: 600 }}>Redirect address to register</Typography>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-          <Typography component="code" sx={mono} data-redirect-uri="">{provider.redirectUri}</Typography>
-          <Button size="small" onClick={copy}>{copied ? 'Copied' : 'Copy'}</Button>
+          <Typography component="code" ref={redirect} sx={mono} data-redirect-uri="">{provider.redirectUri}</Typography>
+          <CopyButton value={provider.redirectUri} target={redirect} />
         </Box>
       </Box>
       {provider.secretUnreadable && <Alert severity="warning">The saved secret was stored under another SLATEBOX_KEY_ENCRYPTION_KEY and cannot be read. Enter it again.</Alert>}

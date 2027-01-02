@@ -6,6 +6,7 @@ import { createRecipeStore } from '../../enterprise/server/recipes/store.mjs'
 import { createRecipeQueue, createScheduler } from '../../enterprise/server/recipes/queue.mjs'
 import { createRunner } from '../../enterprise/server/recipes/runner.mjs'
 import { createPermissions } from '../../enterprise/server/recipes/permissions.mjs'
+import { createPublicGate } from '../../enterprise/server/recipes/public-gate.mjs'
 import { createOutbound } from '../../enterprise/server/recipes/webhooks/outbound.mjs'
 import { createTeller } from '../../enterprise/server/recipes/sight.mjs'
 import { createInbound } from '../../enterprise/server/recipes/webhooks/inbound.mjs'
@@ -113,9 +114,10 @@ export function createRecipeWorld({ recipes = [], now = Date.UTC(2026, 10, 27, 1
     const audit = async (entry) => { audits.push(entry) }
     let runner = null
     let service = null
-    const permissions = createPermissions({ store, clock, audit, randomId, manifestFor: (instance) => recipeFor(instance)?.manifest, vendorOf: (kind) => vendorPlugins.get(kind.split('.')[0]), emit: (e) => outbound.emit(e), onRevoked: async (instance, grant) => { if (grant?.grantedFor && service && (await service.onKeeperGrantRevoked(instance, grant))) return; return runner.stopInstance(instance, 'paused', 'grant_revoked') } })
+    const publicGate = createPublicGate({ store, projects: projects.api, slates: slates.adapter, accountsOf: async (userId, providers) => (await vendorPlugins.get('clouds')?.accountsOf?.(userId, providers)) || [] })
+    const permissions = createPermissions({ publicGate, store, clock, audit, randomId, manifestFor: (instance) => recipeFor(instance)?.manifest, vendorOf: (kind) => vendorPlugins.get(kind.split('.')[0]), emit: (e) => outbound.emit(e), onRevoked: async (instance, grant) => { if (grant?.grantedFor && service && (await service.onKeeperGrantRevoked(instance, grant))) return; return runner.stopInstance(instance, 'paused', 'grant_revoked') } })
     runner = createRunner({
-      store, queue, clock, recipeFor, projects: projects.api, switches, vendors: vendorPlugins, slates: slates.adapter, permissions, outbound, intercepts, complete, reader,
+      publicGate, store, queue, clock, recipeFor, projects: projects.api, switches, vendors: vendorPlugins, slates: slates.adapter, permissions, outbound, intercepts, complete, reader,
       ...(withAI && { withAI }),
       audit, notify: async (u, m) => { notices.push({ to: u, ...m }) }, onPaused, firstName: async (id) => (id === 'ana' ? 'Ana' : null), origin: () => 'https://app.test',
       onRunDone: (instance) => (instance?.recipeId === 'github-architecture' ? service?.refreshCompanions(instance._id) : instance?.repoSync?.on ? service?.refreshKeepers(instance._id) : null),
@@ -136,6 +138,7 @@ export function createRecipeWorld({ recipes = [], now = Date.UTC(2026, 10, 27, 1
       undoWork: slates.undoWork, applyPreview: slates.adapter.applyPreview,
     })
     service = createRecipeService({
+      publicGate,
       runUndo, ownAccount: async (userId) => !notOwn.has(userId), store, queue, runner, clock, randomId, recipeFor, catalog: () => recipes.map((r) => r.manifest), projects: projects.api, switches, permissions, outbound, sealer,
       syncMapChanged: (shareIds) => slateSaves.forget(shareIds),
       checkHookUrl: (url) => { if (!/^https:\/\//.test(url)) throw new Error('Slatebox sends hooks only to https addresses.') },
@@ -161,7 +164,7 @@ export function createRecipeWorld({ recipes = [], now = Date.UTC(2026, 10, 27, 1
       }
       return out
     }
-    return { queue, scheduler, outbound, intercepts, permissions, runner, service, inbound, drain, slateSaves }
+    return { queue, scheduler, outbound, intercepts, permissions, publicGate, runner, service, inbound, drain, slateSaves }
   }
 
   const pod = createPod('a')

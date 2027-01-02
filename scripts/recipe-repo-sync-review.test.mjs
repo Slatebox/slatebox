@@ -63,7 +63,7 @@ test('a public repository: each recipe gives its own yes; a recipe with no slate
 test('"Each repository it reads" on a public repository: checked, refused without a yes, and confirmable', async () => {
   const { w, made, keepers } = repoSyncWorld({ repoCheck: facts({ private: false }) })
   const infra = await made('ana', { recipeId: 'github-infrastructure', name: 'Living architecture: infrastructure', config: { repos: ['acme/api'] }, slates: { 'infra-overview/acme/api': 'Infrastructure', 'infra-runtime': 'Runtime map' } })
-  await assert.rejects(() => w.service.setRepoSync(w.person('ana'), infra, { repoSync: { on: true, repo: '@read' } }), (e) => e.code === 'confirm_public' && /acme\/api is public/.test(e.message))
+  await assert.rejects(() => w.service.setRepoSync(w.person('ana'), infra, { repoSync: { on: true, repo: '@read' } }), (e) => e.code === 'confirm_public' && /acme\/api is public\. .* the Runtime map and Drift are among them: what runs in your cloud\. Confirm to go on\.$/.test(e.message) && /Runtime map and Drift/.test(e.details.also))
   const check = await w.service.checkRepoSync(w.person('ana'), { repo: '@read', instanceId: infra })
   assert.deepEqual(check.publicWarning.repos, ['acme/api'])
   const yes = await w.service.setRepoSync(w.person('ana'), infra, { repoSync: { on: true, repo: '@read' }, confirmPublic: true })

@@ -7,6 +7,7 @@
 import './pay-sheet-render-hooks.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
 import { ASK_AGAIN_MS, adminAnswerFor, createAdminAsker } from '../web/app/imports/api/common/server-admin-asked.mjs'
@@ -130,4 +131,28 @@ test('it asks again later and later, never in a hurry, and stops when nobody loo
   assert.equal(asked, 7)
   stop()
   assert.equal(next, null)
+})
+
+test('the claim check asks the same way: an early or failed answer is asked again, and an account that left gets no', async () => {
+  const said = [{ admin: false, userId: null }, new Error('no connection'), { admin: true, userId: 'tim' }]
+  let asked = 0
+  const waits = []
+  const asker = createAdminAsker({ ask: async () => { const next = said[asked]; asked += 1; if (next instanceof Error) throw next; return next }, setTimer: (run, ms) => { waits.push(ms); setImmediate(run) } })
+  assert.equal(await asker.settle('tim', () => true), true)
+  assert.deepEqual([asked, waits], [3, ASK_AGAIN_MS.slice(0, 2)])
+  assert.equal(await asker.settle('tim', () => true), true)
+  assert.equal(asked, 3, 'a real answer is kept')
+
+  assert.equal(await asker.settle('ann', () => false), false, 'nobody else is asked about')
+  assert.equal(asked, 3)
+
+  let here = true
+  const left = createAdminAsker({ ask: async () => ({ admin: false, userId: null }), setTimer: (run) => { here = false; setImmediate(run) } })
+  assert.equal(await left.settle('tim', () => here), false)
+  let signedIn = 'tim'
+  const switched = createAdminAsker({ ask: async () => { signedIn = 'ann'; return { admin: true, userId: 'tim' } } })
+  assert.equal(await switched.settle('tim', () => signedIn === 'tim'), false, 'the account changed while it was asked')
+
+  const auth = readFileSync(new URL('../web/app/imports/api/common/AuthManager.js', import.meta.url), 'utf8')
+  assert.match(auth, /return asker\.settle\(userId, \(\) => Meteor\.userId\(\) === userId\)/)
 })

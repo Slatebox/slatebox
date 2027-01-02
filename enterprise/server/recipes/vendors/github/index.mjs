@@ -197,7 +197,7 @@ export function createVendor(deps) {
         ...(event.repo && { 'match.github.repos': event.repo }),
       }
     },
-    async perform(write, { instance, grant = null, signal = null } = {}) {
+    async perform(write, { instance, grant = null, signal = null, gate = undefined } = {}) {
       // Only a repository the person picked for this recipe, whatever else the installation holds
       // or a permission's scope names.
       if (!(instance?.match?.github?.repos || []).includes(write?.target?.repo)) return { refused: 'repo_not_picked' }
@@ -212,7 +212,7 @@ export function createVendor(deps) {
         throw Object.assign(error, { unwritten: true }) // nothing was sent: the change can wait
       }
       // a recipe built from words writes only files Slatebox keeps (never a person's README)
-      return performWrite(clientFor(installationId, { signal, base: await apiBase() }), write, { grant, onlyOurs: instance?.recipeId === 'custom' })
+      return performWrite(clientFor(installationId, { signal, base: await apiBase() }), write, { grant, gate, onlyOurs: instance?.recipeId === 'custom' })
     },
     checkHardLimits: (write, grant = null) => (checkHardLimits(write, grant) ? 'refused' : null),
     /** The installation an instance runs on: the one its owner can see that holds every picked repository. */

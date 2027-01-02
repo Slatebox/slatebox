@@ -102,7 +102,7 @@ export default function Gallery() {
         The agents people can invite onto a slate, in the order the invite dialog shows them. Slatebox draws diagrams itself, so the gallery lists agents that bring in what it cannot: code, issues, papers, docs, facts and the web. Community cards are custom servers people suggested and an administrator approved in Library review.
       </Typography>
       {data.configuration?.cloudLibrary && (
-        <Alert severity={data.configuration.cloudLibrary.stale && data.configuration.cloudLibrary.fetchedAt ? 'error' : data.configuration.cloudLibrary.lastError ? 'warning' : 'info'} sx={{ mb: 2 }}
+        <Alert severity={data.configuration.cloudLibrary.stale && data.configuration.cloudLibrary.fetchedAt ? 'error' : data.configuration.cloudLibrary.lastError ? 'warning' : 'info'} sx={{ mb: 2, '& .MuiAlert-message': { minWidth: 0, overflowWrap: 'anywhere' } }}
           data-gallery-cloud="" data-gallery-cloud-stale={data.configuration.cloudLibrary.stale ? '' : undefined}>
           {!data.configuration.cloudLibrary.fetchedAt
             ? 'Community cards from Slatebox Cloud: not fetched yet.'

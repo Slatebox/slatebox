@@ -30,6 +30,8 @@
 //              let the agent act without asking (never for a destructive change).
 //   approve    an action card's change is made, as its inviter, after its tool is checked again
 //              against the consented hash; the card then says it was done, with its link.
+//              A change that can spend or move money (money.mjs) is never on the slate: its card is its
+//              inviter's alone, and only they approve it, signed in. No setting changes that.
 //   disconnect the inviter (or the slate's owner) removes the agent from one slate; its waiting
 //              suggestions are discarded, its waiting cards declined. The integration and its
 //              sign-in stay (connect once).
@@ -60,10 +62,14 @@ import { checkMcpUrl, McpFetchRefused } from './mcp-fetch.mjs'
 import { SignInNeeded } from './credentials.mjs'
 import { SignInProblem } from './oauth.mjs'
 import { KEY_PATTERN } from './signin.mjs'
-import { asksForChange, asksToSendSlate, capabilitySummary, defaultPolicy, destructiveArgs, normalizeTools, plainText, POLICIES, reconcile, sendSlatePointer, writtenText, sameWords } from './tools.mjs'
+import { asksForChange, asksToSendSlate, asksToSpend, capabilitySummary, defaultPolicy, destructiveArgs, normalizeTools, plainText, POLICIES, reconcile, sendSlatePointer, writtenText, sameWords } from './tools.mjs'
+import { isDeepStrictEqual } from 'node:util'
+import { judgeCall, moneyOff, moneyTool, PRIVATE_WORDS, privateDetails, storedTools } from './money.mjs'
+import { settleTools } from './integrations-migrate.mjs'
+import { asksBeforeSpending } from '../common/spending.mjs'
 import { quarantine, safeLink } from './results.mjs'
 import { anyPictures, settleAgentPictures } from './result-pictures.mjs'
-import { actsWithoutAsking as actsByChoice, APPROVERS, CARD_LIMITS, cardLabel, cardText, failureOf, isApiToken, linkOf, previewOf, publicCard } from './outside.mjs'
+import { actsWithoutAsking as actsByChoice, APPROVERS, CARD_LIMITS, cardLabel, cardText, failureOf, isApiToken, linkOf, previewOf, publicCard, openFirst } from './outside.mjs'
 import { CONTEXT_LEVELS, packContext } from './context.mjs'
 import { knownWriteArgs, proposalOf, proposeKnownWrite, slateContent } from './write-proposal.mjs'
 import { entriesFor, entryTitle, matchSaveTo, parseEntryId, PLACE_FORMAT_SENDS, PLACE_IDS, PLACE_STATES, PLACES, recipeInstallHref } from '../common/places.mjs'
@@ -109,6 +115,13 @@ export function memoryStore() {
     findOne: async (query) => rows.find((row) => matches(row, query)) || null,
     find: async (query) => rows.filter((row) => matches(row, query)),
     update: async (id, set) => Object.assign(rows.find((row) => row._id === id) || {}, set),
+    // Changes a row only while its tools are still the ones that were read. → whether it did
+    updateTools: async (id, was, set) => {
+      const row = rows.find((r) => r._id === id)
+      if (!row || !isDeepStrictEqual(row.tools, was)) return false
+      Object.assign(row, structuredClone(set))
+      return true
+    },
     // Moves a row out of one of these states at once (no await between the look and the change).
     claim: async (id, from, set) => {
       const row = rows.find((r) => r._id === id)
@@ -164,7 +177,9 @@ export function publicIntegration(doc, { slates = [], cards = GALLERY } = {}) {
     signedIn: Boolean(doc.auth),
     ...(doc.auth && { auth: { kind: doc.auth.kind } }),
     scopes: Array.isArray(doc.scopes) ? doc.scopes.slice(0, 24) : [],
-    tools: (doc.tools || []).map(({ name, title, group, policy, destructive }) => ({ name, title, group, policy, ...(destructive && { destructive: true }) })),
+    tools: storedTools(doc).tools.map(({ name, title, group, policy, destructive, money }) => ({ name, title, group, policy, ...(destructive && { destructive: true }), ...(money && { money: true }) })),
+    // The tools Slatebox turned off because they can spend money, until the person looks at them again (Review tools).
+    ...(moneyOff(doc).length && { moneyOff: moneyOff(doc) }),
     // Connected at a card's read-only address (Linear's, before agents read and write): the card's
     // own address, where it can make changes (one more sign-in there: integrations.connect replaces).
     writesAt: (doc.kind || 'mcp') === 'mcp' ? writesAddress(doc.address, cards) : null,
@@ -308,7 +323,7 @@ export function publicConnection(doc, viewerId, cards = GALLERY, invitedBy = doc
       host: doc.host,
       address: doc.address,
       contextLevel: doc.contextLevel,
-      tools: (doc.tools || []).map(({ name, title, group, policy, destructive }) => ({ name, title, group, policy, ...(destructive && { destructive: true }) })),
+      tools: storedTools(doc).tools.map(({ name, title, group, policy, destructive, money }) => ({ name, title, group, policy, ...(destructive && { destructive: true }), ...(money && { money: true }) })),
       ...(doc.changed?.length && { changed: doc.changed }),
     }),
     // Who approves its action cards, and whether it acts without asking here (on, off, or its integration's choice).
@@ -461,7 +476,35 @@ export function createConnectorService({
   // A server's tools as Slatebox treats them, with the gallery recipe's word for what each does (recipe.tools).
   async function toolsFrom(address, raw) {
     const recipe = checkAgentPlan(cardFor(address, await gallery())?.recipe)
-    return normalizeTools(raw, recipe?.tools || null)
+    return normalizeTools(raw, recipe?.tools || null, address)
+  }
+
+  // Every call to an outside server goes through here. One that can spend or move money, or that is neither
+  // plainly a lookup nor plainly an ordinary change (money.mjs says which), is sent only
+  // when its connection's owner approved that very call, signed in (approver); one with a card number
+  // or a postal address in it never is; one that sends a file is never sent as a lookup. Its words can end up on a card
+  // everyone reads, so they hold only a name its owner gave themselves (noteNames).
+  async function callServer(doc, { tool, args, check }, options, { approver = null, lookup = false } = {}) {
+    const verdict = judgeCall(tool, args, doc.address)
+    if (verdict.refused) refuse(403, 'private_details', verdict.refused)
+    if (verdict.money && !(approver?.kind === 'person' && approver.userId === doc.ownerId))
+      refuse(403, 'money_waits', `${verdict.unsure ? `Slatebox can't tell what that would do in ${doc.name}` : 'That could spend or move money'}, so only ${(await noteNames(doc)).inviter || 'the person who connected it'} can approve it.`, verdict.unsure ? { unsure: true } : undefined)
+    if (verdict.file && lookup) refuse(403, 'carries_file', `${doc.name} wanted to send a file while looking something up, so Slatebox did not send it.`)
+    return session.callTool(doc.address, fetch, { name: tool.name, args, check }, options)
+  }
+
+  // Tools whose own arguments show they can spend money (their names do not) are learned when their
+  // server lists them: each that was allowed before is turned off once, here and on its integration.
+  async function learnMoney(doc, listed) {
+    const found = new Set((listed || []).filter((tool) => tool.money && !tool.startsOn).map((tool) => tool.name))
+    const turned = (row) => ((row?.tools || []).some((entry) => found.has(entry.name) && !entry.money)
+      ? row.tools.map((entry) => (found.has(entry.name) && !entry.money ? { ...entry, group: 'change', money: true, ...(entry.policy === 'allow' && { policy: 'off', moneyReset: true }) } : entry))
+      : null)
+    if (!turned(doc)) return
+    // Each row as it is now, so what the person saves meanwhile stays (settleTools).
+    const settled = await settleTools(connections, doc._id, turned, { now })
+    if (settled) doc.tools = settled.tools
+    if (doc.integrationId) await settleTools(integrations, doc.integrationId, turned, { now })
   }
 
   // The person's team may turn outside agents off, or allow only some servers (its agent policy).
@@ -634,10 +677,13 @@ export function createConnectorService({
       // Self-reported: shown as the server's claim, never used as the name on the slate.
       serverName: plainText(found.serverInfo?.title || found.serverInfo?.name || '', 60),
       suggestedName: slateName(card?.name || found.serverInfo?.title || found.serverInfo?.name || host.split('.').slice(-2, -1)[0] || 'Agent', sanitizeName) || 'Agent',
-      tools: tools.map(({ name, title, description, group, hash, annotations, destructive }) => ({ name, title, description, group, hash, annotations, ...(destructive && { destructive: true }), policy: defaultPolicy({ group, destructive }) })),
+      tools: tools.map((tool) => ({ ...shownTool(tool), policy: defaultPolicy(tool) })),
       summary: capabilitySummary(tools),
     }
   }
+
+  // A tool as its person chooses it: its words, what it does, and the hash they consent to.
+  const shownTool = ({ name, title, description, group, hash, annotations, destructive, money }) => ({ name, title, description, group, hash, annotations, ...(destructive && { destructive: true }), ...(money && { money: true }) })
 
   async function connect(principal, input) {
     return oneAtATime(principal, () => connectNow(principal, input))
@@ -645,14 +691,17 @@ export function createConnectorService({
 
   // What the person consented to: each tool the server lists now, with the hash they saw, allowed
   // or off as they chose (a tool they did not send: lookups and changes allowed, destructive ones
-  // off). An allowed change is only ever proposed, as an action card. At least one tool is allowed.
-  function consented(name, tools, chosen) {
+  // and money ones off). An allowed change is only ever proposed, as an action card. At least one tool
+  // is allowed. A tool that can spend money is turned on by the person, never by their token.
+  function consented(principal, name, tools, chosen) {
     const seen = new Map((Array.isArray(chosen) ? chosen : []).map((entry) => [entry?.name, entry]))
     const stored = tools.map((tool) => {
       const choice = seen.get(tool.name)
       if (choice && choice.hash !== tool.hash) refuse(409, 'tools_changed', `${name}'s tools changed while you were choosing. Look at them again.`)
       const policy = choice ? (POLICIES.includes(choice.policy) ? choice.policy : 'off') : defaultPolicy(tool)
-      return { name: tool.name, title: tool.title, description: tool.description, group: tool.group, ...(tool.destructive && { destructive: true }), hash: tool.hash, policy }
+      if (choice && policy === 'allow' && tool.money && !tool.startsOn && principal?.kind !== 'person')
+        refuse(403, 'person_required', `${tool.name} can spend or move money. Only you can turn it on, in Slatebox: Integrations, then Review tools.`)
+      return { name: tool.name, title: tool.title, description: tool.description, group: tool.group, ...(tool.destructive && { destructive: true }), ...(tool.money && { money: true }), hash: tool.hash, policy }
     })
     if (!stored.some((tool) => tool.policy === 'allow')) refuse(400, 'no_tools', 'Allow at least one thing it may look up or do.')
     return stored
@@ -723,7 +772,7 @@ export function createConnectorService({
     if (reached.needsSignIn) refuse(401, 'needs_sign_in', `Sign in to ${host} first.`)
     const { found } = reached
     const auth = reached.token ? await vault.describe(principal.userId, address) : null
-    const stored = consented(name, await toolsFrom(address, found.tools), chosen)
+    const stored = consented(principal, name, await toolsFrom(address, found.tools), chosen)
     const galleryId = cardFor(address, await gallery())?.id || null
     // Connect once: the consent is kept as the person's integration, so any other slate can have it without asking again.
     const integration = await ensureIntegration(principal.userId, { address, host, name, tools: stored, auth: auth ? { kind: auth.kind, issuer: auth.issuer } : null, galleryId, serverName: plainText(found.serverInfo?.name || '', 60) })
@@ -782,7 +831,7 @@ export function createConnectorService({
   async function consentAgain(principal, doc, { address, chosen, contextLevel }) {
     const reached = await discoverAs(principal.userId, address)
     if (reached.needsSignIn) refuse(401, 'needs_sign_in', `Sign in to ${doc.host} first.`)
-    const stored = consented(doc.name, await toolsFrom(address, reached.found.tools), chosen)
+    const stored = consented(principal, doc.name, await toolsFrom(address, reached.found.tools), chosen)
     const auth = reached.token ? await vault.describe(principal.userId, address) : null
     // The consent is the integration's: every slate it is on resumes with it.
     const integration = await ensureIntegration(principal.userId, { address, host: doc.host, name: doc.name, tools: stored, auth: auth ? { kind: auth.kind, issuer: auth.issuer } : null, galleryId: doc.galleryId })
@@ -820,7 +869,8 @@ export function createConnectorService({
   async function resumeEverywhere(integration, tools, { turnOn = new Set(), agents = null, move = null } = {}) {
     const at = new Date(now())
     for (const other of agents || (await agentsOf(integration))) {
-      const offHere = new Set((other.tools || []).filter((tool) => tool.policy === 'off' && !turnOn.has(tool.name)).map((tool) => tool.name))
+      // One Slatebox turned off because it can spend money was not turned off here by anyone: it follows the new consent.
+      const offHere = new Set((other.tools || []).filter((tool) => tool.policy === 'off' && !tool.moneyReset && !turnOn.has(tool.name)).map((tool) => tool.name))
       const kept = tools.map((tool) => (offHere.has(tool.name) && tool.policy === 'allow' ? { ...tool, policy: 'off' } : tool))
       const set = { tools: kept, changed: null, integrationId: integration._id, updatedAt: at, ...move, ...((other.status === 'paused' || other.status === 'needs_sign_in') && { status: 'active' }) }
       await connections.update(other._id, set)
@@ -995,8 +1045,16 @@ export function createConnectorService({
     try {
       // ownerId and slateId: a native agent (Google Drive) reads only what its owner picked for this slate.
       // shareId: a native agent's change on the slate itself (Google Drive's save) opens it as its owner.
-      raw = await session.callTool(doc.address, fetch, { name: tool, args, check }, { token, ownerId: doc.ownerId, slateId: doc.slateId, shareId: doc.shareId })
+      raw = await callServer(doc, { tool: toolOf.get(tool) || { name: tool }, args, check }, { token, ownerId: doc.ownerId, slateId: doc.slateId, shareId: doc.shareId }, { lookup: true })
     } catch (error) {
+      // A lookup that would spend money, or send a file, a card number or an address: not sent. One that
+      // spends becomes a change its owner may approve (held); the rest is said.
+      if (['money_waits', 'private_details', 'carries_file'].includes(error?.code)) {
+        audit({ kind: 'call', userId: principal.userId, host: doc.host, tool, ok: false, held: error.code, chars: 0 })
+        const entry = { tool, args, result: { isError: true, text: '', links: [], structured: null, left: [] }, notice: error.code !== 'money_waits' ? error.message : error.details?.unsure ? `Slatebox can't tell whether that only looks something up in ${doc.name}, so it waits for you.` : 'That could spend or move money, so it waits for you.', ...(error.code === 'money_waits' && { held: true }), ...extra }
+        entries.push(entry)
+        return { raw: { isError: true, content: [] }, entry }
+      }
       if (error?.code === 'tools_changed') {
         await pauseEverywhere(doc, error.changes)
         throw error
@@ -1101,7 +1159,7 @@ export function createConnectorService({
         // The tools it may call now; a definition that moved since consent pauses the agent.
         let listedTools = null
         const check = (listed) => {
-          listedTools = normalizeTools(listed, recipe?.tools || null)
+          listedTools = normalizeTools(listed, recipe?.tools || null, doc.address)
           const { changed } = reconcile(doc.tools, listedTools)
           if (changed.length) {
             // The error names the tools only: their new descriptions are the server's words, kept for the inviter's screen.
@@ -1129,8 +1187,18 @@ export function createConnectorService({
         }
         if (doc.status !== 'active') await setStatus(doc, 'active')
         const { allowed, writable } = reconcile(doc.tools, listedTools)
+        await learnMoney(doc, listedTools)
+        // The tools here that can spend money, and those of them that are off: the planner of changes sees both, so
+        // "they are off" is said only when it chose one of those, never because of how a question is worded.
+        const moneyTools = listedTools.filter((tool) => tool.money)
+        const callable = new Set([...allowed, ...writable].map((tool) => tool.name))
+        const offTools = moneyTools.filter((tool) => !callable.has(tool.name))
+        const maySpend = moneyTools.length > 0 && (asksToSpend(read, moneyTools) || asksForChange(read, offTools))
+        // A card number in the words themselves goes no further: not to the planner, not to the shop.
+        const typed = moneyTools.length ? privateDetails({ request: read }, { money: true }) || privateDetails({ request: text }, { money: true }) : null
+        if (typed === 'card') return { groups: [], say: PRIVATE_WORDS.card, entries: [], proposals: [] }
         const nothing = `${doc.name} has nothing it may look up or do now. Invite it again from + Invite agent to choose what it may use.`
-        if (!allowed.length && !writable.length) refuse(409, 'no_tools', nothing)
+        if (!allowed.length && !writable.length && !maySpend) refuse(409, 'no_tools', nothing)
         const toolOf = new Map([...allowed, ...writable].map((tool) => [tool.name, tool]))
         // Read-me tools only explain the others: never offered, never laid out.
         const offered = allowed.filter((tool) => !isReferenceTool(tool, recipe))
@@ -1154,8 +1222,7 @@ export function createConnectorService({
         const makesFromNotes = `${doc.name} makes that from this slate's notes when you say what to make${card?.try ? `, such as "${plainText(card.try, 80)}"` : ''}.`
         const toItself = new RegExp(`\\b(?:to|into|onto|in|on|with)\\s+${String(doc.name || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(read)
         const madeFromNotes = (writeRecipe?.writes || []).some((write) => write.content && stepTool(write, writableNames))
-        if (!wantsChange && sendsSlate) return { groups: [], say: toItself && madeFromNotes ? makesFromNotes : sendSlatePointer(doc.name), entries: [], proposals: [] }
-        if (!offered.length && !wantsChange) refuse(409, 'no_tools', writable.length ? `${doc.name} only makes changes. Ask it for one, such as "file an issue for this".` : nothing)
+        if (!wantsChange && !maySpend && sendsSlate) return { groups: [], say: toItself && madeFromNotes ? makesFromNotes : sendSlatePointer(doc.name), entries: [], proposals: [] }
         const offeredNames = new Set(offered.map((tool) => tool.name))
         const entries = []
         let say = ''
@@ -1169,7 +1236,104 @@ export function createConnectorService({
           const { system, user } = planPrompt({ serverName: doc.name, tools, packed, previous: entries, text: promptOf, calls: limit, history: said, hint })
           return checkPlan(await model({ feature: 'connectors', tool: planTool(promptOf), system, user, userId: principal.userId, shareId: slate.shareId }), tools, { limit, used })
         }
-        const intent = recipe && offered.length ? matchIntent(recipe, read, requestValues(read)) : null
+        // The changes asked for: proposed, never made here (each lands as an action card).
+        // → { proposals, say, firm: say wins over a lookup, instead: say wins over what was said before, spoke: the agent answered in its own words }
+        const proposeChanges = async () => {
+          const proposals = []
+          let reply = ''
+          let off = false
+          // A recipe's known change, by the clauses that ask for one (never by a read question's words).
+          const known = writeRecipe ? matchWrite(writeRecipe, read, writableNames) : null
+          const tools = known ? [toolOf.get(known.tool)] : [...writable, ...(maySpend ? offTools : [])]
+          const isOff = new Set(offTools.map((tool) => tool.name))
+          let firm = false
+          let spoke = false
+          const why = new Set()
+          const contentTools = new Set((writeRecipe?.writes || []).filter((w) => w.content).flatMap((w) => [].concat(w.tool)))
+          const limit = Math.min(limits.calls, PLAN_LIMITS.writes, CARD_LIMITS.perAsk)
+          // A change made from the slate's notes (write.content: Gamma's deck from this slate): Slatebox
+          // fills that argument with the notes this agent may see, the selected ones when there are,
+          // never the planner. With none to send, nothing is planned and the person hears how to share them.
+          const content = known?.write.content ? slateContent(packed, ids, doc) : null
+          if (content?.missing) reply = content.missing
+          else {
+            const fixed = knownWriteArgs(known?.write, content)
+            const { system, user } = writePlanPrompt({ serverName: doc.name, tools, packed, text: promptOf, calls: content ? 1 : limit, history: said, hint })
+            const planned = checkWrites(await model({ feature: 'connectors', tool: planTool(promptOf), system, user, userId: principal.userId, shareId: slate.shareId }), tools, { limit: content ? 1 : limit, fixed })
+            // A known change whose tool needs nothing it was not given ("save this slate to my drive"):
+            // proposed with its defaults when the planner proposed nothing, rather than a dead end. Only
+            // when the words send the slate out ("put the file's summary on the slate" starts with put too),
+            // and never for a change made from the notes (Gamma's deck needs its planner's title).
+            if (known && sendsSlate && !content && !planned.calls.length) {
+              const schema = toolOf.get(known.tool)?.inputSchema
+              const args = fitArgs(schema, nestArgs(known.write.args || {}))
+              if (!checkArguments(schema, args)) planned.calls.push({ tool: known.tool, args })
+            }
+            for (const call of planned.calls) {
+              if (isOff.has(call.tool)) {
+                off = true
+                continue
+              }
+              const tool = toolOf.get(call.tool)
+              const write = known?.write || (writeRecipe?.writes || []).find((w) => [].concat(w.tool).includes(call.tool)) || null
+              const filled = content && write?.content ? { key: write.content, words: content.words } : null
+              // A tool Slatebox fills from the notes (Gamma's generate) goes only with that fill, never
+              // with the planner's own words for the notes ("post this slate to Gamma" names nothing to
+              // make): the person hears how to ask for one, and no credits wait on a guess.
+              if (contentTools.has(call.tool) && !filled) {
+                reply = reply || makesFromNotes
+                continue
+              }
+              // A change that sends the slate itself out (Google Drive's save) only when the words do:
+              // "send a summary to my drive" never becomes the whole slate saved.
+              if (write?.sends === 'slate' && !sendsSlate) {
+                reply = reply || `${doc.name} saves the whole slate, not a part or a summary of it. To save it, ask "save this slate to my drive".`
+                continue
+              }
+              // Shown in full or not proposed: a card never sends what it does not show (the notes
+              // Slatebox filled in are named by count: they are the notes the person sees here).
+              // Destructive by its tool, or by its own arguments (an update that closes or cancels).
+              const made = proposalOf({ tool, args: call.args, write, filled, address: doc.address })
+              if (made.refused === 'private') {
+                why.add(made.say)
+                continue
+              }
+              if (made.refused) {
+                reply = reply || `${doc.name}'s change was too long to show on a card in full, so it was not proposed. Ask for a shorter one.`
+                continue
+              }
+              proposals.push(made.proposal)
+            }
+            // Said over the planner's own words: the person hears why it was not sent, and where to go.
+            // An address typed beside a purchase: said too, since the shop never gets it from here.
+            if (typed === 'address' && proposals.some((proposal) => proposal.money && !proposal.unsure)) {
+              proposals.splice(0, proposals.length, ...proposals.filter((proposal) => !proposal.money))
+              why.add(PRIVATE_WORDS.address)
+            }
+            if (why.size) reply = [...why].join(' ')
+            firm = why.size > 0
+            spoke = Boolean(planned.say)
+            if (!proposals.length) reply = reply || planned.say || `${doc.name} needs more to make that change. Say what it should be called and where it goes.`
+          }
+          firm = firm || (off && !proposals.length)
+          return { proposals, say: off && !proposals.length ? offWords : reply, instead: Boolean(content?.missing), firm, spoke: spoke && !firm }
+        }
+        const offWords = `${doc.name} has tools that can spend or move money, and they are off. Turn on the ones you want in Integrations, under Review tools. Each use still waits for you.`
+        const proposals = []
+        // Words that may ask to spend ("order 200 mugs", "book club list"): the planner of changes says which. When
+        // it plans nothing, it was a question, and is looked up like any other.
+        let decided = false
+        if (maySpend && !wantsChange) {
+          const planned = await proposeChanges()
+          decided = planned.proposals.length > 0 || planned.firm
+          if (decided) proposals.push(...planned.proposals)
+          if (decided || !offered.length) {
+            say = planned.say
+            if (planned.spoke) agentSaid = true
+          }
+        }
+        if (!decided && !agentSaid && !offered.length && !wantsChange) refuse(409, 'no_tools', writable.length ? `${doc.name} only makes changes. Ask it for one, such as "file an issue for this".` : nothing)
+        const intent = recipe && offered.length && !decided ? matchIntent(recipe, read, requestValues(read)) : null
         // A merge step (one more source for a list) may be missing or fail without stopping the recipe.
         const runnable = intent && intent.steps.every((step) => step.merge || stepTool(step, offeredNames))
         if (runnable) {
@@ -1223,7 +1387,7 @@ export function createConnectorService({
             else say = `${doc.name} found nothing for that.`
           }
           if (stopped && !entries.some((entry) => !entry.result.isError)) say = say || `${doc.name} couldn't find what that needs.${intent.missing ? ' ' + intent.missing : ' Try asking in other words.'}`
-        } else if (!wantsChange && offered.length) {
+        } else if (!wantsChange && !decided && offered.length) {
           // Anything else: the planner, within the limits (one round of two calls unless its recipe says more).
           // An ask for a change goes to the change planner alone (it never reads a server's answers anyway).
           const used = new Set()
@@ -1242,62 +1406,18 @@ export function createConnectorService({
             if (planned.done) break
           }
         }
-        // The changes asked for: proposed, never made here (each lands as an action card).
-        const proposals = []
         if (wantsChange) {
-          // A recipe's known change, by the clauses that ask for one (never by a read question's words).
-          const known = writeRecipe ? matchWrite(writeRecipe, read, writableNames) : null
-          const tools = known ? [toolOf.get(known.tool)] : writable
-          const contentTools = new Set((writeRecipe?.writes || []).filter((w) => w.content).flatMap((w) => [].concat(w.tool)))
-          const limit = Math.min(limits.calls, PLAN_LIMITS.writes, CARD_LIMITS.perAsk)
-          // A change made from the slate's notes (write.content: Gamma's deck from this slate): Slatebox
-          // fills that argument with the notes this agent may see, the selected ones when there are,
-          // never the planner. With none to send, nothing is planned and the person hears how to share them.
-          const content = known?.write.content ? slateContent(packed, ids, doc) : null
-          if (content?.missing) say = content.missing
-          else {
-            const fixed = knownWriteArgs(known?.write, content)
-            const { system, user } = writePlanPrompt({ serverName: doc.name, tools, packed, text: promptOf, calls: content ? 1 : limit, history: said, hint })
-            const planned = checkWrites(await model({ feature: 'connectors', tool: planTool(promptOf), system, user, userId: principal.userId, shareId: slate.shareId }), tools, { limit: content ? 1 : limit, fixed })
-            // A known change whose tool needs nothing it was not given ("save this slate to my drive"):
-            // proposed with its defaults when the planner proposed nothing, rather than a dead end. Only
-            // when the words send the slate out ("put the file's summary on the slate" starts with put too),
-            // and never for a change made from the notes (Gamma's deck needs its planner's title).
-            if (known && sendsSlate && !content && !planned.calls.length) {
-              const schema = toolOf.get(known.tool)?.inputSchema
-              const args = fitArgs(schema, nestArgs(known.write.args || {}))
-              if (!checkArguments(schema, args)) planned.calls.push({ tool: known.tool, args })
-            }
-            for (const call of planned.calls) {
-              const tool = toolOf.get(call.tool)
-              const write = known?.write || (writeRecipe?.writes || []).find((w) => [].concat(w.tool).includes(call.tool)) || null
-              const filled = content && write?.content ? { key: write.content, words: content.words } : null
-              // A tool Slatebox fills from the notes (Gamma's generate) goes only with that fill, never
-              // with the planner's own words for the notes ("post this slate to Gamma" names nothing to
-              // make): the person hears how to ask for one, and no credits wait on a guess.
-              if (contentTools.has(call.tool) && !filled) {
-                say = say || makesFromNotes
-                continue
-              }
-              // A change that sends the slate itself out (Google Drive's save) only when the words do:
-              // "send a summary to my drive" never becomes the whole slate saved.
-              if (write?.sends === 'slate' && !sendsSlate) {
-                say = say || `${doc.name} saves the whole slate, not a part or a summary of it. To save it, ask "save this slate to my drive".`
-                continue
-              }
-              // Shown in full or not proposed: a card never sends what it does not show (the notes
-              // Slatebox filled in are named by count: they are the notes the person sees here).
-              // Destructive by its tool, or by its own arguments (an update that closes or cancels).
-              const made = proposalOf({ tool, args: call.args, write, filled })
-              if (made.refused) {
-                say = say || `${doc.name}'s change was too long to show on a card in full, so it was not proposed. Ask for a shorter one.`
-                continue
-              }
-              proposals.push(made.proposal)
-            }
-            if (planned.say) agentSaid = true
-            if (!proposals.length) say = say || planned.say || `${doc.name} needs more to make that change. Say what it should be called and where it goes.`
-          }
+          const planned = await proposeChanges()
+          proposals.push(...planned.proposals)
+          say = (planned.firm || planned.instead ? planned.say : say || planned.say) || say
+          if (planned.spoke) agentSaid = true
+        }
+        // A lookup that turned out to spend money: a change like any other, for its owner's card.
+        for (const entry of entries.filter((e) => e.held)) {
+          const made = proposalOf({ tool: toolOf.get(entry.tool), args: entry.args, address: doc.address })
+          // Its answer, once approved, is shown on its card: it was asked for to be read.
+          if (made.proposal) proposals.push({ ...made.proposal, asked: true })
+          else entry.notice = `${doc.name}'s change was too long to show on a card in full, so it was not proposed. Ask for a shorter one.`
         }
         // Nothing for the slate, no change to approve and no words of the agent's: it costs the person nothing, and says so.
         const came = (groups) => { if (!groups.length && !proposals.length && !agentSaid && !anyPictures(finalStep || entries)) markNothingMade() }
@@ -1364,7 +1484,10 @@ export function createConnectorService({
       const answerGroups = pictureGroup ? [...result.groups, pictureGroup] : result.groups
       // Each proposed change: an action card, in the same answer (its own group of notes). One its
       // inviter lets act without asking (never a destructive one) is made now, and its card says so.
-      const cards = await cardsFor(doc, slate, result.proposals || [], principal)
+      const every = await cardsFor(doc, slate, result.proposals || [], principal)
+      // A card that can spend or move money is its owner's alone: never a note, on this slate or in its words.
+      const privately = every.filter((card) => card.money)
+      const cards = every.filter((card) => !card.money)
       const groups = cards.length ? [...answerGroups, { label: cards.some((c) => c.state !== 'done') ? 'For approval' : `Done in ${plainText(doc.name, 32)}`, layout: 'column', notes: await cardNotes(doc, cards), lines: [] }] : answerGroups
       await presence.step(agent, slate, 2, 'doing').catch(() => {})
       // The whole answer is saved ONCE as the agent: the app files it as one live suggestion (one
@@ -1372,7 +1495,7 @@ export function createConnectorService({
       // Undo), or saves it at once when a person lets this agent edit directly.
       // Earlier answers still waiting take their space too, so this one never lands on their ghosts.
       const busy = ((await suggestions.waiting?.(slate).catch(() => [])) || []).flatMap((action) => action.boxes || [])
-      const items = itemsFromLayout({ groups, slate, aliases: packed.aliases, selection: ids, serverName: doc.name, view: viewOf(view), message, busy })
+      const items = itemsFromLayout({ groups, slate, aliases: packed.aliases, selection: ids, serverName: doc.name, view: viewOf(view), message: privately.length ? `${plainText(doc.name, 40)}: its answer` : message, busy })
       const actions = []
       let saved = 0
       let dropped = 0
@@ -1428,9 +1551,12 @@ export function createConnectorService({
       outcome = 'done'
       if (doc.integrationId) await integrations.update(doc.integrationId, { lastUsedAt: new Date(now()) })
       const waiting = cards.filter((card) => card.state === 'waiting').length
+      const waitingForYou = privately.filter((card) => card.state === 'waiting').length
+      const unsure = privately.filter((card) => card.state === 'waiting').every((card) => card.unsure)
+      const moneyWords = waitingForYou ? `${waitingForYou === 1 ? `One change ${unsure ? "Slatebox can't check" : 'that could spend money'} waits` : `${waitingForYou} changes ${unsure ? "Slatebox can't check" : 'that could spend money'} wait`} for you. Only you see ${waitingForYou === 1 ? 'it' : 'them'}, in Agents under the canvas.` : ''
       // What to press is said by the chat (agentChatReply: "Approve or decline the Linear issue card on the slate").
-      const sayWords = writtenText(result.say, 240) || (waiting ? `${waiting === 1 ? 'One change waits' : `${waiting} changes wait`} for your approval.` : '')
-      return { items: actions.length + saved, actions, saved, say: sayWords, left, added: dropped ? { notes: 0, lines: 0 } : { notes, lines }, ...(cards.length && { cards: cards.map((card) => publicCard(card, principal.userId)) }) }
+      const sayWords = moneyWords || writtenText(result.say, 240) || (waiting ? `${waiting === 1 ? 'One change waits' : `${waiting} changes wait`} for your approval.` : '')
+      return { items: actions.length + saved, actions, saved, say: sayWords, left, added: dropped ? { notes: 0, lines: 0 } : { notes, lines }, ...(every.length && { cards: every.map((card) => shownCard(card, principal)).filter(Boolean) }) }
     } catch (error) {
       await forgetPictures()
       throw fromProblem(error)
@@ -1606,7 +1732,7 @@ export function createConnectorService({
         const doc = live.find((d) => d.integrationId === integration._id || canonicalAddress(d.address) === canonicalAddress(integration.address)) || null
         if (!doc || doc.status !== 'active' || !doc.agentId) continue
         // Only a tool it may still use on this slate.
-        const allowedHere = new Set((doc.tools || []).filter((tool) => tool.policy === 'allow' && !tool.destructive).map((tool) => tool.name))
+        const allowedHere = new Set(storedTools(doc).tools.filter((tool) => tool.policy === 'allow' && !tool.destructive && !tool.money).map((tool) => tool.name))
         for (const s of kept) {
           if (!allowedHere.has(s.tool)) continue
           rows.push({
@@ -1639,7 +1765,7 @@ export function createConnectorService({
 
   // An integration as the custom-places model reads it: its gallery card found by address too (one added by the
   // address of a gallery agent is that agent, with its card's own places).
-  const customView = (doc, cards) => ({ ...doc, galleryId: doc.galleryId || cardFor(doc.address, cards)?.id || null })
+  const customView = (doc, cards) => ({ ...doc, tools: storedTools(doc).tools, galleryId: doc.galleryId || cardFor(doc.address, cards)?.id || null })
 
   // ---------- custom servers: the places suggested for their tools, kept or not by their person ----------
 
@@ -1844,11 +1970,12 @@ export function createConnectorService({
     const tool = name ? allowed.find((t) => t.name === name) : null
     if (!tool) refuse(403, 'not_allowed', `${doc.name} may not make that change. Allow it on its chip, then try again.`)
     if (tool.destructive) refuse(403, 'destructive', 'Slatebox never offers a change that deletes or closes something here.')
+    if ((tool.money && asksBeforeSpending()) || moneyTool(tool, doc.address)) refuse(403, 'spends_money', `Slatebox never offers something that can spend money here. Ask ${doc.name} for it in Ask Slatebox.`)
     // The same entry already waiting for this person here: that card, not a second one.
     const waiting = (await outside.find({ slateId: slate._id, kind: 'card' })).find((c) => c.origin === 'place' && c.entryId === entryId && c.requestedById === principal.userId && c.state === 'waiting')
     if (waiting && principal.tokenId && ![waiting.requestedByToken, ...(waiting.alsoAsked || [])].includes(principal.tokenId))
       await outside.update(waiting._id, { alsoAsked: [...(waiting.alsoAsked || []), principal.tokenId].slice(-10) })
-    if (waiting) return { cards: [publicCard(waiting, principal.userId)], repeated: true, say: `${waiting.label} is already waiting for approval.` }
+    if (waiting) return { cards: [shownCard(waiting, principal)], repeated: true, say: `${waiting.label} is already waiting for approval.` }
     const ids = Array.isArray(selection) ? selection.filter((id) => typeof id === 'string').slice(0, 60) : []
     // A place that acts on the selection only (the note menu) sends the selected notes, never more, whatever it may see.
     const packLevel = entry.sends === 'selection' && doc.contextLevel === 'slate' ? 'selection' : doc.contextLevel
@@ -1861,6 +1988,8 @@ export function createConnectorService({
     const made = proposeKnownWrite({ doc, write, tool, packed, ids, extra })
     if (made.missing) refuse(409, 'needs_see', made.missing, { connectionId: doc._id, sees: doc.contextLevel || 'request' })
     if (made.refused === 'destructive') refuse(403, 'destructive', 'Slatebox never offers a change that deletes or closes something here.')
+    if (made.refused === 'money') refuse(403, 'spends_money', `${made.unsure ? `Slatebox can't tell what that does in ${doc.name}, so it is not offered here.` : 'Slatebox never offers something that can spend money here.'} Ask ${doc.name} for it in Ask Slatebox.`)
+    if (made.refused === 'private') refuse(403, 'private_details', made.say)
     if (made.refused) refuse(409, 'too_long', `That is too long to show on a card in full, so it was not proposed. Select fewer notes and try again.`)
     const cards = await cardsFor(doc, slate, [made.proposal], principal, { place: { entryId, place: entry.place } })
     // A person sees the card where they clicked (its popover); an agent's lands on the slate for them.
@@ -1870,7 +1999,7 @@ export function createConnectorService({
     // An agent's run of a built-in save into the person's own account (Google Drive): its card is on the
     // slate for them, said the way every pending hand-off is (pending, the card, where the person sees it).
     const handoff = !person && entry.action ? { pending: true, cardId: cards[0]._id, url: slateUrl(slate.shareId) } : {}
-    return { cards: cards.map((c) => publicCard(c, principal.userId)), ...handoff, say: `${cards[0].label} waits for approval by ${approver}.` }
+    return { cards: cards.map((c) => shownCard(c, principal)), ...handoff, say: `${cards[0].label} waits for approval by ${approver}.` }
   }
 
   // A catalog recipe's entry run (Library > Recipes, places.run): nothing is added or sent. The answer is its install
@@ -2038,7 +2167,20 @@ export function createConnectorService({
   // ---------- action cards: changes outside Slatebox ----------
 
   const cardRow = (id) => (typeof id === 'string' && /^o[A-Za-z0-9_-]{6,40}$/.test(id) ? outside.findOne({ _id: id }) : null)
+  // Whether a card can spend or move money: it says so, or its tool and arguments do (one made before cards said it).
+  const spendsMoney = (card, doc) => Boolean(card.money) || judgeCall({ name: card.tool }, card.args, doc?.address).money
+  const whyOwner = (card) => (card.unsure ? 'Slatebox can\'t tell what it does' : 'it could spend or move money')
+  // A card as this asker sees it: a money card is its owner's alone, and only in the app does it say what it is for.
+  const shownCard = (card, principal) => publicCard(card, principal?.userId || null, { person: principal?.kind === 'person' })
+  // Which changes wait even when an agent acts without asking, as its activity says it.
+  const stillWait = () => (asksBeforeSpending() ? 'destructive ones, and ones that can spend money,' : 'destructive ones')
   const integrationOf = (doc) => (doc.integrationId ? integrations.findOne({ _id: doc.integrationId }) : null)
+
+  // Two calls that send the same thing, whatever order their arguments came in.
+  const sameArgs = (a, b) => {
+    const sorted = (value) => (Array.isArray(value) ? value.map(sorted) : value && typeof value === 'object' ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, sorted(value[key])])) : value)
+    return JSON.stringify(sorted(a || {})) === JSON.stringify(sorted(b || {}))
+  }
 
   // The cards for one answer's proposed changes: kept (waiting), or made at once when the agent
   // acts without asking here (never a destructive change). place: the place entry a card was made
@@ -2049,6 +2191,14 @@ export function createConnectorService({
     const at = new Date(now())
     const cards = []
     for (const proposal of proposals.slice(0, CARD_LIMITS.perAsk)) {
+      // The same purchase asked for again while its card still waits, runs, or may have gone through: that card, never a second one.
+      if (proposal.money) {
+        const same = (await outside.find({ connectionId: doc._id, kind: 'card' })).find((c) => c.money && c.tool === proposal.tool && ['waiting', 'running', 'unclear'].includes(c.state) && sameArgs(c.args, proposal.args))
+        if (same) {
+          if (!cards.some((c) => c._id === same._id)) cards.push(await settleStale(same))
+          continue
+        }
+      }
       const card = {
         _id: newId('o'),
         kind: 'card',
@@ -2067,12 +2217,17 @@ export function createConnectorService({
         preview: previewOf(proposal.args, proposal.write?.fields || {}, proposal.content || null),
         ...(proposal.content && { content: proposal.content }),
         // A change the server only starts (Gamma's generate): the lookup asked until it is made.
-        ...(proposal.write?.follow && { follow: proposal.write.follow }),
+        // Never for one that spends money: what it made is said on its private card, not on the slate.
+        ...(proposal.write?.follow && !proposal.money && { follow: proposal.write.follow }),
         // Approving spends the person's credits there: the card says so before it is approved.
         ...(proposal.write?.cost && { cost: proposal.write.cost }),
         // What its fixed values do, said before it is approved (Gamma's: shared by link, so it shows here).
         ...(proposal.write?.notice && { notice: proposal.write.notice }),
         destructive: proposal.destructive,
+        ...(proposal.money && { money: true }),
+        // Held only because Slatebox can't tell what it does; asked: a lookup held that way, whose answer its card shows.
+        ...(proposal.unsure && { unsure: true }),
+        ...(proposal.asked && { asked: true }),
         ...(place && { origin: 'place', entryId: place.entryId, place: place.place }),
         state: 'waiting',
         nodeId: null,
@@ -2086,8 +2241,9 @@ export function createConnectorService({
         expiresAt: new Date(at.getTime() + Math.min(answerPolicy(doc.address).pendingMs || Infinity, CARD_LIMITS.keepDays * 86400000)),
       }
       await outside.insert(card)
+      if (card.money) await tellOwner(card)
       audit({ kind: 'outside_proposed', userId: principal.userId, host: doc.host, connectionId: doc._id, cardId: card._id, tool: card.tool, destructive: card.destructive, ...(place && { entryId: place.entryId }) })
-      if (acting && !card.destructive) await performNow(card, doc, { acted: true, by: null, approver: principal, slate })
+      if (acting && !card.destructive && !card.money) await performNow(card, doc, { acted: true, by: null, approver: principal, slate })
       cards.push(card)
     }
     return cards
@@ -2103,6 +2259,9 @@ export function createConnectorService({
     if (!card.actionId || !card.nodeId || !suggestions.retext) return
     await suggestions.retext(slate, { actionId: card.actionId, nodeId: card.nodeId, text: cardText(card, { ...(await noteNames(doc, card)), approvers: approversOf(doc) }), link: card.result?.link || null, card: { id: card._id, state: card.state } }).catch(() => {})
   }
+
+  // A private card changed: every screen its owner has open reads its agent's cards again (connectors.forSlate).
+  const tellOwner = (card) => Promise.resolve(connections.update(card.connectionId, { cardsAt: new Date(now()) })).catch(() => {})
 
   // Moves a card from one of these states to another, once (two approvals make a change once).
   async function moveCard(card, from, set) {
@@ -2156,6 +2315,8 @@ export function createConnectorService({
    * The card ends done (with the server's link) or failed (with plain words); it never retries itself.
    */
   async function performNow(card, doc, { acted = false, by = null, approver = null, slate = null, again = false }) {
+    // Money moves only when its connection's owner pressed Approve, signed in: said before anything else, so the card still waits.
+    if (spendsMoney(card, doc) && (acted || approver?.kind !== 'person' || approver.userId !== doc.ownerId)) refuse(403, 'approver_only', `Only ${(await inviterSeenBy(doc, approver, slate)) || 'the person who invited it'} can approve that: ${whyOwner(card)}.`)
     if (!(await claimCard(card, { again }))) refuse(409, 'card_busy', 'That change is already being made, or was decided.')
     let raw = null
     let problem = null
@@ -2169,20 +2330,21 @@ export function createConnectorService({
         throw new ConnectorRefused(401, 'needs_sign_in', `${doc.name} needs ${(await noteNames(doc)).inviter || 'its inviter'} to sign in to ${doc.host} again.`)
       }
       const recipe = checkAgentPlan(cardFor(doc.address, await gallery())?.recipe)
-      const listed = normalizeTools(reached.found.tools, recipe?.tools || null)
-      const { writable, changed } = reconcile(doc.tools, listed)
+      const listed = normalizeTools(reached.found.tools, recipe?.tools || null, doc.address)
+      const { allowed, writable, changed } = reconcile(doc.tools, listed)
       if (changed.length) {
         await pauseEverywhere(doc, changed)
         throw new ConnectorRefused(409, 'tools_changed', `${doc.name}'s tools changed since they were allowed. Look at them again before approving.`)
       }
-      const tool = writable.find((t) => t.name === card.tool)
+      // A lookup is made from a card only when the call itself spends money (a general tool sent an amount and a payment method).
+      const tool = writable.find((t) => t.name === card.tool) || (card.money && allowed.find((t) => t.name === card.tool)) || null
       if (!tool || tool.hash !== card.hash) throw new ConnectorRefused(403, 'not_allowed', `${doc.name} may no longer make that change.`)
       const check = (now) => {
-        if (reconcile(doc.tools, normalizeTools(now, recipe?.tools || null)).changed.length)
+        if (reconcile(doc.tools, normalizeTools(now, recipe?.tools || null, doc.address)).changed.length)
           throw new ConnectorRefused(409, 'tools_changed', `${doc.name}'s tools changed since they were allowed. Look at them again before approving.`)
         sent = true
       }
-      raw = await session.callTool(doc.address, fetch, { name: card.tool, args: card.args, check }, { token: reached.token, ownerId: doc.ownerId, slateId: doc.slateId, shareId: doc.shareId })
+      raw = await callServer(doc, { tool: { ...tool, ...(card.money && { money: true }), ...(card.unsure && { unsure: true }) }, args: card.args, check }, { token: reached.token, ownerId: doc.ownerId, slateId: doc.slateId, shareId: doc.shareId }, { approver: acted ? null : approver })
     } catch (error) {
       const known = fromSignIn(error)
       problem = known instanceof ConnectorRefused || known?.name === 'McpProblem' ? known.message : 'The server could not be reached.'
@@ -2198,13 +2360,14 @@ export function createConnectorService({
       ? { state: 'unclear', error: writtenText(`${problem} It may have been made anyway.`, CARD_LIMITS.reason), updatedAt: at }
       : failed
         ? { state: 'failed', error: writtenText(problem ? `${problem} Try again.` : failureOf(raw), CARD_LIMITS.reason), updatedAt: at }
-        : { state: 'done', error: null, result: { link: made.link, ...(made.followId && { following: true }) }, actedWithoutAsking: acted, decidedBy: by, decidedById: approver?.userId || null, decidedAt: at, updatedAt: at, expiresAt: record }
+        : { state: 'done', error: null, result: { link: made.link, ...(made.followId && { following: true }), ...(card.money && card.asked && { said: writtenText(rawText(raw), CARD_LIMITS.answer) }) }, actedWithoutAsking: acted, decidedBy: by, decidedById: approver?.userId || null, decidedAt: at, updatedAt: at, expiresAt: record }
     try {
       await outside.update(card._id, set)
     } catch {
       // Its outcome could not be saved: the lease turns it unclear later, never waiting again.
     }
     Object.assign(card, set)
+    if (card.money) await tellOwner(card)
     audit({
       kind: 'outside_write', userId: doc.ownerId, host: doc.host, connectionId: doc._id, cardId: card._id, tool: card.tool, ok: !failed, unclear, acted,
       ...(by && { by }),
@@ -2219,7 +2382,8 @@ export function createConnectorService({
     if (made?.followId) later(() => followUp(card, doc, made.followId).catch(() => {}), 0)
     // A place entry's change made at once (Drive's save): its link lands beside the slate's work as
     // a note, as a started one's does when it is ready. A card in an answer already has its note.
-    else if (card.origin === 'place' && set.state === 'done' && !card.nodeId) {
+    // (Never one only its owner sees: its card says it.)
+    else if (card.origin === 'place' && set.state === 'done' && !card.nodeId && !card.money) {
       const name = plainText(doc.name, 32) || 'The agent'
       const what = card.preview?.title || card.label
       later(() => landAndKeep(card, doc, made.link ? `Ready in ${name}: ${what}` : `${what}: done in ${name}.`, made.link).catch(() => {}), 0)
@@ -2265,7 +2429,7 @@ export function createConnectorService({
         return
       }
       const recipe = checkAgentPlan(cardFor(doc.address, await gallery())?.recipe)
-      const allowedNow = (listed) => reconcile(doc.tools, normalizeTools(listed, recipe?.tools || null)).allowed.some((tool) => tool.name === follow.tool)
+      const allowedNow = (listed) => reconcile(doc.tools, normalizeTools(listed, recipe?.tools || null, doc.address)).allowed.some((tool) => tool.name === follow.tool)
       const changed = `${name}'s tools changed since they were allowed, so Slatebox stopped checking. Look for it in ${name}.`
       if (!allowedNow(reached.found.tools)) {
         reason = changed
@@ -2278,7 +2442,7 @@ export function createConnectorService({
       while (now() - started < FOLLOW_LIMITS.maxMs) {
         let raw = null
         try {
-          raw = await session.callTool(doc.address, fetch, { name: follow.tool, args: { [follow.id]: id }, check }, { token: reached.token, ownerId: doc.ownerId, slateId: doc.slateId })
+          raw = await callServer(doc, { tool: { name: follow.tool }, args: { [follow.id]: id }, check }, { token: reached.token, ownerId: doc.ownerId, slateId: doc.slateId }, { lookup: true })
         } catch (error) {
           if (error?.code === 'tools_changed') {
             reason = changed
@@ -2381,6 +2545,8 @@ export function createConnectorService({
   // when the inviter lets them. A token only for an agent its inviter lets act without asking.
   function mayApprove(principal, card, doc, canEdit, acting) {
     if (!principal?.userId) return false
+    // Money: its connection's owner alone, signed in. Never an editor or a token, whatever is set.
+    if (spendsMoney(card, doc)) return principal.kind === 'person' && principal.userId === doc.ownerId
     // An integration whose answers only the asker sees (Slack): only its inviter, whatever approvers says.
     // One whose changes land in its inviter's own account (their Google Drive): only its inviter.
     if (principal.kind === 'person') return principal.userId === doc.ownerId || (approversOf(doc) === 'editors' && canEdit && !answerPolicy(doc.address).onlyOwnerSees)
@@ -2399,7 +2565,7 @@ export function createConnectorService({
     const slate = found.slate
     const acting = actsWithoutAsking(doc, await integrationOf(doc), slate)
     if (!mayApprove(principal, card, doc, found.canEdit, acting))
-      refuse(403, 'approver_only', principal.kind === 'person' ? `Only ${(await inviterSeenBy(doc, principal, slate)) || 'the person who invited it'} can approve ${doc.name}'s changes.` : 'Only a person approves an agent\'s changes on the slate, unless its inviter lets it act without asking.')
+      refuse(403, 'approver_only', spendsMoney(card, doc) ? `Only ${(await inviterSeenBy(doc, principal, slate)) || 'the person who invited it'} can approve that, signed in to Slatebox: ${whyOwner(card)}.` : principal.kind === 'person' ? `Only ${(await inviterSeenBy(doc, principal, slate)) || 'the person who invited it'} can approve ${doc.name}'s changes.` : 'Only a person approves an agent\'s changes on the slate, unless its inviter lets it act without asking.')
     if (!(await nativeOn(doc.address))) refuse(403, 'disabled', `${doc.name} is turned off on this server.`)
     const setting = await outsideAgentsOf(slate)
     if (setting === 'off') refuse(403, 'agents_off', 'This slate\'s owner turned off outside agents here.')
@@ -2437,7 +2603,8 @@ export function createConnectorService({
   /** connectors.approve: make a card's change; a person's approval also keeps its note (its record). */
   async function approve(principal, { cardId, again = false }) {
     const card = await cardRow(cardId)
-    if (!card || card.kind !== 'card') refuse(404, 'not_found', 'There is no such change waiting.')
+    // A money card is its owner's alone: to anyone else it is not there.
+    if (!card || card.kind !== 'card' || (card.money && card.ownerId !== principal?.userId)) refuse(404, 'not_found', 'There is no such change waiting.')
     const { doc, slate } = await approveCard(principal, card, { again: again === true })
     let kept = false
     if (card.state === 'done' && principal.kind === 'person' && card.actionId && suggestions.keep && suggestions.actionOf) {
@@ -2445,7 +2612,7 @@ export function createConnectorService({
       const item = action?.items?.find((i) => i.kind === 'add' && i.nodeId === card.nodeId && i.state === 'pending')
       if (item) kept = Boolean(await suggestions.keep(principal, slate, card.actionId, [item.id]).catch(() => null))
     }
-    return { card: publicCard(card, principal.userId), kept, ...(card.state === 'failed' && { say: `${doc.name} couldn't do it: ${card.error}` }), ...(card.state === 'unclear' && { say: `${doc.name} may or may not have done it: ${card.error} Look in ${doc.name} before trying again.` }) }
+    return { card: shownCard(card, principal), kept, ...(card.state === 'failed' && { say: `${doc.name} couldn't do it: ${card.error}` }), ...(card.state === 'unclear' && { say: `${doc.name} may or may not have done it: ${card.error} Look in ${doc.name} before trying again.` }) }
   }
 
   // A card declined: nothing is changed outside; who declined is remembered.
@@ -2454,6 +2621,7 @@ export function createConnectorService({
     await settleStale(card)
     const set = { state: 'declined', decidedBy: principal?.userId ? await firstName(principal.userId).catch(() => 'Someone') : null, decidedById: principal?.userId || null, decidedAt: new Date(now()), updatedAt: new Date(now()), expiresAt: new Date(now() + CARD_LIMITS.recordDays * 86400000) }
     if (!(await moveCard(card, ['waiting', 'failed', 'unclear'], set))) return false
+    if (card.money) await tellOwner(card)
     audit({ kind: 'outside_declined', userId: principal?.userId || null, cardId: card._id, connectionId: card.connectionId, tool: card.tool, ...(principal?.tokenId && { tokenId: principal.tokenId }) })
     return true
   }
@@ -2461,10 +2629,12 @@ export function createConnectorService({
   /** connectors.decline: anyone who may edit the slate declines a waiting change (its note goes too). */
   async function decline(principal, { cardId }) {
     const card = await cardRow(cardId)
-    if (!card || card.kind !== 'card') refuse(404, 'not_found', 'There is no such change waiting.')
+    // A money card is its owner's alone: to anyone else it is not there.
+    if (!card || card.kind !== 'card' || (card.money && card.ownerId !== principal?.userId)) refuse(404, 'not_found', 'There is no such change waiting.')
     const found = principal?.userId ? await accessOf(principal, card.shareId) : null
     if (!found?.slate || !found.canRead) refuse(404, 'not_found', 'Slate not found or unavailable.')
-    if (!found.canEdit) refuse(403, 'forbidden', 'Only people who can edit this slate decline its agents\' changes.')
+    // Its owner may always drop a money card, even where they may only read the slate now.
+    if (!found.canEdit && !(card.money && principal.kind === 'person')) refuse(403, 'forbidden', 'Only people who can edit this slate decline its agents\' changes.')
     await settleStale(card)
     if (card.state === 'done') refuse(409, 'already_done', 'That change was already made. Change it where it was made.')
     // Being made right now: it cannot be stopped, so it is not declined (and its card stays).
@@ -2475,7 +2645,7 @@ export function createConnectorService({
       const item = action?.items?.find((i) => i.kind === 'add' && i.nodeId === card.nodeId && i.state === 'pending')
       if (item) await suggestions.discardItems(principal, found.slate, card.actionId, [item.id]).catch(() => {})
     }
-    return { card: publicCard(card, principal.userId) }
+    return { card: shownCard(card, principal) }
   }
 
   /**
@@ -2620,7 +2790,7 @@ export function createConnectorService({
     }
     const acting = actsWithoutAsking(doc, integration, found.slate)
     audit({ kind: 'act_without_asking', userId: principal.userId, connectionId: doc._id, acting: doc.acting ?? 'inherit', approvers: doc.approvers || 'inviter', byOwner: !inviter, ...(doc.actingLockedBy && { lockedByOwner: true }) })
-    if (set.acting !== undefined) await recordSetting(principal, doc, acting ? `${doc.name} acts without asking here: its changes are made at once (destructive ones still wait).` : `${doc.name} asks first here: each change waits on a card.${set.actingLockedBy ? ' Set by this slate\'s owner.' : ''}`)
+    if (set.acting !== undefined) await recordSetting(principal, doc, acting ? `${doc.name} acts without asking here: its changes are made at once (${stillWait()} still wait).` : `${doc.name} asks first here: each change waits on a card.${set.actingLockedBy ? ' Set by this slate\'s owner.' : ''}`)
     if (set.approvers !== undefined) await recordSetting(principal, doc, set.approvers === 'editors' ? `Anyone who can edit may approve ${doc.name}'s changes here.` : `Only ${doc.inviterName || 'its inviter'} approves ${doc.name}'s changes here.`)
     return { connectionId: doc._id, ...(sees !== undefined && { sees: doc.contextLevel }), ...actingOf(doc, integration, found.slate) }
   }
@@ -2646,7 +2816,7 @@ export function createConnectorService({
       if (agent.acting === 'on' || agent.acting === 'off') continue
       const found = await access.forUser(agent.shareId, principal.userId).catch(() => null)
       if (!found?.slate || found.slate.userId !== doc.ownerId) continue
-      await recordSetting(principal, agent, actWithoutAsking ? `${agent.name} acts without asking (set for the integration): its changes are made at once (destructive ones still wait).` : `${agent.name} asks first (set for the integration): each change waits on a card.`)
+      await recordSetting(principal, agent, actWithoutAsking ? `${agent.name} acts without asking (set for the integration): its changes are made at once (${stillWait()} still wait).` : `${agent.name} asks first (set for the integration): each change waits on a card.`)
     }
     return publicIntegration(doc, { cards: await gallery() })
   }
@@ -2674,10 +2844,12 @@ export function createConnectorService({
     const docs = await connections.find({ slateId: slate._id, status: { $ne: 'removed' } })
     const agents = []
     for (const doc of docs) agents.push({ connectionId: doc._id, agentId: doc.agentId || null, name: doc.name, actWithoutAsking: actsWithoutAsking(doc, await integrationOf(doc), slate), approvers: approversOf(doc), lockedByOwner: Boolean(doc.actingLockedBy), mine: doc.ownerId === principal.userId })
-    const cards = rows.filter((row) => row.kind === 'card').slice(0, 50)
+    const seen = rows.filter((row) => row.kind === 'card' && shownCard(row, principal))
+    // Those still to decide first, however old: a private card is nowhere else, so none is ever cut off by newer ones that are done.
+    const cards = asksBeforeSpending() ? openFirst(seen, 50) : seen.slice(0, 50)
     const settings = await settingsSeen(rows.filter((row) => row.kind === 'setting').slice(0, 50), slate, nameOf)
     return {
-      cards: await Promise.all(cards.map(async (row) => publicCard(nameOf && row.decidedBy ? { ...row, decidedBy: await decidedBySeen(row, nameOf) } : row, principal.userId))),
+      cards: await Promise.all(cards.map(async (row) => shownCard(nameOf && row.decidedBy ? { ...row, decidedBy: await decidedBySeen(row, nameOf) } : row, principal))),
       activity: settings.map((row) => ({ connectionId: row.connectionId, agentId: row.agentId, text: row.text, by: row.by, at: row.createdAt instanceof Date ? row.createdAt.toISOString() : row.createdAt })),
       agents,
     }
@@ -2830,7 +3002,7 @@ export function createConnectorService({
     if (replaces) return replaceAddress(principal, { replaces, address, host, name, chosen, rule })
     const reached = await discoverAs(principal.userId, address)
     if (reached.needsSignIn) refuse(401, 'needs_sign_in', `Sign in to ${host} first.`)
-    const stored = consented(name, await toolsFrom(address, reached.found.tools), chosen)
+    const stored = consented(principal, name, await toolsFrom(address, reached.found.tools), chosen)
     const auth = reached.token ? await vault.describe(principal.userId, address) : null
     const existing = await integrations.findOne({ ownerId: principal.userId, address })
     const doc = await ensureIntegration(principal.userId, { address, host, name, tools: stored, auth: auth ? { kind: auth.kind, issuer: auth.issuer } : null, galleryId: cardFor(address, await gallery())?.id || null, serverName: plainText(reached.found.serverInfo?.name || '', 60) })
@@ -2859,7 +3031,7 @@ export function createConnectorService({
       refuse(409, 'already_connected', `You already connected ${host} as another integration. Disconnect one of them first.`)
     const reached = await discoverAs(principal.userId, address)
     if (reached.needsSignIn) refuse(401, 'needs_sign_in', `Sign in to ${host} first.`)
-    const stored = consented(name, await toolsFrom(address, reached.found.tools), chosen)
+    const stored = consented(principal, name, await toolsFrom(address, reached.found.tools), chosen)
     const described = reached.token ? await vault.describe(principal.userId, address) : null
     const auth = described ? { kind: described.kind, issuer: described.issuer } : null
     // The slates it is on, found by its old address before it moves.
@@ -2897,8 +3069,10 @@ export function createConnectorService({
       const listed = new Map((await toolsFrom(doc.address, reached.found.tools)).map((tool) => [tool.name, tool]))
       if ((doc.tools || []).some((tool) => listed.has(tool.name) && listed.get(tool.name).hash !== tool.hash))
         refuse(409, 'tools_changed', `${doc.name}'s tools changed since you allowed them. Review its tools first.`)
-      const turnOn = new Set((doc.tools || []).filter((tool) => tool.policy === 'off' && listed.get(tool.name)?.group === 'change' && !listed.get(tool.name)?.destructive).map((tool) => tool.name))
-      if (!turnOn.size) refuse(400, 'nothing_to_turn_on', `${doc.name} has no changes to turn on. Its server may offer only lookups.`)
+      const off = (doc.tools || []).filter((tool) => tool.policy === 'off' && listed.get(tool.name)?.group === 'change' && !listed.get(tool.name)?.destructive)
+      // One that can spend money is turned on by name, under Review tools, never with the rest.
+      const turnOn = new Set(off.filter((tool) => !listed.get(tool.name).money).map((tool) => tool.name))
+      if (!turnOn.size) refuse(400, 'nothing_to_turn_on', off.length ? `What is off for ${doc.name} can spend or move money. Turn on the ones you want under Review tools.` : `${doc.name} has no changes to turn on. Its server may offer only lookups.`)
       const tools = doc.tools.map((tool) => (turnOn.has(tool.name) ? { ...tool, policy: 'allow' } : tool))
       await integrations.update(doc._id, { tools, updatedAt: new Date(now()) })
       doc.tools = tools
@@ -2926,9 +3100,12 @@ export function createConnectorService({
         address: doc.address,
         host: doc.host,
         name: doc.name,
-        tools: listed.map(({ name, title, description, group, hash, annotations, destructive }) => {
+        tools: listed.map((tool) => {
+          const { name, hash } = tool
           const before = policyOf.get(name)
-          return { name, title, description, group, hash, annotations, ...(destructive && { destructive: true }), policy: before && before.hash === hash ? before.policy : defaultPolicy({ group, destructive }), ...(!before && { added: true }), ...(before && before.hash !== hash && { changed: true }) }
+          // One allowed before Slatebox knew it can spend money is off until the person turns it on here.
+          const stale = tool.money && before && !before.money && !tool.startsOn
+          return { ...shownTool(tool), policy: before && before.hash === hash && !stale ? before.policy : defaultPolicy(tool), ...(!before && { added: true }), ...(before && before.hash !== hash && { changed: true }) }
         }),
         changed: changed.map((c) => c.name),
         summary: capabilitySummary(listed),
@@ -3208,14 +3385,14 @@ export function createConnectorService({
         refuse(401, 'needs_sign_in', `${doc.name} needs you to sign in again on the Integrations page first.`)
       }
       const toolsChanged = () => refuse(409, 'tools_changed', `${doc.name}'s tools changed since you connected it. Look at them on the Integrations page first.`)
-      const listed = normalizeTools(reached.found.tools, recipe.tools || null)
+      const listed = normalizeTools(reached.found.tools, recipe.tools || null, doc.address)
       const { allowed, changed } = reconcile(doc.tools, listed)
       if (changed.length) toolsChanged()
-      const lookups = allowed.filter((tool) => tool.group === 'lookup' && !tool.destructive && !isReferenceTool(tool, recipe))
+      const lookups = allowed.filter((tool) => tool.group === 'lookup' && !tool.destructive && !tool.money && !isReferenceTool(tool, recipe))
       const names = new Set(lookups.map((tool) => tool.name))
       const toolOf = new Map(lookups.map((tool) => [tool.name, tool]))
       const check = (fresh) => {
-        if (reconcile(doc.tools, normalizeTools(fresh, recipe.tools || null)).changed.length) toolsChanged()
+        if (reconcile(doc.tools, normalizeTools(fresh, recipe.tools || null, doc.address)).changed.length) toolsChanged()
       }
       const values = {}
       const sample = []
@@ -3233,8 +3410,9 @@ export function createConnectorService({
         calls++
         let raw
         try {
-          raw = await session.callTool(doc.address, fetch, { name: tool, args, check }, { token: reached.token, ownerId: doc.ownerId })
+          raw = await callServer(doc, { tool: toolOf.get(tool), args, check }, { token: reached.token, ownerId: doc.ownerId }, { lookup: true })
         } catch (error) {
+          if (['money_waits', 'private_details', 'carries_file'].includes(error?.code)) continue
           if (error instanceof ConnectorRefused) throw error
           if (fromProblem(error)?.code === 'needs_sign_in') refuse(401, 'needs_sign_in', `${doc.name} needs you to sign in again on the Integrations page first.`)
           continue // one call that fails leaves the others' sample
@@ -3264,7 +3442,7 @@ export function createConnectorService({
    * again when the vendor says its app was removed). Tokens never leave here.
    * writes: names of tools that make something, which the caller (a feature the person started,
    * such as a vendor's import tool) may also call, when the person allowed them
-   * and none is destructive. People only.
+   * and none is destructive or can spend money. People only.
    * exports: names of tools that only make a copy of the person's own content for Slatebox to read
    * (a vendor's export tool: it writes the person's design as a file; nothing in their account changes),
    * callable for the person and for their own agents, when the person allowed them and none is destructive.
@@ -3288,16 +3466,16 @@ export function createConnectorService({
         refuse(401, 'needs_sign_in', `${doc.name} needs you to sign in again on the Integrations page first.`)
       }
       const card = cardFor(doc.address, cards)
-      const listed = normalizeTools(reached.found.tools, checkAgentPlan(card?.recipe)?.tools || null)
+      const listed = normalizeTools(reached.found.tools, checkAgentPlan(card?.recipe)?.tools || null, doc.address)
       const { allowed, writable, changed } = reconcile(doc.tools, listed)
       if (changed.length) refuse(409, 'tools_changed', `${doc.name}'s tools changed since you connected it. Look at them on the Integrations page first.`)
       const named = (list) => (Array.isArray(list) ? list.filter((name) => typeof name === 'string') : [])
       const asked = new Set([...named(writes), ...named(exports)])
       // Lookups, and the changes the caller names (reconcile keeps those apart: allowed holds lookups only).
-      const lookups = [...allowed, ...writable.filter((tool) => asked.has(tool.name))].filter((tool) => !tool.destructive)
+      const lookups = [...allowed, ...writable.filter((tool) => asked.has(tool.name))].filter((tool) => !tool.destructive && !tool.money)
       const names = new Set(lookups.map((tool) => tool.name))
       const check = (fresh) => {
-        if (reconcile(doc.tools, normalizeTools(fresh, checkAgentPlan(card?.recipe)?.tools || null)).changed.length) refuse(409, 'tools_changed', `${doc.name}'s tools changed since you connected it. Look at them on the Integrations page first.`)
+        if (reconcile(doc.tools, normalizeTools(fresh, checkAgentPlan(card?.recipe)?.tools || null, doc.address)).changed.length) refuse(409, 'tools_changed', `${doc.name}'s tools changed since you connected it. Look at them on the Integrations page first.`)
       }
       let calls = 0
       const call = async (name, args = {}) => {
@@ -3307,7 +3485,7 @@ export function createConnectorService({
         if (calls > READ_LIMITS.calls) refuse(429, 'busy', `That took too many calls to ${doc.name}.`)
         let raw
         try {
-          raw = await session.callTool(doc.address, fetch, { name, args, check }, { token: reached.token, ownerId: doc.ownerId })
+          raw = await callServer(doc, { tool: lookups.find((tool) => tool.name === name), args, check }, { token: reached.token, ownerId: doc.ownerId }, { lookup: !asked.has(name) })
         } catch (error) {
           if (error instanceof ConnectorRefused) throw error
           if (fromProblem(error)?.code === 'needs_sign_in') refuse(401, 'needs_sign_in', `${doc.name} needs you to sign in again on the Integrations page first.`)

@@ -26,6 +26,10 @@
 //          tokens, ClassLink's OneRoster proxy). Client id and client secret; their redirect addresses are
 //          <origin>/oauth/clever and <origin>/oauth/classlink. Until they are entered, no Clever or
 //          ClassLink button shows anywhere and those routes answer "not set up yet".
+//   azure  the Microsoft Entra app the infrastructure recipe reads Azure with (enterprise/server/infra/
+//          cloud-connect.mjs): client id and client secret. One of its own, never the app "Continue with
+//          Microsoft" uses, which schools approve (docs/infra-azure.md). Until it is entered, Azure says
+//          "Not on yet".
 export const NATIVE_APPS = Object.freeze({
   slack: Object.freeze({ name: 'Slack', signingSecret: true }),
   linear: Object.freeze({ name: 'Linear', signingSecret: true }),
@@ -35,4 +39,5 @@ export const NATIVE_APPS = Object.freeze({
   thoropass: Object.freeze({ name: 'Thoropass', signingSecret: false }),
   clever: Object.freeze({ name: 'Clever', signingSecret: false, redirectPath: '/oauth/clever' }),
   classlink: Object.freeze({ name: 'ClassLink', signingSecret: false, redirectPath: '/oauth/classlink' }),
+  azure: Object.freeze({ name: 'Microsoft Azure', signingSecret: false }),
 })

@@ -51,8 +51,8 @@ const recipesApi = {
   saveNow: (input) => call('recipes.saveNow', input),
   /**
    * Sync to GitHub (every recipe): turn it on or change it ({ on: false } turns it off; the files stay).
-   * @param {{instanceId: string, repoSync: object, confirmPublic?: boolean, confirmDefaultBranch?: boolean, allowHeld?: string[], idempotencyKey?: string}} input
-   * @returns {Promise<{recipe: object, repoSync: object}>} refusals: bad_repo_sync, confirm_public, confirm_default_branch, folder_taken, github_not_installed, app_cannot_write
+   * @param {{instanceId: string, repoSync: object, confirmPublic?: boolean, confirmCard?: string, confirmSaid?: string, confirmDefaultBranch?: boolean, allowHeld?: string[], idempotencyKey?: string}} input
+   * @returns {Promise<{recipe: object, repoSync: object}>} refusals: bad_repo_sync, confirm_public, card_changed, confirm_default_branch, folder_taken, github_not_installed, app_cannot_write
    */
   setRepoSync: (input) => call('recipes.setRepoSync', input),
   /** @param {{repo: string, mode?: string, branch?: string, folder?: string, instanceId?: string, projectId?: string}} input @returns {Promise<object>} RepoCheck: installed, canWrite, private, defaultBranch, branchProtected, folderTaken, sharesWith, publicWarning, fix */

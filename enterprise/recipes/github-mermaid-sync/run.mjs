@@ -38,6 +38,7 @@ import { guardedMermaid } from '/imports/api/common/diagram-export/mermaid-size.
 import { readsHere, secretLike } from './file.mjs'
 import { graphChanges } from './merge.mjs'
 import { renderPage } from './pages.mjs'
+import { cloudOnSlate, copyOf } from '../_github-code/cloud-signs.mjs'
 import { nestedSiblings, publicHeldSources, retiredToOffer, runSources, siblingSection, sourceDiagramMaps, sourcePaths, sourcesOf } from './sources.mjs'
 
 const KEEP_PROPOSED = 5
@@ -173,6 +174,18 @@ export default async function run(ctx) {
     if (publicHold) ctx.log('warn', 'confirm_public', `${config.repo} is public. Confirm to keep syncing ${sources.filter((s) => heldSources.has(s.instanceId)).map((s) => s.name || s.recipeId).join(', ')}: anyone on the internet would be able to read their slates, including ones only your team can see now. Their files were not written.`)
     live = { ...config, sources: sources.filter((s) => !heldSources.has(s.instanceId)).map((s) => ({ ...s, files: (s.files || []).map((f) => ({ ...f, public: publicNow.get(f.shareId) === true })) })) }
   }
+  // A slate mapped by hand that holds what runs in a cloud (config.cloudMaps, the runtime's: public-gate.mjs) waits for a yes
+  // in a public repository: its file goes in a write of its own, a card that says so, and the others go on without it
+  const cloudMaps = config.cloudMaps || {}
+  // (a copy of such a slate is known by what is on it alone, and waits for a yes to that very slate: config.cloudYes)
+  // (after a yes, what still waits is put on a card once more: the yes was for the slates its card named)
+  const waitsAs = (hash) => (config.cloudYes?.length ? `${hash}@${textHash(config.cloudYes.join('|'))}` : hash)
+  let isPublic = null
+  const asksFirst = async () => (isPublic ??= (await github.head(config.repo)).private === false)
+  const waiting = { files: [], lines: [] }
+  let held = Object.values(cloudMaps).some((m) => m.held)
+  // what each file came from, for the gate it passes before it is sent
+  const from = {}
   // the default branch's head, read once when a step needs it
   const headRef = async () => {
     if (!ref) ref = (await github.head(config.repo)).sha
@@ -217,6 +230,12 @@ export default async function run(ctx) {
       path = `${folder}${slug(slate.options?.name)}-${map.shareId.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 8)}.${ext}`
     }
     usedPaths.add(path)
+    const copied = !map.source && !cloudMaps[map.shareId] && cloudOnSlate(slate) ? [copyOf(map.shareId)] : null
+    const clouds = copied || cloudMaps[map.shareId]?.clouds
+    from[path] = map.source ? { source: map.source } : { shareId: map.shareId, slateId, ...(clouds && { clouds }) }
+    const asked = !map.source && (copied ? !(config.cloudYes || []).includes(copied[0]) : cloudMaps[map.shareId]?.held === true)
+    if (asked) held = true
+    const waits = asked && (await asksFirst())
     // The graphs (the last agreed base, and what the last proposals carried) live in the ledger, one
     // row per file: a repository's diagrams are far more than the 64 KB a cursor keeps. A cursor
     // written before that still holds them inline and is read as it is (moved on the next save).
@@ -258,10 +277,12 @@ export default async function run(ctx) {
       ]
       slates.push({ role: 'mapped', key: map.shareId, slateId, expectedRevision: revision, plans: [], notes })
       if (exporting && entry.held) ctx.log('warn', 'held_by_person', `${path} was changed by a person on ${config.branch}; it is not written over`)
-      if (exporting && !entry.held && !heldSecret(map, path, out.content)) {
-        files.push({ path, content: out.content })
-        lines.push(`- \`${path}\`: the slate as a ${DIAGRAM_LABEL[kind]} file (${out.notes} note${out.notes === 1 ? '' : 's'}, ${out.lines} line${out.lines === 1 ? '' : 's'})`)
-        entry.proposed = [...entry.proposed.filter((h) => h !== hash), hash].slice(-KEEP_PROPOSED)
+      if (!waits) delete entry.waits
+      if (exporting && !entry.held && !(waits && entry.waits === waitsAs(hash) && trigger.kind !== 'manual') && !heldSecret(map, path, out.content)) {
+        ;(waits ? waiting : { files }).files.push({ path, content: out.content })
+        ;(waits ? waiting : { lines }).lines.push(`- \`${path}\`: the slate as a ${DIAGRAM_LABEL[kind]} file (${out.notes} note${out.notes === 1 ? '' : 's'}, ${out.lines} line${out.lines === 1 ? '' : 's'})`)
+        if (waits) entry.waits = waitsAs(hash)
+        else entry.proposed = [...entry.proposed.filter((h) => h !== hash), hash].slice(-KEEP_PROPOSED)
       }
       if (map.role) oneWay.add(path)
       const { base, sent, ...small } = entry
@@ -358,14 +379,14 @@ export default async function run(ctx) {
       entry.held = byPerson && branchHash !== fileNow
     } else if (exporting) entry.held = false
     // its page draws what the file will hold: not while a person's change to the file is held
-    if (map.role && !(exporting && entry.held) && (!only || only.has(map.shareId) || out.hash === branchNow || empty)) pageDiagram.set(map.file || path, empty ? '' : out.mermaid)
+    if (map.role && !waits && !(exporting && entry.held) && (!only || only.has(map.shareId) || out.hash === branchNow || empty)) pageDiagram.set(map.file || path, empty ? '' : out.mermaid)
     const legend = { key: `legend:${path}`, text: `Synced with ${config.repo} ${path}${entry.commit ? ` @ ${entry.commit.slice(0, 7)}` : ''}`, link: { url: `https://github.com/${config.repo}/blob/HEAD/${path.split('/').map(encodeURIComponent).join('/')}` }, anchor: 'legend' }
     const notes = [
       ...entry.conflicts.map((c) => ({ key: `conflict:${path}:${c.kind}:${c.id}`, text: c.text, anchor: 'legend' })),
       ...(entry.held ? [{ key: `held:${path}`, text: `Someone changed ${path} on ${config.branch}. Slatebox does not write over a person's commit: merge or close that pull request and this slate follows.`, anchor: 'legend' }] : []),
       legend,
     ]
-    allConflicts.push(...entry.conflicts.map((c) => ({ file: path, kind: c.kind, id: c.id })))
+    if (!waits) allConflicts.push(...entry.conflicts.map((c) => ({ file: path, kind: c.kind, id: c.id })))
     const listed = slates.find((s) => s.key === map.shareId)
     if (listed) listed.notes.push(...notes)
     else slates.push({ role: 'mapped', key: map.shareId, slateId, expectedRevision: revision, plans: [], notes })
@@ -379,7 +400,15 @@ export default async function run(ctx) {
     const file = { mermaid: out.mermaid, path, name, current: around, check: checked(map, path) }
     // (with nothing of the repository's in it, there is no file to read)
     const { content, secret } = exporting && !entry.held ? await (around === null ? readsHere : reading).place(file, path) : { content: null, secret: null }
-    if (exporting && !entry.held && !heldSecret(map, path, content, secret)) {
+    if (!waits) delete entry.waits
+    if (exporting && waits) {
+      if ((entry.waits !== waitsAs(out.hash) || trigger.kind === 'manual') && !heldSecret(map, path, content, secret)) {
+        waiting.files.push({ path, content })
+        waiting.lines.push(`- \`${path}\`: ${graphChanges(fileGraph, canonicalGraph(after, { exclude }))}`)
+        // (not one of the proposals: once there is a yes, the file is offered as any other)
+        entry.waits = waitsAs(out.hash)
+      }
+    } else if (exporting && !entry.held && !heldSecret(map, path, content, secret)) {
       // A Markdown file keeps its prose, as it is on the default branch.
       files.push({ path, content })
       const graph = canonicalGraph(after, { exclude })
@@ -429,6 +458,7 @@ export default async function run(ctx) {
     } else if (cursor.docs[page.file] === PERSONS) continue
     usedPaths.add(page.file)
     files.push({ path: page.file, content: text })
+    from[page.file] = from[page.diagram]
     lines.push(`- \`${page.file}\`: the page for \`${page.diagram.split('/').pop()}\`, browsable on GitHub`)
     cursor.docs[page.file] = hash
     delete cursor.removed[page.file]
@@ -456,13 +486,19 @@ export default async function run(ctx) {
     delete cursor.docs[file]
   }
   // Sync to GitHub's one-way files, pages, READMEs and manifest.json (sources.mjs)
-  const synced = await runSources({ ctx, config: live, cursor, github, files, lines, usedPaths, pageDiagram, only, origin: config.origin || '', recheck: recheck.recheck, ref: headRef, listings })
+  const synced = await runSources({ ctx, config: live, cursor, github, files, lines, from, usedPaths, pageDiagram, only, origin: config.origin || '', recheck: recheck.recheck, ref: headRef, listings })
   synced.held = [...diagramHeld, ...synced.held]
   cursor.lastSync = { held: synced.held.slice(0, 40), warnings: synced.warnings.slice(0, 40), publicHold, heldPublic: [...heldSources], files: files.length }
   ctx.setCursor(cursor)
 
   const writes = []
+  const fromOf = (list) => Object.fromEntries(list.map((f) => [f.path, from[f.path] || {}]))
   const mode = ['branch', 'default_branch'].includes(config.mode) && sources.length ? config.mode : 'pull_request'
+  // a recipe's own files never replace a person's file there (only files Slatebox keeps: onlyOursPaths)
+  const owned = new Set(sources.flatMap((src) => [...sourcePaths(src), ...(src.retired || [])]))
+  for (const path of [...(config.documents || []).map((d) => d.file), ...(config.pages || []).map((p) => p.file).filter((p) => cursor.docs[p] !== PERSONS), ...(config.retired || []), ...owned]) oneWay.add(path)
+  for (const path of Object.keys(readAt)) oneWay.delete(path)
+  const whose = { keeps: [...oneWay], reads: readAt }
   if (files.length) {
     const body = [
       ...((config.maps || []).length ? ['Slatebox keeps these diagrams in step with their slates. Merge this pull request to bring the files up to date; edit the files in any pull request and the slates follow once it merges.'] : []),
@@ -480,23 +516,33 @@ export default async function run(ctx) {
     // only Living architecture's or hand-mapped slates: the title it always had (the dogfood pull requests do not churn)
     const title = sources.length && !(config.followed || []).length && !(config.maps || []).length ? 'Update files kept by Slatebox' : 'Update architecture diagrams'
     // at most 40 files a commit: more go as further commits in the same run, each with the run's trailer
-    // a recipe's own files never replace a person's file there (only files Slatebox keeps: onlyOursPaths)
-    const owned = new Set(sources.flatMap((src) => [...sourcePaths(src), ...(src.retired || [])]))
-    for (const path of [...(config.documents || []).map((d) => d.file), ...(config.pages || []).map((p) => p.file).filter((p) => cursor.docs[p] !== PERSONS), ...(config.retired || []), ...owned]) oneWay.add(path)
-    for (const path of Object.keys(readAt)) oneWay.delete(path)
-    const whose = { keeps: [...oneWay], reads: readAt }
     for (let at = 0, part = 0; at < files.length; at += 40, part += 1) {
       const chunk = files.slice(at, at + 40)
       const guarded = chunk.map((f) => f.path).filter((p) => owned.has(p))
       const write = mode === 'pull_request'
-        ? { kind: 'github.pull_request', target: { repo: config.repo, branch: `refs/heads/${config.branch}` }, body: { files: chunk, title, message: title, body, trailer: `Slatebox-Recipe-Run: ${ctx.run.id}`, reviewers: config.reviewers, ...(sources.length && { sync: true }), ...(guarded.length && { onlyOursPaths: guarded }), ...whose } }
-        : { kind: 'github.commit', target: { repo: config.repo, branch: `refs/heads/${mode === 'default_branch' ? config.defaultBranch || config.branch : config.branch}`, ...(mode === 'default_branch' && { targetsDefaultBranch: true }) }, body: { files: chunk, message: title, trailer: `Slatebox-Recipe-Run: ${ctx.run.id}`, sync: true, ...whose } }
+        ? { kind: 'github.pull_request', target: { repo: config.repo, branch: `refs/heads/${config.branch}` }, body: { files: chunk, from: fromOf(chunk), title, message: title, body, trailer: `Slatebox-Recipe-Run: ${ctx.run.id}`, reviewers: config.reviewers, ...(sources.length && { sync: true }), ...(guarded.length && { onlyOursPaths: guarded }), ...whose } }
+        : { kind: 'github.commit', target: { repo: config.repo, branch: `refs/heads/${mode === 'default_branch' ? config.defaultBranch || config.branch : config.branch}`, ...(mode === 'default_branch' && { targetsDefaultBranch: true }) }, body: { files: chunk, from: fromOf(chunk), message: title, trailer: `Slatebox-Recipe-Run: ${ctx.run.id}`, sync: true, ...whose } }
       writes.push({ ...write, key: part ? `mermaid-sync:${config.repo}:${part}` : `mermaid-sync:${config.repo}`, events: { opened: 'mermaid.sync.pr_opened', updated: 'mermaid.sync.pr_updated' } })
     }
   }
+  // What waits for a yes goes in a write of its own: the gate turns it back (the repository is public) and it stays on its
+  // card. With nothing waiting any more that card is done with: the file is offered as any other.
+  const waitKey = (part) => `mermaid-sync:${config.repo}:public${part ? `:${part}` : ''}`
+  for (let at = 0, part = 0; at < waiting.files.length; at += 40, part += 1) {
+    const chunk = waiting.files.slice(at, at + 40)
+    writes.push({
+      kind: 'github.pull_request', waits: true, key: waitKey(part), target: { repo: config.repo, branch: `refs/heads/${config.branch}` },
+      body: { files: chunk, from: fromOf(chunk), title: 'Update architecture diagrams', message: 'Update architecture diagrams', body: ['Slatebox keeps these diagrams in step with their slates.', '', ...waiting.lines.slice(at, at + 40)].join('\n'), trailer: `Slatebox-Recipe-Run: ${ctx.run.id}`, reviewers: config.reviewers, ...whose },
+    })
+    cursor.waits = Math.max(cursor.waits || 0, part + 1)
+  }
+  const retire = cursor.waits && !(held && (await asksFirst())) ? Array.from({ length: cursor.waits }, (_, part) => waitKey(part)) : []
+  if (retire.length) delete cursor.waits
+  ctx.setCursor(cursor)
   return {
     desired: { slates },
     writes,
+    ...(retire.length && { retire }),
     summary: publicHold && !files.length ? `${config.repo} is public: confirm to keep syncing. Nothing was written.` : files.length ? `${files.length} diagram file${files.length === 1 ? '' : 's'} to update in ${config.repo}.` : 'The diagrams and their files agree.',
   }
 }

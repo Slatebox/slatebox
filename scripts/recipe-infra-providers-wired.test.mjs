@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
-import { INFRA_KEY_ADDRESSES, INFRA_PROVIDER_IDS, INFRA_PROVIDERS, NO_CONNECT_PAGE, OWNER_SETUP, REGISTRY_PROVIDER_IDS, RESOURCE_KINDS, infraProvider } from '../enterprise/common/recipes/infra-providers.mjs'
+import { INFRA_KEY_ADDRESSES, INFRA_PROVIDER_IDS, INFRA_PROVIDERS, OWNER_SETUP, REGISTRY_PROVIDER_IDS, RESOURCE_KINDS, infraProvider } from '../enterprise/common/recipes/infra-providers.mjs'
 import { PROVIDERS, providerCard, inventoryAll } from '../enterprise/server/infra/registry.mjs'
 import { REGIONS as SCALEWAY_REGIONS, VAULT_ADDRESS as SCALEWAY_ADDRESS } from '../enterprise/server/infra/providers/scaleway.mjs'
 import { GOOGLE_CLOUD_ADDRESS, createAccountRecords, credentialKind } from '../enterprise/server/credential-accounts.mjs'
@@ -23,6 +23,7 @@ import { validateManifest } from '../enterprise/common/recipes/manifest.mjs'
 import { installBlock, picksDone } from '../enterprise/common/recipes/install-plan.mjs'
 import { recipeActions } from '../enterprise/server/recipes/actions.mjs'
 import { createTestContext, memoryLedger } from './fakes/github-recipe-context.mjs'
+import { SECRET_FORMATS } from '../web/app/imports/api/common/pasted-secret.mjs'
 import { createFakeGithub } from './fakes/github-api.mjs'
 
 const USER = 'u1'
@@ -111,7 +112,7 @@ test('the install wizard shows the clouds picker after the repositories; none pi
   assert.equal(picksDone(m, { repos: ['acme/ops'] }), true, 'the clouds are optional')
 })
 
-test('Connect is off until each owner setup is done, saying so; Linode and Scaleway are on from the start; Google Cloud and Azure wait for their connect page', async () => {
+test('Connect is off until each owner setup is done, saying so; Linode and Scaleway are on from the start', async () => {
   const vault = memoryVault()
   const off = createRegistryClouds({ vault: () => vault, fetch: () => async () => { throw new Error('no read') }, settings: () => ({}), env: {} })
   assert.deepEqual(Object.fromEntries(REGISTRY_PROVIDER_IDS.map((id) => [id, off.notReady(id)])), {
@@ -124,10 +125,14 @@ test('Connect is off until each owner setup is done, saying so; Linode and Scale
   assert.deepEqual(await off.read(USER, 'aws', {}), { provider: 'aws', ok: false, error: 'not_set_up' })
   const on = createRegistryClouds({ vault: () => vault, fetch: () => async () => { throw new Error('no read') }, settings: () => ready, env: AWS_ENV, kubernetes: () => k8sService() })
   assert.deepEqual(Object.fromEntries(REGISTRY_PROVIDER_IDS.map((id) => [id, on.notReady(id)])), {
-    aws: null, gcp: NO_CONNECT_PAGE, azure: NO_CONNECT_PAGE, linode: null, scaleway: null, kubernetes: null,
+    aws: null, gcp: null, azure: null, linode: null, scaleway: null, kubernetes: null,
   })
+  // Google Cloud and Azure also need something to sign in with on this server (scripts/infra-cloud-connect.test.mjs)
+  for (const id of ['gcp', 'azure']) assert.equal((await on.option(USER, id)).available, false, `${id}: no sign-in here, no Connect`)
   const noTemplate = createRegistryClouds({ vault: () => vault, fetch: () => null, settings: () => ({ infra: { aws: {} } }), env: AWS_ENV })
   assert.equal(noTemplate.notReady('aws'), OWNER_SETUP.aws, 'a principal without the role template is not enough')
+  const allEnv = createRegistryClouds({ vault: () => vault, fetch: () => null, settings: () => ({}), env: { ...AWS_ENV, SLATEBOX_AWS_TEMPLATE_URL: AWS_TEMPLATE } })
+  assert.equal(allEnv.notReady('aws'), null, 'all four values may come from the environment')
   const noService = createRegistryClouds({ vault: () => vault, fetch: () => null, settings: () => ready, env: {}, kubernetes: () => null })
   assert.equal(noService.notReady('kubernetes'), OWNER_SETUP.kubernetes, 'switched on but not started is still off')
 })
@@ -190,11 +195,34 @@ test('AWS: Connect opens AWS\'s own stack page for a new ExternalId; the account
   assert.equal(JSON.parse(other.rows.get(`${USER} infra:aws`).token).accountId, undefined, 'still waiting: nothing connected')
 })
 
-test('Google Cloud and Azure: never connected here, never read without a sign-in', async () => {
+test('Google Cloud and Azure: never connected with a pasted value, never read without a sign-in', async () => {
   const vault = memoryVault()
   const clouds = createRegistryClouds({ vault: () => vault, fetch: () => null, settings: () => ready, env: {} })
   await assert.rejects(clouds.connect(USER, 'gcp', {}), { code: 'not_set_up' })
   await assert.rejects(clouds.connect(USER, 'azure', {}), { code: 'not_set_up' })
+  const started = []
+  const signIns = { ready: async () => true, status: async () => ({ connected: false }), contextOf: async () => null, start: async (...args) => { started.push(args); return { flowId: 'f1', authHost: 'vendor' } } }
+  const on = createRegistryClouds({ vault: () => vault, fetch: () => null, settings: () => ready, env: {}, signIns: () => signIns })
+  assert.deepEqual(await on.connect(USER, 'gcp', { token: 'x'.repeat(30) }), { connected: false, flowId: 'f1', authHost: 'vendor' })
+  assert.deepEqual(started, [[USER, 'gcp', { directory: undefined }]], 'what was pasted goes nowhere')
+  assert.equal(vault.rows.size, 0)
+  for (const id of ['gcp', 'azure']) assert.deepEqual(await on.read(USER, id, { projects: ['shop-prod'] }), { provider: id, ok: false, error: 'sign_in_needed' })
+})
+
+test('AWS: a second Connect keeps the role already begun (a stack may be made for it) and never unseats a connection that works', async () => {
+  const vault = memoryVault()
+  const { fetch } = recordingFetch(() => new Response(STS_ANSWER, { status: 200, headers: { 'content-type': 'text/xml' } }))
+  const clouds = createRegistryClouds({ vault: () => vault, fetch: () => fetch, settings: () => ready, env: AWS_ENV })
+  const first = await clouds.connect(USER, 'aws', { step: 'start' })
+  assert.deepEqual(await clouds.connect(USER, 'aws', { step: 'start' }), first, 'the same external ID and role')
+  assert.equal((await clouds.option(USER, 'aws')).link, first.link, 'still there after the page is reloaded')
+  await clouds.connect(USER, 'aws', { step: 'finish', accountId: '1234 5678 9012' })
+  const kept = vault.rows.get(`${USER} infra:aws`).token
+  assert.deepEqual(await clouds.connect(USER, 'aws', { step: 'start' }), { connected: true })
+  assert.equal(vault.rows.get(`${USER} infra:aws`).token, kept)
+  // the account number as AWS's console writes it passes the check that keeps an autofilled password out
+  assert.match('1234-5678-9012', SECRET_FORMATS['aws.accountId'].pattern)
+  assert.doesNotMatch('me@example.com', SECRET_FORMATS['aws.accountId'].pattern)
 })
 
 test('Kubernetes: a run reads only the person\'s own clusters, through snapshotsFor(owner); workloads only, the cluster\'s own namespaces never drift', async () => {
@@ -292,7 +320,8 @@ test('the clouds vendor lists all ten, sends registry clouds to the registry, an
   assert.ok(listed.filter((o) => !infraProvider(o.value).registry).every((o) => o.available === true))
   assert.deepEqual((await vendor.connectKey(USER, 'scaleway', SCW)).keys, ['accessKey', 'projectId', 'secretKey'])
   assert.deepEqual((await vendor.connectKey(USER, 'aws', { step: 'start' })).id, 'aws')
-  await assert.rejects(vendor.connectKey(USER, 'gcp', { token: 'x'.repeat(30) }), { code: 'invalid_request' }, 'a sign-in cloud is never a pasted key')
+  // Restated 2026-12-21: a sign-in cloud goes to its own sign-in, which ignores a pasted key (the test above)
+  assert.equal((await vendor.connectKey(USER, 'gcp', {})).id, 'gcp')
   assert.deepEqual(await vendor.connectKey(USER, 'hetzner', 'good-token-0123456789abcdef'), { connected: true }, 'a bare token still connects Hetzner')
   const session = await vendor.session({ ownerId: USER })
   assert.deepEqual(await session.list({ provider: 'linode', regions: ['us-east'] }), { provider: 'linode', ok: true, kinds: [], partial: [], resources: [], regions: ['us-east'] })
@@ -314,11 +343,11 @@ test('recipes.clouds.connect takes the new clouds, keeps no idempotency record, 
   const actions = recipeActions(() => ({}))
   const connect = actions.find((a) => a.id === 'recipes.clouds.connect')
   assert.equal(connect.idempotency, 'none')
-  assert.deepEqual(connect.input.properties.provider.enum, ['hetzner', 'linode', 'scaleway', 'aws'])
+  assert.deepEqual(connect.input.properties.provider.enum, ['hetzner', 'linode', 'scaleway', 'aws', 'gcp', 'azure'])
   for (const key of ['token', 'accessKey', 'secretKey']) assert.equal(connect.input.properties[key].writeOnly, true, key)
   assert.deepEqual(connect.principals, ['person'])
   const disconnect = actions.find((a) => a.id === 'recipes.clouds.disconnect')
-  assert.deepEqual(disconnect.input.properties.provider.enum, ['hetzner', 'linode', 'scaleway', 'aws'])
+  assert.deepEqual(disconnect.input.properties.provider.enum, ['hetzner', 'linode', 'scaleway', 'aws', 'gcp', 'azure'])
 })
 
 test('a registry read only ever goes through the providers\' own read-only guards (inventoryAll over stubbed fetches)', async () => {

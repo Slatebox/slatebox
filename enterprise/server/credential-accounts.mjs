@@ -14,7 +14,8 @@
 //   google     google://drive   its integration row (google.mjs makes it with the sign-in)
 //   classroom  google://classroom  its classroomLinks row (the app's server/classroom)
 //   slack      slack://workspace its integration row (slack.mjs keep makes it with the sign-in)
-//   googlecloud google://cloud  its integration row (infra/gcp-connect.mjs makes it with the sign-in)
+//   googlecloud google://cloud  its cloudAccounts row, `${userId}:gcp` (infra/cloud-connect.mjs; no integration row)
+//   azure      infra:azure      its cloudAccounts row, `${userId}:azure`
 //   linear     linear://workspace  its linearAccounts row (no integration row)
 //   miro       miro://account   its miroAccounts row (no integration row)
 //   canva      canva://account  its canvaAccounts row (no integration row)
@@ -38,6 +39,7 @@ export const VANTA_ACCOUNT_ADDRESS = 'vanta://documents'
 export const EVIDENCE_PREFIX = 'evidence://'
 export const CLASSROOM_ACCOUNT_ADDRESS = 'google://classroom'
 export const GOOGLE_CLOUD_ADDRESS = 'google://cloud'
+export const AZURE_ACCOUNT_ADDRESS = 'infra:azure'
 
 /** The kind of sign-in an address is (see above): 'mcp', 'google', …, or 'unknown'. */
 export function credentialKind(address) {
@@ -48,6 +50,7 @@ export function credentialKind(address) {
   if (value === NATIVE_ADDRESSES.slack) return 'slack'
   if (value === CLASSROOM_ACCOUNT_ADDRESS) return 'classroom'
   if (value === GOOGLE_CLOUD_ADDRESS) return 'googlecloud'
+  if (value === AZURE_ACCOUNT_ADDRESS) return 'azure'
   if (value === LINEAR_ACCOUNT_ADDRESS) return 'linear'
   if (value === MIRO_ACCOUNT_ADDRESS) return 'miro'
   if (value === CANVA_ACCOUNT_ADDRESS) return 'canva'
@@ -58,11 +61,11 @@ export function credentialKind(address) {
 }
 
 // Kinds whose only record is their integration row (the sweep checks that first).
-const INTEGRATION_ONLY = new Set(['mcp', 'google', 'slack', 'googlecloud'])
+const INTEGRATION_ONLY = new Set(['mcp', 'google', 'slack'])
 
 /**
  * accounts: { linear: { get(userId) }, miro: { get(userId) }, vanta: { get(userId) }, classroom?: { get(userId) },
- *             evidence: { get(userId, destination) } } (the account stores meteor.js keeps)
+ *             clouds?: { get(`${userId}:gcp` | `${userId}:azure`) }, evidence: { get(userId, destination) } } (the account stores meteor.js keeps)
  * → hasAccount(row: { ownerId, address }) → Promise<true | false | null>
  *   true   the person's account record for this sign-in exists: keep it
  *   false  no record beyond an integration row: an orphan unless something else uses it
@@ -81,6 +84,7 @@ export function createAccountRecords(accounts) {
     if (kind === 'classroom') return accounts.classroom ? Boolean(await accounts.classroom.get(row.ownerId)) : null
     if (kind === 'vanta') return Boolean(await accounts.vanta.get(row.ownerId))
     if (kind === 'infra') return true
+    if (kind === 'googlecloud' || kind === 'azure') return accounts.clouds ? Boolean(await accounts.clouds.get(`${row.ownerId}:${kind === 'azure' ? 'azure' : 'gcp'}`)) : null
     if (kind === 'evidence') return Boolean(await accounts.evidence.get(row.ownerId, row.address.slice(EVIDENCE_PREFIX.length)))
     return null
   }

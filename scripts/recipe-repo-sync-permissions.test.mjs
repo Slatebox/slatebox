@@ -87,7 +87,7 @@ test('a public repository with slates only the team can see: 409 confirm_public 
   const { w, made } = repoSyncWorld({ repoCheck: facts({ private: false }) })
   const a = await made('ana')
   for (const who of [w.person('ana'), agent(w, ['recipes:read', 'recipes:write', 'recipes:grant'])]) {
-    await assert.rejects(() => w.service.setRepoSync(who, a, on('acme/web', 'docs/a/')), (e) => e.status === 409 && e.code === 'confirm_public' && e.details.count === 2 && /acme\/web is public\. Anyone on the internet will be able to read these 2 slates, including ones only your team can see now\./.test(e.message))
+    await assert.rejects(() => w.service.setRepoSync(who, a, on('acme/web', 'docs/a/')), (e) => e.status === 409 && e.code === 'confirm_public' && e.details.count === 2 && /acme\/web is public\. Anyone on the internet will be able to read these 2 slates, including ones only your team can see now\. Confirm to go on\.$/.test(e.message) && !('also' in e.details))
   }
   const yes = await w.service.setRepoSync(w.person('ana'), a, { ...on('acme/web', 'docs/a/'), confirmPublic: true })
   assert.equal(yes.repoSync.on, true)

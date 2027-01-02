@@ -49,7 +49,7 @@ function useRepoOptions(on) {
 // The repository's own facts for what is filled in (recipes.checkRepoSync), asked again as they change.
 // "Each repository it reads" is checked too: in the setup one by one, those picked there (reads: the picks as they
 // are now); in Settings by the recipe itself. installId: the wizard's setup, so Connect GitHub comes back to the wizard.
-export function useRepoCheck(value, { instanceId = null, projectId = null, installId = null, reads = null } = {}) {
+export function useRepoCheck(value, { instanceId = null, projectId = null, installId = null, reads = null, again = 0 } = {}) {
   const [check, setCheck] = useState(null)
   const timer = useRef(null)
   const picked = value?.repo === EACH_READ_REPO ? [...new Set((reads || []).filter((r) => typeof r === 'string'))].join(' ') : ''
@@ -64,7 +64,7 @@ export function useRepoCheck(value, { instanceId = null, projectId = null, insta
         .then((c) => { if (live) setCheck(c || null) }, (e) => { if (live) setCheck({ repo, fix: repoSyncFix(e) || { code: 'check_failed', words: recipeErrorWords(e) } }) })
     }, 400)
     return () => { live = false; clearTimeout(timer.current) }
-  }, [repo, picked, value?.mode, value?.branch, value?.folder, instanceId, projectId, installId])
+  }, [repo, picked, value?.mode, value?.branch, value?.folder, instanceId, projectId, installId, again])
   return check
 }
 
@@ -166,7 +166,7 @@ export function RepoSyncFields({ manifest, name, value, onChange, check = null, 
           )}
           {needsConfirm && (
             <Box data-repo-sync-public="">
-              <Typography variant="body2" color="warning.main">{publicConfirmWords(check.publicWarning.repos?.length ? check.publicWarning.repos.join(', ') : value.repo, check.publicWarning.privateSlates)}</Typography>
+              <Typography variant="body2" color="warning.main">{publicConfirmWords(check.publicWarning.repos?.length ? check.publicWarning.repos.join(', ') : value.repo, check.publicWarning.privateSlates, manifest?.id, { onlyClouds: Boolean(check.publicWarning.clouds && !check.publicWarning.fresh && !check.publicWarning.privateSlates) })}</Typography>
               <FormControlLabel control={<Checkbox checked={confirmed} disabled={disabled} onChange={(e) => onConfirm(e.target.checked)} inputProps={{ 'data-repo-sync-confirm-public': '' }} />} label={PUBLIC_CONFIRM_LABEL} />
             </Box>
           )}
@@ -216,23 +216,29 @@ export default function RepoSyncSettings({ instance, manifest, canEdit = true, e
   const owner = canEdit && (!userId || !instance.ownerId || instance.ownerId === userId)
   const [view, setView] = useState(null)
   const [value, setValue] = useState(null)
-  const [confirmed, setConfirmed] = useState(false)
+  const [agreed, setAgreed] = useState(null)
+  const [again, setAgain] = useState(0)
   const [confirmedDefault, setConfirmedDefault] = useState(false)
   const [busy, setBusy] = useState('')
   const [note, setNote] = useState('')
   const [fix, setFix] = useState(null)
-  const check = useRepoCheck(value, { instanceId: instance._id, projectId: instance.projectId })
+  const check = useRepoCheck(value, { instanceId: instance._id, projectId: instance.projectId, again })
+  // the tick is for what the check said then (publicWarning.said, with a cloud connected): another answer takes it away
+  const shown = check?.publicWarning?.said || ''
+  const confirmed = agreed === shown
+  const setConfirmed = (yes) => setAgreed(yes ? shown : null)
   const load = () => recipesApi.repoSyncStatus({ instanceId: instance._id }).then((v) => { setView(v); setValue(repoSyncInput(v)) }, (e) => { setView({ on: false, state: 'off' }); setValue({ on: false }); setNote(recipeErrorWords(e)) })
   useEffect(() => { load() }, [instance._id]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!repoSyncBlock(manifest || { id: instance.recipeId }).offered) return null
   async function save(next = value) {
     setBusy('save'); setNote(''); setFix(null)
     try {
-      const out = await recipesApi.setRepoSync({ instanceId: instance._id, repoSync: next, ...(next?.on && confirmed && { confirmPublic: true }), ...(next?.on && next.mode === 'default_branch' && confirmedDefault && { confirmDefaultBranch: true }) })
+      const out = await recipesApi.setRepoSync({ instanceId: instance._id, repoSync: next, ...(next?.on && confirmed && { confirmPublic: true, ...(shown && { confirmSaid: shown }) }), ...(next?.on && next.mode === 'default_branch' && confirmedDefault && { confirmDefaultBranch: true }) })
       if (out?.repoSync) { setView(out.repoSync); setValue(repoSyncInput(out.repoSync)) }
       setNote(next?.on ? 'Saved. Its next sync uses these settings.' : `Turned off. ${REPO_SYNC_OFF_NOTE}`)
     } catch (e) {
       const row = repoSyncFix(e)
+      if (row?.code === 'confirm_public') { setAgreed(null); setAgain((n) => n + 1) }
       setFix(row)
       if (!row) setNote(recipeErrorWords(e))
     } finally { setBusy('') }

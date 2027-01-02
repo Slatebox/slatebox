@@ -12,6 +12,8 @@
 // to): housekeeping forgets it after a day, as before.
 import { randomBytes } from 'node:crypto'
 import { canonicalAddress } from '../common/gallery.mjs'
+import { asksBeforeSpending } from '../common/spending.mjs'
+import { storedTools } from './money.mjs'
 
 const newId = () => 'i' + randomBytes(9).toString('base64url').replace(/[^A-Za-z0-9]/g, 'x')
 const time = (doc) => new Date(doc.updatedAt || doc.createdAt || 0).getTime()
@@ -95,6 +97,59 @@ export async function resumeLapsedIntegrations({ connections, integrations, now 
     }
   }
   return { resumed }
+}
+
+/**
+ * One row's tools changed by what they are now, never by what they were when a list was read: the row is
+ * read again right before, and written only while its tools are still those (updateTools); a person who
+ * saves Review tools meanwhile is not overwritten, and what they saved is looked at instead.
+ * next(row) → the tools it should have, or null to leave it. touch: whether the change is worth a new date.
+ * → { tools } as written, or null when nothing was
+ */
+export async function settleTools(store, id, next, { now = Date.now, touch = () => true } = {}) {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const row = await store.findOne({ _id: id })
+    const tools = row ? next(row) : null
+    if (!tools) return null
+    const set = { tools, ...(touch() && { updatedAt: new Date(now()) }) }
+    // A store that can't compare (a test's) writes at once, right after the read above.
+    if (!store.updateTools) {
+      await store.update(id, set)
+      return { tools }
+    }
+    if (await store.updateTools(id, row.tools, set)) return { tools }
+  }
+  return null
+}
+
+/**
+ * Tools that can spend or move money start off (2026-12-21): one a person allowed before Slatebox knew
+ * that is turned off once, on their integration and on each slate, and marked (moneyReset) so the
+ * Integrations page says which until they look at its tools again. One they turned off stays off, and
+ * the two drafts the Stripe card always offered stay on. Run at every server start and idempotent.
+ * Only with settings.connectors.askBeforeSpending on: going back turns none of them on again.
+ * -> { integrations, agents, tools } (how many rows, and how many tools on integrations)
+ */
+export async function resetMoneyTools({ connections, integrations, now = Date.now }) {
+  const out = { integrations: 0, agents: 0, tools: 0 }
+  if (!asksBeforeSpending()) return out
+  const settle = async (store, { _id }) => {
+    let turned = 0
+    const settled = await settleTools(store, _id, (row) => {
+      const { tools, reset } = storedTools(row)
+      turned = reset.length
+      return Array.isArray(row.tools) && tools.some((tool, i) => tool !== row.tools[i]) ? tools : null
+    }, { now, touch: () => turned > 0 })
+    return settled ? turned : null
+  }
+  for (const doc of await integrations.find({})) {
+    const turned = await settle(integrations, doc)
+    if (!turned) continue
+    out.integrations++
+    out.tools += turned
+  }
+  for (const doc of await connections.find({ status: { $ne: 'removed' } })) if (await settle(connections, doc)) out.agents++
+  return out
 }
 
 // Slack's MCP server, where Slack was connected before it became native (2026-11-27). Slack lets

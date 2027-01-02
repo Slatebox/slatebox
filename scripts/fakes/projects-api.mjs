@@ -41,7 +41,7 @@ export function createFakeProjectsApi({ onSlateCreated = () => {} } = {}) {
     async listSlates(projectId, { folders = true, userId = null, forAll = false } = {}) {
       const ids = new Set([projectId])
       if (folders) for (const p of projects.values()) if (p.rootId === driveOf(projectId)?._id) ids.add(p._id)
-      return [...slates.values()].filter((s) => ids.has(s.projectId) && !shut.has(`${userId}:${s.shareId}`) && !(forAll && [...shut].some((one) => one.endsWith(`:${s.shareId}`)))).map(({ _id, shareId, name, userId, lastSaved, projectId: pid }) => ({ _id, shareId, name, userId, lastSaved, projectId: pid }))
+      return [...slates.values()].filter((s) => ids.has(s.projectId) && !shut.has(`${userId}:${s.shareId}`) && !(forAll && [...shut].some((one) => one.endsWith(`:${s.shareId}`)))).map(({ _id, shareId, name, userId, lastSaved, slateVisibility, projectId: pid }) => ({ _id, shareId, name, userId, lastSaved, projectId: pid, ...(slateVisibility && { slateVisibility }) }))
     },
     async ensureFolder(userId, parentId, name) {
       if (!(await atLeast(userId, parentId, 'editor'))) throw refuse(403, 'forbidden', 'You cannot add folders here.')

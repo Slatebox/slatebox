@@ -37,10 +37,10 @@ export default function PromptTest({ prompt, body, wrap, titles }) {
   return (
     <Box data-testid="prompt-test">
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ sm: 'center' }}>
-        <TextField select size="small" label="Sample" value={sample} onChange={(e) => setSample(e.target.value)} sx={{ minWidth: 260 }}>
+        <TextField select size="small" label="Sample" value={sample} onChange={(e) => setSample(e.target.value)} sx={{ minWidth: 'min(260px, 100%)' }}>
           {prompt.samples.map((s) => <MenuItem key={s.id} value={s.id}>{s.title}</MenuItem>)}
         </TextField>
-        <TextField select size="small" label="Model from the binding of" value={surface} onChange={(e) => setSurface(e.target.value)} sx={{ minWidth: 260 }}>
+        <TextField select size="small" label="Model from the binding of" value={surface} onChange={(e) => setSurface(e.target.value)} sx={{ minWidth: 'min(260px, 100%)' }}>
           {prompt.testSurfaces.map((id) => <MenuItem key={id} value={id}>{titles[id] || id}</MenuItem>)}
         </TextField>
         <Button variant="outlined" onClick={go} disabled={busy}>{busy ? 'Running…' : 'Run test'}</Button>

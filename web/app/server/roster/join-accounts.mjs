@@ -44,7 +44,7 @@ export const NOT_A_STUDENTS = Object.freeze([
   'sharedLinks', // (a link for anyone is refused to a class account: sharing/sharing-refusal.mjs)
   'agentSuggestions', 'agentSlateControls', 'roomAsks', 'aiProviders', 'aiModels', 'aiBindings', 'aiBindingVersions', 'aiAgents', 'aiPrompts', 'aiPromptVersions', 'aiControlState',
   'learnKeys', 'learnCoursePacks', 'learnTeamRules', 'learnEvidenceReports', 'learnEvidenceSchedules', 'classroomLinks', 'classroomImports', 'classroomPosts', 'rosterConnections', 'rosterClasses', 'rosterRuns', 'rosterDeletedAccounts', 'ltiPlatforms',
-  'integrations', 'mcpCredentials', 'mcpConnections', 'mcpOutsideActions', 'mcpSignins', 'googleDocLinks', 'googleSlateFiles', 'slackWorkspaces', 'linearAccounts', 'miroAccounts', 'canvaAccounts', 'microsoftAccounts',
+  'integrations', 'mcpCredentials', 'mcpConnections', 'mcpOutsideActions', 'mcpSignins', 'googleDocLinks', 'googleSlateFiles', 'slackWorkspaces', 'linearAccounts', 'miroAccounts', 'canvaAccounts', 'cloudAccounts', 'microsoftAccounts',
   'vantaAccounts', 'vantaDeliveries', 'evidenceAccounts', 'evidenceDeliveries', 'placeHidden', 'placeResumes', 'placeHandoffs', 'connectInstalls', 'connectGrants', 'syncedCards', 'infraK8sConnections', 'infraK8sInstallCodes', 'infraK8sSnapshots',
   'recipeInstances', 'recipeRuns', 'recipeGrants', 'recipeHooks', 'recipeCards', 'recipeInstalls', 'recipeSettings', 'recipeMigrationBackups',
   'liveUsage', 'liveTickets', 'liveSessions', 'liveLedger', 'liveNotes', 'liveReceipts', 'liveRoster', 'liveTranscripts', 'liveZoomStreams', 'liveZoomLinks', 'liveZoomCodes',

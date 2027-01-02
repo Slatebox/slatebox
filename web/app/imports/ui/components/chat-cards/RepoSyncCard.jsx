@@ -78,7 +78,10 @@ export default function RepoSyncCard({ card, busy, onPress }) {
   const [folder, setFolder] = useState(sync.folder || '')
   const [mode, setMode] = useState(sync.mode || 'pull_request')
   const [branch, setBranch] = useState(mode === 'pull_request' ? '' : (sync.branch || ''))
-  const [confirmed, setConfirmed] = useState(false)
+  // the tick is for what stands beside it: that repository, and what the server said of it (confirm.said)
+  const [agreed, setAgreed] = useState(null)
+  const shown = card.confirm ? JSON.stringify([card.confirm.kind, repo.trim(), card.confirm.said ?? null]) : null
+  const confirmed = shown !== null && agreed === shown
   const title = card.mode === 'waiting' ? 'Waiting for you on GitHub' : card.mode === 'off' ? 'Stop syncing to GitHub' : card.mode === 'status' ? 'Sync to GitHub' : 'Keep these slates in a GitHub repo'
   const values = () => ({ repo: repo.trim(), folder: folder.trim() || null, mode, branch: mode === 'pull_request' ? null : (branch.trim() || null),
     ...(card.confirm?.kind === 'public' && { confirmPublic: confirmed }), ...(card.confirm?.kind === 'default_branch' && { confirmDefaultBranch: confirmed }) })
@@ -101,8 +104,8 @@ export default function RepoSyncCard({ card, busy, onPress }) {
       {mode === 'default_branch' && <Typography variant="body2" color="warning.main" data-repo-sync-default-warning="">Changes go straight to the default branch with no review. Anyone watching it sees each update.</Typography>}
       {card.check?.fix?.words && <Typography variant="body2" color="warning.main" data-repo-sync-fix={card.check.fix.code}>{card.check.fix.words}{card.check.fix.url ? ' ' : ''}{card.check.fix.url && <a href={card.check.fix.url} target="_blank" rel="noopener">Fix it on GitHub</a>}</Typography>}
       {card.check?.sharesWith?.length > 0 && <Typography variant="caption" color="text.secondary">Shares its pull request with {card.check.sharesWith.map((s) => s.name).join(', ')}.</Typography>}
-      {card.confirm && <FormControlLabel data-repo-sync-confirm={card.confirm.kind} control={<Checkbox size="small" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />}
-        label={<Typography variant="body2">{card.confirm.kind === 'public' ? `I understand anyone can read these slates in ${repo}` : 'Commit straight to the default branch'}</Typography>} />}
+      {card.confirm && <FormControlLabel data-repo-sync-confirm={card.confirm.kind} control={<Checkbox size="small" checked={confirmed} onChange={(e) => setAgreed(e.target.checked ? shown : null)} />}
+        label={<Typography variant="body2">{card.confirm.kind === 'public' ? `I understand anyone can read these slates${card.confirm.said ? ', and what runs in my cloud,' : ''} in ${repo}` : 'Commit straight to the default branch'}</Typography>} />}
     </>}
     {(card.problems || []).map((p) => <Typography key={p} variant="body2" color="warning.main">{p}</Typography>)}
     {card.error?.words && <Typography variant="body2" color="warning.main" data-repo-sync-error={card.error.code}>{card.error.words}{card.error.url ? ' ' : ''}{card.error.url && <a href={card.error.url} target="_blank" rel="noopener">Open GitHub</a>}</Typography>}

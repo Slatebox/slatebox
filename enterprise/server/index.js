@@ -35,6 +35,8 @@ import { slackRecipeIngest } from './recipes/vendors/slack/hand-off.mjs'
 import { signInRoutes } from './routes.mjs'
 import { registerTeamAddresses } from '../team-addresses/index.mjs'
 import { registerRecipes } from './recipes/index.mjs'
+import { azureOffered } from './infra/cloud-connect.mjs'
+import { azureAdminConsentAnswer } from './infra/providers/azure.mjs'
 import { registerInfraKubernetes } from './infra/kubernetes/index.mjs'
 import { registerLive } from './live/index.mjs'
 import { registerConnectHub, registerConnectInstall } from './connect-hub/index.mjs'
@@ -195,6 +197,8 @@ export function register(api, context) {
         return started.zoomInstall.install()
       },
     },
+    // A company's Microsoft administrator approved Slatebox for Azure (docs/infra-azure.md), where Azure is on
+    ...(azureOffered(context.settings) && { adminConsent: azureAdminConsentAnswer }),
     // Zoom App Marketplace's own Add button: a code with no state (zoom-install.mjs)
     statelessInstall: (code) => {
       if (!started) throw starting()

@@ -421,10 +421,15 @@ const LISTED = [
     },
   },
   // Refunds are a payment that leaves the account: off until someone turns them on (cancel_* already is).
+  // With connectors.askBeforeSpending on (enterprise/server/money.mjs), everything here that is not a lookup counts as
+  // money: it starts off, and each use waits for its owner alone. The two drafts below start on where a server offers them
+  // by these names; Stripe's own lists stripe_api_write in their place (read 2026-12-21), which can do anything a key may
+  // do, so it starts off.
+  // The key hint: from 2027-01-11 Stripe's server takes only agent API keys (docs.stripe.com/mcp, read 2026-12-21).
   {
     id: 'stripe', group: 'business', name: 'Stripe', url: 'https://mcp.stripe.com', job: 'Revenue and billing',
     lands: 'Brings customers, subscriptions, invoices and payments onto the slate for business reviews, and creates invoices or payment links you approve.',
-    try: 'List our ten largest customers by revenue', signIn: 'oauth', keyHint: 'Or paste a Stripe agent API key.', cost: 'Uses your Stripe account',
+    try: 'List our ten largest customers by revenue', signIn: 'oauth', keyHint: 'Or paste a Stripe agent API key. From January 11, 2027, Stripe\'s server takes no other API key.', cost: 'Uses your Stripe account',
     keyLinks: Object.freeze([link('Stripe API keys (Create secret key, for an agent)', 'https://dashboard.stripe.com/apikeys'), link('About agent API keys', 'https://docs.stripe.com/mcp')]),
     recipe: {
       rounds: 1, calls: 2,
@@ -987,7 +992,8 @@ const LISTED = [
     try: 'Find the heads of operations at our top ten accounts', signIn: 'oauth', cost: 'Uses your Apollo account',
     recipe: { rounds: 1, calls: 2, intents: [] },
   },
-  // Square and PayPal move money: their payment writes start off.
+  // Square and PayPal move money: their payment writes start off, and with connectors.askBeforeSpending on every tool of
+  // theirs that is not a lookup does (enterprise/server/money.mjs).
   {
     id: 'paypal', group: 'business', name: 'PayPal', url: 'https://mcp.paypal.com/mcp', job: 'Payments and invoices',
     lands: 'Brings PayPal invoices, orders, transactions and disputes onto the slate for business reviews, and drafts invoices you approve.',
@@ -1280,6 +1286,8 @@ export const INVITE_CARDS = Object.freeze([...WITH_OWN_ADDRESS, ...NATIVE_CARDS.
 export const RETIRED_WORDS = Object.freeze({
   linear: Object.freeze({ lands: Object.freeze(['Brings your team\'s issues and cycles onto the slate as linked notes. Reads only.']) }),
   github: Object.freeze({ lands: Object.freeze(['Adds your commits, pull requests and issues as linked notes, one per item.']) }),
+  // Before Stripe's date for agent API keys (2026-12-21).
+  stripe: Object.freeze({ keyHint: Object.freeze(['Or paste a Stripe restricted key.']) }),
 })
 
 /**

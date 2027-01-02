@@ -49,8 +49,8 @@ const hookRecipe = {
   run: async () => ({ desired: { slates: [{ role: 'board', key: '', name: 'Posted', graph: { nodes: [{ key: 'a', text: 'a' }], edges: [], layout: 'layered' } }] }, summary: 'posted' }),
 }
 
-function setup({ connected = { github: true }, repos = ['acme/api', 'acme/web'], guests = [], custom = null, also = [], fileNames } = {}) {
-  const w = createRecipeWorld({ recipes: [wizard, hookRecipe, ...also.filter((r) => r.run)], vendors: { google: {}, github: { tree: async () => ({ sha: 's', nodes: [], edges: [] }) } } })
+function setup({ connected = { github: true }, repos = ['acme/api', 'acme/web'], guests = [], custom = null, also = [], fileNames, more = [], repoCheck = null } = {}) {
+  const w = createRecipeWorld({ recipes: [wizard, hookRecipe, ...also.filter((r) => r.run), ...more], ...(repoCheck && { repoCheck }), vendors: { google: {}, github: { tree: async () => ({ sha: 's', nodes: [], edges: [] }) }, ...(more.length && { clouds: {} }) } })
   const made = []
   const forks = []
   // the starter projects the wizard made (web/app/server/projects/core.mjs), and the names of the person's projects
@@ -59,8 +59,8 @@ function setup({ connected = { github: true }, repos = ['acme/api', 'acme/web'],
   const flags = { roleDown: false }
   let bytes = 0
   const install = createInstallService({
-    installs: w.store.installs, service: w.service, recipeFor: (i) => [wizard, hookRecipe, ...also].find((r) => r.manifest.id === i.recipeId) || (i.recipeId === 'custom' ? custom : null),
-    catalog: () => [wizard, hookRecipe, ...also].map((r) => r.manifest), switches: { serverOff: async () => w.state.serverOff, installEnabled: async () => w.state.installEnabled }, clock: w.clock,
+    installs: w.store.installs, service: w.service, recipeFor: (i) => [wizard, hookRecipe, ...also, ...more].find((r) => r.manifest.id === i.recipeId) || (i.recipeId === 'custom' ? custom : null),
+    catalog: () => [wizard, hookRecipe, ...also, ...more].map((r) => r.manifest), switches: { serverOff: async () => w.state.serverOff, installEnabled: async () => w.state.installEnabled }, clock: w.clock,
     connected: async (_userId, vendor) => connected[vendor] === true,
     connectUrl: async (_userId, vendor, { installId }) => (vendor === 'github' ? `https://github.test/apps/slatebox/installations/new?state=${installId}` : null),
     pickerOptions: async (_userId, picker) => (picker === 'repos' ? repos.map((value) => ({ value, label: value })) : []),
@@ -573,4 +573,42 @@ test('no stray projects: a project lookup that fails is an error, never a second
   assert.equal(made.length, 1, 'no second project')
   const on = await install.turnOn(ana, { installId: first.installId })
   assert.equal(on.projectId, shown.projectId, 'the setup still holds its project')
+})
+
+test('Sync to GitHub: a yes to a public repository is for the clouds ticked then; another cloud asks that step again', async () => {
+  const infra = { manifest: manifestFor('github-infrastructure'), run: async () => ({ desired: { slates: [] }, summary: 'drawn' }) }
+  const repoCheck = async () => ({ installed: true, installationId: '42', canRead: true, canWrite: true, private: false, defaultBranch: 'main', branchExists: false, branchProtected: false })
+  const begin = async (picks) => {
+    const t = setup({ connected: { github: true, clouds: true }, more: [infra], repoCheck, repos: ['acme/api'] })
+    const { installId } = await t.install.start(t.ana, { key: 'github-infrastructure' })
+    const set = (patch) => t.install.set(t.ana, { installId, patch })
+    await set({ picks, options: {}, updates: true })
+    const repoSync = { on: true, repo: 'acme/api' }
+    const shown = await set({ repoSync })
+    if (picks.live) {
+      const asked = await set({ repoSync, confirmPublic: true })
+      assert.deepEqual([Boolean(asked.confirmPublic), asked.step], [false, 'sync'], 'a page that does not say which clouds it showed is asked again')
+    }
+    await set({ repoSync, confirmPublic: true, ...(shown.confirmSaid && { confirmSaid: shown.confirmSaid }) })
+    return { ...t, installId, set }
+  }
+  const yes = async (t) => (await t.w.store.instances.findOne({ recipeId: 'github-infrastructure' })).repoSync?.confirmedPublic
+  // the clouds stay as they were: the yes stands, with their names
+  const same = await begin({ repos: ['acme/api'], live: [{ provider: 'digitalocean' }] })
+  await same.install.preview(same.ana, { installId: same.installId })
+  await same.install.turnOn(same.ana, { installId: same.installId })
+  assert.deepEqual((await yes(same)).clouds, ['digitalocean'])
+  // one more in the wizard: the step comes again
+  const more = await begin({ repos: ['acme/api'] })
+  const back = await more.set({ picks: { live: [{ provider: 'digitalocean' }] } })
+  assert.equal(back.step, 'sync')
+  assert.equal((await more.w.store.installs.findOne({ _id: more.installId })).confirmPublic, false)
+  // one more in the draft's own Settings, after the preview: Turn on says it has to be confirmed
+  const late = await begin({ repos: ['acme/api'] })
+  await late.install.preview(late.ana, { installId: late.installId })
+  const { _id, config } = await late.w.store.instances.findOne({ recipeId: 'github-infrastructure' })
+  await late.w.service.update(late.ana, _id, { config: { ...config, live: [{ provider: 'digitalocean' }] } })
+  await late.install.turnOn(late.ana, { installId: late.installId })
+  assert.equal(await yes(late), undefined)
+  assert.equal((await late.w.store.installs.findOne({ _id: late.installId })).repoSyncError.code, 'confirm_public')
 })

@@ -41,18 +41,16 @@ picture only (`openid`, `email`, `profile`) at sign-in. A teacher who connects G
 Integrations page is asked separately for `drive.file` (only files Slatebox made or the teacher
 picked).
 
-## Microsoft 365: grant admin consent
+## Microsoft 365: approve Slatebox for your school
 
 If your tenant does not let users consent to apps, people see Microsoft's "Need admin approval" page
 (AADSTS65001, 90094 or 90095).
 
 - **One link:** open app.slatebox.com/schools, and as a Global Administrator, Cloud Application
   Administrator or Application Administrator, choose **approve Slatebox for your whole school**. It
-  opens Microsoft's admin-consent page
-  (`https://login.microsoftonline.com/organizations/adminconsent?client_id=<Slatebox's client ID>`).
+  opens Microsoft's admin-consent page, which names what it asks for: signing in, and nothing else
+  (`https://login.microsoftonline.com/organizations/v2.0/adminconsent?client_id=<Slatebox's client ID>&scope=openid%20email%20profile&redirect_uri=https://app.slatebox.com/_oauth/microsoft`).
   Choose **Accept**; you come back to Slatebox with a confirmation.
-- **Or in Entra:** after anyone in your tenant has tried to sign in, go to the Microsoft Entra admin
-  center, **Enterprise applications > Slatebox > Permissions**, and choose **Grant admin consent**.
 - **Or at sign-in:** sign in to Slatebox with Continue with Microsoft as an admin and tick
   **Consent on behalf of your organization**.
 

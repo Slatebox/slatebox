@@ -73,7 +73,10 @@ export function agentChatReply(name, result = {}) {
   const waiting = Array.isArray(result.actions) ? result.actions.length : 0
   const saved = Number(result.saved) || 0
   // Action cards (changes outside Slatebox) still to decide: each is approved or declined on its own card.
-  const cards = (Array.isArray(result.cards) ? result.cards : []).filter((card) => ['waiting', 'failed', 'unclear'].includes(card?.state))
+  const open = (Array.isArray(result.cards) ? result.cards : []).filter((card) => ['waiting', 'failed', 'unclear'].includes(card?.state))
+  // One that can spend money is never on the slate: only this person sees it, on the agent's chip.
+  const own = open.filter((card) => card.money)
+  const cards = open.filter((card) => !card.money)
   const notes = Math.max(0, (Number(result.added?.notes) || 0) - (waiting || saved ? cards.length : 0))
   const lines = Number(result.added?.lines) || 0
   const what = [notes && plural(notes, 'note', 'notes'), lines && plural(lines, 'line', 'lines')].filter(Boolean).join(' and ')
@@ -92,10 +95,14 @@ export function agentChatReply(name, result = {}) {
   if (saved && (what || !cards.length)) parts.push(what ? `Added ${what} to the slate.` : `Added ${saved === 1 ? 'one change' : `${saved} changes`} to the slate.`)
   // Saved directly (no suggestion to keep): its cards are decided on the agent's chip.
   if (saved && !waiting && cards.length) parts.push(`${decide} in Agents under the canvas (${name}).`)
+  if (own.length) parts.push(`${own.length === 1 ? 'Approve or decline it' : 'Approve or decline each'} there (${name}).`)
   if (!waiting && !saved && !said) parts.push(`${name} had nothing to suggest for that.`)
   for (const line of Array.isArray(result.left) ? result.left : []) if (typeof line === 'string' && line.trim()) parts.push(line.trim())
   return parts.join(' ')
 }
+
+/** Whether an answer left something only this person sees and approves, on the agent's chip. */
+export const waitsOnChip = (result) => (Array.isArray(result?.cards) ? result.cards : []).some((card) => card?.money && ['waiting', 'failed', 'unclear'].includes(card.state))
 
 /** What a turn says when an agent's ask failed: plain words and what to do next (never a bare error). → { text, next } */
 export function agentErrorReply(name, error = {}) {

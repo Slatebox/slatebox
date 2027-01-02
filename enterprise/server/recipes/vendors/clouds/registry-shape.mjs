@@ -9,14 +9,16 @@
 //   - a provider in inventoryAll's partialProviders (a cap, a list that failed for a passing reason, a
 //     connection that did not answer): every kind it lists is partial, so unread is never "not running"
 //   - a provider with any list not read at all this run, steady refusals included (gaps: the role may not
-//     read RDS, an API is off): the registry does not say which kinds those lists hold, so every kind
+//     read RDS, an API is off): the kinds those lists hold when the provider names them (Google Cloud: a list
+//     that failed for a passing reason too, or one region that did not answer), else every kind
 //   - Kubernetes: its reporter shows what one cluster runs, and a repository's manifest may be for another
 //     cluster, so its workloads are never called missing; only "running, not in any repository"
 // What a cloud makes on its own for something else is marked auto (never drift): a managed cluster's nodes,
 // node pools, the volumes and load balancers it asks for, a cluster's own system namespaces, and what every
 // account or network starts with (an AWS default VPC and its "default" security group, Google Cloud's
 // default-allow rules, Scaleway's default VPC and security group).
-// A run with lists not read at all (gaps) is marked unread: what it did not list is never counted as gone.
+// A run with lists not read at all (gaps) whose kinds are not named is marked unread: what it did not list
+// is never counted as gone (where they are named, run.mjs leaves the partial kinds out of that count).
 import { infraProvider } from '../../../../common/recipes/infra-providers.mjs'
 import { madeByCloud } from './read.mjs'
 
@@ -59,6 +61,9 @@ export function liveFromInventory(providerId, inv = {}, { regions = [] } = {}) {
   const k8s = providerId === 'kubernetes'
   const partialRun = (inv.partialProviders || []).includes(providerId) || runs.some((r) => r.error)
   const gaps = runs.some((r) => (r.gaps || 0) > 0)
+  // the kinds the lists not read would have shown, when every gap names them (runs[].gapKinds)
+  const named = gaps && runs.every((r) => !r.gaps || Array.isArray(r.gapKinds))
+  const gapKinds = named ? kinds.filter((k) => runs.some((r) => (r.gapKinds || []).some((x) => KIND_OF[x] === k))) : kinds
   const resources = []
   for (const r of all) {
     if (r.provider && r.provider !== providerId) continue
@@ -85,12 +90,12 @@ export function liveFromInventory(providerId, inv = {}, { regions = [] } = {}) {
     provider: providerId,
     ok: true,
     kinds,
-    partial: partialRun || gaps || k8s ? kinds : [],
+    partial: partialRun || k8s ? kinds : gaps ? gapKinds : [],
     // the regions this run read, when it reads only some: a declared resource whose region is not known
     // is then never called missing (drift.mjs)
     ...(scoped && { regions: asked.length ? [...asked] : [...(p?.defaultRegions || [])], regionScoped: true }),
     ...(partialRun && { partialRun: true }),
-    ...(gaps && !partialRun && { unread: true }),
+    ...(gaps && !named && !partialRun && { unread: true }),
     resources,
     notes: runs.flatMap((r) => r.notes || []).slice(0, 10),
   }

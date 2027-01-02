@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
@@ -10,6 +10,7 @@ import Link from '@mui/material/Link'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import { VendorName } from '/imports/ui/components/VendorLogo.jsx'
+import CopyButton from '../../../common/CopyButton'
 import { ReasonDialog } from './ReasonDialog'
 import GithubAppCard from './GithubAppCard'
 import LtiPlatforms from './LtiPlatforms'
@@ -28,7 +29,7 @@ import { plainInputAttrs, secretInputAttrs } from '/imports/ui/common/secretInpu
 // client secret, only as a fingerprint), and offers its app manifest with this server's addresses
 // filled in (connectors.apps.slackManifest): paste it at api.slack.com/apps, install, enter three values.
 // First, where recipes run: the GitHub App recipes read GitHub through, made in one click (GithubAppCard).
-const mono = { fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: '0.75rem' }
+const mono = { fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: '0.75rem', overflowWrap: 'anywhere' }
 const failure = (err, fallback) => err?.reason || err?.message || fallback
 const SOURCE = { admin: 'Set here', settings: 'From the settings file', none: 'Not set up' }
 
@@ -58,22 +59,13 @@ function signingTextOf(signing, provider) {
 function SlackManifest() {
   const [text, setText] = useState('')
   const [problem, setProblem] = useState('')
-  const [copied, setCopied] = useState(false)
+  const manifest = useRef(null)
   const show = async () => {
     try {
       const answer = await Meteor.callAsync('connectors.apps.slackManifest', {})
       setText(JSON.stringify(answer.manifest, null, 2))
     } catch (err) {
       setProblem(failure(err, 'The manifest could not be read.'))
-    }
-  }
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(text)
-      setCopied(true)
-      setTimeout(() => setCopied(false), 2000)
-    } catch {
-      setCopied(false)
     }
   }
   return (
@@ -85,8 +77,8 @@ function SlackManifest() {
       {!text && <Button size="small" sx={{ mt: 0.5 }} onClick={show}>Show the Slack app manifest</Button>}
       {text && (
         <Box>
-          <Button size="small" onClick={copy}>{copied ? 'Copied' : 'Copy manifest'}</Button>
-          <Box component="pre" sx={{ ...mono, maxHeight: 280, overflow: 'auto', p: 1, bgcolor: 'action.hover', borderRadius: 1 }}>{text}</Box>
+          <CopyButton value={text} target={manifest}>Copy manifest</CopyButton>
+          <Box component="pre" ref={manifest} sx={{ ...mono, maxHeight: 280, overflow: 'auto', p: 1, bgcolor: 'action.hover', borderRadius: 1 }}>{text}</Box>
         </Box>
       )}
       {problem && <Alert severity="warning" sx={{ mt: 1 }}>{problem}</Alert>}
@@ -185,6 +177,12 @@ function AppRow({ app, secretsAvailable, onChanged }) {
           {app.source === 'none' ? `. Until it is set up, ${app.name} sign-in and rosters stay off and no ${app.name} button shows.` : '.'}
         </Typography>
       )}
+      {app.provider === 'azure' && (
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }} data-integration-app-azure="">
+          For Azure in the Living architecture: infrastructure recipe. Register an app only for this. Never enter the one Continue with
+          Microsoft uses: schools approve that one, so Slatebox leaves Azure off when it finds it here.
+        </Typography>
+      )}
       {!app.editable ? (
         <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
           {app.provider === 'google'
@@ -242,7 +240,6 @@ function AppRow({ app, secretsAvailable, onChanged }) {
 export default function IntegrationApps() {
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
-  const [copied, setCopied] = useState(false)
   const load = async () => {
     try {
       setData(await Meteor.callAsync('connectors.apps.list', {}))
@@ -254,15 +251,7 @@ export default function IntegrationApps() {
     }
   }
   useEffect(() => { load() }, [])
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(data.redirectUrl)
-      setCopied(true)
-      setTimeout(() => setCopied(false), 2000)
-    } catch {
-      setCopied(false)
-    }
-  }
+  const redirect = useRef(null)
   // LMSs (LTI 1.3) are in every build: they show even where the integrations code is not
   if (error) return <><Alert severity="info">{error}</Alert><LtiPlatforms /></>
   if (!data) return <Typography variant="body2">Reading the integration apps…</Typography>
@@ -277,8 +266,8 @@ export default function IntegrationApps() {
       </Typography>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', mb: 2 }}>
         <Typography variant="body2">Redirect URL:</Typography>
-        <Box component="code" sx={mono} data-integration-apps-redirect="">{data.redirectUrl}</Box>
-        <Button size="small" onClick={copy}>{copied ? 'Copied' : 'Copy'}</Button>
+        <Box component="code" sx={mono} ref={redirect} data-integration-apps-redirect="">{data.redirectUrl}</Box>
+        <CopyButton value={data.redirectUrl} target={redirect} />
       </Box>
       {!data.secretsAvailable && <Alert severity="warning" sx={{ mb: 2 }}>SLATEBOX_KEY_ENCRYPTION_KEY is not set on this server, so client secrets cannot be stored and tools that need sign-in are not offered.</Alert>}
       {data.apps.map((app) => <AppRow key={app.provider} app={app} secretsAvailable={data.secretsAvailable} onChanged={load} />)}

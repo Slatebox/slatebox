@@ -182,6 +182,11 @@ Notes on some of them:
   tool, **PayPal** and **Stripe** refunds, **Lovable** publishing, **Vercel**
   deploys and domain purchases, and **Microsoft 365**'s changes (sending mail included) start off too.
   **PagerDuty** asks for its `read` scope only, not the about 90 scopes its server lists.
+- **Stripe** takes a pasted key too: make an agent API key (Stripe Dashboard › API keys › Create secret
+  key, for an agent). Stripe says its server stops taking full secret keys and restricted keys that
+  are not agent keys on January 11, 2027; signing in with Stripe is not affected. Stripe's server offers
+  one general tool for changes (`stripe_api_write`), which can do anything your key may do: turn it off under
+  **Review tools** if you want lookups only.
 - **Replit**, **Dropbox**, **Superhuman Docs** and **Pipedrive** are in beta at their vendors. **Vercel**
   may ask Slatebox's operator to register Slatebox as a client before automatic registration works for
   a hosted install; **Adobe Firefly workflows** is for Adobe's Firefly enterprise customers. **Microsoft 365** needs your Microsoft 365
@@ -272,6 +277,7 @@ administrator does, for their own install. Each one needs:
 | `lovable` | Lovable | Lovable › Workspace settings › API keys & OAuth › OAuth clients › New, with the redirect URL (project and workspace scopes need a Business or Enterprise plan) | what the server names |
 | `salesforce` | Salesforce | one External Client App (not a Connected App) with the `mcp_api` and `refresh_token` scopes, PKCE and a client secret, packaged so every org can install it (Slatebox Cloud's is listed under Salesforce below) | `mcp_api refresh_token` |
 | `microsoft` | Microsoft 365 (and a pasted Azure DevOps address); SharePoint and OneDrive (import and recipes, [below](#sharepoint-and-onedrive)) | Microsoft Entra admin center: App registrations › New, *Accounts in any organizational directory* (multi-tenant), platform *Web* with the redirect URL and a second one, `<your Slatebox address>/integrations/microsoft/admin-consent` (where an organization's one-time approval lands), a client secret; API permissions (delegated): Work IQ `WorkIQAgent.Ask` (its only permission; it reads and writes, so the card's write tools start off), Azure DevOps if you want it, Microsoft Graph `Files.Read.All`, `User.Read`, and `offline_access` (nothing else on Graph: a sign-in carrying more is refused) | Work IQ `fdcc1f02-fc51-4226-8753-f668596af7f7/WorkIQAgent.Ask`; Azure DevOps `https://mcp.dev.azure.com/.default`; SharePoint and OneDrive `https://graph.microsoft.com/Files.Read.All https://graph.microsoft.com/User.Read` (a sign-in of their own); each with `offline_access` |
+| `azure` | Living architecture: infrastructure, Azure ([infra-azure.md](infra-azure.md)); not a card | Microsoft Entra admin center: App registrations › New registration, an app only for Azure and never the one Continue with Microsoft uses, with the redirect URL above and Azure Service Management `user_impersonation` (delegated) | `https://management.azure.com/user_impersonation offline_access` |
 | `google` | Gmail, Google Calendar, Google Docs, Google Sheets, Google Chat | Google Cloud console: an OAuth client of type *Web application* with *Use this client for an AI-powered agent* checked, the redirect URL; enable each API and its MCP API (`gmailmcp`, `calendarmcp`, `docsmcp`, `sheetsmcp`, `chatmcp` `.googleapis.com`) | read-only by default: `gmail.readonly`; `calendar.calendarlist.readonly calendar.events.readonly`; `documents.readonly drive.readonly`; `spreadsheets.readonly drive.readonly`; `chat.spaces.readonly chat.messages.readonly` (Slatebox also asks Google for offline access) |
 
 Each tenant or workspace decides for itself too:
@@ -341,6 +347,8 @@ Linear issue, a GitHub comment), as much as its server allows. Nothing changes w
   turns a tool whose name writes (`create_issue`, `delete_repository`) into a lookup, and an
   administrator's correction never loosens a tool you already allowed as a change: it still waits on
   a card.
+- **Buying, paying and refunding** are changes like any other, unless the server's operator turned on
+  [Ask before spending](#ask-before-spending).
 - **Ask for a change in plain words**: "@Linear file the retry bug", "@GitHub open an issue for this",
   "@Linear mark ENG-12 done". The agent proposes it only when your own words ask for a change (a part
   of your ask that starts with a verb such as *file*, *open an*, *create*, *comment*, *mark*); never
@@ -388,6 +396,80 @@ Linear issue, a GitHub comment), as much as its server allows. Nothing changes w
   issue's status. GitHub: open an issue, comment, and open a pull request from a branch that already
   exists, where its server offers it (Slatebox never pushes code). Any other server: whatever change
   tools it lists.
+
+## Ask before spending
+
+**Off until the server's operator turns it on**: `"connectors": { "askBeforeSpending": true }` in the settings, then a restart.
+Only `true` turns it on. Off, nothing in this section applies: a tool that buys is a change like any other, which waits on a card
+unless its agent acts without asking.
+
+On, these rules come on top of the ones above:
+
+- **What starts off.** Every tool that can spend or move money starts off, beside the ones that delete, close or merge, and *Let it
+  make changes too* leaves it off. Everything on **PayPal** and **Stripe** that is not a lookup counts, `stripe_api_write` too. A
+  server of Stripe's that offers *create_invoice* or *create_payment_link* by name has those two on; each use still waits for you alone.
+- **Who decides.** Spending money waits for you alone even when the agent acts without asking. A token never approves it, and only
+  its owner's token may decline it.
+- **Anything that can spend or move money is yours alone.** Slatebox recognizes these tools by their
+  name (order, buy, pay, check out, refund, invoice, subscription and the like), their title, what they
+  ask for, or because they are on a known payment server (Stripe, PayPal, Square and others), before it
+  reads the server's own labels: a purchase that says it is read-only is still a purchase. Any call that
+  sends an amount with a currency, or a payment method, counts too, unless its tool is on Slatebox's own list (next point). Each one waits on a card that only
+  the person who connected the agent sees, in Agents under the canvas, never as a note on the slate, and
+  only they approve it, signed in to Slatebox: not another editor, a token, a recipe or a menu, and not
+  when the agent acts without asking. On a phone viewing the slate, tap who's here, then the agent. An
+  agent can't buy, order or pay for anything through a tool Slatebox recognizes as one that can; you
+  confirm each one. A call with a payment card number or a delivery address in it is not sent at all:
+  enter that on the shop's own page. Looking up orders and sorting lists work as before.
+- **What Slatebox can't place waits for you too.** For the integrations on this page, Slatebox keeps a list of the
+  lookups and ordinary changes it knows by name: a lookup on it runs, whatever words you search with. Any
+  other tool runs as a lookup only when all of this holds:
+  - Its whole name plainly says it looks something up.
+  - None of its fields can tell it what to do, by the field's name: a command, code, a script, SQL, an action, a request's
+    method, another tool's name with its arguments. `script_content` and `http_method` make it wait; `status_code`,
+    `country_code` or a `payment_method` to filter by don't.
+  - No text in the call, in any field, is by itself a whole statement that does something: SQL that writes or calls a function
+    Slatebox doesn't know, or GraphQL with a `mutation`. SQL that writes inside an `if`, its `else`, a `case` or a loop counts,
+    and so does a function that `set` or `declare` calls (`set x = place_order(1)`). What it can miss is
+    listed below. Ordinary words run (*create button broken*, *update from Sam*, *delete account page*). A search that happens to be a whole statement waits (*drop table orders*,
+    *truncate text*).
+  - No web address in it, written in full, names a purchase or a step of one, or asks for an action (`?action=`). So a page to
+    read can wait too, such as one at `/checkout/quickstart` or `/orders/17`.
+
+  On a server you added by its address, a tool whose name plainly makes an ordinary change (*create_issue*,
+  *update_page*) works like any change, by the same test of its fields and texts. Everything else waits on the same private
+  card, which says whether it looks like spending money or Slatebox can't tell what it does, and so does a call Slatebox
+  can't read. After you approve a held lookup, its answer shows on that card, to you alone. Names Slatebox doesn't know wait
+  each time, so a server you added by its address can ask you often, for plain lookups too (*track_order*, *translate_text*).
+- **Tools that run SQL or another tool.** A tool made to run SQL runs it when it is one statement that only reads and uses only
+  common built-in functions. A tool that runs another by its name runs when that name is a lookup by the same rule.
+  A tool made to send requests, GraphQL, code or command lines waits each time, lookups included, except
+  a plain `GET` to Wix. GraphQL that only reads runs when a tool named as a lookup takes it.
+- **What this can't catch.** Slatebox goes by a tool's name, its fields and the texts above, not by what its server does with
+  them. These are not recognized:
+  - A tool that says it looks something up or changes a note, and buys something instead.
+  - An order written in plain words to a tool that takes questions, or put in a field with an ordinary name such as *type*.
+    One yes-or-no field is enough for a server to act on: `confirm: true` or `purchase: true` on a tool named *get_items* runs.
+  - A statement inside a longer text (*please run delete from orders*), on a line of its own under ordinary words too. Slatebox
+    reads a SQL Server script line by line once a line shows it is one, such as `set nocount on`, `use shop` or `go`. Without such
+    a line, *delete from orders* between two lines such as `select id from stock` runs. So can statements on one line with
+    nothing between them (`use shop drop table orders`).
+    So can a write before `else` when the `if` asks with `is null`, `in`, `like` or `between` (`if @n is null drop table orders else select 1`).
+  - A function called by SQL other than `select`, `call`, `set` and the like, or in what an `if` or a `for` asks, such as `print settle(1)` or `if settle(1) = 1 select 1`.
+  - A statement in single quotes or backticks, encoded, sent as the name of a field, or in a language other than SQL and
+    GraphQL; SQL only one database has (`insert all into`, `insert into orders format`, `<<a>> begin settle(1); end`); SQL
+    that begins with a rarer word (`bulk insert orders from 'x.csv'`, `deny select on orders to bob`, `kill 52`,
+    `optimize table orders`); and one that reads like plain words, such as *delete orders*, *exec settle*,
+    *create database shop*, `create table notes(a)` or `set size = large (12)`.
+  - A web address that does something without saying so in the words of a purchase (`/api/book`, `/reserve`, `/add-to-cart`), one written
+    without `https://` (`shop.example/buy`), and one in a field for a question.
+
+  Connect only servers you trust.
+- **Connected before this was turned on?** At the next start Slatebox turns the allowed tools that can spend money off, once, in
+  every connection. The agent's sheet on the Integrations page names them until its person opens **Review tools** and saves what
+  they want on.
+- **Turned off again,** everything goes back to how the rest of this page says it, except that a tool turned off meanwhile stays off
+  until its person turns it on, and a card already waiting for its owner stays theirs alone.
 
 ## GitHub: recipes and Sync to GitHub
 

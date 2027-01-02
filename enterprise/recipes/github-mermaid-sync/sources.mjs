@@ -113,7 +113,7 @@ const slateboxWrote = (text) => text.split('\n').slice(0, 3).some((line) => line
 
 /**
  * The one-way files and the indexes of every source, after the main loop.
- * io: { ctx, config, cursor, github, files, lines, usedPaths, pageDiagram, ref(), origin, public, recheck }
+ * io: { ctx, config, cursor, github, files, lines, from? (path → what it came from), usedPaths, pageDiagram, ref(), origin, public, recheck }
  * → { held: [{ path, why }], warnings: [string], publicHold: boolean }
  */
 export async function runSources(io) {
@@ -155,6 +155,7 @@ export async function runSources(io) {
   cursor.revisions = { ...(cursor.revisions || {}) }
   for (const source of sources) {
     const kept = []
+    const before = files.length
     for (const f of source.files || []) {
       if (f.kind === 'diagram') {
         // its page, beside the .mmd file the main loop wrote (or left as it was)
@@ -218,6 +219,7 @@ export async function runSources(io) {
       delete cursor.docs[file]
       delete cursor.written[file]
     }
+    if (io.from) for (const f of files.slice(before)) io.from[f.path] = { source: source.instanceId }
   }
   return out
 }
@@ -228,8 +230,8 @@ export const sourcePaths = (source) => [...(source.files || []).flatMap((f) => [
 /**
  * The sources a public repository holds back (their files are not written): each with a slate only
  * the team can see now (publicNow: shareId → public, read at this run; else as last listed) and no yes
- * of its own (source.confirmedPublic, given for that recipe and that repository). One recipe's yes
- * never covers another's.
+ * of its own (source.confirmedPublic, given for that recipe and that repository), or with a cloud that
+ * waits for its person's yes (source.clouds), whoever may see its slates. One recipe's yes never covers another's.
  */
 export function publicHeldSources(config, isPrivate, publicNow = null) {
   const held = new Set()
@@ -237,7 +239,7 @@ export function publicHeldSources(config, isPrivate, publicNow = null) {
   for (const s of sourcesOf(config)) {
     if (s.confirmedPublic === true) continue
     const teamOnly = (s.files || []).some((f) => !(publicNow?.has(f.shareId) ? publicNow.get(f.shareId) : f.public === true))
-    if (teamOnly) held.add(s.instanceId)
+    if (teamOnly || s.clouds === true) held.add(s.instanceId)
   }
   return held
 }

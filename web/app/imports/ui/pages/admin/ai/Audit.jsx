@@ -117,7 +117,7 @@ export default function Audit() {
   return (
     <Box>
       <Box display="flex" gap={2} flexWrap="wrap" alignItems="center" mb={2}>
-        <TextField select size="small" label="Show" value={area} onChange={(e) => setArea(e.target.value)} sx={{ minWidth: 280 }}>
+        <TextField select size="small" label="Show" value={area} onChange={(e) => setArea(e.target.value)} sx={{ minWidth: 'min(280px, 100%)' }}>
           {AREAS.map((a) => <MenuItem key={a.value || 'all'} value={a.value}>{a.label}</MenuItem>)}
         </TextField>
         <TextField select size="small" label="Outcome" value={outcome} onChange={(e) => setOutcome(e.target.value)} sx={{ minWidth: 180 }}>

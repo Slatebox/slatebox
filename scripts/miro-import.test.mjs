@@ -448,7 +448,8 @@ test('the server runs the sweep daily, keeps a connected person\'s Miro sign-in 
   // The hourly connector sweep keeps a Miro sign-in while its account row is (credential-accounts.mjs;
   // behaviour in scripts/connector-sweep.test.mjs).
   // Restated 2026-12-03 (Google Classroom): its classroomLinks rows keep its sign-in from the sweep too.
-  assert.match(src, /createAccountRecords\(\{ linear: linearAccountsStore, miro: miroAccountsStore, canva: canvaAccountsStore, microsoft: microsoftAccountsStore, vanta: vantaAccountsStore, evidence: evidenceAccountsStore, classroom: classroomAccountsStore \}\)/)
+  // Restated 2026-12-21 (Google Cloud and Azure): their cloudAccounts rows keep their sign-ins too.
+  assert.match(src, /createAccountRecords\(\{ linear: linearAccountsStore, miro: miroAccountsStore, canva: canvaAccountsStore, microsoft: microsoftAccountsStore, vanta: vantaAccountsStore, evidence: evidenceAccountsStore, classroom: classroomAccountsStore, clouds: cloudAccountsStore \}\)/)
   // daily, on one server (singleton: every server's timer, one run per period)
   assert.match(src, /singleton\('miro\.sweep', MIRO_RETENTION\.sweepHours \* 3600000, sweepMiro, \{ firstAfterMs: 5 \* 60000 \}\)/)
   assert.match(src, /limits: resolveMiroLimits\(Meteor\.settings\.connectors\?\.miroLimits\)/)

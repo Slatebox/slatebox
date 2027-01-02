@@ -200,7 +200,7 @@ function syncCtx(extra = {}) {
       if (id === "recipes.checkRepoSync") return { repo: input.repo, installed: true, canWrite: true, private: true, defaultBranch: "main", fix: null, sharesWith: [] };
       if (id === "recipes.syncedOn") return { synced: [{ instanceId: "r1", repo: "acme/web", path: "docs/roadmap/roadmap.md", canSave: true }] };
       if (id === "recipes.setRepoSync") {
-        if (extra.publicRepo && !input.confirmPublic && input.repoSync.on) throw Object.assign(new Error("public"), { error: "confirm_public", reason: "acme/web is public.", details: { details: { count: 3 } } });
+        if (extra.publicRepo && !input.confirmPublic && input.repoSync.on) throw Object.assign(new Error("public"), { error: "confirm_public", reason: "acme/web is public.", details: { details: { count: 3, said: "mark1", ...(input.instanceId === "r2" && { also: "The Runtime map is among them." }) } } });
         if (input.repoSync.mode === "default_branch" && !input.confirmDefaultBranch && input.repoSync.on) throw Object.assign(new Error("default"), { error: "confirm_default_branch" });
         views[input.instanceId] = input.repoSync.on ? { ...input.repoSync, state: "waiting", last: null, sharesWith: [] } : { on: false, state: "off" };
         return { recipe: {}, repoSync: views[input.instanceId] };
@@ -266,11 +266,14 @@ test("Sync to GitHub in Ask Slatebox: no recipe named, pick one; a public reposi
   const picked = await pressCard(out.card, { button: "pick", values: { instanceId: "r2" } }, ctx);
   assert.equal(picked.card.instanceId, "r2");
   const refused = await pressCard(picked.card, { button: "turnOn", values: { repo: "acme/web" } }, ctx);
-  assert.deepEqual(refused.card.confirm, { kind: "public", count: 3 });
-  assert.match(refused.reply, /acme\/web is public\. Anyone on the internet will be able to read 3 slates/);
+  assert.deepEqual(refused.card.confirm, { kind: "public", count: 3, said: "mark1" });
+  assert.match(refused.reply, /acme\/web is public\. Anyone on the internet will be able to read 3 slates, including ones only your team can see now\. The Runtime map is among them\. Tick the box/);
+  const cloud = await pressCard((await pressCard(out.card, { button: "pick", values: { instanceId: "r1" } }, ctx)).card, { button: "turnOn", values: { repo: "acme/web" } }, ctx);
+  assert.match(cloud.reply, /only your team can see now\. It shows what runs in your cloud\. Tick the box/);
   const confirmed = await pressCard(refused.card, { button: "turnOn", values: { repo: "acme/web", confirmPublic: true } }, ctx);
   assert.equal(confirmed.card.mode, "status");
   assert.equal(writes().at(-1)[1].confirmPublic, true, "the tick goes with the call");
+  assert.equal(writes().at(-1)[1].confirmSaid, "mark1", "and what it was ticked under");
   // the public tick counts only on the card that asked it (the same repository); then the default branch waits on its own tick
   const branch = await pressCard({ ...refused.card }, { button: "turnOn", values: { repo: "acme/web", mode: "default_branch", confirmPublic: true } }, ctx);
   assert.equal(branch.card.confirm.kind, "default_branch");

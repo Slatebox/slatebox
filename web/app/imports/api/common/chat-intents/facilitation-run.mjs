@@ -357,7 +357,7 @@ async function repoSyncCard(ctx, mode, named, recipes, said = {}) {
 function repoSyncRefused(error, card) {
   const code = codeOf(error)
   const d = detailsOf(error)
-  if (code === 'confirm_public') return { reply: `${card.repoSync.repo} is public. Anyone on the internet will be able to read ${d.count ? plural(d.count, 'slate') : 'what this recipe keeps there'}, including ${d.count ? 'ones' : 'slates'} only your team can see now. Tick the box to go ahead.`, card: { ...card, confirm: { kind: 'public', count: d.count ?? 0 } } }
+  if (code === 'confirm_public') return { reply: `${card.repoSync.repo} is public. Anyone on the internet will be able to read ${d.count ? plural(d.count, 'slate') : 'what this recipe keeps there'}${d.onlyClouds === true ? '' : `, including ${d.count ? 'ones' : 'slates'} only your team can see now`}.${typeof d.also === 'string' && d.also ? ` ${d.also}` : d.said ? ' It shows what runs in your cloud.' : ''} Tick the box to go ahead.`, card: { ...card, confirm: { kind: 'public', count: d.count ?? 0, ...(typeof d.said === 'string' && { said: d.said }) } } }
   if (code === 'confirm_default_branch') return { reply: 'Changes go straight to the default branch with no review. Anyone watching it sees each update. Tick the box to go ahead, or use a pull request.', card: { ...card, confirm: { kind: 'default_branch' } } }
   if (code === 'github_not_installed') return { reply: 'Connect GitHub first: the Slatebox GitHub App needs access to that repository.', card: { ...card, error: { code, words: 'Give the Slatebox GitHub App access to the repository.', url: d.connectUrl || null } } }
   if (code === 'github_app_missing') return { reply: 'GitHub is not set up on this server yet. An admin sets up the Slatebox GitHub App in Admin › AI control › Integration apps.', card: { ...card, error: { code, words: 'An admin sets up the Slatebox GitHub App first.', url: '/admin/ai?tab=integration-apps' } } }
@@ -938,7 +938,7 @@ export async function pressCard(card, press, ctx) {
             const asked = card.confirm || null
             const samePlace = card.repoSync?.repo === sync.repo
             const out = await ctx.call('recipes.setRepoSync', { instanceId: card.instanceId, repoSync: sync,
-              ...(values.confirmPublic === true && asked?.kind === 'public' && samePlace && { confirmPublic: true }),
+              ...(values.confirmPublic === true && asked?.kind === 'public' && samePlace && { confirmPublic: true, ...(asked.said && { confirmSaid: asked.said }) }),
               ...(values.confirmDefaultBranch === true && asked?.kind === 'default_branch' && samePlace && sync.mode === 'default_branch' && { confirmDefaultBranch: true }) })
             const view = out?.repoSync ?? null
             const starts = view?.state === 'waiting' ? 'Its first sync starts once the recipe is on and has made its slates.' : 'Its first sync starts now.'

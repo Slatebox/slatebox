@@ -11,6 +11,7 @@ import AutoAwesome from '@mui/icons-material/AutoAwesome'
 import { SPACE } from '../common/AccountLayout'
 import Hexagon from './AgentMark'
 import { plainColor } from '../../api/common/svg-values.mjs'
+import { agentInk } from '../../api/common/agent-colors.mjs'
 
 const visuallyHidden = { position: 'absolute', width: '1px', height: '1px', p: 0, m: '-1px', overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap', border: 0 }
 
@@ -63,7 +64,7 @@ export default function ChatTurn({ who, children, after = null, as = 'li', agent
       <Box sx={asAgent ? { ...bubble(false), borderLeft: `3px solid ${plainColor(agent.color, '#6d28d9')}` } : bubble(you)}>
         <Box component="span" sx={visuallyHidden}>{whoSaid(who, agent)}</Box>
         {example && <Typography variant="caption" component="span" aria-hidden="true" data-chat-example="" sx={{ display: 'block', fontWeight: 700, color: 'primary.main', lineHeight: 1.4 }}>{EXAMPLE_LABEL}</Typography>}
-        {asAgent && <Typography variant="caption" component="span" aria-hidden="true" sx={{ display: 'block', fontWeight: 700, color: plainColor(agent.color, '#6d28d9'), lineHeight: 1.4 }}>{agent.name}</Typography>}
+        {asAgent && <Typography variant="caption" component="span" aria-hidden="true" sx={{ display: 'block', fontWeight: 700, color: theme => agentInk(agent.color, theme.palette.mode === 'dark') ?? '#6d28d9', lineHeight: 1.4 }}>{agent.name}</Typography>}
         {partsOf(children).map((one, i) => (typeof one === 'string'
           ? <Typography key={i} variant="body2" component="span" sx={{ whiteSpace: 'pre-wrap', display: 'block', lineHeight: 1.5 }}>{one}</Typography>
           : one))}

@@ -45,12 +45,13 @@ export default function Effective() {
         What one person gets for each part of Slatebox, and where it comes from.
       </Typography>
       <Stack direction="row" spacing={2} alignItems="center" mb={2} flexWrap="wrap" useFlexGap>
-        <TextField size="small" label="Person (user id)" value={userId} onChange={(e) => setUserId(e.target.value)} helperText="Empty: someone not signed in" sx={{ width: 260 }} />
+        <TextField size="small" label="Person (user id)" value={userId} onChange={(e) => setUserId(e.target.value)} helperText="Empty: someone not signed in" sx={{ width: 260, maxWidth: '100%' }} />
         <Button variant="outlined" disabled={busy} onClick={show}>Show</Button>
       </Stack>
       {error && <Alert severity="warning" sx={{ mb: 2 }}>{error}</Alert>}
       {result && (
-        <Table size="small" aria-label="What a person gets" data-testid="effective-binding">
+        <Table size="small" aria-label="What a person gets" data-testid="effective-binding"
+          sx={{ '& .MuiTableCell-root': { px: { xs: 0.75, sm: 2 }, overflowWrap: 'anywhere' }, '& .MuiTableCell-head': { overflowWrap: 'normal' } }}>
           <TableHead>
             <TableRow>
               <TableCell>Part of Slatebox</TableCell>

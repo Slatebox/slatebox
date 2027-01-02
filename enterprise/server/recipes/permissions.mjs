@@ -20,6 +20,7 @@ import { WRITE_KINDS } from '../../common/recipes/manifest.mjs'
 import { REPO_SYNC_ERRORS, WRITE_STOPS } from '../../common/recipes/repo-sync.mjs'
 import { isDuplicate } from './store.mjs'
 import { slatesNamed } from './sight.mjs'
+import { withoutFiles } from './public-gate.mjs'
 
 export { WRITE_KINDS }
 
@@ -129,9 +130,10 @@ const alive = (grant, now) => !grant.revokedAt && (!grant.expiresAt || new Date(
 
 /**
  * deps: { store, clock, audit(entry), randomId, manifestFor(instance), vendorOf(kind) → vendor plug-in,
- *         onRevoked(instance, grant) (pauses the instance), emit(event) }
+ *         onRevoked(instance, grant) (pauses the instance), emit(event),
+ *         publicGate (public-gate.mjs: asked before anything goes to GitHub) }
  */
-export function createPermissions({ store, clock = Date.now, audit = async () => {}, randomId, manifestFor, vendorOf = () => null, onRevoked = async () => {}, emit = async () => {} }) {
+export function createPermissions({ store, clock = Date.now, audit = async () => {}, randomId, manifestFor, vendorOf = () => null, onRevoked = async () => {}, emit = async () => {}, publicGate = null }) {
   const { grants, cards, instances } = store
   const newId = randomId || (() => Math.random().toString(36).slice(2, 14))
 
@@ -205,16 +207,16 @@ export function createPermissions({ store, clock = Date.now, audit = async () =>
     return coverFilesWith(await liveGrants(instance._id), write)
   }
 
-  /** A card on the status slate: one per write key, the newest body wins while it waits. */
-  async function propose(instance, write, run) {
+  /** A card on the status slate: one per write key, the newest body wins while it waits. why: { code, words } it waits for more than an approval. */
+  async function propose(instance, write, run, why = null) {
     const now = new Date(clock())
     const existing = await cards.findOne({ instanceId: instance._id, key: write.key })
     if (existing && existing.state === 'waiting') {
-      await cards.updateOne({ _id: existing._id }, { $set: { target: write.target, body: write.body, slates: slatesNamed(instance), runId: run?._id ?? null, updated: now } })
-      return { ...existing, target: write.target, body: write.body }
+      await cards.updateOne({ _id: existing._id }, { $set: { target: write.target, body: write.body, slates: slatesNamed(instance), runId: run?._id ?? null, updated: now, why } })
+      return { ...existing, why, target: write.target, body: write.body }
     }
     if (existing && ['done', 'declined'].includes(existing.state) && existing.bodyHash === hashOf(write.body)) return existing
-    const doc = { _id: existing?._id || newId(), instanceId: instance._id, ownerId: instance.ownerId, key: write.key, kind: write.kind, target: write.target, body: write.body, bodyHash: hashOf(write.body), slates: slatesNamed(instance), state: 'waiting', runId: run?._id ?? null, created: now, updated: now }
+    const doc = { _id: existing?._id || newId(), instanceId: instance._id, ownerId: instance.ownerId, key: write.key, kind: write.kind, target: write.target, body: write.body, bodyHash: hashOf(write.body), slates: slatesNamed(instance), state: 'waiting', runId: run?._id ?? null, created: now, updated: now, ...((why || existing?.why) && { why }) }
     if (existing) await cards.updateOne({ _id: existing._id }, { $set: doc })
     else {
       try {
@@ -226,11 +228,19 @@ export function createPermissions({ store, clock = Date.now, audit = async () =>
     return doc
   }
 
-  /** Makes the change through its vendor, records it, tells hooks. → { ref } */
+  /** Makes the change through its vendor, records it, tells hooks. → { ref }, or { refused, hold? } (hold: it waits for a yes to a public repository) */
   async function make(instance, write, { grant = null, run = null, signal = null, via = 'grant' } = {}) {
     const vendor = vendorOf(write.kind)
     if (!vendor?.perform) throw new PermissionRefused(409, 'vendor_missing', 'This server cannot make that change.')
-    const answer = (await vendor.perform(write, { instance, grant, signal })) || {}
+    let sent = write
+    if (publicGate && KEEPER_KINDS.includes(write.kind)) {
+      // files of a recipe that is gone are left out; with none left there is nothing to send
+      const { gone } = await publicGate.look(instance, write)
+      if (gone.length) sent = withoutFiles(write, gone)
+      if (gone.length && !sent.body.files.length) return { ref: null, refused: 'recipe_gone' }
+    }
+    const answer = (await vendor.perform(sent, { instance, grant, signal, ...(publicGate && { gate: () => publicGate.look(instance, sent) }) })) || {}
+    if (answer.hold || answer.refused === 'recipe_gone') return { ref: null, refused: answer.refused, ...(answer.hold && { hold: answer.hold }) }
     // The vendor's own last check (a hard limit GitHub's answers showed, a repository not picked):
     // nothing was changed, so nothing is logged as changed.
     if (answer.refused) {
@@ -278,9 +288,11 @@ export function createPermissions({ store, clock = Date.now, audit = async () =>
       if (answer?.decision === 'defer') decision = 'card'
       // approve never widens: a hook's body stays inside the grant's scope and hard limits
       if (answer?.body && decision === 'allow') {
-        const edited = { ...write, body: answer.body }
+        // (what its files came from is ours to say: a hook's text goes by its paths)
+        const { from: _from, ...text } = answer.body
+        const edited = { ...write, body: text }
         const again = await check(instance, edited)
-        if (again.decision === 'allow') body = answer.body
+        if (again.decision === 'allow') body = text
       }
     }
     if (decision === 'allow') {
@@ -307,7 +319,10 @@ export function createPermissions({ store, clock = Date.now, audit = async () =>
         if (once) await cards.updateOne({ instanceId: instance._id, key: write.key, state: 'running' }, { $set: { state: 'failed', reason: String(error?.code || 'failed').slice(0, 60), updated: new Date(clock()) } }).catch(() => {})
         throw error
       }
-      const { ref, refused, commit, held, stuck, replaced, onto } = made
+      const { ref, refused, commit, held, stuck, replaced, onto, hold } = made
+      // It waits for a yes to a public repository: on a card that says so. (A sync of recipes' own slates fails instead:
+      // its next run leaves out what waits, and that recipe's settings ask.)
+      if (hold?.words && !once && (write.waits || !instance.config?.sources?.length)) return toCard(hold)
       if (refused) {
         if (once) await cards.updateOne({ instanceId: instance._id, key: write.key, state: 'running' }, { $set: { state: 'failed', reason: refused, updated: new Date(clock()) } })
         return { kind: write.kind, target: targetLine(write.target), state: 'refused', reason: refused }
@@ -322,10 +337,15 @@ export function createPermissions({ store, clock = Date.now, audit = async () =>
       // replaced: a person's edits on the base (onto) that the pull request puts Slatebox's newest text in place of
       return { kind: write.kind, target: targetLine(write.target), state: 'done', ...(ref && { ref }), ...(commit && { commit }), ...(held && { held }), ...(stuck && { stuck }), ...(replaced && { replaced }), ...(onto && { onto }), ...(waiting && { waiting }) }
     }
-    const card = await propose(instance, { ...write, body }, run)
-    if (card.state === 'waiting') await emit({ type: 'approval.needed', instance, run, data: { cardId: card._id, kind: write.kind, target: targetLine(write.target) } }).catch(() => {})
-    return { kind: write.kind, target: targetLine(write.target), state: 'card', cardId: card._id }
+    return toCard()
+
+    async function toCard(hold = null) {
+      const card = await propose(instance, { ...write, body }, run, hold && whyOf(hold))
+      if (card.state === 'waiting') await emit({ type: 'approval.needed', instance, run, data: { cardId: card._id, kind: write.kind, target: targetLine(write.target) } }).catch(() => {})
+      return { kind: write.kind, target: targetLine(write.target), state: 'card', cardId: card._id }
+    }
   }
+  const whyOf = (hold) => ({ code: hold.code, words: hold.words, ...(hold.fact && { fact: hold.fact }), ...(hold.mapped && { mapped: true }), ...(hold.own && { own: true }), ...(Array.isArray(hold.clouds) && { clouds: hold.clouds }), ...(hold.slates && { slates: hold.slates }) })
 
   /**
    * Cards still waiting for changes that are no longer current (the recipe says which, by write key:
@@ -348,6 +368,15 @@ export function createPermissions({ store, clock = Date.now, audit = async () =>
     const taken = await cards.updateOne({ _id: cardId, state: 'waiting' }, { $set: { state: decision === 'approve' ? 'running' : 'declined', decidedBy: userId, decidedAt: new Date(clock()) } })
     if (!taken.modifiedCount) throw new PermissionRefused(409, 'already_decided', 'Someone already answered this change.')
     if (decision !== 'approve') {
+      if (publicGate && KEEPER_KINDS.includes(card.kind)) {
+        try {
+          await publicGate.takeBack(instance, card)
+        } catch (error) {
+          // (its yes still stands, so it is not declined yet)
+          await cards.updateOne({ _id: cardId, state: 'declined' }, { $set: { state: 'waiting', decidedBy: null, decidedAt: null } })
+          throw error
+        }
+      }
       await emit({ type: 'writeback.declined', instance, data: { kind: card.kind, target: targetLine(card.target), reason: 'declined' } }).catch(() => {})
       return { state: 'declined' }
     }
@@ -356,16 +385,20 @@ export function createPermissions({ store, clock = Date.now, audit = async () =>
       await cards.updateOne({ _id: cardId }, { $set: { state: 'failed', reason: 'hard_limit' } })
       return { state: 'failed' }
     }
+    let hold = null
     try {
-      const { ref, refused } = await make(instance, write, { signal, via: 'card' })
+      const { ref, refused, hold: waits } = await make(instance, write, { signal, via: 'card' })
       if (refused === 'saved_meanwhile') throw Object.assign(new PermissionRefused(409, refused, REPO_SYNC_ERRORS[refused].words), { unwritten: true })
       if (WRITE_STOPS.includes(refused)) throw Object.assign(new PermissionRefused(403, refused, REPO_SYNC_ERRORS[refused].words), { unwritten: true })
-      if (refused) {
+      hold = waits || (refused === 'recipe_gone' ? { code: refused } : null)
+      if (refused && !hold) {
         await cards.updateOne({ _id: cardId }, { $set: { state: 'failed', reason: refused } })
         return { state: 'failed' }
       }
-      await cards.updateOne({ _id: cardId }, { $set: { state: 'done', ref: ref ?? null } })
-      return { state: 'done', ref }
+      if (!hold) {
+        await cards.updateOne({ _id: cardId }, { $set: { state: 'done', ref: ref ?? null } })
+        return { state: 'done', ref }
+      }
     } catch (error) {
       // nothing was sent: it waits for a yes again
       if (error?.unwritten) {
@@ -376,12 +409,21 @@ export function createPermissions({ store, clock = Date.now, audit = async () =>
       await cards.updateOne({ _id: cardId }, { $set: { state: 'failed', reason: String(error?.code || 'failed').slice(0, 60) } })
       throw error
     }
+    // nothing was sent: a change of a recipe that is gone is closed, one that waits for a yes stays, and says why
+    if (hold.code === 'recipe_gone') {
+      await cards.updateOne({ _id: cardId }, { $set: { state: 'superseded', reason: hold.code, updated: new Date(clock()) } })
+      throw new PermissionRefused(409, hold.code, 'The recipe this change came from is gone. Nothing was sent.')
+    }
+    await cards.updateOne({ _id: cardId, state: 'running' }, { $set: { state: 'waiting', why: whyOf(hold), decidedBy: null, decidedAt: null, updated: new Date(clock()) } })
+    throw new PermissionRefused(409, hold.code, hold.words)
   }
 
   return { grant, revoke, check, perform, propose, decide, retire, liveGrants, coverFiles }
 }
 
-const hashOf = (body) => JSON.stringify(body ?? null).length + ':' + [...JSON.stringify(body ?? null)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7)
+// (from, what each file came from, is not the change: a card declined before it was kept stays declined)
+const hashOf = (given) => hashText(given && typeof given === 'object' && 'from' in given ? (({ from: _from, ...body }) => body)(given) : given)
+const hashText = (body) => JSON.stringify(body ?? null).length + ':' + [...JSON.stringify(body ?? null)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7)
 
 /** A write's target in one short line (for cards, events and the log): "acme/api #42", "#general". */
 export function targetLine(target = {}) {

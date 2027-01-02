@@ -53,12 +53,12 @@ export function readChoices(raw) {
 /**
  * The places suggested for one custom server's allowed tools, each with the person's answer:
  * [{ key, tool, toolTitle, verb, place, where, kind, state }] in suggestPlaces' order. Only an active custom server,
- * only tools the person allowed (consented to), never a destructive one. A gallery server: [] (its card says where).
+ * only tools the person allowed (consented to), never a destructive one or one that can spend money. A gallery server: [] (its card says where).
  */
 export function placeSuggestions(integration) {
   if (!isCustomServer(integration) || integration.status !== 'active') return []
   const tools = (Array.isArray(integration.tools) ? integration.tools : [])
-    .filter((tool) => tool && typeof tool.name === 'string' && tool.policy === 'allow' && !tool.destructive && tool.group !== 'destructive')
+    .filter((tool) => tool && typeof tool.name === 'string' && tool.policy === 'allow' && !tool.destructive && !tool.money && tool.group !== 'destructive')
   const byName = new Map(tools.map((tool) => [tool.name, tool]))
   const { kept, notNow } = readChoices(integration.placeChoices)
   const suggested = suggestPlaces(tools.map((tool) => ({ name: tool.name, title: tool.title, kind: tool.group === 'lookup' ? 'lookup' : 'change' })))

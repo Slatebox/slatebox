@@ -57,7 +57,7 @@ const fail = (code, message) => {
 
 export const FLOW_ID = /^f[A-Za-z0-9_-]{20,64}$/
 // The native integrations' names, as the callback page says them ("You canceled connecting Canva.")
-export const PROVIDER_NAMES = Object.freeze({ canva: 'Canva', google: 'Google', linear: 'Linear', miro: 'Miro', slack: 'Slack', thoropass: 'Thoropass', vanta: 'Vanta', zoom: 'Zoom' })
+export const PROVIDER_NAMES = Object.freeze({ azure: 'Azure', canva: 'Canva', google: 'Google', googlecloud: 'Google Cloud', linear: 'Linear', miro: 'Miro', slack: 'Slack', thoropass: 'Thoropass', vanta: 'Vanta', zoom: 'Zoom' })
 // A held install: claimed within claimMinutes of the vendor's Allow, else revoked; the flow row goes
 // after keepMinutes (its TTL).
 export const INSTALL_LIMITS = Object.freeze({ claimMinutes: 30, keepMinutes: 60 })
@@ -477,7 +477,8 @@ export function createSignIn({ flows, clients, vault, master, fetch, apps = () =
 
   /**
    * Try again after a Cancel on the provider's page: a new flow made the way Connect makes it
-   * (restarts[kind]), begun at once for this browser. Only the canceled flow's owner, once.
+   * (restarts[kind]), begun at once for this browser. Only the canceled flow's owner, once. The restart
+   * is given the canceled flow, for what the person had typed (Azure's Directory ID, in its issuer).
    * → { authorizeUrl, binding, flowId } (the new flow's)
    */
   async function again({ userId, flowId }) {
@@ -487,7 +488,7 @@ export function createSignIn({ flows, clients, vault, master, fetch, apps = () =
     // Someone else's flow looks exactly like a missing one.
     if (!old || old.userId !== userId || old.status !== 'failed' || old.code !== 'cancelled' || typeof restarts[old.kind] !== 'function') fail('unverified', 'Connect again from Integrations.')
     if (!(await flows.claim(flowId, 'failed', { status: 'retried' }))) fail('unverified', 'Connect again from Integrations.')
-    const started = await restarts[old.kind]({ kind: 'person', userId })
+    const started = await restarts[old.kind]({ kind: 'person', userId }, old)
     return begin({ flowId: started.flowId, userId })
   }
 

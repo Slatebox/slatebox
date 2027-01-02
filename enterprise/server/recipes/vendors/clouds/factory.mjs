@@ -15,6 +15,7 @@ import { kubernetesService } from '../../../infra/kubernetes/hand-off.mjs'
 import { createRegistryClouds } from './registry-clouds.mjs'
 import { listAllTools, withSession } from '../../../mcp-session.mjs'
 import { createCloudsVendor } from './index.mjs'
+import { judgeCall } from '../../../money.mjs'
 
 const HETZNER_HOST = 'api.hetzner.cloud'
 const signInNeeded = () => Object.assign(new Error('Connect this cloud again.'), { name: 'SignInNeeded', code: 'needs_sign_in' })
@@ -37,6 +38,7 @@ export function cloudsVendorFactory({ log = () => {}, settings = {}, master = nu
     master,
     open,
     kubernetes: kubernetesService,
+    signIns: () => found()?.clouds?.signIns || null,
     log: (entry) => log({ ...entry }),
   })
   return createCloudsVendor({
@@ -48,9 +50,15 @@ export function cloudsVendorFactory({ log = () => {}, settings = {}, master = nu
       const doc = await vault().describe(userId, address).catch(() => null)
       return Boolean(doc && doc.status !== 'needs_sign_in')
     },
+    accountKey: (userId, address) => vault().signInOf(userId, address),
     mcpSession: (address, token, fn) => withSession(address, found().clouds.fetch, (client) => fn({
       listTools: () => listAllTools(client),
-      callTool: (name, args) => client.callTool({ name, arguments: args || {} }),
+      // It only reads: a call that waits for its connection's owner, for whatever reason, is never sent from here.
+      callTool: async (name, args) => {
+        const verdict = judgeCall({ name }, args || {}, address)
+        if (verdict.refused || verdict.money) throw Object.assign(new Error('That is not a lookup.'), { status: 403, code: 'blocked' })
+        return client.callTool({ name, arguments: args || {} })
+      },
     }), { token }),
     restGet: async (url, token) => {
       const target = new URL(url)

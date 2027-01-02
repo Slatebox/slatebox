@@ -53,7 +53,7 @@ import {useAskDraft} from '../common/useAskDraft.mjs'
 import {handNext} from '../pages/shellHandover.mjs'
 import {useAtom,useAtomValue,useSetAtom,useStore} from 'jotai'
 import {agentStarterRun,askableAgentsAtom,chatAskAtom,feedbackOpenAtom,huddleEnabled,importDiagramDialog,openChatWithAtom} from '../jotai/atoms'
-import {AGENT_ASK_MAX,agentChatReply,agentErrorReply,agentOfTurn,mentionItems,routeMessage,sameAgentName} from '../../api/common/agent-mention.mjs'
+import {AGENT_ASK_MAX,agentChatReply,agentErrorReply,agentOfTurn,mentionItems,routeMessage,sameAgentName,waitsOnChip} from '../../api/common/agent-mention.mjs'
 import {inviteAvailableAtom,inviteRequestAtom,openAgentAtom,revealSuggestion,rosterOnSlateAtom} from './AgentPresenceListener'
 import SuggestionChoice from './SuggestionChoice'
 import {placedActionId} from '../../api/common/suggestion-view.mjs'
@@ -110,6 +110,7 @@ import { lazyInside as lazy } from '../common/guarded'
 import { plainColor } from '../../api/common/svg-values.mjs'
 import { HISTORY_KEPT_HERE, ownerOf, wordsBelong } from '../../api/common/clear-browser-storage.mjs'
 import { plainError } from '../../api/common/plain-error.mjs'
+import { agentInk } from '../../api/common/agent-colors.mjs'
 
 // The library (a view inside this conversation) and its cards: the library chunk, loaded on demand.
 // What stands in the tray under the message box: loaded the first time it is open.
@@ -424,7 +425,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       // The turn's id is the ask's key: sent again (a reconnect, Try again), it is answered once.
       const result=await agent.ask(request,agentHistory(agent.name),{askId:id})
       if(turn!==asked.current) return
-      answer(agentChatReply(agent.name,result),addedOf(result?.added) ? {added:addedOf(result.added)} : {})
+      answer(agentChatReply(agent.name,result),{...(addedOf(result?.added) && {added:addedOf(result.added)}),...(waitsOnChip(result) && {next:{kind:'chip',agentId:agent.agentId}})})
     } catch(e) {
       if(turn!==asked.current) return
       const {text:reply,next}=agentErrorReply(agent.name,e)
@@ -1331,7 +1332,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
   const chips = [
     // Who the next message goes to, after "@name": × hands the conversation back to Slatebox.
     replying && <Box key="replying" data-replying-to={replying.name} sx={{display:'inline-flex',alignItems:'center',gap:.5,minHeight:36,pl:1.25,pr:.25,boxSizing:'border-box',borderRadius:2.5,border:'1px solid',borderColor:plainColor(replying.color, 'divider'),typography:'body2'}}>
-      <span>Replying to <b style={{color:plainColor(replying.color)}}>{replying.name}</b></span>
+      <span>Replying to <Box component="b" sx={{color:theme=>agentInk(replying.color,theme.palette.mode==='dark')}}>{replying.name}</Box></span>
       <IconButton size="small" aria-label={`Stop replying to ${replying.name}`} data-replying-clear="" onClick={()=>setReplyingTo(null)} sx={{color:'inherit',width:32,height:32}}><CloseIcon sx={{fontSize:16}} /></IconButton>
     </Box>,
     design.tag && React.cloneElement(design.tag,{key:'about'}),

@@ -416,6 +416,17 @@ test('clouds connected: what runs is checked against the repository, drift marke
   const n = calls.length
   await infra.run(three.ctx)
   assert.deepEqual(calls.slice(n).map((c) => c.provider), ['hetzner'], 'DigitalOcean\'s answer is under 30 minutes old: reused on a push')
+  // disconnected: the next look keeps nothing of what it answered before; one that is only down keeps it
+  const look = async (now) => {
+    const four = createTestContext({ github: w.github, config, ledger: w.ledger, cursor: three.state.cursor, now: () => now })
+    four.ctx.vendor = { ...four.ctx.vendor, clouds: clouds(answers, calls) }
+    await infra.run(four.ctx)
+    return JSON.stringify(await four.ctx.ledger.get('live:digitalocean'))
+  }
+  answers.digitalocean = new Error('down')
+  assert.match(await look(NOW + 2 * 3600000), /prod-cluster/)
+  delete answers.digitalocean
+  assert.doesNotMatch(await look(NOW + 3 * 3600000), /prod-/)
 })
 
 test('findDrift matches by provider, kind and name as people write them', () => {
