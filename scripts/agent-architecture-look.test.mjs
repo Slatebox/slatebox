@@ -147,6 +147,16 @@ test("architecturePlan adds the icons where the applier puts the notes, and the 
 // on "Auth service" and the gateway arrow on "API gateway": the words sat at the bottom of the shape's text box and
 // the icon was placed as if they sat at the note's bottom. Now each icon has a band of its own above its centred
 // words, in the shape's own text box, and the note is made big enough for both.
+test("a plan read again (given room, or a note added to it) keeps every part as it was dressed, and its credit legend is still recorded", () => {
+  const apply = (plan) => placesOf(plan).map((node, i) => ({ options: { ...node.options, ...(plan.operations.filter((op) => op.kind === "add_nodes")[i].photo && { image: plan.operations.filter((op) => op.kind === "add_nodes")[i].photo.url }) } }));
+  const plan = planOf("API Gateway", "EC2", "Orders service", "Mail worker", "S3"), once = architecturePlan(plan, { request: AWS_REQUEST, apply });
+  assert.ok(once.plan.operations.slice(0, 5).every((op) => op.style.textOffset.y > 0), "every part's words stand below its icon");
+  const more = note("more", "Bring chairs", { shape: "stickynote", x: 0, y: 900 }), again = architecturePlan({ ...once.plan, operations: [...once.plan.operations, more] }, { request: AWS_REQUEST, apply });
+  assert.deepEqual(again.plan.operations, [...once.plan.operations, more]);
+  assert.deepEqual(again.record, once.record);
+  assert.equal(again.record.created, true);
+});
+
 test("no icon sits on its note's words: the mobile app architecture from /new, whatever size the model gave", () => {
   const MOBILE = "Draw the architecture of a mobile app with a backend: iOS and Android clients, API gateway, auth service, payments service, database and push notifications";
   const texts = [

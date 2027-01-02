@@ -283,6 +283,22 @@ test('a note joins a drawing that was moved clear of what is there: the drawing 
   assert.deepEqual(at.demo.nodes.slice(1).map(place), at.shown.canvas.nodes.map(place), 'kept as shown')
 })
 
+test('a note joins an architecture that waits: every part keeps its words below its icon', async () => {
+  const parts = ['Web app', 'API Gateway', 'Orders service', 'Mail worker']
+  const at = sitting([`const slate = await slatebox.slates.get({ shareId: 'demo' })
+return await slatebox.slates.applyOperations({ shareId: 'demo', expectedRevision: slate.revision, plan: { message: 'The shop', operations: ${JSON.stringify([
+    ...parts.map((text, i) => ({ kind: 'add_nodes', count: 1, ids: [`p${i}`], shape: 'roundedrectangle', x: 5000 + i * 300, y: 5000, width: 200, height: 90, text })),
+    ...parts.slice(1).map((_, i) => ({ kind: 'connect_nodes', from: { ids: [`p${i}`] }, to: { ids: [`p${i + 1}`] }, ids: [`l${i}`] })),
+  ])} } })`])
+  at.shown = await at.call('canvasConversation.preview', 'demo', 'Draw the architecture of our web shop')
+  const look = (shown) => shown.canvas.nodes.filter(({ options: o }) => parts.includes(o.text)).map(({ options: o }) => [o.text, o.xPos, o.yPos, o.height, o.textOffset ?? null])
+  const was = look(at.shown)
+  assert.equal(was.length, 4)
+  assert.ok(was.some(([, , , , offset]) => offset?.y > 0), 'words stand below an icon')
+  at.shown = await change(at, 'add a note saying "Bring chairs"')
+  assert.deepEqual(look(at.shown), was)
+})
+
 test('a change that waits and holds no more: what to do is said, not the plan\u2019s own words, and it stays to be kept', async () => {
   const at = sitting([`const slate = await slatebox.slates.get({ shareId: 'demo' })
 return await slatebox.slates.applyOperations({ shareId: 'demo', expectedRevision: slate.revision, plan: { message: 'Steps', operations: Array.from({ length: 50 }, (_, i) => ({ kind: 'add_nodes', count: 1, shape: 'rectangle', x: 4000 + (i % 10) * 260, y: 5000 + Math.floor(i / 10) * 160, width: 200, height: 90, text: ['Book the hall', 'Bake the bread', 'Hang the lights', 'Call the band', 'Print the menus'][i % 5] + ' in week ' + (i + 1) })) } })`])

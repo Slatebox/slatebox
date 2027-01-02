@@ -17,7 +17,7 @@ import { ROLE_LOOKS, roleIcon, roleOf, roleShape } from './architecture/roles.mj
 import { fixedWidth, iconSpot, noteRoom, wordsOffset } from './architecture/geometry.mjs'
 import { VENDOR_SERVICES } from './vendor-icons/services.mjs'
 import { vendorIcon, vendorPhoto } from './vendor-icons/index.mjs'
-import { creditLegend, creditOperations } from './vendor-icons/legend.mjs'
+import { CREDIT_NOTE_ID, creditLegend, creditOperations } from './vendor-icons/legend.mjs'
 
 const DEFAULT_FONT = 20
 const fold = (text) => `${text ?? ''}`.toLowerCase().replace(/[^a-z0-9/]+/g, ' ').trim()
@@ -123,6 +123,8 @@ const dressable = (op) =>
  */
 export function dressPlan(plan, { request = '' } = {}) {
   const ops = Array.isArray(plan?.operations) ? plan.operations : []
+  // (a plan is read again when it is given room, changed or added to: a note that has its icon already is dressed, and stays as it is)
+  const added = addedBy(plan), dressedBefore = (op) => op.style?.groupId === op.ids[0] && added.has(iconIdFor(op.ids[0]))
   const notes = ops.filter(dressable)
   if (!notes.length) return { plan, dressed: [], provider: null }
   const asked = ARCHITECTURE_REQUEST.test(`${request ?? ''}`)
@@ -133,7 +135,7 @@ export function dressPlan(plan, { request = '' } = {}) {
     if (hit && !hit.generic) counts.set(hit.service.provider, (counts.get(hit.service.provider) || 0) + 1)
   }
   const provider = providerNamed(request) || [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || null
-  const looks = new Map()
+  const looks = new Map(), before = new Set(notes.filter(dressedBefore))
   let services = 0
   for (const op of notes) {
     const hit = cloudServiceOf(op.text, provider)
@@ -154,7 +156,7 @@ export function dressPlan(plan, { request = '' } = {}) {
   const dressed = []
   const operations = ops.map((op) => {
     const look = looks.get(op)
-    if (!look) return op
+    if (!look || before.has(op)) return op
     const role = ROLE_LOOKS[look.role] ? look.role : 'service'
     const own = ROLE_LOOKS[role]
     const id = op.ids[0]
@@ -184,6 +186,8 @@ export function dressPlan(plan, { request = '' } = {}) {
   })
   return { plan: { ...plan, operations }, dressed, provider }
 }
+
+const addedBy = (plan) => new Set((plan?.operations ?? []).flatMap((op) => (op?.kind === 'add_nodes' && Array.isArray(op.ids) ? op.ids : [])))
 
 /** A dressed note's icon note id (within the engine's 64 characters). */
 export const iconIdFor = (id) => `${id.slice(0, 59)}-icon`
@@ -240,7 +244,13 @@ export function iconOperations(dressed, notes, { room = Infinity } = {}) {
  */
 export function architecturePlan(plan, { request = '', nodes = [], apply, record = null, credits = true, limit = 50 } = {}) {
   const { plan: dressed, dressed: notes } = dressPlan(plan, { request })
-  if (!notes.length) return { plan, record: null }
+  // the legend a plan read again brings itself is the slate's from when it is kept, as when it was made here
+  const own = credits && addedBy(plan).has(CREDIT_NOTE_ID)
+  const brought = (all) => (own ? creditLegend({ nodes: all, record }).record : null)
+  if (!notes.length) {
+    if (!own) return { plan, record: null }
+    try { return { plan, record: brought(apply(plan)) } } catch { return { plan, record: null } }
+  }
   let after = null
   try {
     after = apply(dressed)
@@ -265,6 +275,6 @@ export function architecturePlan(plan, { request = '', nodes = [], apply, record
   const legendOps = legend ? creditOperations(legend) : []
   return {
     plan: { ...dressed, operations: [...notesOps, ...operations, ...legendOps] },
-    record: legend && legend.kind !== 'none' ? legend.record : null,
+    record: legend && legend.kind !== 'none' ? legend.record : brought(after),
   }
 }

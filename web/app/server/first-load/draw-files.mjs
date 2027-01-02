@@ -15,7 +15,7 @@ export const DRAW_SOURCES = Object.freeze({
   'imports/api/client/draw-page/paint.mjs': '1f16b9c56d20',
   'imports/api/client/draw-page/picture.mjs': '206af86b86fd',
   'imports/api/client/draw-page/wrap-words.mjs': 'ff6afee70627',
-  'imports/api/common/architecture-look.mjs': 'e1150464d48d',
+  'imports/api/common/architecture-look.mjs': 'acc605cb2898',
   'imports/api/common/architecture/geometry.mjs': 'e9a0a09c17d6',
   'imports/api/common/architecture/layout-c4.mjs': 'b3358ecb8aec',
   'imports/api/common/architecture/ortho-elbows.mjs': '280f3995e1e7',
