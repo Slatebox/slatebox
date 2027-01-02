@@ -112,6 +112,9 @@ test('asked for a poster: the clear page comes first, and one sentence says wher
   assert.deepEqual(drawn.posters, [false, false, true])
   assert.ok(drawn.said.includes(amongLooks('en')))
   assert.ok(!drawn.words.some((text) => /illustrated poster/i.test(text)), 'no line of the page only names the thing asked for')
+  for (const [brief, kicker, stays] of [['una infografía ilustrada sobre el café, como un cartel', 'CARTEL ILUSTRADO', false], ['infographic about the history of the war poster', 'WAR POSTERS', true], ['a poster about our fair, over the title: POSTER FAIR', 'POSTER FAIR', true]]) {
+    assert.equal((await asked(brief, plan({ kicker, hero: {} }))).words.some((text) => text.toUpperCase() === kicker), stays, brief)
+  }
   assert.ok((await asked('ein Plakat über die Erderwärmung', plan({ lang: 'de', hero: {} }))).said.includes(amongLooks('de')))
   for (const [brief, page] of [['a poster about global warming', plan()], ['global warming infographic', plan({ hero: {} })]]) assert.ok(!(await asked(brief, page)).said.includes(amongLooks('en')), 'nobody is told of a drawing that is not there, or that they did not ask for')
 })
