@@ -9,6 +9,7 @@ import { quizStageBoard, workshopLayout, workshopToSlate } from 'slateboxjs/work
 import { measureText } from '../infographics/components/text.mjs'
 import { notePos, readMediaValue } from 'slateboxjs/operations'
 import { fingerprint } from './opaque-chips.mjs'
+import { holdsNote } from '../holds-note.mjs'
 
 // ---- stable ids ----------------------------------------------------------------------------------------------------
 
@@ -280,10 +281,7 @@ export function placeGrid(cells, { x, y, cols, gapX, gapY }) {
 
 // ---- paint order -------------------------------------------------------------------------------------------------------
 
-/** Whether `outer` wholly holds `inner` and is larger (the engine's frame rule, core/frameLayer.ts holdsBox). */
-export const holdsNote = (outer, inner) =>
-  outer !== inner && outer.width * outer.height > inner.width * inner.height &&
-  outer.x <= inner.x && outer.y <= inner.y && outer.x + outer.width >= inner.x + inner.width && outer.y + outer.height >= inner.y + inner.height
+export { holdsNote }
 
 /**
  * The notes in the order the engine paints them so a slate line stays visible. The engine paints, back to front,
