@@ -86,3 +86,25 @@ test('a note a board hides: for whoever reads, not a word of it or of its line b
 test('whoever may edit sees it faint, and the list says that others do not', { timeout: 60000 }, async (t) => {
   assert.deepEqual(await (await page(t)).evaluate(stages, false), { free: SEEN, before: NOT, coming: NOT, waiting: FAINT, one: FAINT, again: FAINT, ended: NOT })
 })
+
+test('a note no line goes to, hidden before its board is drawn: whoever shows the list hears it at once', { timeout: 60000 }, async (t) => {
+  const { heard, asked } = await (await page(t)).evaluate(async () => {
+    const [{ Slate }, { unseenUntilDrawn }, { onReadingChange, seenReading }] = await Promise.all([import('slateboxjs'), import('/app/imports/ui/common/hiddenNotes.mjs'), import('/app/imports/ui/common/seenReading.mjs')])
+    const slate = new Slate(document.getElementById('slate'), {}), out = []
+    await slate.loadJSON(JSON.stringify({ options: {}, nodes: ['Your turn', 'Forty-two'].map((text, i) => ({ options: { id: `n${i}`, text, xPos: 0, yPos: i * 200, width: 200, height: 80 }, relationships: { associations: [] } })) }))
+    onReadingChange(slate, () => out.push(seenReading(slate).items.map(({ says }) => says)), 30000)
+    // while a note is dragged nobody reads; who wants to keep up all the same does, now and then
+    const asked = { quiet: 0, latest: 0 }, wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms) })
+    onReadingChange(slate, () => { asked.quiet += 1 }, 300)
+    onReadingChange(slate, () => { asked.latest += 1 }, 300, 600)
+    for (let i = 0; i < 60; i += 1) { slate.nodes.one('n0').position(i, 0); await wait(25) }
+    const during = { ...asked }
+    await wait(600)
+    unseenUntilDrawn([{ id: 'main', notes: ['n1'] }], slate)
+    return { heard: out, asked: { during, after: asked.quiet } }
+  })
+  assert.deepEqual(heard, [['Your turn']])
+  assert.equal(asked.during.quiet, 0)
+  assert.ok(asked.during.latest >= 1 && asked.during.latest <= 4, `${asked.during.latest} times`)
+  assert.equal(asked.after, 2) // (once it was quiet, and for the hidden note)
+})

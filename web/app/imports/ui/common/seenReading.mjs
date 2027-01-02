@@ -56,16 +56,29 @@ function boardParts(engine, notes) {
 const DRAWN = ['transform', 'aria-label', 'marker-start', 'marker-end', 'opacity', MARK, 'data-line-waits']
 
 /**
- * changed() when the reading may be another: at most every `ms` while people work, and at once, before the browser shows
- * anything, when this person sees other notes than before, so that one a board hides again is named nowhere. Until the
- * returned function is called.
+ * changed() when the reading may be another: once nothing has changed for `quiet` ms, or after `latest` ms of nothing but
+ * changes (a large slate takes a while to read, which a drag would show: then later still). And at once, before the browser
+ * shows anything, when this person sees other notes than before, so that one a board hides again is named nowhere. Until
+ * the returned function is called.
  */
-export function onReadingChange(slate, changed, ms) {
+export function onReadingChange(slate, changed, quiet, latest = Infinity) {
   const engine = slate?.v2 ?? slate, drawing = engine?.canvas?.node, sees = () => [...unseenOn(engine)].sort().join('\n')
   if (!drawing) return () => {}
-  let soon = 0, last = sees()
-  const now = () => { clearTimeout(soon); soon = 0; last = sees(); changed() }
-  const look = () => { if (sees() !== last) now(); else soon ||= setTimeout(now, ms) }
+  let soon = 0, since = 0, took = 0, last = sees()
+  const now = () => {
+    const began = performance.now()
+    clearTimeout(soon)
+    since = 0
+    last = sees()
+    changed()
+    took = performance.now() - began
+  }
+  const look = () => {
+    if (sees() !== last) return now()
+    since ||= performance.now()
+    clearTimeout(soon)
+    soon = setTimeout(now, Math.max(0, Math.min(quiet, since + Math.max(latest, 20 * took) - performance.now())))
+  }
   const watch = new MutationObserver(look), stops = [onHiddenChange(slate, now), onBoardsChange(slate, look)]
   watch.observe(drawing, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: DRAWN })
   return () => { watch.disconnect(); clearTimeout(soon); stops.forEach((stop) => stop()) }

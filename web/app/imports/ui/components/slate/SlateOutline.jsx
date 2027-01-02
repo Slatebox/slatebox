@@ -50,7 +50,7 @@ export default function SlateOutline({ slate }) {
   }, [slate])
 
   useEffect(() => {
-    const stop = onReadingChange(slate, look, 300)
+    const stop = onReadingChange(slate, look, 300, 1000)
     look()
     return stop
   }, [slate, look])
