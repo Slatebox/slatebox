@@ -240,7 +240,9 @@ export default function StyleBar({
       Object.assign(place, studio.besideControls(place, size, box, [...cornerControls(), ...smallMap()]))
     }
     if (place && phone && !ofDesign) {
-      const { room, ...at } = besideZoom({ place, canvas: box, zoom: shownBox(document.querySelector(OVER.zoom)),
+      // (behind an open panel the zoom buttons wait, bar.css, and keep their place)
+      const zoom = shownBox(document.querySelector(OVER.zoom), { waiting: Boolean(layer.querySelector('.sb-pop')) })
+      const { room, ...at } = besideZoom({ place, canvas: box, zoom,
         bar: { width: size.width, height: size.height, least: () => {
           if (bar.dataset.mode !== 'phone') return Infinity // (only the phone's own buttons can share less room)
           bar.style.setProperty(ROOM, 'max-content')
