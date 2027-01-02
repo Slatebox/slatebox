@@ -106,6 +106,37 @@ async function open(t, View, given) {
   await act(async () => root.render(React.createElement(MemoryRouter, null, React.createElement(View, given))))
 }
 
+// a slate named after words nobody takes up: a guest where guests have no agent reads whom it is for, with Sign in and the words kept
+{
+  const PLATE = 'Make a 100 x 60 x 8 mm plate for a NEMA 17 motor'
+  const slate = (options = { creationBrief: PLATE }, nodes = []) => ({ ...props, canEdit: true, board: { _id: 's1', shareId: 'share1', nodes, options } })
+  const order = [{ options: { id: 'n1', text: 'Order' } }]
+  // who, the server's public settings, the slate → their words, "for signed-in members", "guests cannot", Sign in, the press that drafts
+  for (const [name, guest, here, given, reads] of [
+    ['a guest', true, { start: { textTalk: true } }, slate(), [true, true, false, true, false]],
+    ['a guest where no agent answers', true, { start: { textTalk: false } }, slate(), [true, false, true, true, false]],
+    ['a guest where guests have the agent', true, { start: { textTalk: true }, metered: true }, slate(), [true, false, false, false, true]],
+    ['a member', false, { start: { textTalk: true } }, slate(), [true, false, false, false, true]],
+    ['a member of a server with the meter', false, { start: { textTalk: true }, metered: true }, slate(), [true, false, false, false, true]],
+    ['a guest who only looks', true, { start: { textTalk: true } }, { ...slate(), canEdit: false }, [true, false, false, false, false]],
+    ['a guest, and something stands there', true, { start: { textTalk: true } }, slate(undefined, order), [true, false, false, false, false]],
+    ['a guest on a slate of no words', true, { start: { textTalk: true } }, slate({}), [false, false, false, false, false]],
+    ['a member on a slate of no words', false, { start: { textTalk: true } }, slate({}), [false, false, false, false, false]],
+  ]) test(`words nobody took up, ${name}`, { timeout: 30000 }, async (t) => {
+    const { user, settings } = globalThis.__meteor, who = { ...user(), isAnonymous: guest }
+    t.after(() => { Object.assign(globalThis.__meteor, { user, settings }) }) // (gives nothing back: the stand-in answers to any name, and would be waited for)
+    Object.assign(globalThis.__meteor, { user: () => who, settings: { public: here } })
+    await open(t, Panel, given)
+    const said = document.body.textContent
+    assert.deepEqual([said.includes(PLATE), /for signed-in members of this install/.test(said), /guests cannot use it on this install/.test(said), Boolean(button('Sign in')), Boolean(button('Draft from this brief'))], reads)
+    assert.ok(box(), 'the chat is drawn whole, its message box too')
+    assert.equal(asked().length, 0)
+    if (!button('Sign in')) return
+    await press(button('Sign in'))
+    assert.equal(JSON.parse(localStorage.getItem('slatebox:ask-draft')).text, PLATE)
+  })
+}
+
 for (const [where, View, given] of panels) {
   test(`${where}: a flyer is asked for as a design, and one that holds nothing is said, never offered to keep`, async (t) => {
     answers['canvasConversation.preview'] = () => drawn()

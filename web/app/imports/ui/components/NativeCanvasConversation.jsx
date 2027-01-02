@@ -19,7 +19,7 @@ import {hasBefore} from '../common/beforeAfter.mjs'
 import {TOLD} from './design/tellChat.mjs'
 import {isGuestRefusal} from '../../api/common/guest-save.mjs'
 import {isAgentLimitRefusal} from '../../api/billing/next-step.mjs'
-import {agentPressHere,canvasStarters,nativeRequestKind} from '../../api/common/native-canvas-conversation.mjs'
+import {agentPressHere,canvasStarters,draftingRefusal,nativeRequestKind} from '../../api/common/native-canvas-conversation.mjs'
 import {builderDescription} from '../../api/common/builder-freeform.mjs'
 import {namedBoard} from '../../api/common/named-board.mjs'
 import {agentLabel,firstNameOf} from '../../api/common/agent-label.mjs'
@@ -74,6 +74,7 @@ import {infographicsHere} from '../../api/common/infographics/flag.mjs'
 import {designHere} from '../../api/common/design/flag.mjs'
 import held from '../../api/common/design/held.mjs'
 import {NO_TALK} from '../../api/common/design/no-talk.mjs'
+import useHanded from './make/useHanded.mjs'
 import {DOC_QUESTIONS,goalMessage,infographicAsk,infographicStartChipHere,makeRequest,startGoal} from '../../api/common/start-goals.mjs'
 import useDrawnEmpty from './useDrawnEmpty.mjs'
 import {readAddToProjectRequest} from '../../api/common/project-items.mjs'
@@ -145,8 +146,8 @@ const ChatIntentCard=lazy(()=>import('./chat-cards/index'))
 ChatIntentCard.what = 'This card'
 const Seen=({on,children})=>on ? <held.ask.Newest>{children}</held.ask.Newest> : children
 // The studio's part of the conversation (ui/studioParts.js hands it in as held.ask before this page is drawn), and what stands in
-// for it where the studio is off: nothing is selected, answered or shown.
-const NO_ASK=Object.freeze({useDesignTalk:()=>NO_TALK,useMakeTurn:()=>({all:false}),settledDesign:()=>null,firstAsk:()=>null})
+// for it where the studio is off: nothing is selected, answered or shown, and what the start page hands over is said.
+const NO_ASK=Object.freeze({useDesignTalk:()=>NO_TALK,useMakeTurn:useHanded,settledDesign:()=>null,firstAsk:()=>null})
 
 // What landed for an agent's turn, as counts only (null when nothing did).
 const addedOf=added=>{
@@ -1199,6 +1200,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
   const empty = (drawnEmpty ?? !(board.nodes||[]).some(node=>!node?.options?.isComment)) && !brief
   const ownStarters = useMemo(() => canvasStarters(drawnEmpty===false ? liveNodes() : board.nodes), [drawnEmpty,board.nodes])
   const talk = began.length>0 || history.length>0
+  const guestWaits = Boolean(brief) && canEdit && !talk && !draft && (drawnEmpty ?? !(board.nodes||[]).length) && !agentPressHere({guest:Meteor.user()?.isAnonymous===true,metered:Meteor.settings.public?.metered===true})
   const firstTurn = empty && !talk && !draft && !view
   useEffect(() => { if(goal && !firstTurn) setGoal(null) }, [firstTurn])
   const seededStarters = !history.length && board.options?.firstRun?.starters?.length
@@ -1500,6 +1502,8 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       {!talk && !draft && brief && <ChatTurn who="slatebox" after={(drawnEmpty ?? !(board.nodes||[]).length) &&
         agentPressHere({guest:Meteor.user()?.isAnonymous===true,metered:Meteor.settings.public?.metered===true}) &&
         <Answers items={[{label:'Draft from this brief',disabled:Boolean(busy),onClick:()=>ask(brief,{to:'slatebox',outside:true})}]} />}>{PANE_WORDS.brief(brief)}</ChatTurn>}
+      {/* A guest where guests don't have the agent: nobody makes it, so it says so, with the way on and their words kept for it. */}
+      {guestWaits && <ChatTurn who="slatebox" as="div" after={<SignInToAsk shareId={shareId} words={brief} />}>{draftingRefusal({selfHosted:true,aiOn:Meteor.settings.public?.start?.textTalk===true,guest:true}).reason}</ChatTurn>}
       {!talk && !goal && !draft && !brief && !board.options?.firstRun?.welcome && !board.options?.educatorStart && <ChatTurn who="slatebox" data-first-words="">{made?.told || (firstTurn ? (board.library?.mode==='build' ? PANE_WORDS.build : door ? `${door.question} ${door.memberLine}` : PANE_WORDS.first) : PANE_WORDS.slate)}</ChatTurn>}
       {firstTurn && goal && <Box component="li" aria-label="Opening message" data-goal-asked={goal.id} sx={{listStyle:'none'}}>
         <ChatTurn who="you" as="div">{goal.label}</ChatTurn>
