@@ -117,7 +117,9 @@ test('a connected agent is added to a slate with one click on Add: cursor and ch
   await expect(chipPanel).toBeVisible({ timeout: 15000 })
   await expect(chipPanel.locator(`[data-agent-invited-controls="${NAME}"]`)).toBeVisible()
   await expect(chipPanel.locator('[data-agent-acting]')).toHaveValue('off', { timeout: 15000 })
-  await expect(chipPanel).toContainText('Ask first: each waits on a card')
+  // closed, the choice says its name, and the line under it what that means (2.105.0; the long sentence stands in the open list)
+  await expect(chipPanel.locator('[data-agent-acting-settings] [role="combobox"]').first()).toHaveText('Ask first')
+  await expect(chipPanel).toContainText('Each change waits on a card.')
   // Once its invited controls have loaded in, the whole panel is on the screen, also on a shorter one
   // (owner, 2026-11-27: Who approves and below ran off the bottom).
   const onScreen = async (height) => {
