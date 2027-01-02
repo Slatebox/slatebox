@@ -274,6 +274,10 @@ test('200 random slates with boxes and cards without words: every note with word
     assert.deepEqual(worded.filter((id) => !all.includes(id)), [], `slate ${seed}`)
   }
 })
+test('a card without words above larger ones, as a board may put them: a line to it is read', () => {
+  const made = slate([note('s', 'Start', 0, 400), note('small', '', 0, 0, { width: 60, height: 40 }), note('mid', '', 200, 0, { width: 100, height: 60 }), note('a', 'One', 400, 0, { width: 300, height: 200 }), note('b', 'Two', 800, 0, { width: 300, height: 200 })], ['s>small'])
+  assert.deepEqual(says(made, { under: new Map([['mid', 'small'], ['a', 'mid'], ['b', 'mid']]) }).sort(), ['Note without words', 'One', 'Start, leads to Note without words', 'Two'])
+})
 test('300 random slates: with notes this person does not see, the list is to the letter that of a slate that never had them', () => {
   let held = 0
   for (let seed = 1; seed <= 300; seed += 1) {

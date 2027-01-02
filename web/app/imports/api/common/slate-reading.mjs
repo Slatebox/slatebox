@@ -45,7 +45,8 @@ export function readingOf(slate, { unseen = new Set(), waiting = new Set(), name
   const joined = new Set(lines.flatMap(({ from, to }) => [from, to]))
   const pages = new Set([...notes.values()].map(({ options }) => String(options.pageId || '')).filter((id) => notes.has(id)))
   hold(notes, joined, under)
-  for (const note of bySize(notes)) { // (what it holds comes before it)
+  const depth = (note) => { let n = 0; for (let up = note.holder; up; up = up.holder) n += 1; return n }
+  for (const [note] of [...notes.values()].map((one) => [one, depth(one)]).sort(([, a], [, b]) => b - a)) { // (what it holds comes before it, also where a board put a larger card under a smaller one)
     const listed = note.inside.reduce((n, one) => n + (one.listed ?? 1), 0)
     // only how something looks: the ground or the card of an infographic, a mark of its chart, a colored box behind one text
     note.silent = !note.words && !pages.has(note.id) && (listed === 1 || (Boolean(note.options.sbRole) && !joined.has(note.id)))
