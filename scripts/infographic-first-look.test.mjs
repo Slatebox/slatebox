@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { compileVariants } from '../web/app/imports/api/common/infographics/compile.mjs'
 import { checkContent } from '../web/app/imports/api/common/infographics/model.mjs'
+import { factsRequest, TOPIC_ONLY } from '../web/app/server/infographics/facts.mjs'
 import { settlePlan } from '../web/app/server/infographics/pipeline.mjs'
 import { NO_SCENE, sceneOf } from '../web/app/server/infographics/first-look.mjs'
 
@@ -87,4 +88,15 @@ test('no sentence of the page speaks of the drawing', () => {
 test('a page about posters and drawings keeps its words', () => {
   assert.equal(settled(plan({ subtitle: 'The poster sold the war.' }), 'infographic about the history of the war poster').content.subtitle, 'The poster sold the war.')
   for (const subtitle of ['He was the poster child of the trade.', 'OPEC, the cartel that sets the price.', 'Back to the drawing board.']) assert.equal(settled(plan({ subtitle })).content.subtitle, subtitle)
+})
+
+test('asked with a topic and nothing to read, the agent is told to give the numbers it knows; with a page to read it is not', () => {
+  const words = (sources) => JSON.stringify(factsRequest({ brief: 'coffee', sources, maxFacts: 20 }).prompts).includes(TOPIC_ONLY)
+  const mine = { id: 's1', kind: 'person', title: 'Your words', text: 'coffee' }
+  assert.equal(words([mine]), true)
+  assert.equal(words([mine, { id: 's2', kind: 'url', title: 'A page', text: 'Two billion cups a day.' }]), false)
+  assert.equal(words([mine, { id: 's2', kind: 'slate', title: 'Their notes', text: 'Sales: 12' }]), false)
+  assert.equal(words([]), false)
+  assert.match(TOPIC_ONLY, /source none/)
+  assert.match(TOPIC_ONLY, /Never a number about their own team/)
 })

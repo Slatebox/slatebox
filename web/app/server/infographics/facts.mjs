@@ -85,6 +85,10 @@ export function factsSchema(sourceIds = []) {
 }
 export const factsTool = () => withOwnFacts({ ...FACTS_TOOL, description: promptText('tool.record_facts') }, { short: true })
 
+// Asked with a topic and nothing to read, the agent held back every number it knew two times in three ("no source provides it"),
+// and the page had none. The system prompt allows them; here it is said again where it counts.
+export const TOPIC_ONLY = 'They gave no page or document, only these words. When the words name a public topic and do not ask for a page without numbers, record five to nine well-known numbers about it from what you know, each with source none and no quote, and say in its text what it counts and for which year or place: each is printed with a mark that it has no source yet, and the person decides. Never a number about their own team, work or company or about a named product: of those record only what they wrote.'
+
 /**
  * The one request for the fact sheet. sources: [{ id, kind, ref?, title, text }] (sources.mjs); brief: the person's
  * words. → a req() payload (feature set by the caller).
@@ -92,10 +96,10 @@ export const factsTool = () => withOwnFacts({ ...FACTS_TOOL, description: prompt
 export function factsRequest({ brief, sources, maxFacts, maxTokens = CONFIG_DEFAULTS.factsMaxTokens }) {
   const schema = withOwnFacts({ parameters: factsSchema(sources.map((s) => s.id)) }, { short: true }).parameters
   const shown = sources.map((s) => ({ id: s.id, kind: s.kind, title: s.title, text: s.text }))
-  const tool = factsTool()
+  const tool = factsTool(), onlyTopic = sources.length > 0 && sources.every(({ kind }) => kind === 'person')
   return {
     system: promptText('infographic.facts', { maxFacts }),
-    prompts: [{ role: 'user', content: [{ type: 'text', text: promptText('infographic.sources', { brief: JSON.stringify(String(brief || '').slice(0, FACT_LIMITS.briefChars)), sources: JSON.stringify(shown).replace(/```/g, '``​`') }) }] }],
+    prompts: [{ role: 'user', content: [{ type: 'text', text: promptText('infographic.sources', { brief: JSON.stringify(String(brief || '').slice(0, FACT_LIMITS.briefChars)), sources: JSON.stringify(shown).replace(/```/g, '``​`') }) }, ...(onlyTopic ? [{ type: 'text', text: TOPIC_ONLY }] : [])] }],
     functions: [{ ...tool, parameters: schema }],
     function_call: { name: FACTS_TOOL.name },
     // Reasoning routes can accept structured data even when they cannot
