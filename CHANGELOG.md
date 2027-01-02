@@ -34,6 +34,9 @@ shipped early. The next release is 2.0.0, which is above both lines.
   a poster, a drawing or a diagram in words and the agent draws one as another look.
 - **Ask Slatebox waits with Slatebox's own mark** instead of three dots, and says what it is doing and about how long it takes. An
   infographic tells its step while it is drawn.
+- **A presentation by its name is a presentation.** "Pitch deck for my bakery" or "I need a presentation for my class about volcanoes"
+  draws the points and then makes the presentation of them, in German, Spanish, Portuguese, French and Italian as well. It works without
+  an account too, within the day's free presentations.
 
 #### Fixed
 

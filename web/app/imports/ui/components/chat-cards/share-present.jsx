@@ -124,7 +124,7 @@ export function ChatActionCardView({ card, values, setValues, busy, waits = '', 
  * host: { shareId, session, run(actionId, input), client(step, args), slots }
  */
 export function SharePresentTurn({ match, host, initial = null }) {
-  const [card, setCard] = useState(() => initial || openCard(match, { shareId: host.shareId, session: host.session, typed: match?.typed !== false }))
+  const [card, setCard] = useState(() => initial || openCard(match, { shareId: host.shareId, session: host.session, typed: match?.typed !== false, guest: host.guest?.() === true }))
   const [values, setValues] = useState(() => ({ ...(card?.fields || {}) }))
   const [busy, setBusy] = useState(false)
   const [waits, setWaits] = useState('')

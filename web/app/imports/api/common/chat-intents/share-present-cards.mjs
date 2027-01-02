@@ -75,7 +75,8 @@ const AUTO_RUN_LABELS = Object.freeze({
 })
 
 /**
- * The card a matched row opens. here: { shareId, session, typed }.
+ * The card a matched row opens. here: { shareId, session, typed, guest }.
+ * guest: nobody is signed in: a presentation card then offers only what runs without an account.
  * typed: the words are the person's own, typed (or a retry of them). Words from anywhere else (an agent's starter, a
  * library entry's add message, the voice agent, a brief) never run anything as the card opens: the card's autoRun
  * becomes its first button, so the person's click starts it. Text an agent or a slate wrote never acts on its own.
@@ -162,7 +163,7 @@ function cardFor(match, here) {
       return {
         ...base, kind: 'present', title: 'A presentation of this slate',
         words: BY_PAGE.test(params.brief ?? '') ? 'One slide for each page.' : STYLE_NAMES[params.style] ? `The agent is grouping the notes into steps. The style is ${STYLE_NAMES[params.style]}.` : 'The agent is grouping the notes into steps.',
-        data: { shareId, asked: askedOf(params), ...(BY_PAGE.test(params.brief ?? '') && { byPage: true }) },
+        data: { shareId, asked: askedOf(params), ...(here.guest && { guest: true }), ...(BY_PAGE.test(params.brief ?? '') && { byPage: true }) },
         autoRun: { actionId: 'presentations.create', input: { shareId, ...(params.brief && { brief: params.brief }), ...(STYLE_NAMES[params.style] && { style: params.style }) } },
       }
     case 'present.sound': {
@@ -374,16 +375,17 @@ export function settle(card, actionId, result, session = createCardSession()) {
     case 'presentations.create': {
       session.talk = true
       const steps = Array.isArray(result?.steps) ? result.steps : []
-      const coaching = card.data?.byPage ? [] : coachingOf(result) // their own pages, as they are: nothing to make over
+      const guest = card.data?.guest === true
+      const coaching = card.data?.byPage || guest ? [] : coachingOf(result) // their own pages, as they are: nothing to make over; and a guest's Keep of an idea needs an account
       return {
         ...card, error: null, autoRun: null,
         data: { ...card.data, presentationId: result.presentationId, link: result.link, steps: stepWords(steps), coaching, kept: [], discarded: [] },
-        words: `${plural(steps.length, 'step')}, saved for you.${after(styleSaid(card.data?.asked, result?.style ?? null))} Present it here or to everyone with this slate open.${coachingLine(coaching.length)}`,
+        words: `${plural(steps.length, 'step')}, saved for you.${after(styleSaid(card.data?.asked, result?.style ?? null))} ${guest ? 'Present it here.' : 'Present it here or to everyone with this slate open.'}${coachingLine(coaching.length)}`,
         buttons: [
           // with ideas to keep or discard on the card, the card's own close is Done (Keep is each idea's)
           { id: 'keep', label: coaching.length ? 'Done' : 'Keep' },
           { id: 'here', label: 'Present here', primary: true, client: { step: 'presentHere', args: { shareId } } },
-          { id: 'everyone', label: 'Present to everyone', run: { actionId: 'presentations.live.start', input: { shareId } } },
+          ...(guest ? [] : [{ id: 'everyone', label: 'Present to everyone', run: { actionId: 'presentations.live.start', input: { shareId } } }]),
         ],
       }
     }

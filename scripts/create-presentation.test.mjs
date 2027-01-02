@@ -29,6 +29,7 @@ const note = (id, text, x, y, links = []) => ({ options: { id, text, xPos: x, yP
 function world({ createPresentation } = {}) {
   const slates = [
     { _id: 's1', shareId: 'mine', userId: 'ana', options: { id: 's1', name: 'Launch', isPrivate: true }, nodes: [note('a', 'Goal', 0, 0)] },
+    { _id: 's3', shareId: 'guests', userId: 'guest', options: { id: 's3', name: 'Untitled', isPrivate: true }, nodes: [note('c', 'Lava', 0, 0)] },
     { _id: 's2', shareId: 'theirs', userId: 'ben', options: { id: 's2', name: 'Ben\'s', isPrivate: true }, nodes: [note('b', 'Idea', 0, 0)] },
   ]
   const service = createApiTokenService({
@@ -106,6 +107,15 @@ test('a person\'s own press in Ask Slatebox goes with the request; a token, an o
   const callers = [chat, agent('ana'), { ...agent('ana'), firstParty: true }, { ...agent('ana'), tokenId: 'chat:c1' }]
   for (const who of callers) await registry.run(who, 'presentations.create', { shareId: 'mine' }, { inPage: true })
   assert.deepEqual(asked.map((request) => request.inApp === true), [true, false, false, false])
+})
+
+test('a guest\'s press in Ask Slatebox makes one of a slate they may edit, and of no other', async () => {
+  const { registry, asked } = world(), action = registry.get('presentations.create')
+  const press = (shareId) => registry.run(chatPrincipal(action, { user: { _id: 'guest', isAnonymous: true }, connectionId: 'c1', scopes: [], input: { shareId } }), 'presentations.create', { shareId })
+  assert.equal((await press('guests')).status, 201)
+  assert.deepEqual(asked.map(({ userId, shareId, inApp }) => [userId, shareId, inApp]), [['guest', 'guests', true]])
+  await assert.rejects(press('mine'), (error) => [403, 404].includes(error.status))
+  assert.equal(asked.length, 1)
 })
 
 test('it plans for someone who may edit the slate and answers with the steps and the link that plays it', async () => {

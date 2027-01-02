@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { matchSharePresent, plainWords, roleOf, roomQuestionOf, SHARE_PRESENT_ROWS } from '../web/app/imports/api/common/chat-intents/share-present.mjs'
-import { CARD_ACTIONS, openCard } from '../web/app/imports/api/common/chat-intents/share-present-cards.mjs'
+import { runOpening, CARD_ACTIONS, openCard } from '../web/app/imports/api/common/chat-intents/share-present-cards.mjs'
 import { createAppRegistry } from '../web/app/server/actions/index.mjs'
 
 const ALL_ON = { rooms: true, live: true, places: true, sound: true }
@@ -144,6 +144,14 @@ test('the cards open as the rows ask: confirm where it widens or ends something,
     const card = openCard(matchSharePresent(words, ALL_ON), here)
     assert.ok(card.buttons.find((b) => b.id === 'confirm').confirm, words)
   }
+})
+
+test('a guest\'s presentation card offers what runs without an account: Keep and Present here', async () => {
+  const match = { intent: 'present.create', params: { brief: 'volcanoes' } }, answer = { presentationId: 'd', link: 'l', steps: [{ caption: 'One' }, { caption: 'Two' }], checklist: { coaching: [{ id: 'hero', ask: 'Open with one big number?' }] } }
+  const shown = async (here) => runOpening(openCard(match, { shareId: 's', ...here }), { run: async () => answer })
+  const guest = await shown({ guest: true }), member = await shown({})
+  assert.deepEqual([guest.buttons.map(({ id }) => id), guest.data.coaching, guest.words], [['keep', 'here'], [], '2 steps, saved for you. Present it here.'])
+  assert.deepEqual([member.buttons.map(({ id }) => id), member.data.coaching.length], [['keep', 'here', 'everyone'], 1])
 })
 
 // fun P2-6 (2026-12-13): withdrawing the link of a public slate leaves it public, and the card says so.

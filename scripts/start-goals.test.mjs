@@ -7,6 +7,9 @@
 // Run: node --test scripts/start-goals.test.mjs
 import './pay-sheet-render-hooks.mjs'
 import test from 'node:test'
+import { makeMessage } from '../web/app/imports/api/common/make/message.mjs'
+import { makeOf } from '../web/app/imports/api/common/make/list.mjs'
+import { readMake } from '../web/app/imports/api/common/make/read.mjs'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { createRequire, registerHooks } from 'node:module'
@@ -122,6 +125,50 @@ test('a presentation of a topic on an empty slate is drawn first, then presented
   // "present this slate", Google Slides and Gamma keep their own routes
   for (const no of ['make a presentation of this slate', 'make a presentation', 'make Google Slides about cats', 'make a Gamma deck about cats', 'present to everyone'])
     assert.equal(makeRequest(no, { empty: true }), null, no)
+})
+
+test('on an empty slate a presentation named by itself is one too, in the language it is asked in', () => {
+  const asks = {
+    'pitch deck for my bakery': 'my bakery', 'presentation about climate change': 'climate change', 'slides about bees': 'bees', 'deck on remote work': 'remote work',
+    'a presentation about bees': 'bees', 'presentation for the board on our results': 'our results, for the board', 'I need a presentation for my class about volcanoes': 'volcanoes, for my class',
+    'pitch deck for my bakery on Main Street': 'my bakery on Main Street', 'We\u2019d like a short pitch deck for investors about our bakery.': 'our bakery, for investors',
+  }
+  for (const [words, brief] of Object.entries(asks)) {
+    const made = makeRequest(words, { empty: true })
+    assert.deepEqual([made?.kind, made?.brief], ['presentation', brief], words)
+    assert.ok(made.draw.startsWith(`Draw a slate to present about ${brief}:`) && !made.draw.includes('Write every note in'), made.draw)
+    assert.equal(nativeRequestKind(made.draw), 'draw')
+    assert.equal(makeRequest(words, { empty: false }), null, `${words}, with notes there`)
+  }
+  for (const [words, brief, tongue] of [['Präsentation über Vulkane', 'Vulkane', 'German'], ['Ich brauche eine kurze Präsentation für meine Klasse über Vulkane', 'Vulkane, für meine Klasse', 'German'], ['Erstelle mir bitte einen Vortrag über Bienen', 'Bienen', 'German'],
+    ['presentación sobre el agua', 'el agua', 'Spanish'], ['Hazme una presentación para mi clase sobre el agua', 'el agua, para mi clase', 'Spanish'], ['apresentação sobre o café', 'o café', 'Portuguese'], ['Preciso de uma apresentação sobre o café', 'o café', 'Portuguese'],
+    ['présentation sur les abeilles', 'les abeilles', 'French'], ['Fais-moi une présentation sur les abeilles', 'les abeilles', 'French'], ['presentazione sui vulcani', 'vulcani', 'Italian']]) {
+    const made = makeRequest(words, { empty: true })
+    assert.deepEqual([made?.brief, made?.draw.endsWith(` Write every note in ${tongue}.`)], [brief, true], words)
+    assert.equal(makeRequest(words, { empty: false }), null, words)
+    assert.equal(nativeRequestKind(made.draw), 'draw')
+    assert.deepEqual([readMake(words).kinds, makeMessage(makeOf('presentation'), words)], [['presentation'], words], 'the page reads it too, and sends it as typed')
+  }
+  assert.deepEqual([makeRequest('neon presentation about tides', { empty: true })?.brief, makeRequest('neon presentation about tides', { empty: true })?.style], ['tides', 'neon'])
+  for (const no of ['slides out of the frame', 'talk about pricing with the team', 'presentation skills checklist', 'presentation of this slate', 'Präsentation von diesem Board', 'slides for Monday', 'deck for the board is due Friday', 'slides about cats in Google Slides', 'pitch deck', 'the presentation'])
+    assert.equal(makeRequest(no, { empty: true }), null, no)
+})
+
+test('slides that say what each one holds keep all of it, and as many as they asked for', () => {
+  const made = makeRequest('make three slides. One: the elevator costs 38,400 dollars. Two: the garden party on Friday. Three: we vote on Sunday', { empty: true })
+  for (const said of ['the elevator costs 38,400 dollars', 'the garden party on Friday', 'we vote on Sunday']) assert.ok(made.brief.includes(said) && made.draw.includes(said), said)
+  assert.match(made.draw, /then one section for each part named there, in that order/)
+  assert.match(makeRequest('make 5 slides about bees', { empty: true }).draw, /^Draw a slate to present about bees: a title note, then 5 sections,/)
+  assert.match(makeRequest('make a presentation about bees', { empty: true }).draw, /then four to six sections,/)
+  for (const [words, brief] of [['create a presentation. It should be about bees', 'bees'], ['make a presentation: about bees', 'bees'], ['make a presentation: climate change', 'climate change']]) assert.equal(makeRequest(words, { empty: true })?.brief, brief, words)
+})
+
+test('what the page shows as a presentation is sent as one: a talk about a thing is about the thing', () => {
+  const row = makeOf('presentation')
+  for (const [words, sent] of [['a talk about our retro', 'Make a presentation about our retro'], ['keynote on trust', 'Make a presentation about trust'], ['Presentation: climate change', 'Make a presentation about climate change'], ['pitch deck for my bakery', 'pitch deck for my bakery']]) {
+    assert.equal(makeMessage(row, words), sent)
+    assert.ok(makeRequest(sent, { empty: true }), sent)
+  }
 })
 
 test('a course: a topic opens the course builder at it; a link is a resource, as before', () => {

@@ -4,20 +4,24 @@
 //   an action a person may call (principals include person) runs as their session, as Share and Present do;
 //   an action only a token may call (slates.issueInvite, presentations.create, presentations.live.*) runs as the
 //   person's own first-party agent for this one click, holding only the scope that action needs.
-// Only the actions the chat's cards name (allowed) run here; guests run only what a guest may.
+// Only the actions the chat's cards name (allowed) run here; guests run only what a guest may, and one thing more: the
+// presentation of a slate they may edit, which the Present button makes for them too (the meter has a day's count for guests).
 // Pure: the registry and the stores are passed in (meteor.js gives the real ones).
 
 const KEY = /^[!-~]{1,128}$/
 const problem = (status, code, message) => Object.assign(new Error(message), { status, code })
 
-/** The principal one click runs an action as. */
-export function chatPrincipal(action, { user, connectionId, scopes }) {
+// A guest's press makes a presentation of a slate that is there, never of a topic (that would be a new slate with no owner to keep it).
+const guestMay = (action, input) => action.id === 'presentations.create' && typeof input?.shareId === 'string' && input.topic === undefined && input.outline === undefined
+
+/** The principal one click runs an action as. input: what it is run with (a guest may run one action with it, guestMay). */
+export function chatPrincipal(action, { user, connectionId, scopes, input }) {
   if (!user?._id) throw problem(401, 'unauthorized', 'Sign in to do this.')
   const guest = Boolean(user.isAnonymous)
   if (action.principals.includes(guest ? 'guest' : 'person')) {
     return { kind: guest ? 'guest' : 'person', userId: user._id, tokenId: null, tokenName: null, scopes: [...scopes] }
   }
-  if (!guest && action.principals.includes('agent')) {
+  if ((!guest || guestMay(action, input)) && action.principals.includes('agent')) {
     return {
       kind: 'agent', userId: user._id, tokenId: 'chat:' + (connectionId || 'app'), tokenName: 'Ask Slatebox (your click)',
       scopes: [action.scope, ...(action.alsoScopes || [])].filter(Boolean),
@@ -40,7 +44,7 @@ export function createChatActionRunner({ registry, allowed, scopes, currentInvit
     const action = registry.get(actionId)
     if (!action) throw problem(404, 'unknown_action', 'That is not available on this server.')
     if (!input || typeof input !== 'object' || Array.isArray(input)) throw problem(400, 'invalid_request', 'Reload and try again.')
-    const principal = chatPrincipal(action, { user, connectionId, scopes })
+    const principal = chatPrincipal(action, { user, connectionId, scopes, input })
     let given = { ...input }
     // Withdrawing a link: whether the slate is public is read either way, so the card never says "private again" of a
     // public slate (the Withdraw link button names its invitation; "withdraw the link" in words does not).

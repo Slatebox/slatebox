@@ -290,7 +290,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
   const cardSession=useRef(createCardSession())
   const [,setSearchParams]=useSearchParams()
   const setHuddleOn=useSetAtom(huddleEnabled)
-  const cardHost=useMemo(()=>({shareId,session:cardSession.current,run:runChatAction,
+  const cardHost=useMemo(()=>({shareId,session:cardSession.current,guest:()=>Meteor.user()?.isAnonymous===true,run:runChatAction,
     client:chatClientSteps({setSearch:next=>setSearchParams(next),setHuddleOn,slateId:board?._id || null}),
     slots:{place:()=><EnterpriseSlot name="place.present.menu" variant="card" shareId={shareId} />}}),[shareId,board?._id])
   // Invites an agent asked to email (invites.email): each waits here for the owner's Send.
