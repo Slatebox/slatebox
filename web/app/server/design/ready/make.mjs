@@ -33,7 +33,7 @@ import { checkContent, heldOff, offBills, isForUs, leftOut, mended, placedIn, pr
 import { inUse } from './in-use.mjs'
 import { readable } from './length.mjs'
 import { billsOf, withoutBills } from './bills.mjs'
-import { familyOf, isSign, italianName, kindById, kindFor, nameTongue, plain } from './kinds.mjs'
+import { familyOf, isSign, kindById, kindFor, nameTongue, plain } from './kinds.mjs'
 import { eachItsHour } from './each-hour.mjs'
 import { anotherOf, isReplaced, mayBeTakenBack, ruledOff, standing, standsNow } from './taken-back.mjs'
 import { isSought, photoOf, photoSaysIt, placeSays, withPlace } from './photo.mjs'
@@ -49,6 +49,7 @@ import { inARow } from './lib/pour.mjs'
 import { notDone, apartSaid, guessedSaid, keptSaid, putRight, replyOf } from './reply.mjs'
 import { LANGS, isBeyond } from './samples.mjs'
 import { isBare } from './bare.mjs'
+import { plainName } from './plain-names.mjs'
 import { moreSaid } from '../../exec/page-talk.mjs'
 import { pagesUnsure } from '../../../imports/api/common/design/pages-asked.mjs'
 import { behind } from '../measure.mjs'
@@ -131,7 +132,7 @@ export function servedBy(given, { templates = TEMPLATES, least = LEAST, turn = 0
   // (Italian reads as Spanish by its small words: its pages go the way of every language we have no words in, never as a neighbor's)
   const theirs = `${design.words}\n${(design.turns ?? []).join('\n')}`, spoken = langOf(theirs) && spokenTo(theirs)
   // ("Hochzeitseinladung" has no small word to tell by: the name says it, where nothing they wrote is surely English)
-  const lang = italianName(design.words) && isBare(design, kindFor(design)?.id) ? 'it' : spoken === 'en' && ![design.words, ...(design.turns ?? [])].some(englishIn) ? nameTongue(design.words) ?? spoken : spoken
+  const named = plainName(design.words), lang = named && isBare(design, kindFor(design)?.id) ? (named.lang === 'en' ? spoken ?? 'en' : named.lang) : spoken === 'en' && ![design.words, ...(design.turns ?? [])].some(englishIn) ? nameTongue(design.words) ?? spoken : spoken
   if (!lang) return null
   const kind = kindFor(design), held = kind && inUse(kind) && familyOf(kind)
   if (!held) return null

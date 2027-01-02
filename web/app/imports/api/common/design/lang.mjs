@@ -9,6 +9,8 @@ export const LANG_WORDS = { en: 'the and for our your with is we to of at on fro
 export const OURS = /^\s*make an? (?:[\p{L}-]+ ){0,3}[\p{L}-]+: (?=\S)/iu
 // ("un volantino per la festa" is laid out as a page all the same: only its name is Italian to us, and a page has its finished layouts by langOf)
 const ITS_NAMES = /(?<!\p{L})(?:biglietto|locandina|volantino|attestato)(?!\p{L})/giu
+// (no other language here ends a word so)
+const ITS_ENDING = /\p{L}(?:ção|ções)(?!\p{L})/iu
 /** The language of some words among ours, or null when it is another one. */
 export function langOf(text) {
   const other = tongueOf(String(text ?? '').replace(ITS_NAMES, ' '))?.id
@@ -16,7 +18,7 @@ export function langOf(text) {
   // (an address is no word of any language: "info@studio.com" is not the Portuguese "com")
   // (nor is the "Make a business card: " the page puts before "Visitenkarte" theirs: make/message.mjs)
   const all = plain(String(text ?? '').replace(OURS, '').replace(/(?<!\S)\S*[@.](?=[\p{L}\d])\S*/gu, ' ')).match(/\p{L}+/gu) ?? [], count = (lang) => { const list = new Set(LANG_WORDS[lang].split(' ').map(plain)); return all.filter((word) => list.has(word)).length }
-  const best = LANGS.map((lang) => [lang, count(lang) + (lang === other ? 3 : 0)]).sort((a, b) => b[1] - a[1])[0]
+  const best = LANGS.map((lang) => [lang, count(lang) + (lang === other || (lang === 'pt' && ITS_ENDING.test(text)) ? 3 : 0)]).sort((a, b) => b[1] - a[1])[0]
   return best[1] > 0 ? best[0] : 'en'
 }
 

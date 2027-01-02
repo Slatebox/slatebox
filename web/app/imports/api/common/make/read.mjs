@@ -194,11 +194,11 @@ function announced(words, now) {
 export const toAsk = (row, read) => {
   // ("any size" with nothing said names no thing)
   const missing = row?.group === 'designs' && (row.id !== 'size' || read.said) ? null : gap(row, read), own = missing?.need === 'who' && ABOUT_IN.find(([words]) => words.test(read.said))
-  return own ? { ...missing, question: own[1] } : missing
+  return own ? { ...missing, question: own[1], lang: own[2] } : missing
 }
 // (nobody who wrote in another language is asked in English)
-const ABOUT_IN = [[/präsentation|vortrag|infografik|(?<!\p{L})kurs(?!\p{L})/iu, 'Worum geht es?'], [/presentaci[oó]n|diapositivas|infografía|(?<!\p{L})(?:haz|necesito) /iu, '¿De qué trata?'], [/apresenta[cç][aã]o|infográfico/iu, 'Sobre o que é?'],
-  [/présentation|exposé|infographie/iu, 'De quoi s’agit-il ?'], [/presentazione|infografica|(?<!\p{L})corso(?!\p{L})/iu, 'Di che cosa parla?'], [/(?<!\p{L})curso(?!\p{L})/iu, '¿De qué trata?']]
+const ABOUT_IN = [[/präsentation|vortrag|infografik|(?<!\p{L})kurs(?!\p{L})/iu, 'Worum geht es?', 'de'], [/presentaci[oó]n|diapositivas|infografía|(?<!\p{L})(?:haz|necesito) /iu, '¿De qué trata?', 'es'], [/apresenta[cç][aã]o|infográfico/iu, 'Sobre o que é?', 'pt'],
+  [/présentation|exposé|infographie/iu, 'De quoi s’agit-il ?', 'fr'], [/presentazione|infografica|(?<!\p{L})corso(?!\p{L})/iu, 'Di che cosa parla?', 'it'], [/(?<!\p{L})curso(?!\p{L})/iu, '¿De qué trata?', 'es']]
 /** The one thing still missing, with the words that go on without it, or null. */
 export function gap(row, read) {
   if (!row || row.opens === 'job' || row.opens === 'empty' || read.ofThis) return null

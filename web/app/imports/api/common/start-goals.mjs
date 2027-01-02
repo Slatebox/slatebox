@@ -147,7 +147,7 @@ const WAYS = [
   { said: '(?:(?:i|we) (?:need|want)|(?:i|we) would like|(?:i|we)[\'’]d like) ', one: '(?:an?|one|some) ', like: 'new|short|quick|simple|small|little|nice|good|great|\\d{1,3}[- ](?:slide|minute|min|page|step)',
     it: 'presentation|pitch deck|slide deck|slide ?show|slides|deck', about: 'about|covering', near: 'on|for|of' },
   { to: 'German', said: '(?:bitte )?(?:mache?|erstelle?|gestalte|baue?|schreibe?|(?:ich|wir) (?:brauchen?|möchten?|will|wollen|hätten? gern)) (?:bitte )?(?:mir |uns )?(?:bitte )?', one: 'eine?n? ', like: '(?:kurz|neu|klein|einfach|schön|gut)e[nrs]?',
-    it: 'präsentation|vortrag|referat|folien', info: 'infografik(?:en)?', course: '(?:online-?)?kurs|lernkurs|schulung', about: 'über|zum|zur|zu', near: 'für|von|vom', this: 'dies\\p{L}*' },
+    it: 'präsentation|vortrag|referat|folien', info: 'infografik(?:en)?', course: '(?:online-?)?kurs|lernkurs|schulung', about: 'über|zum thema|zu dem thema|zum|zur|zu', near: 'für|von|vom', this: 'dies\\p{L}*' },
   { to: 'Spanish', said: '(?:por favor,? )?(?:haz(?:me|nos)?|cr[eé]a(?:me|nos)?|prep[aá]ra(?:me|nos)?|necesit(?:o|amos)|quiero|queremos|quisiera) ', one: '(?:una?|unas) ', like: 'breve|corta|nueva|buena',
     it: 'presentaci[oó]n|diapositivas', info: 'infograf[ií]a', course: 'curso|taller de formación', about: 'sobre|acerca de', near: 'para|del|de', this: 'est[aeo]s?' },
   { to: 'Portuguese', said: '(?:por favor,? )?(?:faça|faz|crie|cria|prepare|prepara|(?:preciso|precisamos) de|quero|queremos|queria) ', one: '(?:uma?|uns) ', like: 'breve|curta|nova|boa',
@@ -163,6 +163,9 @@ const WAYS = [
 }))
 // a time is when it is given, not what it is about; and "the deck for the board is due Friday" says something of one
 const WHEN = /^(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|today|tonight|tomorrow|next (?:week|month|year)|this (?:week|month|morning|afternoon|evening)|the (?:weekend|meeting))$/i
+// the same of the other five: "Präsentation für Montag", "presentación para el lunes", and "Infografik von gestern löschen" orders something else
+const WHEN_THERE = /^(?:(?:(?:nächste[nrs]?|diese[nrs]?|kommende[nrs]?) )?(?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonnabend|sonntag|woche|monat)|heute|morgen|gestern|(?:(?:el|este|esta|a|as|próxim[ao]|le|la|il) )?(?:próxim[ao] )?(?:lunes|martes|miércoles|jueves|viernes|sábado|domingo|(?:segunda|terça|quarta|quinta|sexta)(?:-feira)?|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|luned[iì]|marted[iì]|mercoled[iì]|gioved[iì]|venerd[iì]|sabato|domenica)|hoy|mañana|hoje|amanhã|aujourd['’]hui|demain|oggi|domani)$/iu
+const SAYS_OF_IT_THERE = /(?<!\p{L})(?:löschen|verschieben|ändern|bearbeiten|umbenennen|überarbeiten|kürzen|drucken|exportieren|verschicken|entfernen)$|^(?:[^\s.,:;]+ ){1,4}(?:ist|sind|war|waren|wird|werden|muss|müssen|soll|sollte|está|están|es|será|debe|estão|foi|deve|est|sont|sera|doit|è|sono|sarà|deve)(?!\p{L}).*$/iu
 const SAYS_OF_IT = /^(?:[^\s.,:;]+ ){1,4}(?:is|was|are|were|went|will|needs|has|should|must)(?![\p{L}'’])/iu
 // "for the board on our results": people, then the topic; "for my bakery on Main Street" is one topic
 const PEOPLE_ON = /^(?<who>(?:[^\s.,:;!?]+ ){0,3}?(?:board|team|class|investors?|students?|pupils|parents|teachers|clients?|customers?|leadership|management|managers|colleagues|staff|boss|company|everyone|kids|children|council|committee|congregation|volunteers|donors)) on (?<topic>\S.*)$/isu
@@ -178,7 +181,7 @@ export function namedTopic(words, kind = 'presentation') {
     if (!to && !NEW_PRESENTATION.test(`make ${found.thing}`)) return null
     if (!to && found.wish && (/^(?:on|of)$/i.test(found.join) || ON_THE_DRAWING.test(found.rest))) return null
     const rest = found.rest.trim().replace(/[.!?…]+$/, ''), after = about.test(found.join) ? null : (then.exec(rest) ?? (to ? null : PEOPLE_ON.exec(rest)))?.groups
-    if (rest.length < 2 || these?.test(rest) || WHEN.test(rest) || ELSEWHERE.test(rest) || (!to && !about.test(found.join) && SAYS_OF_IT.test(rest))) return null
+    if (rest.length < 2 || these?.test(rest) || WHEN.test(rest) || (to && (WHEN_THERE.test(rest) || (!found.wish && !about.test(found.join) && SAYS_OF_IT_THERE.test(rest)))) || ELSEWHERE.test(rest) || (!to && !about.test(found.join) && SAYS_OF_IT.test(rest))) return null
     // (who it is for, then the topic: "for my class about volcanoes")
     return { brief: after ? `${after.topic}, ${found.join.toLowerCase()} ${after.who.trim()}` : rest, to }
   }

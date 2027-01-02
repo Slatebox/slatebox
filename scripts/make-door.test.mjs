@@ -123,13 +123,23 @@ test('an answer that is no answer is not put on the page: no date yet, show me d
   assert.equal(paneNext(goal, 'Wren and Otis').send, 'Make an invitation: Wren and Otis', 'the day is not asked for after it')
   for (const text of ['Show me designs first', 'show me some examples']) assert.deepEqual([paneNext(goal, text).ask.showing, paneNext(goal, text).send], [true, undefined], text)
   // what a talk is about, or a page of any size, cannot be made up: put off, the question ends and never comes round again
-  for (const row of ['presentation', 'course', 'infographic', 'size']) for (const off of ['skip', 'later', 'I don’t know']) assert.deepEqual(paneNext(paneGoal(makeOf(row)), off), { stop: true }, `${row}, ${off}`)
+  // (who doesn't know is offered three topics once, and the next such answer takes the first: idle-words.test.mjs)
+  for (const row of ['presentation', 'course', 'infographic']) { const { ask } = paneNext(paneGoal(makeOf(row)), 'I don’t know'); assert.equal(ask.topics.length, 3, row); assert.ok(paneNext(ask, 'I don’t know').send, row) }
+  for (const row of ['presentation', 'course', 'infographic', 'size']) for (const off of ['skip', 'later', ...(row === 'size' ? ['I don’t know'] : [])]) assert.deepEqual(paneNext(paneGoal(makeOf(row)), off), { stop: true }, `${row}, ${off}`)
   assert.equal(toAsk(makeOf('size'), readMake('', { tag: 'size' }))?.question, makeOf('size').ask)
   for (const text of ['cancel', 'never mind', 'forget it']) assert.deepEqual(paneNext(goal, text), { stop: true }, text)
   assert.match(paneNext(goal, 'Cancel culture book club, June 5').send, /Cancel culture book club, June 5$/, 'words that only begin so are an answer')
   // for a talk or a course what they said first is kept
   const course = { ...paneGoal(makeOf('course')), first: 'Volcanoes', asked: true }
   assert.match(paneNext(course, 'for ten year olds').send, /Volcanoes\. for ten year olds/)
+})
+
+test('a day, or what is to be done with one there is, is no topic in any of the languages', async () => {
+  const { namedTopic } = await import('../web/app/imports/api/common/start-goals.mjs')
+  for (const said of ['Präsentation für Montag', 'Präsentation für nächste Woche', 'presentación para el lunes', 'apresentação para segunda-feira', 'présentation pour demain', 'presentazione per lunedì', 'presentation for Friday']) assert.equal(namedTopic(said), null, said)
+  for (const said of ['Infografik von gestern löschen', 'Infografik für die Website ist fertig', 'infografía para la web está lista']) assert.equal(namedTopic(said, 'infographic'), null, said)
+  assert.equal(namedTopic('Kurs für Anfänger auf Dienstag verschieben', 'course'), null)
+  for (const [said, brief, kind] of [['eine Präsentation zum Thema Vulkane', 'Vulkane'], ['Präsentation über den Montag der Woche', 'den Montag der Woche'], ['Präsentation für meine Bäckerei', 'meine Bäckerei'], ['Infografik über Löschen von Bränden', 'Löschen von Bränden', 'infographic'], ['Kurs für Anfänger', 'Anfänger', 'course'], ['Präsentation darüber', null]]) assert.equal(namedTopic(said, kind)?.brief ?? null, brief, said)
 })
 
 test('a kind named in German, Spanish, Portuguese, French or Italian is that kind, made in that language, and no question comes in English', async () => {

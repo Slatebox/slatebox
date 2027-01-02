@@ -26,6 +26,7 @@
 //   designFrame(nodes)                  the box round the pages, for the preview, or null
 //
 // No Meteor, no model.
+import { withoutIdle } from '../../imports/api/common/idle-words.mjs'
 import { answersIn } from '../../imports/api/common/design/held-asked.mjs'
 import { isLineShape } from '../../imports/api/common/drawn-line.mjs'
 import { applyPlanToJSON, notePos } from 'slateboxjs/operations'
@@ -170,8 +171,8 @@ function slateSources(nodes, selection) {
   }
   return out
 }
-export function designContext(design, message, board = null, now = new Date(), history = [], files = null, paper = null, selection = null) {
-  const { turns, site } = briefTurns(withoutGaps(message))
+export function designContext(design, asked, board = null, now = new Date(), history = [], files = null, paper = null, selection = null) {
+  const message = withoutIdle(asked), { turns, site } = briefTurns(withoutGaps(message))
   const apart = madeApart(board, message)
   const spec = { ...asCover(designSpec(turns, alsoAs(design, turns.join('\n')), now, paper), turns.join('\n')), ...(paper && { paper }), ...(design.kindId && { kindId: design.kindId }), ...(design.card && { card: design.card }), ...(design.heard && { heard: design.heard }), ...(design.told && { told: design.told }) }
   const { id, x, y } = placeOn(board)
@@ -189,7 +190,8 @@ export function designContext(design, message, board = null, now = new Date(), h
  * designContext for a design that is made as finished pages: something to work with that they asked for beside it is no part of what
  * goes on them, and nobody makes it there, so the reply names it (notYet). The plan of the start page makes it itself.
  */
-export function pagesContext(design, message, ...rest) {
+export function pagesContext(design, asked, ...rest) {
+  const message = withoutIdle(asked)
   const whole = designContext(design, message, ...rest)
   // ("a task list: book tables by May 2, print maps": only its name could be cut out, and its jobs would stand on the page with nobody
   // knowing whose they are. The agent reads the whole request then, and says which words are of the list)

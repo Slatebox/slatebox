@@ -10,6 +10,7 @@ import { designConfig } from '../web/app/server/design/config.mjs'
 import { samplesLeft } from '../web/app/imports/api/common/design/samples.mjs'
 import { kindFor, plainAsk } from '../web/app/server/design/ready/kinds.mjs'
 import { bareIn } from '../web/app/server/design/ready/bare.mjs'
+import { PLAIN, plainName } from '../web/app/server/design/ready/plain-names.mjs'
 import { makeReady, servedBy } from '../web/app/server/design/ready/make.mjs'
 import { doorAsk, startAsk } from '../web/app/imports/api/common/design/say.mjs'
 import { plainDesign } from '../web/app/imports/api/common/design/request.mjs'
@@ -58,15 +59,17 @@ test('a bare name in Italian is a finished page in Italian, its samples too, wit
     for (const on of words) { assert.match(on, has, said); assert.doesNotMatch(on, /\b(?:name|day|time|place|your|what|the|date|phone|street|presented|signature|thank|nombre|nome do)\b/i, `${said}: ${on}`) }
     assert.match(say, asks, said); assert.match(say, /^Ancora da completare, in un colore più chiaro: .+\. Dimmeli e li inserisco\.$/, said)
   }
-  for (const [said, kind, has] of [['biglietto di auguri', 'greeting-card', /Ti penso/i], ['biglietto di compleanno', 'birthday-card', /Buon compleanno/i], ['biglietto di ringraziamento', 'thank-you-card', /Grazie/i], ['certificato', 'certificate', /Attestato/i]]) { const ask = plainAsk(said, { open: true }); assert.equal(ask?.kindId, kind, said); const both = servedBy(designContext(ask, said, { nodes: [] }, NOW), { least: 1 }); assert.equal(both?.lang, 'it', said); const shown = []; await makeReady({ ask: async () => null, publish: async (note) => { shown.push(note) } }, { design: { ...bareIn(designContext(ask, said, { nodes: [] }, NOW), both), page: { ...both.page, x: 0, y: 0, id: 'p1' } }, config: designConfig(), routes: { idea: null, draw: null, look: null }, served: both, now: NOW }); assert.match(shown[0].notes.map((note) => note.text ?? '').join(' ').replace(/\s+/g, ' '), has, said) }
+  for (const [said, kind, has] of [['biglietto di compleanno', 'birthday-card', /Buon compleanno/i], ['biglietto di ringraziamento', 'thank-you-card', /Grazie/i], ['certificato', 'certificate', /Attestato/i]]) { const ask = plainAsk(said, { open: true }); assert.equal(ask?.kindId, kind, said); const both = servedBy(designContext(ask, said, { nodes: [] }, NOW), { least: 1 }); assert.equal(both?.lang, 'it', said); const shown = []; await makeReady({ ask: async () => null, publish: async (note) => { shown.push(note) } }, { design: { ...bareIn(designContext(ask, said, { nodes: [] }, NOW), both), page: { ...both.page, x: 0, y: 0, id: 'p1' } }, config: designConfig(), routes: { idea: null, draw: null, look: null }, served: both, now: NOW }); assert.match(shown[0].notes.map((note) => note.text ?? '').join(' ').replace(/\s+/g, ' '), has, said) }
   // (each of these words is known for a sample when the page is saved)
   assert.match(samplesLeft([{ id: 'a', slot: 'words', text: 'Il nome del tuo evento' }, { id: 'b', slot: 'words', text: 'Nome del luogo' }]).message, /are samples/)
 })
 
 test('a name that is of one language is answered in it, and the exact name counts behind the button\'s own', () => {
-  const lang = (said) => { const ask = plainAsk(said, { open: true }); return servedBy(designContext(ask, said, { nodes: [] }, NOW), { least: 1 })?.lang }
-  for (const [want, names] of Object.entries({ de: ['Hochzeitseinladung', 'Geburtstagseinladung', 'Weihnachtskarte', 'Preisliste', 'Getränkekarte', 'Aushang'], es: ['póster', 'tarjeta de agradecimiento', 'carta de bebidas', 'boletín', 'volante'], pt: ['pôster', 'lista de preços', 'folheto', 'cartão de agradecimento'], fr: ['diplôme', 'liste des prix', 'carte de remerciement', 'prospectus'], en: ['flyer', 'menu', 'newsletter', 'diploma', 'leaflet', 'price list', 'Flyer'] }))
+  const lang = (said) => { const ask = plainAsk(said, { open: true }) ?? startAsk(said) ?? doorAsk(said) ?? { id: makeOf(readMake(said).kinds[0])?.id, label: makeOf(readMake(said).kinds[0])?.label ?? said }; return servedBy(designContext(ask, said, { nodes: [] }, NOW), { least: 1 })?.lang }
+  for (const [want, names] of Object.entries({ de: ['Hochzeitseinladung', 'Geburtstagseinladung', 'Weihnachtskarte', 'Preisliste', 'Getränkekarte', 'Aushang'], es: ['póster', 'tarjeta de agradecimiento', 'carta de bebidas', 'boletín', 'volante'], pt: ['pôster', 'lista de preços', 'folheto', 'cartão de agradecimento'], fr: ['diplôme', 'liste des prix', 'carte de remerciement', 'prospectus'], en: ['flyer', 'menu', 'newsletter', 'diploma', 'leaflet', 'price list', 'Flyer', 'party flyer', 'halloween party flyer', 'badge flyer'] }))
     for (const name of names) assert.equal(lang(name), want, name)
+  // ("ção" is Portuguese, though "certificado" and "para" are Spanish as well)
+  for (const said of ['certificado de participação para a Ana', 'certificado de conclusão', 'post para Instagram']) assert.equal(lang(said), 'pt', said)
   // (a word of theirs beside it still decides)
   assert.equal(lang('a prospectus for our school with the dates'), 'en')
   for (const [said, kind] of [['convite de aniversário', 'birthday-invitation'], ['price list', 'price-list'], ['Hochzeitseinladung', 'wedding-invitation'], ['thank you card', 'thank-you-card'], ['drinks menu', 'drinks-menu'], ['flyer for our menu tasting', 'event-flyer']]) {
@@ -76,6 +79,34 @@ test('a name that is of one language is answered in it, and the exact name count
   // (an hour of something, or money: no award)
   for (const said of ['gift certificate', 'a gift certificate', 'gift certificate for my salon, $50', 'lovely gift certificate']) { const message = makeMessage(makeOf('certificate'), said), design = plainDesign(message) ?? startAsk(message); assert.equal(design?.id, 'gift-card', message) }
   assert.doesNotMatch(makeMessage(makeOf('certificate'), 'certificate of appreciation for our gift shop team'), /gift certificate/)
+})
+
+test('a name that says something of its own is read by the agent: its word belongs on the page', () => {
+  for (const said of ['get well card', 'new baby card', 'sympathy card', 'condolence card', 'easter card', 'mother\'s day card', 'hanukkah card', 'christmas card', 'missing cat poster', 'movie poster', 'memorial poster', 'wanted poster', '50th birthday invitation', 'retirement party invitation', 'christmas party invitation', 'kids menu', 'wedding menu', 'funny birthday card',
+    'resume flyer', 'logo design flyer', 'raffle ticket flyer', 'open house flyer', 'party flyer', 'halloween party flyer', 'celebration of life invitation', 'faire-part de décès', 'Einladung Trauerfeier', 'Trauerkarte', 'Weihnachtskarte', 'buy 9 get 1 free card', 'new address card', 'certificado de regalo', 'convite de 15 anos', 'invitación de quinceañera',
+    'flyer, menu', 'flyer, business card', 'poster, flyer, menu', '🎃 flyer', 'biglietto di auguri', 'biglietto di natale', 'diploma', 'attestato di frequenza']) {
+    assert.equal(plainName(said), null, said)
+    for (const message of [said, makeMessage(makeOf(readMake(said).kinds[0]) ?? makeOf('flyer'), said)]) { const ask = plainDesign(message) ?? startAsk(message) ?? doorAsk(message); if (!ask) continue; const was = designContext(ask, message, { nodes: [] }, NOW), served = servedBy(was, { least: 1 }); assert.equal(bareIn(was, served), was, message) }
+  }
+})
+
+test('every plain name is its kind, in its language, however it is asked for', () => {
+  const ways = { en: ['X', 'X please', 'make me a X', 'Can you design a X for me?', 'I need an X'], es: ['X', 'haz un X', 'X, por favor'], pt: ['X', 'preciso de um X'], fr: ['X', 'fais-moi une X'], de: ['X', 'Ich brauche eine X', 'X bitte'], it: ['X', 'fammi un X'] }
+  const wrong = []
+  for (const [id, all] of Object.entries(PLAIN)) for (const [lang, names] of Object.entries(all)) for (const name of names) {
+    for (const way of ways[lang]) { const said = way.replace('X', name); assert.deepEqual(plainName(said), said.endsWith('for me?') ? null : { id, lang }, said) }
+    const ask = plainAsk(name, { open: true }) ?? plainDesign(name) ?? startAsk(name) ?? doorAsk(name) ?? { id: makeOf(readMake(name).kinds[0])?.id, label: 'page' }, was = designContext(ask, name, { nodes: [] }, NOW), served = servedBy(was, { least: 1 })
+    if (served?.kind.id === id) { assert.equal(served.lang, lang, name); assert.equal(bareIn(was, served).ready?.by, 'bare', name) } else wrong.push(`${name}: ${served?.kind.id ?? 'none'} for ${id}`)
+  }
+  assert.deepEqual(wrong, [])
+})
+
+test('a sentence that says nothing of it is never printed: the page is the one of its name', async () => {
+  for (const said of ['make me a flyer, I do not know, just show me something', 'a flyer, surprise me', 'flyer, no idea', 'Flyer. I don’t know yet', 'I don’t know, make me a flyer']) {
+    const { state, calls, words } = await made(said)
+    assert.deepEqual([state, calls], ['made', 0], said)
+    for (const on of words) { assert.match(on, /The name of your event/i, said); assert.doesNotMatch(on, /know|surprise|idea|show me/i, said) }
+  }
 })
 
 test('whatever says anything more is read by the agent as before', () => {
