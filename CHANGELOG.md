@@ -20,7 +20,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-### Added
+## [2.105.0] - 2027-01-02
+
+### Highlights
+
+#### Added
 
 - **Badge checks help you with what you missed.** After an attempt that doesn't pass, a card names the one to three stops that teach it.
   **Take me there** opens the stop, one short practice question follows, and you are back at the check. The next attempt opens once you
@@ -39,7 +43,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **A tall video can be made for the whole screen of a phone.** Choose **Tall**, then **Made for: A phone, full screen**. Its titles and
   its steps in 3D are larger than in one for TikTok or Reels, which keeps room for their buttons.
 
-### Changed
+#### Changed
 
 - **Videos of presentations are much smaller files.** 77 seconds take about 23 MB where the browser can keep every picture equally good (it
   was 85 MB), and they look the same. The dialog says about how large the file gets before it is made.
@@ -57,7 +61,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
   nothing, you come to your own slates, as before.
 - **An agent asks you before it takes something of yours out of the library.** It says what happens to the people who have it.
 
-### Fixed
+#### Fixed
 
 - Security fixes: update as soon as you can.
 - **What you ask to keep private stays off the page** of a design.
@@ -86,6 +90,66 @@ shipped early. The next release is 2.0.0, which is above both lines.
   can be read in every course's colors.
 - Courses on a phone: quick runs show their whole title, Submit stays on the screen with a long question and large text, and an open question
   stays when you turn your phone.
+
+### Added
+
+- **start:** signing in leads back to what was typed on the start page ([b26e3dfb](https://github.com/Slatebox/slatebox/commit/b26e3dfbea2d43bf955314a87cfc42980430bc3f))
+- **courses:** the end of a course says whether the badge is earned, and a missed check says what to look at again ([c217f9c5](https://github.com/Slatebox/slatebox/commit/c217f9c5b1de173721e6ae720dbf69ef4312e63c))
+- **video:** a tall video for a phone's full screen, the timetable's phone part in tall ones, and files a quarter as large ([3e655877](https://github.com/Slatebox/slatebox/commit/3e655877da34cbb7566fad0830635732e662a4d9))
+- **video:** the dialog says how large the file gets; its foot stacks on a phone; docs ([852b6dbd](https://github.com/Slatebox/slatebox/commit/852b6dbddc29a7c6cdb2e9df0ddc9b2cde224756))
+
+### Changed
+
+- **actions:** one clock for a whole call ([94259924](https://github.com/Slatebox/slatebox/commit/94259924368b05c18637e876b86e426812f2614a))
+- **enterprise:** where the boards of a slate lie is asked of a file of its own, not of Slatebox Live ([ad1ddeac](https://github.com/Slatebox/slatebox/commit/ad1ddeac305c6c81d7fc8bebe0c7df0f8ae90e77))
+
+### Fixed
+
+- **slatebox:** install the signed 2.104.0 image ([9039be60](https://github.com/Slatebox/slatebox/commit/9039be609209d0847744f76af60dc480a7edf3c1))
+- **account:** the team stays on the page after a sign-in ([a294ac48](https://github.com/Slatebox/slatebox/commit/a294ac4855b4519041419ce8778fbfa4488ba553))
+- **library:** what an item is waiting for is said the same everywhere ([4ddd31db](https://github.com/Slatebox/slatebox/commit/4ddd31db822cc4957a68c215dd4f623f200e8b72))
+- **presentations:** a presentation is made also where its 3D can't be worked out ([cfc5839c](https://github.com/Slatebox/slatebox/commit/cfc5839c9b9171b7b2bbaa1ea0d2b3ff4dffae16))
+- **learn:** an answered question shows all of its explanation, and stays readable ([6a29bf7b](https://github.com/Slatebox/slatebox/commit/6a29bf7b74d3f18c4ebb40782c86e170a9e3819d))
+- **courses:** answered by keyboard, the question has the whole screen again ([ad09ed6b](https://github.com/Slatebox/slatebox/commit/ad09ed6bdc2a14ad7c3564a907da72036eb24491))
+- **courses:** a passed check opened again shows every question with its answer, and its answers are one press away ([f3e6d83b](https://github.com/Slatebox/slatebox/commit/f3e6d83b6d9ed5b12f8911d1ee28ad6718ebb94d))
+- **courses:** a check missed some releases ago can be started again, and its old answers use up no attempt ([a44a7e50](https://github.com/Slatebox/slatebox/commit/a44a7e50d0f38746713a8f4639db9ca6b1d33fbc))
+- **courses:** in the builder's preview the question stands below the keyboard's row of answers ([7c715b5d](https://github.com/Slatebox/slatebox/commit/7c715b5d8db35a54a915393bcdc2d4dc3336fc06))
+- **courses:** one answer about position bias says what it means, and a broken other question never stops a check ([328b9aac](https://github.com/Slatebox/slatebox/commit/328b9aacbdfe009be454ed2b855c1172bcc446d7))
+- **start:** typed words come back in the tab of their sign-in, with designs off too ([55199729](https://github.com/Slatebox/slatebox/commit/55199729c9ae6549d81375734f8bad9fd0c110eb))
+- **recipes:** a declined change stays declined until it would write something else ([6bd1a467](https://github.com/Slatebox/slatebox/commit/6bd1a467c33cd946bccd083b5e39b22b39be7a8a))
+- **recipes:** a note a recipe adds never lies under a board ([e74680b8](https://github.com/Slatebox/slatebox/commit/e74680b86bd40ded5097713002ec6528d5659202))
+- **recipes:** a slate with nothing drawn yet offers no file ([e3c62565](https://github.com/Slatebox/slatebox/commit/e3c625656b7a7d9f4cb68d268cdc8bb1dac69fb0))
+- **recipes:** a change that waits keeps every file nobody approved, and stays declined ([86e444b2](https://github.com/Slatebox/slatebox/commit/86e444b21f0ee52fce211021c335b696c8dd957c))
+- **present:** the way back to the flat slate begins in a light frame ([16d86103](https://github.com/Slatebox/slatebox/commit/16d86103472b23be1d2b85cf6708ee4586531d55))
+- **canvas:** a label typed on a line is never dropped by a slider, another line or the page going ([9a6ff744](https://github.com/Slatebox/slatebox/commit/9a6ff7447a76ae1a95e03c77e8ccb37507287534))
+- **security panel:** last words typed while a save is on its way never replace a colleague's ([ea2e0a24](https://github.com/Slatebox/slatebox/commit/ea2e0a247620382787cc1d9a1f2b427688cccb01))
+- **security panel:** the save behind "Show on the line" names the revision it was made on ([cc4792e0](https://github.com/Slatebox/slatebox/commit/cc4792e0466f4f4cee0c6ee8417e41c582fc3452))
+- **phone:** the zoom buttons and the growth card no longer lie over an open panel of the bar ([8e3ed5d4](https://github.com/Slatebox/slatebox/commit/8e3ed5d457d89b55316ed44cb5292c1bd1d4254f))
+- **phone:** a line's bar keeps clear of the zoom buttons while they wait behind its panel ([43b8ca68](https://github.com/Slatebox/slatebox/commit/43b8ca68a119e79cea5452ae0a6557dfad51c09b))
+- **present:** without 3D a step made for 3D keeps its title, whole, beside what it shows ([ceae7679](https://github.com/Slatebox/slatebox/commit/ceae76790b58db2051623aac123f541adfa827f6))
+- **present:** a title kept without 3D is let go of afterwards, painted in videos, still with less motion, and never in the way of its notes ([6bfe4ec1](https://github.com/Slatebox/slatebox/commit/6bfe4ec1665a5a81d59001396b8c04763343c75c))
+- **design:** what you ask to keep private stays off the page ([3d09ad0f](https://github.com/Slatebox/slatebox/commit/3d09ad0f8e122ef3b3e5c8ec042346d84736d8b5))
+- **design:** what you ask to keep private stays off the page ([b4c4206f](https://github.com/Slatebox/slatebox/commit/b4c4206f159f91cc860dd561305e0f0a5e7470c0))
+- **design:** what you ask to keep private stays off the page ([54806206](https://github.com/Slatebox/slatebox/commit/5480620614f37c53d97e1dc3f720fe2c5e917004))
+- **design:** what you ask to keep private stays off the page ([01f686f7](https://github.com/Slatebox/slatebox/commit/01f686f792a9a2a3a7d969c9e503ef7876572a9f))
+- **design:** a number keeps its meaning, and a street stands where it belongs ([8b0651a9](https://github.com/Slatebox/slatebox/commit/8b0651a979f2038f0236a1350831d7a1cf4b8fc8))
+- **design:** who gets the bill or the prints stays off the page ([f1dafd38](https://github.com/Slatebox/slatebox/commit/f1dafd384fe16c952876bd372f7b26493c0d184e))
+- **design:** the street of a delivery stands on the page, as before ([dd0fcee6](https://github.com/Slatebox/slatebox/commit/dd0fcee61f1f8fa3f9793c8b07f02b7048489286))
+- **design:** the reply names who something is delivered or handed to ([d6b76dce](https://github.com/Slatebox/slatebox/commit/d6b76dce0146aee96f2b1637fae05626ac42802c))
+- **design:** only labels for the guests stand on the page with the name behind them ([06039ff7](https://github.com/Slatebox/slatebox/commit/06039ff7386f3ff8f9bdba53cbc5c699007a23b8))
+- **video:** still grounds are clean: better key pictures, and one as the camera lands ([521bf669](https://github.com/Slatebox/slatebox/commit/521bf6696f5f7fe58c8c0617e6c87374ec806a17))
+- **present:** a title of First light is whole on a low phone and a tablet held upright ([3db593ec](https://github.com/Slatebox/slatebox/commit/3db593ecd9d17c4e42d12b6f1b0809794770b746))
+- **video:** what a step is about is whole in a tall and a square video, and what is not is named ([404f0324](https://github.com/Slatebox/slatebox/commit/404f03249ca6cbdae2dd72dcde22099e442c919e))
+- **courses:** the second try at the check on conflicts shows its own board ([b4eba483](https://github.com/Slatebox/slatebox/commit/b4eba4839b4069117d2f01c6748d8352458e7504))
+
+### Security
+
+- **security:** words typed in the Security panel are never dropped ([bbedb4b6](https://github.com/Slatebox/slatebox/commit/bbedb4b6cc386198b7f69964537600c964b0eda4))
+- **security:** the check for no trust boundary reaches a person too ([d236db84](https://github.com/Slatebox/slatebox/commit/d236db84e0c8eb494f692e6786cddc5ca13abd85))
+- **security:** Show on the line never empties a label ([1b109a71](https://github.com/Slatebox/slatebox/commit/1b109a7182a98d11a30e0a92e8ac5832703bf312))
+- **security:** STRIDE prompts asked for twice are there once ([9ef18f04](https://github.com/Slatebox/slatebox/commit/9ef18f04654e44d2e7dc1233ce10f9cbf949cf8d))
+- **security:** a box ticked while an earlier save is on its way counts ([be64d15b](https://github.com/Slatebox/slatebox/commit/be64d15be2f92098a286555f0e6289cd8bff5bb1))
+- **security:** what the tab kept outlives a server that cannot be read, and my own words are never somebody else's ([8c4308d2](https://github.com/Slatebox/slatebox/commit/8c4308d281b459cbd77b170ade5cc46ccde32d29))
 
 ## [2.104.0] - 2027-01-02
 
@@ -9904,7 +9968,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.104.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.105.0...HEAD
+[2.105.0]: https://github.com/Slatebox/slatebox/compare/v2.104.0...v2.105.0
 [2.104.0]: https://github.com/Slatebox/slatebox/compare/v2.103.0...v2.104.0
 [2.103.0]: https://github.com/Slatebox/slatebox/compare/v2.102.0...v2.103.0
 [2.102.0]: https://github.com/Slatebox/slatebox/compare/v2.101.1...v2.102.0
