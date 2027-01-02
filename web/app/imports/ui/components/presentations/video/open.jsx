@@ -12,7 +12,7 @@ import { exportFileName } from '../../../../api/common/export-layout.mjs'
 import appEmotionCache from '../../../common/appEmotionCache.mjs'
 import theme from '../../../common/muiThemes'
 import { Guarded } from '../../../common/guarded'
-import { isMaking, make } from './job.mjs'
+import { askedAgain, isMaking, make } from './job.mjs'
 import { SAVE_VIDEO } from '../saveAsVideo.mjs'
 import { videoOf } from './source.mjs'
 import VideoChip from './VideoChip.jsx'
@@ -47,7 +47,7 @@ export const closeVideo = () => { if (root) show(null) }
 /** shareId: the slate; slateJSON: it as it is now, a string; shape: 'wide' | 'tall' | 'square'; presentationId: the version to film (the
  * newest one without it); onClose(): the dialog has gone, closed or for Make. → false while another video is being made */
 export function openVideo({ shareId, slateJSON, title = '', shape = 'wide', presentationId = null, onClose = null }) {
-  if (isMaking()) { show(null); return false }
+  if (isMaking()) { show(null); askedAgain(); return false }
   const source = () => videoOf({ shareId, slateJSON, title, presentationId, call: (...args) => Meteor.callAsync(...args) })
   show(<VideoSheet key={`${shareId} ${Date.now()}`} source={source} shape={shape} nameFor={(as) => exportFileName(title, shareId, 'mp4', as)} onClose={() => show(null)} onMake={({ film, sound, can }) => {
     show(null)

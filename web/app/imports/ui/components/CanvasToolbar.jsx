@@ -77,7 +77,7 @@ import { originCredit } from './library/libraryCopy.mjs'
 import confirmService from '../common/confirm'
 import { builderHeaderSlot, chatAskAtom, collaborationUsers, connectAgentOpen, conversationArrival, conversationAvailable, conversationOpen, exportFormatAsked, globalMessage, huddleVisitorHidden, importDiagramDialog, isPresentOpen, mermaidDialog, presentersOnScreen, shareDialogAsk, signOffDialog, slateDrawnFor, slateOutputOpen, slateRoom } from '../jotai/atoms'
 import { toggledConversation } from '../../api/common/conversation-toggle.mjs'
-import { SAVE_VIDEO, saveAsVideo } from './presentations/saveAsVideo.mjs'
+import { ONE_IS_MADE, SAVE_VIDEO, saveAsVideo } from './presentations/saveAsVideo.mjs'
 import { PRESENT_LINK_WAIT_MS, presentedBoards } from './presentations/workshopScenes.mjs'
 import usePhoneView from '../common/usePhoneView'
 import { PHONE_MORE_TOOLS, openMadeSlateEditing } from '../common/phoneView.mjs'
@@ -495,7 +495,8 @@ export default function CanvasToolbar({ slate, title: appTitle, privacy: appPriv
   // The presentation as a video, from beside Present too: whoever has Export has it, and a guest is asked to save first, as there.
   const saveVideo = async () => {
     if (guest) { onOutput('export'); return }
-    setTold(await saveAsVideo({ shareId: route, title: slate?.options?.name }))
+    const why = await saveAsVideo({ shareId: route, title: slate?.options?.name })
+    if (why !== ONE_IS_MADE) setTold(why) // (the video's own card says that one, and would lie over this notice)
   }
   const presentItems = [
     { key: 'here', label: 'Present on this screen', icon: <PlayArrow />, run: startPresentation },

@@ -88,11 +88,19 @@ test('Escape closes the dialog also while the focus is on nothing, as just after
   } finally { window.removeEventListener('keydown', listen) }
 })
 
-test('a video on its way already: it is said over the stage, and nothing opens', async () => {
-  const talk = await open({ making: true })
-  await press(await until(() => button(SAVE_VIDEO), 'the row'))
-  await until(() => document.body.textContent.includes(ONE_IS_MADE), 'the words')
-  assert.deepEqual(talk.given, [])
+test('a video on its way already: nothing opens, and its own card says so; a second notice would lie behind that card (walk of door-2)', async () => {
+  const talk = await open({ making: true }), heard = [], listen = (event) => heard.push(event.key)
+  window.addEventListener('keydown', listen)
+  try {
+    await press(await until(() => button(SAVE_VIDEO), 'the row'))
+    await settle()
+    await settle()
+    assert.deepEqual(talk.given, [])
+    assert.ok(!document.body.textContent.includes(ONE_IS_MADE))
+    await act(async () => { document.body.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })) })
+    assert.deepEqual(heard, ['ArrowLeft'], 'the talk hears its keys again')
+  } finally { window.removeEventListener('keydown', listen) }
+  assert.match(ui('components/CanvasToolbar.jsx'), /if \(why !== ONE_IS_MADE\) setTold\(why\)/)
 })
 
 test('the presentation\'s settings have it where they say who can see it', async () => {

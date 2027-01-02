@@ -22,6 +22,7 @@ export default function VideoChip({ onSave }) {
         <Box sx={{ flex: 1, minWidth: 0 }}>
           <Typography variant="subtitle2" role="status" sx={{ fontWeight: 700 }}>{making ? 'Making your video' : done ? 'Your video is ready' : 'No video this time'}</Typography>
           <Typography variant="body2" color="text.secondary" sx={{ fontVariantNumeric: 'tabular-nums' }}>{making ? `${per}%. ${leftWords(job.left)}` : done ? `Saved to your downloads, ${Math.max(1, Math.round(job.bytes / 1e6))} MB.` : job.error}</Typography>
+          {making && <Typography variant="body2" color="text.secondary" role="status" data-video-asked="">{job.asked ? 'The next one can start when it is ready.' : ''}</Typography>}
         </Box>
         {making && <Button size="small" color="secondary" onClick={stop} data-video-stop="">Stop</Button>}
         {done && <Button size="small" color="secondary" onClick={() => onSave(job)} data-video-again="">Save again</Button>}

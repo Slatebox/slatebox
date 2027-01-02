@@ -3,13 +3,16 @@
 import { makeFilm, soundOf, Stopped } from './make.mjs'
 
 const IDLE = Object.freeze({ state: 'idle' })
-let now = IDLE, control = null
+let now = IDLE, control = null, asked = false
 const listeners = new Set()
 const set = (next) => { now = next; for (const listener of listeners) listener() }
 export const jobNow = () => now
 export const onJob = (listener) => { listeners.add(listener); return () => listeners.delete(listener) }
 export const isMaking = () => now.state === 'making'
 export const FAILED = 'The video could not be made. Close other tabs that are working hard, and try again.'
+
+/** Another one was asked for while this one is made: its card says when that can start. */
+export function askedAgain() { if (isMaking() && !now.asked) { asked = true; set({ ...now, asked }) } }
 
 /** (leaving the page ends it: the browser asks first) */
 const stay = (event) => { event.preventDefault() }
@@ -23,6 +26,7 @@ export async function make({ film, sound, can, fileName, onStart = () => {}, onD
   if (isMaking()) { film.close(); return false }
   drop()
   const here = control = new AbortController(), began = performance.now(), base = { state: 'making', name: fileName, shape: film.shape }
+  asked = false
   set({ ...base, share: 0, left: null })
   window.addEventListener('beforeunload', stay)
   onStart()
@@ -30,7 +34,7 @@ export async function make({ film, sound, can, fileName, onStart = () => {}, onD
   const tell = (share) => {
     const at = performance.now(), gone = (at - began) / 1000
     if (share < 1 && at - told < 250) return
-    told = at; set({ ...base, share, left: gone > 3 && share > 0.05 ? (gone / share) * (1 - share) : null })
+    told = at; set({ ...base, asked, share, left: gone > 3 && share > 0.05 ? (gone / share) * (1 - share) : null })
   }
   try {
     const heard = sound ? await soundOf({ ...film.plan, seconds: film.seconds }, { stopped: () => here.signal.aborted }) : null

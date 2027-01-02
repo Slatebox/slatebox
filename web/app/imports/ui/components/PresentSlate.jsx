@@ -99,7 +99,7 @@ import { viewKey } from '../../api/common/solids/keys.mjs'
 import { ANGLE_AND_LIGHT, AngleButton, BOARD_2D, LiftOptions, NO_STEP, ONE_STEP, REFINE_3D, StepSwitch, WholeTalkOffer, boardSteps, liftState, simple2D } from './presentations/LiftButton'
 import { NOT_SAVED, NOT_SAVED_YET } from './presentations/SceneSaved'
 import { PRESENTER_ESCAPE } from './presentations/presenterEscape.mjs'
-import { SAVE_VIDEO, closeVideoDialog, saveAsVideo } from './presentations/saveAsVideo.mjs'
+import { ONE_IS_MADE, SAVE_VIDEO, closeVideoDialog, saveAsVideo } from './presentations/saveAsVideo.mjs'
 import { drawsSolids, flatWords } from './presentations/liftLoader.mjs'
 import useSceneEdits from './presentations/useSceneEdits'
 import { asKeptThere, namedAsKept, saveCarried } from './presentations/otherDeck.mjs'
@@ -1379,7 +1379,8 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
         why = await saveAsVideo({ engine: slate?.v2 ?? slate, shareId: slate?.shareId, title: slate?.options?.name, presentationId: own.presentationId, onClose: over })
       }
     } catch (error) { why = error?.reason || NOT_SAVED }
-    if (why) { over(); sayLift(why) }
+    if (why) over()
+    if (why && why !== ONE_IS_MADE) sayLift(why) // (that one the video's own card says, which would lie over this notice)
   }
   useEffect(() => {
     if (!filming) return undefined

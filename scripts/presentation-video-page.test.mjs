@@ -179,6 +179,7 @@ test('it goes on without its dialog, one at a time, and Stop leaves nothing', { 
   assert.equal(await tab.evaluate(() => window.gone), 1, 'whoever asked knows the dialog has gone')
   assert.equal(await tab.evaluate((row) => window.ask(row, 'wide'), rowOf({ timetable: false })), false)
   assert.equal(await tab.evaluate(() => window.gone), 1)
+  await tab.waitForFunction(() => document.querySelector('[data-video-job] [data-video-asked]')?.textContent === 'The next one can start when it is ready.', null, { timeout: 5000 })
   await tab.click('[data-video-stop]')
   await tab.waitForFunction(() => window.job().state === 'idle')
   assert.equal(await tab.locator('[data-video-job]').count(), 0)
