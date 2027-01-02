@@ -69,7 +69,7 @@ const watchers = new Set()
 const changed = () => [...watchers].forEach((f) => f())
 const world = globalThis.__world = {
   onLogin: [],
-  reset() { Object.assign(this, { user: null, userId: null, token: null, guests: 0, sessions: [], handedOver: [], shown: [], google: null, asked: null, hasPro: false, taken: new Set() }); win.localStorage.clear(); win.sessionStorage.clear(); win.history.replaceState(null, '', '/') },
+  reset() { Object.assign(this, { user: null, userId: null, token: null, guests: 0, sessions: [], handedOver: [], shown: [], google: null, late: false, asked: null, hasPro: false, taken: new Set() }); win.localStorage.clear(); win.sessionStorage.clear(); win.history.replaceState(null, '', '/') },
   makeGuest() { this.guests += 1; this.userId = `guest${this.guests}`; this.token = `token-of-${this.userId}`; this.user = { _id: this.userId, isAnonymous: true, emails: [] }; changed() },
   // the account takes over from the guest, then the sign-in's hooks run, as Meteor does it
   signIn(type) { this.userId = 'member1'; this.token = 'token-of-member1'; this.user = { _id: 'member1', isAnonymous: false, emails: [{ address: 'ann@example.com', verified: true }] }; changed(); this.onLogin.forEach((f) => f({ type })) },
@@ -108,7 +108,8 @@ const { ThemeProvider, createTheme } = await import('app:@mui/material/styles')
 const { Meteor } = await import('meteor/meteor')
 for (const [k, v] of Object.entries({ status: () => ({ connected: true }), defer: () => {} })) if (!(k in Meteor)) Meteor[k] = v
 Meteor.loginWithGoogle = (options, done) => { world.google = { options, done } }
-Meteor.loginWithPassword = (email, password, done) => { world.signIn('password'); done() }
+// late: the sign-in page hears of it only once the member has been brought on their way, as over a slow line
+Meteor.loginWithPassword = (email, password, done) => { world.signIn('password'); if (world.late) setTimeout(done, 400); else done() }
 const { BrowserRouter, Route, Routes } = await import('../web/app/imports/ui/router.js')
 const { default: SBRoutes } = await import('../web/app/imports/ui/SBRoutes.jsx')
 const { default: Login } = await import('../web/app/imports/ui/pages/Login.jsx')
@@ -283,6 +284,26 @@ for (const one of LINKS) {
     assert.equal(recalledLoginReturn(win.localStorage, Date.now(), ann), one.address)
   })
 }
+
+link('a password sign-in that the page hears of late: the sheet opens once, and its link is not gone to again', async () => {
+  world.taken.add('ann@example.com')
+  world.choose = 'Sign in'
+  world.late = true
+  const push = win.history.pushState, replace = win.history.replaceState, gone = []
+  for (const [name, own] of [['pushState', push], ['replaceState', replace]]) win.history[name] = function (state, title, to) { if (/[?&]pay=/.test(String(to)) && !/^\/login/.test(String(to))) gone.push(String(to)); return own.call(this, state, title, to) }
+  try {
+    open(LINKS[0].address)
+    await accountStep(LINKS[0])
+    press('[data-pay-account-email]')
+    await until(() => document.querySelector('[data-testid="guest-account-claim"] #email'), 'the account form')
+    type('[data-testid="guest-account-claim"] #email', 'ann@example.com')
+    await until(() => here().startsWith('/login/'), 'the sign-in page')
+    gone.length = 0
+    await signInHere()
+    await paysFor(LINKS[0], 'after signing in')
+    assert.equal(gone.length, 1, `brought there once: ${gone.join(' ')}`)
+  } finally { delete win.history.pushState; delete win.history.replaceState }
+})
 
 link('the account form given up: nothing waits, and a later sign-in opens no sheet', async () => {
   open(LINKS[0].address)
