@@ -232,6 +232,11 @@ test('no source yet: only numbers that stand on the page are counted for the per
   // a number in the words of the page is marked there, so it is counted
   for (const data of [{ items: [{ label: 'x', note: 'Net zero by 2050', value: { fact: 'a' } }] }, { items: [{ label: 'By 2050', value: { fact: 'a' } }] }]) assert.equal(unsourcedShown({ ...page, sections: [{ id: 's', kind: 'stat', data }] }), 2)
   assert.equal(unsourcedShown({ ...page, subtitle: 'Net zero by 2050' }), 3)
+  // what nobody sees is not counted: the words a picture is found by, and a title the title's own section speaks over
+  const hero = { id: 'hero', kind: 'hero', data: { mode: 'vector', concept: 'Warming and net zero by 2050', sceneId: 'water-weather' } }
+  assert.equal(unsourcedShown({ ...page, sections: [page.sections[0], hero, ...page.sections.slice(1)] }), 2)
+  assert.equal(unsourcedShown({ ...page, title: 'Net zero by 2050' }), 2)
+  assert.equal(unsourcedShown({ ...page, title: 'Net zero by 2050', sections: page.sections.slice(1) }), 3)
 })
 
 test('no source yet: taken out, such a number is gone from every line of the page, and the rest stays', () => {

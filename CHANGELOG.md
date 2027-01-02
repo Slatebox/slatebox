@@ -44,6 +44,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 #### Fixed
 
+- **The number you are told is the number you see.** When an infographic has numbers without a source, the reply counts only
+  those marked on the page.
 - Security fixes: update as soon as you can.
 - A topic and the word are enough: "global warming infographic" on an empty slate is drawn, where it could end in "I found nothing to change".
 - One number that could not be matched to its source, or one written with a decimal comma, no longer costs the whole infographic.

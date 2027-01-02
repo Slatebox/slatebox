@@ -17,7 +17,13 @@ const onPage = (content, sections = content?.sections ?? []) => {
   return (fact) => used.has(fact.id) || (needsOk(fact) && titles.some((text) => saysUnsourced(text, new Map([[fact.id, fact]]))))
 }
 /** How many of them a person can see, drawn or in its words: the agent may hold one more that nothing on the page shows. */
-export const unsourcedShown = (content) => needsApproval(content ? factsOnPage({ ...content, keyMessage: '' }, content.facts ?? []) : []).length
+export const unsourcedShown = (content) => {
+  if (!content) return 0
+  // (the title's section speaks over the plan's own title, and what a picture is about is a word to find it by, never drawn)
+  const over = (content.sections ?? []).find(({ kind }) => kind === 'title')?.data, drawn = (key) => over?.[key] || content[key]
+  const sections = (content.sections ?? []).map((one) => (one.kind === 'hero' ? { ...one, data: { ...one.data, concept: '' } } : one))
+  return needsApproval(factsOnPage({ title: drawn('title'), subtitle: drawn('subtitle'), kicker: drawn('kicker'), sections }, content.facts ?? [])).length
+}
 
 // ---------- what an answer to it means ----------
 
