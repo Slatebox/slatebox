@@ -55,6 +55,7 @@ import { createNoSourceTurn } from '../exec/no-source-turn.mjs'
 import { asksInfographic, namesInfographic } from '../infographics/no-source.mjs'
 import { hearingSteps } from '../infographics/steps.mjs'
 import { asksChange, doorAsk, startAsk } from '../../imports/api/common/design/say.mjs'
+import { namesAbout } from '../../imports/api/common/make/message.mjs'
 import { actionOf } from '../../imports/api/common/design/actions.mjs'
 import { resolvePresentationSlate } from './creative-slates'
 import { sharedSaveConditions } from './native-slate-save.mjs'
@@ -919,10 +920,12 @@ Meteor.methods(onSlates({
     const byName = open && !does && designHere() ? plainDesign(message) ?? startAsk(message) ?? (board.nodes?.length ? null : doorAsk(message)) : null
     const meant = byName ?? (open && !does && designHere() ? readyAsk(message, { open: !board.nodes?.length }) : null)
     const designNamed = Boolean(meant)
+    // Nor what is made about a topic, by its bare name ("global warming infographic", "volcano presentation"), where nothing stands yet.
+    const about = open && !does && !board.nodes?.length && namesAbout(message)
     // Nor is anything said beside a page of a design ("seven", "Mia and Leo", "we moved it"): a note of it is never what was
     // meant. The page says what it can do by rule instead, and the words stay in the box (design/talk.mjs refused).
     const besidePage = designHere() && open && Boolean(view?.pageId) && !drawnAsTyped(message) && Boolean(designAt(board.nodes, { pageId: view.pageId }))
-    if (!canGenerate && !lines && (change || besidePage || wanted || read !== 'notes' || needsDrafting(message) || drawsRequestAsNote(message) || designNamed)) {
+    if (!canGenerate && !lines && (change || besidePage || wanted || read !== 'notes' || needsDrafting(message) || drawsRequestAsNote(message) || designNamed || about)) {
       const refusal = await noAgentHere({ picture: Boolean(wanted) || read !== 'notes' })
       throw new Meteor.Error(...refusalErrorArgs(refusal))
     }

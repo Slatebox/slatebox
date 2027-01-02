@@ -36,3 +36,17 @@ export function makeMessage(row, text, { lang = null } = {}) {
   // ("ticket" says no more than its name; "Urkunde" says the language too)
   return words.toLowerCase() === row.label.toLowerCase() ? bareMessage(row) : `${bareMessage(row)}: ${words}`
 }
+
+// what somebody does with one there is ("Review presentation", "finish the presentation"): a label, and a note of it is right
+const TO_DO = /^\s*(?:review|finish|prepare|practi[cs]e|rehearse|give|send|share|print|check|edit|upload|watch|book|plan|start|present|hold|update|fix|read|show|open|discuss|move)(?!\p{L})|(?<!\p{L})(?:the|our|my|your|his|her|their|this|that|next|last)(?!\p{L})/iu
+/**
+ * Whether these words name an infographic or a presentation to be made ("global warming infographic", "volcano presentation"): its
+ * name last, or what it is about after it. With no agent to make it, a note of those words is never what was meant. Typed steps and
+ * lines, a label and a to-do are.
+ */
+export function namesAbout(message) {
+  const words = String(message ?? '').trim()
+  if (!words || /\n|→|->/.test(words) || TO_DO.test(words)) return false
+  const ends = readMake(words.split(/\s+/).at(-1)).kinds
+  return ends.includes('infographic') || ends.includes('presentation') || infographicAsk(words) || Boolean(makeRequest(words, { empty: true }))
+}

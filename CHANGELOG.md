@@ -122,6 +122,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **Words on a floor or a map stay in a tall and a square video.** In 3D a word near the edge, such as the name of a gate on a map, was
   taken out of the picture and nobody was told. Now the camera steps back for it while everything can still be read on a phone, and
   the dialog names what is left out.
+- Somebody with no agent who asks for an infographic or a presentation on an empty slate ("global warming infographic") is told how to get
+  the agent, with the words kept for it. They got a note of those words, and read that it was drawn.
 
 ## [2.106.0] - 2027-01-02
 

@@ -476,6 +476,19 @@ test('a design asked for by its name alone, by somebody with no agent: told so, 
   assert.equal(asked.length, 0)
 })
 
+test('something about a topic, asked of somebody with no agent on an empty slate: told so, and never a note of those words with "Drew ..." beside it', async () => {
+  meteor.methods.set('workshops.account', async () => ({ canGenerate: false }))
+  const wishes = ['global warming infographic', 'volcano presentation', 'Präsentation über Vulkane', 'Klimawandel Infografik', 'bees slideshow', 'infographic about coffee'], ask = (message) => call('canvasConversation.preview', 'share1', message)
+  for (const on of [true, false]) {
+    designs({ on })
+    await db.slates.updateOne({ _id: 'd1' }, { $set: { nodes: [], 'options.startTalk': null } })
+    for (const message of wishes) await assert.rejects(ask(message), (error) => /^(drafting-off|ai-unavailable)$/.test(error.error) || assert.fail(`${message}: ${error.stack}`), `${message}, designs ${on}`)
+    // a label is still a note, and so are typed steps and lines
+    for (const message of ['weekly plan', 'finish the presentation', 'Review presentation', 'main course', 'slides to Ben', 'Review notes', 'Customer onboarding', 'Write → present → rest', 'Slides\nHandout']) assert.ok((await ask(message)).labels.length, message)
+  }
+  assert.equal(asked.length, 0)
+})
+
 // (whose own AI it is, and which parts of the work it takes)
 const ownFor = (...features) => (feature) => (features.includes(feature) ? { own: true, scope: 'me' } : {})
 test('finished pages: a person whose own AI draws is never given a page by rule, their AI is asked; with nobody at all the page is by rule', async () => {
