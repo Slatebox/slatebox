@@ -1,5 +1,5 @@
 // A presentation with a timetable, in a browser without 3D graphics: a step made for 3D is drawn flat there, and its title has to be
-// read all the same. Tried with the presentation of our homepage (docs/examples/first-light), on a computer and on a phone.
+// read all the same. And with 3D no title is cut at an edge of a low phone or a tablet held upright. Tried with the presentation of our homepage (docs/examples/first-light), on a computer and on a phone.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -48,8 +48,10 @@ const goTo = async (tab, at) => {
   await tab.evaluate((to) => { const line = document.querySelector('.sbt-time'); line.step = 'any'; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(line, String(to)); line.dispatchEvent(new Event('input', { bubbles: true })); line.dispatchEvent(new Event('change', { bubbles: true })) }, at)
   await tab.waitForTimeout(150)
 }
-/** How many of two pictures' values are so far apart that it can be seen. (The same page opened twice differs in up to 8 of them now and then, at the edge of a letter: ten pixels are let go.) */
-const apart = (a, b) => { let n = a.length === b.length ? 0 : 1; for (let i = 0; i < a.length; i += 1) if (Math.abs(a[i] - b[i]) > 8) n += 1; return n }
+/** A picture a third as large: a browser with much to do sets single letters a part of a pixel further over, and that is no other picture. */
+const small = async (png) => { const one = sharp(png), { width } = await one.metadata(); return one.removeAlpha().resize(Math.round(width / 3)).raw().toBuffer() }
+/** How many of two such pictures' values are so far apart that it can be seen: under 100 for letters set a part of a pixel over, 860 and more for a title 2 pixels over. */
+const apart = (a, b) => { let n = a.length === b.length ? 0 : 1; for (let i = 0; i < a.length; i += 1) if (Math.abs(a[i] - b[i]) > 24) n += 1; return n }
 const SCREENS = [['a computer', 1440, 810], ['a phone', 390, 844]]
 
 for (const [name, width, height] of SCREENS) {
@@ -78,6 +80,31 @@ for (const [name, width, height] of SCREENS) {
   })
 }
 
+for (const [width, height] of [[405, 720], [375, 667], [390, 844], [768, 1024]]) {
+  test(`in 3D, held upright, no words of any step are cut at an edge while they stand: ${width} x ${height}`, { skip, timeout: 240000 }, async () => {
+    const tab = await open(row, { viewport: { width, height } }), { steps, seconds } = row.timetable, over = []
+    let looked = 0
+    for (const [k, { step, to, words }] of steps.entries()) {
+      const next = steps[k + 1]?.from ?? seconds, from = Math.max(to, words?.[0] ?? 0), until = Math.min(next, words?.[1] ?? next)
+      for (const at of [from + 0.3, (from + until) / 2]) {
+        if (at > until - 0.05) continue
+        await goTo(tab, at)
+        const seen = await tab.evaluate((ids) => [...document.querySelectorAll('.sbp-host g[data-node-id] text')].filter((el) => ids.includes(el.closest('[data-node-id]').dataset.nodeId)).flatMap((el) => {
+          let shown = 1
+          for (let one = el; one && one !== document.documentElement; one = one.parentElement) { const { opacity, visibility, display } = getComputedStyle(one); shown *= display === 'none' || (one === el && visibility !== 'visible') ? 0 : Number(opacity) }
+          const { left, top, right, bottom } = el.getBoundingClientRect()
+          return shown > 0.6 && el.textContent.trim() ? [{ id: el.closest('[data-node-id]').dataset.nodeId, left, top, right, bottom }] : []
+        }), [...new Set([...(row.deck.steps[k].own ?? []), ...(steps[k].tall?.show ?? [])])].filter((id) => /-(words|kicker)/.test(id)))
+        looked += seen.length
+        for (const { id, left, top, right, bottom } of seen) if (left < 0 || top < 0 || right > width || bottom > height) over.push(`${step} at ${at.toFixed(1)} s: ${id} at ${[left, top, right, bottom].map(Math.round).join(', ')}`)
+      }
+    }
+    await tab.context().close()
+    assert.ok(looked >= 20, `${looked} titles were looked at`)
+    assert.deepEqual(over, [])
+  })
+}
+
 for (const [name, width, height] of SCREENS) {
   test(`with no step made for 3D, a browser without 3D shows the same pictures, and every title where the slate has it, on ${name}`, { skip, timeout: 240000 }, async () => {
     const plain = structuredClone(row)
@@ -86,8 +113,8 @@ for (const [name, width, height] of SCREENS) {
     const tabs = [await open(plain, { viewport: { width, height } }), await open(plain, { viewport: { width, height }, before: without3D })], off = []
     for (const at of [2, 9, 15, 20, 25, 35, 41, 47, 57, 66]) {
       for (const tab of tabs) await goTo(tab, at)
-      const [a, b] = await Promise.all(tabs.map(async (tab) => sharp(await tab.locator('.sbp-host').screenshot()).removeAlpha().raw().toBuffer()))
-      const far = apart(a, b); if (far > 30) off.push(`${at} s: ${far} pixels look another way`)
+      const [a, b] = await Promise.all(tabs.map(async (tab) => small(await tab.locator('.sbp-host').screenshot())))
+      const far = apart(a, b); if (far > 200) off.push(`${at} s: ${far} pixels look another way`)
       if (await tabs[1].evaluate(() => [...document.querySelectorAll('.sbp-host g[data-node-id]')].some((el) => el.style.scale))) off.push(`${at} s has a title that was moved`)
     }
     for (const tab of tabs) await tab.context().close()
