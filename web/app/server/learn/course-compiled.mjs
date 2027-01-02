@@ -9,6 +9,7 @@ import { groupSecretKey, scriptFromCourse } from '../../imports/api/common/learn
 import { checkQuestions } from '../../imports/api/common/learn/course-stations.mjs'
 import { COURSE_PACK_PREFIX, coursePackContent } from './course-pack.mjs'
 import { packCompiled } from './component-answers.mjs'
+import { poolProblems } from './check-guide.mjs'
 
 export function createCompiledFallback({ courses = LIBRARY_COURSES } = {}) {
   const made = new Map()
@@ -52,7 +53,10 @@ export function createCheckQuestions({ courses = LIBRARY_COURSES } = {}) {
     const step = (script?.steps || []).find((s) => s.kind === 'eraCheck' && s.pathStepId === pathStepId) || null
     if (!step) return null
     const checks = new Map((entry?.steps || []).filter((s) => s.kind === 'check').map((s) => [s.stepId, s]))
-    const questions = entry ? checkQuestions(step, checks) : hidden?.script?.[groupSecretKey(step.id)]?.questions || []
+    const asked = entry ? checkQuestions(step, checks) : hidden?.script?.[groupSecretKey(step.id)]?.questions || []
+    // (a course that is not the library's own, kept by an older server: other questions that make no board are left out, and
+    // the next attempt asks the first one again)
+    const questions = entry && !hidden?.entry ? asked : asked.map((q) => (poolProblems(q, '').length ? { ...q, alternates: undefined } : q))
     return questions.length ? { step, checks, questions } : null
   }
 }

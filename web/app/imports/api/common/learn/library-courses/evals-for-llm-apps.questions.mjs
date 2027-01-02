@@ -85,7 +85,7 @@ export const OTHER_QUESTIONS = Object.freeze({
     ],
     [
       tree('Three judges at work. Which bias does each one show?', 'A judge\'s habit', [
-        ['Position bias', ['It picks answer A, even after A and B trade places', 'e-f18']], ['Verbosity bias', ['It calls the wordier answer better', 'e-f18']], ['Self-enhancement', ['It rates text from its own model highest', 'e-f18']],
+        ['Position bias', ['It picks the first answer, even after the two trade places', 'e-f18']], ['Verbosity bias', ['It calls the wordier answer better', 'e-f18']], ['Self-enhancement', ['It rates text from its own model highest', 'e-f18']],
       ], 'Position is about the order, verbosity about the length, and self-enhancement about its own text.'),
       tree('Three precautions. Which bias does each one guard against?', 'A precaution', [
         ['Position bias', ['Swap the two answers and ask again', 'e-f18']], ['Verbosity bias', ['Compare answers of the same length', 'e-f18']], ['Self-enhancement', ['Let a different model do the judging', 'e-f18']],

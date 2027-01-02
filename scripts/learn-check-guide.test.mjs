@@ -15,6 +15,7 @@ import { applyPlanToJSON } from 'slateboxjs/operations'
 import { gradeQuiz, readPlacements, validateWorkshop } from 'slateboxjs/workshops/model'
 import { LIBRARY_COURSES } from '../web/app/imports/api/common/learn/library-courses/index.mjs'
 import { answerOfBoard } from '../web/app/imports/api/common/learn/component-taking.mjs'
+import { groupSecretKey } from '../web/app/imports/api/common/learn/course-script.mjs'
 import { assessmentNarrative } from '../web/app/imports/api/common/learn/assessment.mjs'
 import { COURSE_PACK_PREFIX, coursePackContent, seedCoursePack } from '../web/app/server/learn/course-pack.mjs'
 import { createCoursePublisher } from '../web/app/server/learn/course-publish.mjs'
@@ -450,6 +451,19 @@ test('the author’s other questions are checked: the same kind, the same facts,
   const entry = pooled()
   entry.steps.find((s) => s.stepId === CHECK).questions.find((x) => x.alternates).alternates[0].factId = 'nowhere-f9'
   assert.throws(() => coursePackContent(entry), /has problems/)
+})
+
+test('a broken other question in a course an older server kept: the next attempt asks the first one again, and nothing stops', async () => {
+  const q = { type: 'truefalse', prompt: 'One.', answer: true, factId: 'a-f1' }, good = { ...q, prompt: 'Two.' }, broken = { type: 'truefalse', prompt: 'Two.', factId: 'a-f1' }
+  const entry = structuredClone(RW), check = entry.steps.find((s) => s.stepId === CHECK)
+  check.questions = [{ ...q, alternates: [good] }, { ...q, alternates: [good, broken] }]
+  const of = createCheckQuestions({ courses: [] }), version = { n: 1, content: {} }
+  const kept = await of({ _id: 'somebodys', origin: 'user' }, version, { entry }, CHECK)
+  assert.deepEqual(kept.questions.map((one) => one.alternates), [[good], undefined])
+  assert.deepEqual(formFor(kept.questions, 2), [1, 0])
+  const step = kept.step, script = { [groupSecretKey(step.id)]: { questions: check.questions } }
+  const bare = await of({ _id: 'somebodys', origin: 'user' }, { n: 1, content: { script: { steps: [step] } } }, { script }, CHECK)
+  assert.deepEqual(bare.questions.map((one) => one.alternates), [[good], undefined])
 })
 
 test('without other questions the choices stand in another order each time; true and false and an order’s places keep theirs', () => {
