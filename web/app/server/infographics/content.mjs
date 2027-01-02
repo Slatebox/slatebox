@@ -277,7 +277,8 @@ export function contentProblems(content, { checkContent = null, maxSections = CO
   const top = validate(CONTENT_SCHEMA, content)
   if (top) problems.push(top.message)
   const sections = Array.isArray(content?.sections) ? content.sections : []
-  if (sections.length > maxSections + 2) problems.push(`Use at most ${maxSections} sections besides the title and footer.`)
+  // (the picture at the head is the server's, first-look.mjs withScene: a full plan is not refused for it)
+  if (sections.filter((section) => !(section?.kind === 'hero' && section.data?.sceneId)).length > maxSections + 2) problems.push(`Use at most ${maxSections} sections besides the title and footer.`)
   const ids = new Set()
   for (const [i, section] of sections.entries()) {
     if (!section || typeof section !== 'object') continue

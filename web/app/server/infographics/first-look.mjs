@@ -27,7 +27,7 @@ const SCENE_WORDS = Object.entries({
   'road-ahead': 'road ?maps?|road trips?|career paths?',
 }).map(([id, words]) => [id, new RegExp(`(?<![\\p{L}\\d])(?:${words})(?![\\p{L}\\d])`, 'iu')])
 // words that are in the list and mean something else beside these
-const OTHERWISE = /(?:carbon|time|error|energy|water|daylight|sugar|calorie)[ -](?:budget\w*|savings?)|data lakes?|(?:machine|deep)[ -]learning|(?:code|system|site|app|team|data|financial|soil|pet|dog|cat)[ -]health|climate control|energy drinks?|water ?(?:colou?r|melon|proof)\w*|(?:new|salt lake|mexico|kansas|manchester)[ -](?:york )?city/giu
+const OTHERWISE = /(?:team|work(?:place)?|school|political|business|economic|investment|organi[sz]ational)[ -]climate|clima (?:laboral|organizacional|escolar|político|de trabajo)|(?:carbon|time|error|energy|water|daylight|sugar|calorie)[ -](?:budget\w*|savings?)|data lakes?|(?:machine|deep)[ -]learning|(?:code|system|site|app|team|data|financial|soil|pet|dog|cat)[ -]health|climate control|energy drinks?|water ?(?:colou?r|melon|proof)\w*|(?:new|salt lake|mexico|kansas|manchester)[ -](?:york )?city/giu
 // who it is for is not what it is about
 const AUDIENCE = /(?<!\p{L})(?:for|at|in|für|para|pour)\s+(?:\p{L}+\s+){0,3}(?:class(?:room)?|schools?|students?|university|meetings?|workshops?|hospital|schule|schüler|escuela|estudiantes|escola|alunos|école|élèves)(?!\p{L})/giu
 
@@ -65,13 +65,16 @@ const SENTENCES = /(?<=[.!?])\s+/u
 
 /** A plan with no sentence about the drawing it was made for ("Read the poster from air to sea"): the page has sections. */
 export function withoutPosterWords(content, topic) {
-  if (ABOUT_ONE.test(String(topic ?? ''))) return content
+  const asked = String(topic ?? '')
+  if (ABOUT_ONE.test(asked.slice(0, 2000))) return content
+  // (what the person asked to have there stays, and so does a sentence with a number: it says something of the topic)
+  const goes = (sentence) => OF_IT.test(sentence) && !/[\d{]/.test(sentence) && !asked.includes(sentence.replace(/[.!?]+$/, ''))
   const read = (value) => {
     if (Array.isArray(value)) return value.map(read)
     if (!value || typeof value !== 'object') return value
     return Object.fromEntries(Object.entries(value).flatMap(([key, one]) => {
       if (typeof one !== 'string' || !HAS_WORDS.has(key)) return [[key, read(one)]]
-      const left = one.split(SENTENCES).filter((sentence) => !OF_IT.test(sentence)).join(' ')
+      const left = one.split(SENTENCES).filter((sentence) => !goes(sentence)).join(' ')
       return left || !MAY_GO.has(key) ? [[key, left || one]] : []
     }))
   }

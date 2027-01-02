@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { compile, compileVariants } from '../web/app/imports/api/common/infographics/compile.mjs'
 import { checkContent } from '../web/app/imports/api/common/infographics/model.mjs'
+import { contentProblems } from '../web/app/server/infographics/content.mjs'
 import { factsRequest, TOPIC_ONLY } from '../web/app/server/infographics/facts.mjs'
 import { PAGE_PLAN, planInfographic, settlePlan } from '../web/app/server/infographics/pipeline.mjs'
 import { asksDrawing, NO_SCENE, sceneOf } from '../web/app/server/infographics/first-look.mjs'
@@ -133,4 +134,26 @@ test('the one plan for a topic says no drawing, and the one for a poster does no
   assert.equal(poster.plans.length, 1)
   assert.ok(!poster.plans[0].includes(PAGE_PLAN))
   assert.deepEqual(poster.made.variants.map(({ previewOps }) => isPoster({ operations: previewOps })), [false, false, true])
+})
+
+test('a plan with as many sections as it may have is not refused for the picture the server puts at its head', () => {
+  const more = Array.from({ length: 7 }, (_, i) => ({ id: `p${i}`, kind: 'process', heading: `Step ${i}`, data: { steps: [{ label: 'One' }, { label: 'Two' }] } }))
+  for (const topic of ['global warming infographic', 'infographic about coffee']) {
+    const given = plan({ hero: null }), full = { ...given, sections: [...given.sections.slice(0, -1), ...more, given.sections.at(-1)] }, { content, problems } = settled(full, topic)
+    assert.deepEqual(problems, [], topic)
+    assert.ok(hero(content) && drawn(content).every((look) => look.problems.length === 0))
+    // and not when it is looked at again, as for "use them as they are"
+    assert.deepEqual(contentProblems(content, { checkContent, maxSections: 8 }), [])
+    assert.match(contentProblems({ ...content, sections: [...content.sections, ...more.slice(0, 1).map((one) => ({ ...one, id: 'one-more' }))] }, { checkContent, maxSections: 8 }).join(), /at most 8 sections/)
+  }
+})
+
+test('words the person asked to have on the page stay, and so does a sentence with a number in it', () => {
+  const note = 'Hang this poster by Friday.'
+  assert.equal(settled(plan({ note }), 'global warming infographic, at the foot: Hang this poster by Friday').content.sections.find(({ kind }) => kind === 'footer').data.note, note)
+  assert.equal(settled(plan({ subtitle: 'The Venn diagram was named in 1918.' }), 'John Venn infographic').content.subtitle, 'The Venn diagram was named in 1918.')
+})
+
+test('a climate that is not the weather has no picture of it', () => {
+  for (const topic of ['team climate', 'clima laboral', 'the political climate']) assert.equal(sceneOf(topic), null, topic)
 })
