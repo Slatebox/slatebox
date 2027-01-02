@@ -200,7 +200,9 @@ test('the canvas page\'s header takes the shell\'s words until the slate is the 
   assert.match(bar, /const privacy = shellHeader && !hasPrivacy\(appPrivacy\) \? shellHeader\.privacy : appPrivacy/)
   // the header words the shell's name and line stand for: the name (or 'Untitled slate') and, on a phone, who may see it
   const toolbar = read('web/app/imports/ui/components/CanvasToolbar.jsx')
-  assert.match(toolbar, /const visibility = privacy\.isPrivate \? 'Private' : privacy\.isUnlisted \? 'Unlisted' : privacy\.isPublic \? 'Public' : ''/)
+  // Restated (everyday walk, 2026-12-24): the word comes from slateVisibility.mjs (who-opens.test.mjs), '' until it is known
+  assert.match(toolbar, /const seen = hasPrivacy\(privacy\) \? slateVisibility\(privacy, \{ openTo: theirs \? 'shared' : openTo \}\) : null/)
+  assert.match(toolbar, /const visibility = seen \? SLATE_VISIBILITY_WORDS\[seen\] : ''/)
   assert.match(toolbar, /const name = title \|\| 'Untitled slate'/)
   // Canvas.jsx keeps the same three flags from the slate it loads
   const canvas = read('web/app/imports/ui/pages/Canvas.jsx')

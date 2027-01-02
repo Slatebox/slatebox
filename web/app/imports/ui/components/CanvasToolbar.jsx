@@ -45,6 +45,7 @@ import AccountTree from '@mui/icons-material/AccountTree'
 import ContentCopy from '@mui/icons-material/ContentCopy'
 import Delete from '@mui/icons-material/Delete'
 import CastIcon from '@mui/icons-material/Cast'
+import Group from '@mui/icons-material/Group'
 import GroupAdd from '@mui/icons-material/GroupAdd'
 import Save from '@mui/icons-material/Save'
 import Login from '@mui/icons-material/Login'
@@ -75,11 +76,12 @@ import { COPY_LINK_WORDS, COPY_SOURCE, copyByHand, copyLinkPlan, projectLinkOf, 
 import { copyAllowed } from '../../api/common/viewer-copy.mjs'
 import { originCredit } from './library/libraryCopy.mjs'
 import confirmService from '../common/confirm'
-import { builderHeaderSlot, chatAskAtom, collaborationUsers, connectAgentOpen, conversationArrival, conversationAvailable, conversationOpen, exportFormatAsked, globalMessage, huddleVisitorHidden, importDiagramDialog, isPresentOpen, mermaidDialog, presentersOnScreen, shareDialogAsk, signOffDialog, slateDrawnFor, slateOutputOpen, slateRoom } from '../jotai/atoms'
+import { builderHeaderSlot, chatAskAtom, collaborationUsers, connectAgentOpen, conversationArrival, conversationAvailable, conversationOpen, exportFormatAsked, globalMessage, huddleVisitorHidden, importDiagramDialog, isPresentOpen, isShareDialogOpen, mermaidDialog, presentersOnScreen, shareDialogAsk, signOffDialog, slateDrawnFor, slateOutputOpen, slateRoom } from '../jotai/atoms'
 import { toggledConversation } from '../../api/common/conversation-toggle.mjs'
 import { ONE_IS_MADE, SAVE_VIDEO, saveAsVideo } from './presentations/saveAsVideo.mjs'
 import { PRESENT_LINK_WAIT_MS, presentedBoards } from './presentations/workshopScenes.mjs'
 import usePhoneView from '../common/usePhoneView'
+import { SLATE_VISIBILITY_WORDS, slateVisibility } from '../common/slateVisibility.mjs'
 import { PHONE_MORE_TOOLS, openMadeSlateEditing } from '../common/phoneView.mjs'
 import FeedbackButton from './feedback/FeedbackButton'
 import { studentHere } from './billing/pay/pay-env'
@@ -252,7 +254,22 @@ export default function CanvasToolbar({ slate, title: appTitle, privacy: appPriv
   const desk = !phoneView
   // A slate opened from the library credits its author, as its licence asks (libraryOrigin, kept on every copy).
   const credit = useTracker(() => originCredit(slate?.options?.id ? Slates.findOne({ _id: slate.options.id }, { fields: { libraryOrigin: 1 } })?.libraryOrigin : null), [slate?.options?.id])
-  const visibility = privacy.isPrivate ? 'Private' : privacy.isUnlisted ? 'Unlisted' : privacy.isPublic ? 'Public' : ''
+  // A private slate says "Private" only while nobody but its owner opens it: the owner's page asks the server once the
+  // slate is here, and again after Share closes; anyone else has it because it is shared.
+  const [openTo, setOpenTo] = useState(null)
+  const sharing = useAtomValue(isShareDialogOpen)
+  const shared = Boolean(privacy.isPublic || privacy.isUnlisted)
+  useEffect(() => {
+    if (!owner || !route || shared || sharing) return undefined
+    let here = true
+    Meteor.callAsync(CONSTANTS.methods.slates.open, { shareId: route, openTo: true })
+      .then((answer) => { if (here) setOpenTo(answer?.openTo ?? null) }).catch(() => { /* It says what it said. */ })
+    return () => { here = false }
+  }, [owner, route, shared, sharing])
+  const theirs = Boolean(slate?.userId) && slate.userId !== Meteor.userId()
+  const seen = hasPrivacy(privacy) ? slateVisibility(privacy, { openTo: theirs ? 'shared' : openTo }) : null
+  const visibility = seen ? SLATE_VISIBILITY_WORDS[seen] : ''
+  const visibilityIcon = seen === 'public' ? <Public /> : seen === 'unlisted' || seen === 'projectLink' ? <InsertLink /> : seen === 'private' ? <Lock /> : <Group />
   const name = title || 'Untitled slate'
   const others = people.length
   const presence = others ? `${others} other${others > 1 ? 's' : ''} here` : visibility
@@ -610,8 +627,8 @@ export default function CanvasToolbar({ slate, title: appTitle, privacy: appPriv
       </Tooltip>}
       {!narrow && visibility && (sharer
         ? <ButtonBase className="sb-board-privacy" onClick={openVisibility} aria-label={`${visibility}. Change who can see this slate`}>
-            {privacy.isPublic ? <Public /> : privacy.isUnlisted ? <InsertLink /> : <Lock />}{visibility}</ButtonBase>
-        : <span className="sb-board-privacy">{privacy.isPublic ? <Public /> : privacy.isUnlisted ? <InsertLink /> : <Lock />}{visibility}</span>)}
+            {visibilityIcon}{visibility}</ButtonBase>
+        : <span className="sb-board-privacy">{visibilityIcon}{visibility}</span>)}
       {!narrow && credit && <Box component={Link} to={credit.href} data-library-credit="" title={credit.text}
         sx={{ ml: 1, minWidth: 0, maxWidth: 280, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 13, color: 'var(--sb-ink2)', textDecoration: 'underline', textUnderlineOffset: '0.15em' }}>
         {credit.text}</Box>}
@@ -659,7 +676,7 @@ export default function CanvasToolbar({ slate, title: appTitle, privacy: appPriv
       heading={narrow ? <Box sx={{ pb: .5 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
           <Typography component="h2" sx={{ fontWeight: 800, fontSize: 18 }}>{name}</Typography>
-          {visibility && <span className="sb-board-privacy">{privacy.isPublic ? <Public /> : privacy.isUnlisted ? <InsertLink /> : <Lock />}{visibility}</span>}
+          {visibility && <span className="sb-board-privacy">{visibilityIcon}{visibility}</span>}
         </Box>
         <Typography variant="body2" sx={{ color: 'shell.secondaryInk', mt: .5 }}>
           On this slate: {['you', ...people.map(peerName)].join(', ')}</Typography>

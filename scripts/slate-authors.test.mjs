@@ -91,7 +91,7 @@ test('the list method names owners and the card reads that name', () => {
   assert.match(method, /withAuthorNames\(slates, \{\s*viewerId: user\._id,/)
   // Restated (My courses, 2026-12-05): the counts may also carry courseSlates (My slates' Course slates chip)
   // (2026-12-22: each named row leaves the server's own fields out on the way: presentation-private.mjs slateWithoutServerFields)
-  assert.match(method, /return \{ slates: named\.map\(slateWithoutServerFields\), counts: \{ total: cnt[ ,]/)
+  assert.match(method, /return \{ slates: named\.map\(\(slate\) => \(\{ \.\.\.slateWithoutServerFields\(slate\), \.\.\.\(openTo\.get\(slate\._id\) && \{ openTo: openTo\.get\(slate\._id\) \}\) \}\)\), counts: \{ total: cnt[ ,]/)
   const cards = app('imports/ui/components/DisplaySlates.jsx')
   assert.match(cards, /slateAuthorLabel\(slate, Meteor\.userId\(\), getUserName\)/)
   assert.doesNotMatch(cards, /getUserName\(slateUserId\)/, 'getUserName names the viewer, whatever it is passed')

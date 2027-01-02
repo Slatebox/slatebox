@@ -58,6 +58,7 @@ import { checkPlacement } from '../projects/place.mjs'
 import { slateSort, slatesByOwnerName } from '../projects/core.mjs'
 import { looksAfter } from '../slate-versions/looks-after.mjs'
 import { withAuthorNames } from '../common/slate-authors.mjs'
+import { whoOpens } from '../sharing/who-opens-meteor'
 import { isLinkUnlocked } from '../link-protection/meteor'
 import { apart, apartFrom as blockedFrom } from '../blocks/meteor'
 import { GRANT_FIELDS } from '../sharing/named-access.mjs'
@@ -234,6 +235,11 @@ method['classroom.notesArrive'] = async function notesArriveHere(sent) {
 method[CONSTANTS.methods.slates.open] = async function openSlates(opts) {
   const began = performance.now()
   const user = await Meteor.userAsync()
+  // Its owner's header asks who else opens a private slate: a word (sharing/who-opens.mjs), and nothing of the slate.
+  if (opts?.openTo !== undefined) {
+    const own = user && typeof opts.shareId === 'string' ? await Slates.findOneAsync({ shareId: opts.shareId, userId: user._id }, { fields: { userId: 1, orgId: 1, projectId: 1, 'options.isPublic': 1, 'options.isUnlisted': 1 } }) : null
+    return { openTo: own ? (await whoOpens([own], user._id)).get(own._id) ?? null : null }
+  }
   let answer = await getSlatesForUser(opts, user, { inPage: true })
   if (opts?.shareId && !answer) await sameTime(began)
   // Whoever only reads gets each quiz as everybody starts it, answered already or not, and whoever takes a knowledge check
@@ -448,7 +454,9 @@ export async function getSlatesForUser(opts, user, { inPage = false } = {}) {
       courseSlates = only.length ? await rawMongoSearch(Slates, { $and: only }, 'count') : 0
     }
     // read raw above: the server's own fields come off before the list goes to the browser
-    return { slates: named.map(slateWithoutServerFields), counts: { total: cnt, ...(courseSlates !== undefined && { courseSlates }), ...(picked?.left && { left: picked.left }) } }
+    // Each private card says whether anyone besides its owner opens it (ui/common/slateVisibility.mjs)
+    const openTo = await whoOpens(slates, user._id)
+    return { slates: named.map((slate) => ({ ...slateWithoutServerFields(slate), ...(openTo.get(slate._id) && { openTo: openTo.get(slate._id) }) })), counts: { total: cnt, ...(courseSlates !== undefined && { courseSlates }), ...(picked?.left && { left: picked.left }) } }
   }
   return null
 }

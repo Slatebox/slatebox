@@ -15,6 +15,7 @@ import PublicIcon from '@mui/icons-material/Public'
 import LockIcon from '@mui/icons-material/Lock'
 import VpnLockIcon from '@mui/icons-material/VpnLock'
 import LinkIcon from '@mui/icons-material/Link'
+import GroupIcon from '@mui/icons-material/Group'
 import DragIndicatorIcon from '@mui/icons-material/DragIndicator'
 import cloneDeep from 'lodash.clonedeep'
 import Button from '@mui/material/Button'
@@ -434,12 +435,12 @@ export default function DisplaySlates({
       break
   }
 
-  const VISIBILITY_ICONS = { public: <PublicIcon color="inherit" />, unlisted: <VpnLockIcon color="inherit" />, projectLink: <LinkIcon color="inherit" />, private: <LockIcon /> }
+  const VISIBILITY_ICONS = { public: <PublicIcon color="inherit" />, unlisted: <VpnLockIcon color="inherit" />, projectLink: <LinkIcon color="inherit" />, shared: <GroupIcon color="inherit" />, admins: <GroupIcon color="inherit" />, private: <LockIcon /> }
   // A card's tags: who can open it, then what it is. Pressing one lists only those; one that is chosen is drawn full.
-  // ("Shared by link" is of the project, not of the slate: it filters nothing.)
+  // ("Shared by link" is of the project, not of the slate, and who else opens a private slate is of its people: neither filters.)
   const getSlateChips = (slate) => {
-    const seen = slateVisibility(slate.options, { projectSharedByLink: type === 'project' && projectSharedByLink })
-    return [{ id: seen === 'projectLink' ? null : visibilityTag(slate.options), icon: VISIBILITY_ICONS[seen], label: SLATE_VISIBILITY_WORDS[seen] }, ...(slate.kinds ?? [])]
+    const seen = slateVisibility(slate.options, { projectSharedByLink: type === 'project' && projectSharedByLink, openTo: slate.openTo })
+    return [{ id: ['projectLink', 'shared', 'admins'].includes(seen) ? null : visibilityTag(slate.options), icon: VISIBILITY_ICONS[seen], label: SLATE_VISIBILITY_WORDS[seen] }, ...(slate.kinds ?? [])]
   }
 
   // The shared page layout (AppPage): the title row with search and paging stays put; the grid scrolls

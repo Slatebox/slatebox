@@ -74,8 +74,10 @@ test('an unlisted slate shows a link, not the lock a private slate shows', () =>
   assert.match(unlisted, /<InsertLinkIcon \/>/)
   assert.doesNotMatch(unlisted, /<HttpsIcon \/>/)
   const toolbar = read('imports/ui/components/CanvasToolbar.jsx')
-  assert.equal(toolbar.match(/privacy\.isPublic \? <Public \/> : privacy\.isUnlisted \? <InsertLink \/> : <Lock \/>/g)?.length, 3)
-  assert.doesNotMatch(toolbar, /privacy\.isPublic \? <Public \/> : <Lock \/>/)
+  // one place decides the sign, and each of the three that show it asks there
+  assert.match(toolbar, /const visibilityIcon = seen === 'public' \? <Public \/> : seen === 'unlisted' \|\| seen === 'projectLink' \? <InsertLink \/> : seen === 'private' \? <Lock \/> : <Group \/>/)
+  assert.equal(toolbar.match(/\{visibilityIcon\}\{visibility\}/g)?.length, 3)
+  assert.equal(toolbar.match(/<Lock \/>/g)?.length, 1)
 })
 
 test('a pay link survives Create an account, an address that already has an account, and Sign in (launch sweep 2026-12-03)', async () => {
