@@ -47,11 +47,11 @@ export async function deliverTeamInvitations({ org, invites, memberIds, io }) {
   } else {
     for (const invite of invites) {
       const email = typeof invite?.email === 'string' && invite.email.trim().toLowerCase()
-      if (!isAddress(email) || !/^[^\s@]+@[^\s@][^\s@.]*\.[^\s@]+$/.test(email) ||
-          typeof invite.firstName !== 'string' || !invite.firstName.trim() ||
-          typeof invite.lastName !== 'string' || !invite.lastName.trim()) {
-        throw io.error('invalid-invitation', 'Enter a name and email address for each invitation.')
+      if (!isAddress(email) || !/^[^\s@]+@[^\s@][^\s@.]*\.[^\s@]+$/.test(email)) {
+        throw io.error('invalid-invitation', 'Enter an email address for each invitation.')
       }
+      // A name is never asked for: someone who has an account keeps their own, and whether an address has one is not
+      // said to the inviter. A new member without one shows by their address until they add it.
       requested.set(email, { email, firstName: namePart(invite.firstName), lastName: namePart(invite.lastName) })
     }
   }

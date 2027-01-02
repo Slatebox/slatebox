@@ -89,9 +89,16 @@ test('several invitations at once: addresses read, names guessed, the list check
   assert.equal(problems.length, 4)
   assert.ok(problems.some((p) => /your own address/.test(p)))
   assert.ok(problems.some((p) => /already on the team/.test(p)))
-  assert.equal(invitesReady(people), false, 'Sam has no last name yet')
+  assert.equal(invitesReady(people), true, 'Sam has no last name, and needs none')
   assert.equal(invitesReady([{ email: 'a@x.test', firstName: 'A', lastName: 'B' }]), true)
+  assert.equal(invitesReady([{ email: 'nope', firstName: 'A', lastName: 'B' }]), false)
   assert.equal(invitesReady([]), false)
+  // both forms say so, and mark no name as required
+  for (const file of ['InvitePeopleDialog', 'InviteTeamMembers']) {
+    const form = read(`imports/ui/components/teams/${file}.jsx`)
+    assert.match(form, /Names are optional\. Someone who has an account keeps their own\./, file)
+    for (const name of form.match(/<TextField[^>]*label="(?:First|Last) name"/g)) assert.doesNotMatch(name, /required/, file)
+  }
 })
 
 test('the team page calls the same server methods, and states no Business amount', () => {

@@ -202,6 +202,5 @@ export function readInvites(text, { taken = [], own = [] } = {}) {
   return { people, problems }
 }
 
-/** Whether an invitation list is ready to send: every row has an address and both names (the server asks for both). */
-export const invitesReady = (people = []) => people.length > 0 &&
-  people.every((p) => EMAIL.test(p.email || '') && (p.firstName || '').trim() && (p.lastName || '').trim())
+/** Whether an invitation list is ready to send: every row has an address (names are optional). */
+export const invitesReady = (people = []) => people.length > 0 && people.every((p) => EMAIL.test(p.email || ''))

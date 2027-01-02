@@ -206,3 +206,21 @@ test('one refused address no longer stops the list: the others go out, and each 
   await assert.rejects(run(), (error) => error.code === 'invalid-invitation' && error.message === `first@local.invalid: ${REFUSED} second@local.invalid: ${REFUSED}`)
   await assert.rejects(run({ invites: [first] }), (error) => error.message === REFUSED)
 })
+
+test('a name is never asked for: a new address without one gets its invitation, and an account that exists keeps its own', async () => {
+  const {run, io, members, envelopes} = fixture()
+  const made = []
+  const create = io.create
+  io.create = async function (orgId, profile) { made.push(profile); return create.call(this, orgId, profile) }
+  members.push({_id: 'eva', orgId: 'elsewhere', emails: [{address: 'eva@local.invalid', verified: true}], profile: {firstName: 'Eva', lastName: 'Lind'}})
+  const invited = []
+  io.inviteExisting = async (teamId, user) => { invited.push(user._id); return true }
+  const answer = await run({invites: [{email: 'eva@local.invalid'}, {email: 'new@local.invalid', firstName: ' ', lastName: ''}]})
+  // the same answer for both: it says nothing about which address has an account
+  assert.deepEqual(answer, {success: true, sent: 2})
+  assert.deepEqual(invited, ['eva'])
+  assert.deepEqual(members.find(m => m._id === 'eva').profile, {firstName: 'Eva', lastName: 'Lind'})
+  assert.deepEqual(made, [{email: 'new@local.invalid', firstName: '', lastName: ''}])
+  assert.deepEqual(envelopes, ['new@local.invalid'])
+  await assert.rejects(run({invites: [{firstName: 'No', lastName: 'Address'}]}), {code: 'invalid-invitation'})
+})

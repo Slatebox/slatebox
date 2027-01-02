@@ -24,7 +24,7 @@ export default function InviteTeamMembers() {
     const firstName = draft.firstName.trim()
     const lastName = draft.lastName.trim()
     const email = draft.email.trim().toLowerCase()
-    if (!firstName || !lastName || !email) return
+    if (!email) return
     if (Meteor.user()?.emails?.some((address) => address.address.toLowerCase() === email)) {
       setError('This is your email address. Enter the address of the person you want to invite.')
       return
@@ -44,7 +44,7 @@ export default function InviteTeamMembers() {
         <Stack component="ul" aria-label="People to invite" spacing={1} sx={{ listStyle: 'none', m: 0, p: 0 }}>
           {invitees.map((person) => (
             <Stack key={person.email} component="li" direction="row" alignItems="center" justifyContent="space-between" spacing={1}>
-              <Typography sx={{ overflowWrap: 'anywhere' }}>{person.firstName} {person.lastName} · {person.email}</Typography>
+              <Typography sx={{ overflowWrap: 'anywhere' }}>{[[person.firstName, person.lastName].filter(Boolean).join(' '), person.email].filter(Boolean).join(' · ')}</Typography>
               <Button size="small" aria-label={`Remove ${person.email}`}
                 onClick={() => setInvitees(invitees.filter((invite) => invite.email !== person.email))}>Remove</Button>
             </Stack>
@@ -53,16 +53,16 @@ export default function InviteTeamMembers() {
       )}
       <Stack component="form" onSubmit={addPerson} spacing={1.5}>
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
-          <TextField size="small" label="First name" id="inviteFirstName" name="firstName" required fullWidth
+          <TextField size="small" label="First name" id="inviteFirstName" name="firstName" fullWidth
             value={draft.firstName} onChange={change} />
-          <TextField size="small" label="Last name" id="inviteLastName" name="lastName" required fullWidth
+          <TextField size="small" label="Last name" id="inviteLastName" name="lastName" fullWidth
             value={draft.lastName} onChange={change} />
         </Stack>
         <TextField size="small" label="Email" id="inviteEmail" name="email" type="email" required fullWidth
           value={draft.email} onChange={change} error={Boolean(error)}
-          helperText={error || undefined} />
+          helperText={error || 'Names are optional. Someone who has an account keeps their own.'} />
         <Button type="submit" variant="outlined" sx={{ alignSelf: 'flex-start' }}
-          disabled={!draft.firstName.trim() || !draft.lastName.trim() || !draft.email.trim()}>Add to invitation list</Button>
+          disabled={!draft.email.trim()}>Add to invitation list</Button>
       </Stack>
     </Stack>
   )

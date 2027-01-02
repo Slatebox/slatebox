@@ -1,6 +1,6 @@
-// "Invite people" on the team page: paste one or many addresses, check the names (the server asks
-// for a first and last name with each invitation, so the page guesses them from the address), and
-// send them all in one users.invite call, as the old form's "Send Invites" did.
+// "Invite people" on the team page: paste one or many addresses, check the names (guessed from the
+// address, and optional: someone who has an account keeps their own), and send them all in one
+// users.invite call, as the old form's "Send Invites" did.
 import React, { useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import Box from '@mui/material/Box'
@@ -52,7 +52,7 @@ export default function InvitePeopleDialog({ teamId, teamName, taken, own, onClo
     if (text.trim()) { absorb(); setError(''); return }
     const people = list
     if (!invitesReady(people)) {
-      setError(people.length ? 'Add a first and last name for each person.' : 'Add at least one email address.')
+      setError('Add at least one email address.')
       return
     }
     setSending(true)
@@ -111,11 +111,11 @@ export default function InvitePeopleDialog({ teamId, teamName, taken, own, onClo
                     <IconButton size="small" aria-label={`Remove ${person.email} from the list`} onClick={() => setList(list.filter((p) => p.email !== person.email))}><CloseIcon fontSize="small" /></IconButton>
                   </Box>
                   <Box sx={{ display: 'flex', gap: 1, flexDirection: { xs: 'column', sm: 'row' } }}>
-                    <TextField size="small" fullWidth required label="First name" value={person.firstName}
-                      error={Boolean(error) && !person.firstName.trim()} onChange={(e) => edit(person.email, 'firstName', e.target.value)}
+                    <TextField size="small" fullWidth label="First name" value={person.firstName}
+                      onChange={(e) => edit(person.email, 'firstName', e.target.value)}
                       inputProps={{ 'aria-label': `First name for ${person.email}` }} />
-                    <TextField size="small" fullWidth required label="Last name" value={person.lastName}
-                      error={Boolean(error) && !person.lastName.trim()} onChange={(e) => edit(person.email, 'lastName', e.target.value)}
+                    <TextField size="small" fullWidth label="Last name" value={person.lastName}
+                      onChange={(e) => edit(person.email, 'lastName', e.target.value)}
                       inputProps={{ 'aria-label': `Last name for ${person.email}` }} />
                   </Box>
                 </Box>
@@ -123,7 +123,7 @@ export default function InvitePeopleDialog({ teamId, teamName, taken, own, onClo
             </Box>
           )}
           {count > 0 && !error && (
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }} data-team-invite-review="">Check the names, then send.</Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }} data-team-invite-review="">Names are optional. Someone who has an account keeps their own.</Typography>
           )}
           {error && <Typography role="alert" color="error" variant="body2" sx={{ mt: 1.5 }}>{error}</Typography>}
         </DialogContent>
