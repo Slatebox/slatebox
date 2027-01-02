@@ -200,7 +200,7 @@ export function settlePlan(args, facts, { topic, checkContent, maxSections, smal
       if (at < 0) content.variants[0] = { ...content.variants[0], layout: 'stack' }
     }
   }
-  return { content, problems, fixed, advice }
+  return { content, problems, fixed, advice, unknown }
 }
 
 // A fact sheet cut off at its cap is asked for again with at most this many facts, and told why.
@@ -296,17 +296,19 @@ async function planContent(deps, principal, { brief, facts: sheet, config, budge
       settled = again
     }
   }
+  // what the checks found quotes names the agent wrote, and so do the ids with no fact: for the log, never for the person
+  const why = ({ problems, unknown = [] }) => [...problems.slice(0, 12), ...(unknown.length ? [`No such fact: ${unknown.slice(0, 12).join(', ')}.`] : [])].join(' ').slice(0, 1200)
   // nothing it planned can be drawn: the numbers are there all the same, and a page of them is better than none
   if (settled.problems.length) {
     // (an agent that gave no plan at all may have had its reasons: then there is no page, as before)
     const plain = args && plainPlan(args, facts), stands = plain && settlePlan(plain, facts, options)
     if (stands && !stands.problems.length) {
-      console.warn('[infographics] plan drawn from its facts alone:', settled.problems.slice(0, 12).join(' ').slice(0, 1200))
+      console.warn('[infographics] plan drawn from its facts alone:', why(settled))
       settled = stands
     }
   }
-  // what the checks found quotes names the agent wrote: for the log, never for the person, whose request goes back
-  if (settled.problems.length) console.warn('[infographics] plan refused:', settled.problems.slice(0, 12).join(' ').slice(0, 1200))
+  // (the person reads none of it, and their request goes back)
+  if (settled.problems.length) console.warn('[infographics] plan refused:', why(settled))
   if (settled.problems.length && cut) fail(422, 'plan_incomplete', INCOMPLETE_MESSAGE)
   if (settled.problems.length) fail(422, 'plan_unusable', PLAN_REFUSALS.plan_unusable)
   if (!hasDrawing(settled.content)) {

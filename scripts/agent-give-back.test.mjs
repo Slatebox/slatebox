@@ -173,21 +173,35 @@ test('a board chat that quotes the agent in its refusal was answered: it uses it
   assert.equal(day(w)[AGENT_FIELD], 1, 'so it counts')
 })
 
-test('an infographic that could not be planned never says what the agent wrote', async () => {
-  const w = await world()
-  const names = ['canberra', 'chosen_1908', 'a_compromise']
-  const facts = { json: { facts: [{ id: 'f1', text: 'Share', value: 52, unit: '%', display: '52%', source: 's1', quote: '52% hybrid' }] } }
-  const plan = { json: { title: 'T', keyMessage: 'K', sections: [{ id: 'hero', kind: 'hero', data: { concept: 'x' } }, { id: 's', kind: 'stat', data: { items: names.map((fact) => ({ label: 'X', value: { fact } })) } }] } }
-  answers = [facts, plan, plan]
-  let error
+// three numbers whose ids are no facts, and nothing else on the page: one try, and the same again
+const WRONG_IDS = { json: { title: 'T', keyMessage: 'K', sections: [{ id: 'hero', kind: 'hero', data: { concept: 'x' } }, { id: 's', kind: 'stat', data: { items: ['canberra', 'chosen_1908', 'a_compromise'].map((fact) => ({ label: 'X', value: { fact } })) } }] } }
+async function plannedWrongly(facts) {
+  answers = [{ json: { facts } }, WRONG_IDS, WRONG_IDS]
+  let error, made
   const logged = []
   const { warn } = console
   console.warn = (...a) => logged.push(a.join(' '))
-  try { await KINDS.infographic() } catch (e) { error = e } finally { console.warn = warn }
+  try { made = await KINDS.infographic() } catch (e) { error = e } finally { console.warn = warn }
+  return { error, made, log: logged.join(' ') }
+}
+
+test('an infographic that could not be planned never says what the agent wrote', async () => {
+  const w = await world()
+  const { error, log } = await plannedWrongly([])
   assert.equal(error?.code, 'plan_unusable')
   assert.doesNotMatch(JSON.stringify([error.message, error.details ?? null]), /canberra|1908|compromise/)
-  assert.match(logged.join(' '), /canberra/, 'the log keeps why')
+  assert.match(log, /plan refused:.*canberra/, 'the log keeps why')
   assert.equal(day(w)[AGENT_FIELD], 0, 'and the request goes back')
+})
+
+test('an infographic drawn from its facts alone never says what the agent wrote either, and uses its request', async () => {
+  const w = await world()
+  const { error, made, log } = await plannedWrongly([{ id: 'f1', text: 'Share', value: 52, unit: '%', display: '52%', source: 's1', quote: '52% hybrid' }])
+  assert.equal(error, undefined)
+  assert.match(JSON.stringify(made), /"display":"52%"/, 'the number it had is on the page')
+  assert.doesNotMatch(JSON.stringify(made), /canberra|1908|compromise/)
+  assert.match(log, /from its facts alone:.*canberra/, 'the log keeps why')
+  assert.equal(day(w)[AGENT_FIELD], 1)
 })
 
 test('what was made uses its request: a draft, a chat\'s reply, a picture', async () => {
