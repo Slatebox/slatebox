@@ -81,7 +81,7 @@ import { toggledConversation } from '../../api/common/conversation-toggle.mjs'
 import { ONE_IS_MADE, SAVE_VIDEO, saveAsVideo } from './presentations/saveAsVideo.mjs'
 import { PRESENT_LINK_WAIT_MS, presentedBoards } from './presentations/workshopScenes.mjs'
 import usePhoneView from '../common/usePhoneView'
-import { SLATE_VISIBILITY_WORDS, slateVisibility } from '../common/slateVisibility.mjs'
+import { SLATE_VISIBILITY_WORDS, headerVisibility } from '../common/slateVisibility.mjs'
 import { PHONE_MORE_TOOLS, openMadeSlateEditing } from '../common/phoneView.mjs'
 import FeedbackButton from './feedback/FeedbackButton'
 import { studentHere } from './billing/pay/pay-env'
@@ -255,19 +255,20 @@ export default function CanvasToolbar({ slate, title: appTitle, privacy: appPriv
   // A slate opened from the library credits its author, as its licence asks (libraryOrigin, kept on every copy).
   const credit = useTracker(() => originCredit(slate?.options?.id ? Slates.findOne({ _id: slate.options.id }, { fields: { libraryOrigin: 1 } })?.libraryOrigin : null), [slate?.options?.id])
   // A private slate says "Private" only while nobody but its owner opens it: the owner's page asks the server once the
-  // slate is here, and again after Share closes; anyone else has it because it is shared.
-  const [openTo, setOpenTo] = useState(null)
+  // slate is here, and again after Share closes; anyone else has it because it is shared. Nothing is said until it has answered.
+  const [headerWord, setHeaderWord] = useState({}) // { route, openTo }: the answer belongs to the slate it was asked for
   const sharing = useAtomValue(isShareDialogOpen)
   const shared = Boolean(privacy.isPublic || privacy.isUnlisted)
   useEffect(() => {
     if (!owner || !route || shared || sharing) return undefined
     let here = true
     Meteor.callAsync(CONSTANTS.methods.slates.open, { shareId: route, openTo: true })
-      .then((answer) => { if (here) setOpenTo(answer?.openTo ?? null) }).catch(() => { /* It says what it said. */ })
+      .then((answer) => { if (here) setHeaderWord({ route, openTo: answer?.openTo ?? null }) }).catch(() => { /* It says what it said. */ })
     return () => { here = false }
   }, [owner, route, shared, sharing])
   const theirs = Boolean(slate?.userId) && slate.userId !== Meteor.userId()
-  const seen = hasPrivacy(privacy) ? slateVisibility(privacy, { openTo: theirs ? 'shared' : openTo }) : null
+  const openTo = headerWord.route === route ? headerWord.openTo : undefined
+  const seen = hasPrivacy(privacy) ? headerVisibility(privacy, theirs ? 'shared' : openTo) : null
   const visibility = seen ? SLATE_VISIBILITY_WORDS[seen] : ''
   const visibilityIcon = seen === 'public' ? <Public /> : seen === 'unlisted' || seen === 'projectLink' ? <InsertLink /> : seen === 'private' ? <Lock /> : <Group />
   const name = title || 'Untitled slate'
@@ -561,7 +562,8 @@ export default function CanvasToolbar({ slate, title: appTitle, privacy: appPriv
 
   const slateLabel = <Box sx={{ display: 'flex', flexDirection: 'column', minWidth: 0, alignItems: 'flex-start' }}>
     <strong title={name}>{name}</strong>
-    {narrow && presence && <small className="sb-board-presence">{presence}</small>}
+    {/* (a phone's line keeps its place while the word is on its way, so the name above it stands still) */}
+    {narrow && (presence || hasPrivacy(privacy)) && <small className="sb-board-presence">{presence || '\u00a0'}</small>}
   </Box>
 
   const presentButton = live.live

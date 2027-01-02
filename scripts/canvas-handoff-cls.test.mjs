@@ -202,7 +202,9 @@ test('the canvas page\'s header takes the shell\'s words until the slate is the 
   // the header words the shell's name and line stand for: the name (or 'Untitled slate') and, on a phone, who may see it
   const toolbar = read('web/app/imports/ui/components/CanvasToolbar.jsx')
   // Restated (everyday walk, 2026-12-24): the word comes from slateVisibility.mjs (who-opens.test.mjs), '' until it is known
-  assert.match(toolbar, /const seen = hasPrivacy\(privacy\) \? slateVisibility\(privacy, \{ openTo: theirs \? 'shared' : openTo \}\) : null/)
+  assert.match(toolbar, /const seen = hasPrivacy\(privacy\) \? headerVisibility\(privacy, theirs \? 'shared' : openTo\) : null/)
+  assert.match(toolbar, /const openTo = headerWord\.route === route \? headerWord\.openTo : undefined/, 'the word of the slate before is never said of this one')
+  assert.match(toolbar, /\{narrow && \(presence \|\| hasPrivacy\(privacy\)\) && <small className="sb-board-presence">\{presence \|\| '\\u00a0'\}<\/small>\}/, 'the line keeps its place until the word comes')
   assert.match(toolbar, /const visibility = seen \? SLATE_VISIBILITY_WORDS\[seen\] : ''/)
   assert.match(toolbar, /const name = title \|\| 'Untitled slate'/)
   // Canvas.jsx keeps the same three flags from the slate it loads
