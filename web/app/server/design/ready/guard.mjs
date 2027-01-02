@@ -474,6 +474,18 @@ export function heldOff(content, family, held, known = '', before = null) {
   }
   return { content: whole(out, family), taken }
 }
+/** The page without the lines that say where the bill, a delivery or the prints go (bills.mjs). before: what stood there before a change. */
+export function offBills(content, family, bills, before = null) {
+  if (!bills.length) return content
+  const out = structuredClone(content), held = { wishes: [], values: bills.flatMap(({ values }) => values) }
+  const spaced = (said) => said.trim().split(/\s+/).map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s+')
+  for (const { part, text } of textsIn(content, family)) if (before?.get(part) !== text) {
+    // (the label with all that stands behind it, to the end of its sentence)
+    const left = bills.reduce((rest, { said, label }) => rest.replace(new RegExp(`[\\s,;·|–—-]*${spaced(said)}`, 'giu'), '').replace(new RegExp(`(?<!\\p{L})${spaced(label.replace(/\s*:$/, ''))}(?!\\p{L})\\s*:?[^;!?\\n]*`, 'giu'), ''), text).trim()
+    if (left !== text.trim()) put(out, part, /[\p{L}\p{N}]/u.test(left) ? left : null)
+  }
+  return heldOff(whole(out, family), family, held.values.length ? held : null, '', before).content
+}
 export function without(content, bad, family) {
   const out = structuredClone(content)
   for (const { part } of bad) put(out, part, null)

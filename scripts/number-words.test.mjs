@@ -8,6 +8,7 @@ import { pagesContext } from '../web/app/server/exec/design-draft.mjs'
 import { designConfig } from '../web/app/server/design/config.mjs'
 import { turnedRound } from '../web/app/server/design/facts.mjs'
 import { isBareNumber, numbersWithWords, withItsWords } from '../web/app/server/design/number-words.mjs'
+import { billsIn, billsOf, withoutBills } from '../web/app/server/design/ready/bills.mjs'
 import { leftOut, placedIn } from '../web/app/server/design/ready/guard.mjs'
 import { makeReady, servedBy } from '../web/app/server/design/ready/make.mjs'
 import { checkAnswer } from './fixtures/design-ready/check.mjs'
@@ -17,7 +18,7 @@ const NOW = new Date('2027-01-01T12:00:00Z')
 async function made(said, label, lang, words, may = false, calls = [], more = {}) {
   const design = pagesContext(designOf(label), said, null, NOW), shown = [], drawn = [], answer = (name, value) => ({ toolCall: { name, arguments: JSON.stringify(value) } })
   await makeReady({
-    ask: async (_, request) => { const { name } = request.function_call; calls.push(name); return name === 'design_check' ? answer(name, checkAnswer(request)) : name === 'design_fill' ? answer(name, { another: [], keepOff: [], mayPrint: [], occasion: 'day', onlyToUs: [], thing: '', choices: [], lang, words, ...more }) : null },
+    ask: async (_, request) => { const { name } = request.function_call; calls.push(name); return name === 'design_check' ? answer(name, checkAnswer(request)) : name === 'design_fill' && words ? answer(name, { another: [], keepOff: [], mayPrint: [], occasion: 'day', onlyToUs: [], thing: '', choices: [], lang, words, ...more }) : null },
     picture: async (...asked) => { drawn.push(JSON.stringify(asked)); return null }, pixels: async () => null, publish: async (one) => { shown.push(one) }, remember: async () => {},
   }, { design, config: designConfig(), routes: { idea: { price: { inPerMillion: 0.07, outPerMillion: 0.35 } } }, served: servedBy(design, { least: 1 }), count: 1, now: NOW })
   if (may && !shown[0]) return null
@@ -308,4 +309,35 @@ test('a private address is on no page, and the reply says that they asked for it
   }
   // the address of a home is none that is kept off, and a word against it keeps it on
   for (const said of ['the address is a private home, 9 Quarry Road', 'my address is not private, 9 Quarry Road']) { const one = await made(HEAD.en + said, 'poster', 'en', { ...SWAP.en, address: '9 Quarry Road' }); assert.ok(onPage(one, '9 Quarry Road'), `${said}: ${one.lines.join(' / ')}`) }
+})
+
+test('where the bill, a delivery or the prints go is on no page, and the reply names it', async () => {
+  const WHO = { en: ['Ann Lee', '9 Quarry Road'], de: ['Familie Brandt', 'Ahornweg 5'], fr: ['Mme Morel', '14 rue des Lilas'], es: ['Ana Ruiz', 'calle Luna 22'], pt: ['Dona Rosa', 'rua das Flores 31'], it: ['Anna Conti', 'Via Verdi 17'] }
+  for (const [lang, labels] of [
+    ['en', ['Invoice to:', 'Invoice to', 'Bill to:', 'Billing address:', 'Ship to:', 'Deliver to:', 'Delivery address:', 'Delivery to:', 'Send the prints to:', 'Send the finished posters to', 'Please send the invoice to']],
+    ['de', ['Rechnung an:', 'Rechnung an', 'Rechnung bitte an', 'Rechnungsadresse:', 'Lieferung an:', 'Lieferung an', 'Lieferadresse:', 'Bitte schickt die fertigen Plakate an']], ['fr', ['Facture à :', 'Facture à', 'Adresse de facturation :', 'Livrer à :', 'Livraison à :', 'Envoyez les affiches à']],
+    ['es', ['Factura a:', 'Factura a nombre de', 'Dirección de facturación:', 'Entregar a:', 'Dirección de entrega:', 'Enviar los carteles a']], ['pt', ['Fatura para:', 'Fatura em nome de', 'Endereço de cobrança:', 'Entrega para:', 'Endereço de entrega:', 'Enviar os cartazes para']],
+    ['it', ['Fattura a:', 'Fattura intestata a', 'Indirizzo di fatturazione:', 'Consegna a:', 'Indirizzo di consegna:', 'Spedire le locandine a']],
+  ]) for (const label of labels) for (const [head, tail] of [[HEAD[lang], ''], [HEAD[lang].replace(/, $/, '. '), '.'], [HEAD[lang], lang === 'de' ? ', Eintritt frei' : lang === 'en' ? ', free coffee' : '']]) {
+    const [name, street] = WHO[lang], said = `${head}${label} ${name}, ${street}${tail}`
+    // the writer leaves it out, and it sets all of it
+    for (const more of [{}, { host: name, address: street }, { line: `${label} ${name}, ${street}` }, { what: [{ text: `${label} ${name}` }, { text: street }] }]) {
+      const one = await made(said, 'poster', lang, { ...SWAP[lang], ...more }), page = one.lines.join(' / ')
+      assert.ok(!onPage(one, street) && !onPage(one, name) && !onPage(one, label.replace(/ ?:$/, '')), `${said}: ${page}`); assert.ok(onPage(one, SWAP[lang].day), page)
+      assert.ok(one.left.some((text) => text.includes(label.replace(/ ?:$/, '')) && text.includes(name) && text.includes(street)), `${said}: ${JSON.stringify(one.left)}`)
+    }
+  }
+  const mail = await made(`${HEAD.en}free coffee, invoice to: accounts@oak.example`, 'poster', 'en', { ...SWAP.en, reach: 'accounts@oak.example' }); assert.ok(!onPage(mail, 'accounts@') && mail.left.some((text) => text.includes('accounts@oak.example')), JSON.stringify(mail))
+  // with a place, and by rule, where no writer answers
+  const hall = await made('Poster for the seed swap, June 6, 4 pm, Union Hall, Invoice to: Ann Lee, 9 Quarry Road', 'poster', 'en', { ...SWAP.en, place: 'Union Hall' }); assert.ok(onPage(hall, 'Union Hall') && !onPage(hall, 'Quarry') && !onPage(hall, 'Ann Lee'), hall.lines.join(' / '))
+  for (const said of ['Invoice to: Ann Lee, 9 Quarry Road', 'Send the prints to Ann Lee, 9 Quarry Road']) { const rule = await made(`Poster for the seed swap, June 6, 4 pm, Union Hall, ${said}`, 'poster', 'en', null); assert.ok(onPage(rule, 'Union Hall') && !onPage(rule, 'Quarry') && !onPage(rule, 'Ann Lee') && rule.left.some((text) => text.includes(said)), JSON.stringify(rule)) }
+  // who is named elsewhere too stays there
+  const both = await made('Poster for the seed swap, June 6, 4 pm, hosted by Ann Lee. Invoice to: Ann Lee, 9 Quarry Road', 'poster', 'en', { ...SWAP.en, host: 'Ann Lee' }); assert.ok(onPage(both, 'Ann Lee') && !onPage(both, 'Quarry') && !onPage(both, 'Invoice'), both.lines.join(' / '))
+})
+test('what is brought or sent by the guests or to them stays as it was', () => {
+  for (const said of ['Flyer: pizza, delivery to your door, 9 Quarry Road', 'We deliver to Oak Hill, 9 Quarry Road', 'Delivery to Oak Hill and Springfield, 12 Mill Lane', 'Free delivery to homes near 12 Mill Lane', 'Send your photos to: Ann Lee, 9 Quarry Road', 'Send your posters to Ann Lee, 9 Quarry Road', 'Send cards to Mia, 9 Quarry Road', 'Poster: Bill to Ban Plastic, June 6', 'Bill to Ban Plastic, June 6', 'bill to follow, 9 Quarry Road', 'Pay your bill at 9 Quarry Road', 'Bills due June 6, 9 Quarry Road', 'Invoice templates, 9 Quarry Road',
+    'Lieferung an die Haustür, Ahornweg 5', 'Wir liefern nach Oberau, Ahornweg 5', 'Schickt eure Fotos an: Ann Lee, Ahornweg 5', 'Karten an der Abendkasse, Ahornweg 5', 'Livraison à domicile, 14 rue des Lilas', 'Envoyez vos photos à : Mme Morel, 14 rue des Lilas', 'Entrega a domicilio, calle Luna 22', 'Envía tus fotos a: Ana Ruiz, calle Luna 22', 'Entrega para toda a cidade, rua das Flores 31', 'Envie suas fotos para: Dona Rosa, rua das Flores 31', 'Consegna a domicilio, Via Verdi 17', 'Inviate le vostre foto a: Anna Conti, Via Verdi 17']) assert.deepEqual(billsIn(said), [], said)
+  const design = { words: 'Poster for the seed swap, June 6' }; assert.equal(withoutBills(design, { id: 'poster' }), design); assert.deepEqual(billsOf(design.words, { id: 'poster' }), [])
+  assert.equal(billsOf('Invoice for hedges, $40. Bill to: Ann Lee, 9 Quarry Road', { id: 'invoice' }).length, 0)
+  const text = 'Seed swap, June 6. Invoice to: Ann Lee, 9 Quarry Road, 55437 Springfield. Bring a chair'; assert.equal(withoutBills({ words: text }, { id: 'poster' }).words, 'Seed swap, June 6. Bring a chair')
 })

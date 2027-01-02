@@ -1,0 +1,75 @@
+// Where the bill, a delivery or the finished prints go: "Invoice to: Ann Lee, 9 Quarry Road", "Lieferung an Familie Brandt, Ahornweg 5". It is said
+// to whoever makes the page and is on none: not the label, not the name, not the street. The reply names it. "Delivery to your door", "We deliver to
+// Oak Hill" and "Send your photos to: ..." are for the guests.
+//
+//   billsIn(words)        [{ said, label, values: [{ value, sort }] }], in their order
+//   withoutBills(design)  the design as its page owes it to them: without those
+//   billsOf(words)        those, each value only where it stands nowhere else in their words
+import { numbersWithWords } from '../number-words.mjs'
+
+// a page that is a bill or a form itself has such a line
+const TAKES_THEM = /^(?:invoice|quote-estimate|form|product-label|letterhead|cover-letter|proposal|budget-sheet)$/
+// (a name or a firm is enough behind these)
+const BILL = `(?:(?:send|address|make(?: out)?) (?:the |your )?(?:invoice|bill) (?:out )?to|(?:the )?(?:invoices?|bills?)(?: goes| go| should go)? to|(?:billing|invoice|invoicing) (?:address|details|name|contact)|charge to
+  |(?:die )?rechnung(?: bitte| geht| soll)?(?: bitte)? an|rechnungs(?:adresse|anschrift|empfänger(?:in)?)
+  |(?:la )?facture (?:à|au nom de)|facture[rz] à|adresse de facturation
+  |(?:la )?factura (?:a nombre de|a|para)|facturar a|(?:dirección|datos) de facturación
+  |(?:a )?fatura (?:em nome de|para|a)|faturar (?:para|a)|nota fiscal (?:em nome de|para)|(?:endereço|morada|dados) de (?:faturação|faturamento|cobrança)
+  |(?:la )?fattura (?:intestata a|a nome di|a|per)|fatturare a|(?:indirizzo|dati) di fatturazione)`
+const PRINTS = `(?:(?:send|mail|post|ship|deliver) (?:(?:(?:all )?(?:the|my|our) |all )(?:finished |printed |final )?(?:prints?|print-?outs?|copies|posters?|flyers?|fliers?|leaflets?|cards?|invitations?|invites?)|(?:finished |printed )?(?:prints|print-?outs|copies)) to|(?:the )?(?:finished )?prints (?:go )?to
+  |(?:(?:schick(?:e|t|en)?|send(?:e|et|en)|liefer(?:e|t|n)) (?:sie )?(?:bitte )?)?(?:die|alle) (?:fertigen |gedruckten )?(?:drucke|ausdrucke|plakate|flyer|karten|einladungen|exemplare|abzüge) (?:bitte )?an
+  |(?:veuillez )?(?:envoye[rz]|livre[rz]|expédie[rz]) (?:tou(?:te)?s )?les (?:impressions|tirages|affiches|flyers|tracts|cartes|invitations|exemplaires|copies)(?: imprimée?s| finie?s)? (?:à|chez)
+  |(?:env[ií]a|env[ií]en|enviar|manda|mandar|entregar) (?:tod[oa]s )?l[oa]s (?:impresiones|copias|carteles|folletos|volantes|tarjetas|invitaciones)(?: impres[oa]s| terminad[oa]s)? a
+  |(?:envie|enviar|mande|mandar|entregue|entregar) (?:tod[oa]s )?[oa]s (?:impressões|cópias|cartazes|folhetos|panfletos|cartões|convites)(?: impress[oa]s| pront[oa]s)? (?:para|ao?|à)
+  |(?:spedire|spedisci|inviare|invia|mandare|manda|consegnare) (?:tutt[ei] )?(?:le|i|gli) (?:stampe|copie|locandine|volantini|cartoline|inviti|biglietti)(?: stampat[ei])? a)`
+// (these only with a street)
+const SENT = `(?:ship(?:ping)? to|(?:shipping|delivery) address|deliver to|lieferung(?: bitte)? an|liefern(?: bitte)? an|liefer(?:adresse|anschrift)|versand(?:adresse| an)|zustellung an|livrer à|adresse de (?:livraison|expédition)|expédier à
+  |entregar a|envío a|dirección de (?:envío|entrega)|entregar (?:em|para)|envio para|(?:endereço|morada) de (?:entrega|envio)|consegnare a|spedire a|(?:indirizzo|dati) di (?:consegna|spedizione))`
+// (and these only with a colon and a street: "Delivery to Oak Hill, 12 Mill Lane" is for the guests)
+const DELIVERY = '(?:delivery to|livraison (?:à|chez)|entrega (?:a|para)|consegna a)'
+const flat = (one) => one.replace(/\n\s*/g, '')
+const LABEL = new RegExp(`(?<=^|[,.;!?\\n()–—]\\s*|\\s-\\s+)(?:(?:and|und|y|e|et|please|bitte|por favor|svp),? )?(?:(?<bill>${flat(BILL)}|${flat(PRINTS)})|(?<sent>${flat(SENT)})|(?<delivery>${DELIVERY}))(?!\\p{L})(?<colon>\\s*:)?\\s*`, 'giu')
+const END = /[;!?\n()]|(?<!(?<![\p{L}.])(?:mrs?|ms|m|dra?|st|sra?|mme|mlle|sig|prof|fr|hr|str|ave|rd))\.(?=\s|$)/iu
+const MAIL = /[^\s,;:()]+@[^\s,;:()]+\.\p{L}{2,}/u, PHONE = /\+?\(?\d[\d\s().\-/]{5,}\d/u
+// "Flat 3", "c/o Kim", "Green Thumb Ltd" may stand between the name and the street; "55437 Springfield" behind it
+const BETWEEN = /^(?:(?:flat|apt|apartment|suite|unit|floor|piso|apto|interno|scala|etage)\.? ?\w{1,5}|c\/o .{2,40}|.{2,40} (?:ltd|inc|llc|gmbh|ag|kg|e\.? ?v|sarl|sas|s\.?l|s\.?a|srl|spa|lda|ltda)\.?)$/iu, TOWN = /^(?:\d{4,5}(?:-\d{3})? \p{Lu}[\p{L}'’ -]{1,30}|\p{Lu}[\p{L}'’ -]{1,30} (?:[A-Z]{2} )?\d{5})$/u
+const streetIn = (text) => numbersWithWords(text).find(({ kind }) => kind === 'street')?.said ?? null
+
+export function billsIn(words) {
+  const text = String(words ?? ''), out = []
+  for (const found of text.matchAll(LABEL)) {
+    const from = found.index + found[0].length, end = END.exec(text.slice(from)), rest = text.slice(from, end ? from + end.index : undefined), { bill, colon } = found.groups
+    if (out.some(({ at, said }) => found.index < at + said.length)) continue
+    const pieces = [...rest.matchAll(/[^,]+/gu)].map(({ 0: piece, index }) => ({ text: piece.trim(), end: index + piece.trimEnd().length })), first = pieces[0]
+    if (!first?.text || (found.groups.delivery && !colon)) continue
+    let last = pieces.slice(0, 3).findIndex(({ text: piece }) => streetIn(piece))
+    if (last === 2 && !BETWEEN.test(pieces[1].text)) last = -1
+    if (last < 0 && (!bill || !(colon || /^\p{Lu}/u.test(first.text)))) continue
+    // ("Bill to Ban Plastic" is a title)
+    if (last < 0 && !colon && /^(?:the )?bills?(?!\p{L})/iu.test(found[0])) continue
+    // ("bill to follow", "deliver to homes near 9 Quarry Road")
+    if (!colon && last !== 0 && !/^\p{Lu}/u.test(first.text)) continue
+    if (!colon && last === 0 && !bill && !/^(?:\p{Lu}|\d)/u.test(first.text)) continue
+    const street = last < 0 ? null : streetIn(pieces[last].text)
+    last = Math.max(last, 0)
+    while (pieces[last + 1] && (MAIL.test(pieces[last + 1].text) || (street && TOWN.test(pieces[last + 1].text)))) last += 1
+    const said = text.slice(found.index, from + pieces[last].end), its = text.slice(from, from + pieces[last].end), mail = MAIL.exec(its)?.[0], phone = PHONE.exec(street ? its.replace(street, '') : its)?.[0]
+    const name = (street ? first.text.split(street)[0] : first.text).replace(/\s+(?:at|in|an|à|en|em|a)?\s*$/iu, '').trim()
+    out.push({ said, at: found.index, label: found[0].trim(), values: [...(street ? [{ value: street, sort: 'address' }] : []), ...(mail ? [{ value: mail, sort: 'email' }] : []), ...(phone ? [{ value: phone, sort: 'number' }] : []), ...pieces.slice(1, last + 1).filter(({ text: piece }) => TOWN.test(piece) || BETWEEN.test(piece)).map(({ text: piece }) => ({ value: piece, sort: 'name' })), ...(name && /^\p{Lu}/u.test(name) && !/@/.test(name) ? [{ value: name, sort: 'name' }] : [])] })
+  }
+  return out
+}
+const cut = (text) => billsIn(text).reduceRight((left, { said, at }) => { const before = left.slice(0, at), behind = left.slice(at + said.length); return /^\s*(?:$|[.!?;\n,)])/u.test(behind) ? before.replace(/[\s,–—-]+$/u, '') + behind.replace(/^\s*[.,]/u, (mark) => (/[.!?]\s*$/.test(before) ? '' : mark)) : before + behind }, String(text))
+/** Whether a page of this kind may have such a line. */
+export const hasBills = (kind, words) => !TAKES_THEM.test(String(kind?.id ?? '')) && billsIn(words).length > 0
+export function withoutBills(design, kind) {
+  if (!design?.words || !hasBills(kind, design.words)) return design
+  const list = (texts) => texts.map(cut).map((text) => text.trim()).filter(Boolean)
+  return { ...design, words: cut(design.words).trim() || design.words, ...Object.fromEntries(['turns', 'its', 'apart', 'over'].filter((key) => design[key]?.length).map((key) => [key, list(design[key])])) }
+}
+/** What of them may stand on no page. elsewhere: what else they wrote: somebody who is named there too stays. */
+export function billsOf(words, kind) {
+  if (!hasBills(kind, words)) return []
+  const rest = cut(words).toLowerCase()
+  return billsIn(words).map((one) => ({ ...one, values: one.values.filter(({ value }) => !rest.includes(value.toLowerCase())) }))
+}

@@ -29,9 +29,10 @@ import { byRule, complete, hostOf } from './complete.mjs'
 import { openFacts, openLines, readCheck, readFacts, readNowhere, withoutLines } from './claims.mjs'
 import { TIME_IS, WHEN_IS, among, besides, daysToCome, inDoubt, isMixed, isNews, isOver, namesPaper, newOf, nowhereOn, onceOnly, ofNamed, overIn, ownSentences, seasonsOff, strayed, strays, toldBehind, withLimit, withOwn } from './sure.mjs'
 import { exampled } from './example.mjs'
-import { checkContent, heldOff, isForUs, leftOut, mended, placedIn, pricedAs, readAnswer, textsIn, thingNamed, tooLong, without } from './guard.mjs'
+import { checkContent, heldOff, offBills, isForUs, leftOut, mended, placedIn, pricedAs, readAnswer, textsIn, thingNamed, tooLong, without } from './guard.mjs'
 import { inUse } from './in-use.mjs'
 import { readable } from './length.mjs'
+import { billsOf, withoutBills } from './bills.mjs'
 import { familyOf, isSign, kindById, kindFor, plain } from './kinds.mjs'
 import { eachItsHour } from './each-hour.mjs'
 import { anotherOf, isReplaced, mayBeTakenBack, ruledOff, standing, standsNow } from './taken-back.mjs'
@@ -212,7 +213,9 @@ export async function makeReady(deps, { design: request, config, routes, served,
   let apart = []
   // (what is named as left off: "or write to ann@oak.example" is on the page without its "or")
   const withoutHeld = (list) => { const rest = leftBeside(list, barred); return quiet.length ? leftBeside(rest, { wishes: [], values: quiet }).map((text) => (rest.includes(text) ? text : text.replace(/^(?:or|oder|ou|o|u)\s+(?=\p{L}{2})/iu, ''))) : rest }
-  const wholly = () => ({ ...asked, page: served.page, pictured, ...(plainly && { wishes: wishesTold(asked) }) }), owedOf = () => unheldIn(standsNow({ ...(plainly ? unwished(asked) : asked), page: served.page, pictured }), barred)
+  const wholly = () => ({ ...asked, page: served.page, pictured, ...(plainly && { wishes: wishesTold(asked) }) }), owedOf = () => withoutBills(unheldIn(standsNow({ ...(plainly ? unwished(asked) : asked), page: served.page, pictured }), barred), kindFor(asked))
+  // (where the bill, a delivery or the prints go is said to us: on no page, and named in the reply. Of a change, what they say now)
+  const bills = () => billsOf(request.ready?.record ? toldIn(request).at(-1) : asked.words, kindFor(asked)), besideBills = (list) => { const all = bills(); return all.length ? [...all.map(({ said }) => said.trim()), ...list.filter((text) => !all.some(({ said }) => plain(said).includes(plain(text)) || plain(text).includes(plain(said))))] : list }
   let whole = wholly(), design = owedOf()
   // what they asked for beside it, which is made by nobody here: the reply names it (runs.mjs). planned: the start page's plan makes it
   const planned = Boolean(request.apart?.length)
@@ -275,7 +278,7 @@ export async function makeReady(deps, { design: request, config, routes, served,
     const before = new Map(change ? textsIn(base.content, family).map(({ part, text }) => [part, text]) : []), held = (found, page = []) => (change ? { bad: found.bad.filter(({ part, text }) => before.get(part) !== text), missing: [] } : { ...found, missing: found.missing.filter(({ said }) => !isReplaced(said, design.words, page, among(said, design.words))) })
     // (what they say to us alone, and what they may want on no page: no street of theirs goes back beside the one, and the other never does)
     const forStreets = () => ({ forUs: [...(toUs ?? []), ...asidesOf(design).map(({ said }) => said)], off: leftOutQuietly({ on: `${whole.words}\n${whole.known ?? ''}`, messages: toldIn(request), held: barred }).map(({ value }) => value) })
-    const unprinted = (one) => { const out = heldOff(one, family, barred, `${whole.words}\n${whole.known ?? ''}`, change && !wishNow() ? before : null); taken.push(...out.taken); return out.content }, wishNow = () => Boolean(heldBack({ messages: [toldIn(request).at(-1)], beside: toldIn(request) })?.values.length) || Boolean(request.answered) || Boolean(barred?.took?.length)
+    const unprinted = (one) => { const out = heldOff(one, family, barred, `${whole.words}\n${whole.known ?? ''}`, change && !wishNow() ? before : null); taken.push(...out.taken); return offBills(out.content, family, bills(), change ? before : null) }, wishNow = () => Boolean(heldBack({ messages: [toldIn(request).at(-1)], beside: toldIn(request) })?.values.length) || Boolean(request.answered) || Boolean(barred?.took?.length)
     let content = design.ready?.content ?? null, lang = design.ready?.lang ?? served.lang, choices = [], by = design.ready?.by ?? (change?.record.by === 'pasted' ? 'pasted' : 'agent'), left = design.ready?.left ?? [], doubt = null, nowhere = [], byRules = null, papers = [], truly = new Set(), several = false, weekly = false, abroad = false, toUs = null, lost = false
     // (their own words that were too long for their line twice: "Every second Tuesday of the month from January" must not end as "Tuesday" unsaid)
     const overlong = []
@@ -596,7 +599,7 @@ export async function makeReady(deps, { design: request, config, routes, served,
       const there = words.map(({ text }) => new Set(tokensOf(plain(text)))), holds = (words, text) => { const own = tokensOf(plain(text)); return own.length > 0 && own.every((word) => words.has(word)) }, off = withoutHeld([...new Set([...left, ...cut])]).filter((text, i, all) => !(big && onlyBig(text, (word) => there.some((words) => words.has(word)))) && !onlyOpens(text, design) && owedIn(text, remarks).trim() && !piecesOf(text).every((piece) => there.some((words) => holds(words, piece)) || spread(piece, words.map((one) => one.text).join('\n'), content.title)) && !all.some((other, j) => other !== text && j !== i && other.length > text.length && holds(new Set(tokensOf(plain(other))), text)))
       // (a word about allergies or safety is named whatever it was read as, a wish, a remark or something to keep off: of a change, what they say now)
       const named = withSafety(off, words.filter(({ sample }) => !sample).map(({ text }) => text), change ? toldIn(request).at(-1) : [whole.words, ...(whole.its ?? [])].join('\n'), { gone: Boolean(change || barred?.values.length) })
-      await deps.publish?.({ n: shown, stage: 'take', take: { name: one.facts.name }, notes: put || ops, ...(operations && { change: { operations, nodes: shownWith(change.nodes, operations, change.pageId), pageId: change.pageId } }), words: words.map(({ text, sample }) => ({ text, by: 'them', ...(sample && { sample }) })), idea: { idea: one.facts.id }, left: named.slice(0, design.pasted ? 20 : 5), lang, say, ...(notYet && { notYet }),
+      await deps.publish?.({ n: shown, stage: 'take', take: { name: one.facts.name }, notes: put || ops, ...(operations && { change: { operations, nodes: shownWith(change.nodes, operations, change.pageId), pageId: change.pageId } }), words: words.map(({ text, sample }) => ({ text, by: 'them', ...(sample && { sample }) })), idea: { idea: one.facts.id }, left: besideBills(named).slice(0, design.pasted ? 20 : 5), lang, say, ...(notYet && { notYet }),
         ...(also.length && { also: sizes.map(({ without: _without, ...size }) => size) }),
         ready: { ...(design.ready?.mate && { mate: design.ready.mate }), ...recordOf(one, ops, design.page), ...(record && { before: { content: record.content, arrangement: record.arrangement, prints: record.prints } }) } })
     }
