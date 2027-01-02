@@ -694,33 +694,46 @@ test('a slate\'s talk is for whoever may comment or edit there; a view right nev
     }
     // left open while the link goes from comment to view: it stops then, though the slate can still be read
     const ended = []
+    const leaving = []
     const slate = TEAM_SLATES.find((row) => row._id === slateId)
-    const hold = (name, options) => keepSlateReadable({ userId: 'out', stop: () => ended.push(name), onStop() {} }, slate, options)
+    const hold = (name, options) => keepSlateReadable({ userId: 'out', stop: () => ended.push(name), onStop: (fn) => leaving.push(fn) }, slate, options)
+    // one more that only reads opens once those before it have been asked to the end: what was to end has ended
+    const asked = () => hold('read')
     await linkOn(slateId, 'COMMENT')
     await hold('talk', { may: canReadTalk })
     await hold('comments')
     await meteor.observed()
+    await asked()
     assert.deepEqual(ended, [], 'while they may comment')
     await linkOn(slateId, 'READ')
     await meteor.observed()
+    for (const limit = Date.now() + 5000; !ended.length && Date.now() < limit;) await new Promise((resolve) => setTimeout(resolve, 5))
+    await asked()
     assert.deepEqual(ended, ['talk'], 'only the talk ends')
     // the right went after the publication had asked and before anything watched it: asked once more as it opens
-    const { regularPass } = await import('../web/app/server/link-protection/regular-pass-meteor.js')
-    const opened = () => new Promise((resolve) => setTimeout(resolve, 320)) // feeds opening together are read together
     await hold('late', { may: canReadTalk })
     assert.deepEqual(ended, ['talk', 'late'])
-    // a change whose notice is lost, on an ordinary slate: the regular pass ends what it may, half a minute later
+    // a change whose notice is lost, on an ordinary slate: the regular pass ends what it may, half a minute later.
+    // All of one person's feeds on a slate share one reading to compare with. This link changes without the mark the app
+    // puts on the slate (sharingRevision), so that reading has to be of these feeds alone: those before them are left.
+    const { regularPass } = await import('../web/app/server/link-protection/regular-pass-meteor.js')
+    // over once all that opened before it is read: in the reading under way, or in the one right after it
+    const read = async () => { for (let i = 0; i < 2; i += 1) (await regularPass.add({ slate, userId: 'out' }, async () => {}))() }
+    for (const leave of leaving.splice(0)) leave()
     ended.length = 0
     await linkOn(slateId, 'COMMENT')
     await hold('talk', { may: canReadTalk })
     await hold('comments')
-    await opened()
+    await read()
     await linkOn(slateId, 'READ')
     assert.deepEqual(ended, [])
     const real = Date.now
-    try { Date.now = () => real() + 31_000 * (slateId === 'slate-t' ? 1 : 2); await regularPass.look() } finally { Date.now = real }
-    await new Promise((resolve) => setTimeout(resolve, 60)) // changes close together are asked about together
+    let again
+    try { Date.now = () => real() + 31_000 * (slateId === 'slate-t' ? 1 : 2); again = await regularPass.look() } finally { Date.now = real }
+    // the pass is over when everyone it asked has been answered: nothing more to wait for
+    assert.ok(again >= 1, 'the pass asks them again')
     assert.deepEqual(ended, ['talk'], 'the one that needs the right to comment, and not those that only read')
+    for (const leave of leaving.splice(0)) leave()
   }
 })
 
