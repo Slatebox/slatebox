@@ -281,6 +281,9 @@
 .sb-sheet[data-design] :is(.sb-field, .sb-custom) input { font-size: 16px; }
 
 .sb-add { appearance: none; border: 0; border-radius: 22px; background: var(--sb-add); color: var(--sb-add-ink); font: 800 15px 'Manrope', system-ui, sans-serif; height: 44px; padding: 0 16px; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+/* Comment beside Ask Slatebox and Done: on a narrow phone it keeps its icon, its word still read out. */
+@media (max-width: 420px) { .sb-add:has(.sb-add-word) { padding: 0 10px; }
+  .sb-add-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
 .sb-add-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .sb-add-grid .sb-btn { flex-direction: column; height: 72px; border: 1px solid var(--sb-edge, #819786); font-size: 12px; }
 .sb-add-grid .sb-btn svg { width: 26px; height: 26px; }

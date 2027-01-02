@@ -8,7 +8,7 @@
 // (it has a fine pointer), and so does a tablet.
 export {
   PHONE_SHORT_SIDE, isPhoneView, readPhoneView, subscribePhoneView, phoneViewStore, PHONE_BANNER_KEY,
-  PHONE_VIEW_LINE, PHONE_TAP_EDIT, PHONE_TAP_JOIN, phoneBanner, NO_BANNER_PATHS, bannerHiddenOn, dismissPhoneBanner, PHONE_GATE_COPY,
+  PHONE_VIEW_LINE, PHONE_TAP_EDIT, PHONE_TAP_JOIN, PHONE_TAP_COMMENT, phoneBanner, NO_BANNER_PATHS, bannerHiddenOn, dismissPhoneBanner, PHONE_GATE_COPY,
 } from './phone-view-shell.mjs'
 
 /**
@@ -24,10 +24,12 @@ export {
  *   quiz      the slate is a quiz this person takes: its questions and their buttons stand where the banner would lie
  *   settling  a board still being drawn (Canvas.jsx boardSettling): read-only only until its cards land, which is not
  *             view mode; the canvas says "Drawing the board…" then (feat/activation-1213)
- *   → { offerEdit } (Canvas.jsx hands it to PhoneAppBanner through the phoneViewSlate atom) | null
+ *   commentOnly  the sharing lets them comment and not edit: Comment is offered in Edit's place
+ *   → { offerEdit, offerComment? } (Canvas.jsx hands it to PhoneAppBanner through the phoneViewSlate atom) | null
  */
-export function phoneBannerSlate({ phone, loaded, embedded, learning, quiz = false, mode, settling = false } = {}) {
+export function phoneBannerSlate({ phone, loaded, embedded, learning, quiz = false, mode, settling = false, commentOnly = false } = {}) {
   if (!phone || !loaded || embedded || learning || quiz || settling || !mode?.locked) return null
+  if (commentOnly && mode.offerEdit) return { offerEdit: false, offerComment: true }
   return { offerEdit: Boolean(mode.offerEdit) }
 }
 
@@ -108,6 +110,8 @@ export const PHONE_MODE_COPY = {
   done: 'Done',
   doneHint: 'Done editing',
   comment: 'Comment',
+  commentHint: 'Comment on this slate',
+  commentDoneHint: 'Done commenting',
 }
 
 function editingSlates(storage) {

@@ -2620,32 +2620,34 @@ export default function Canvas() {
   // (2026-12-21); the strip keeps its own for a join that failed.
   const mayJoinBoard = Boolean(workshopSlate && lead.canJoin && !asEmbed)
   const phoneMode = phoneCanvasMode({ phone: onPhone, editing: phoneEditing, readOnly: Boolean(accessLevel.current.isReadOnly) && !mayJoinBoard })
-  const phoneModeControl = boardLoaded && !asEmbed && (phoneMode.offerEdit || phoneMode.offerDone)
-    ? <PhoneModeButton editing={phoneMode.offerDone} onChange={setPhoneEditing}
-      onJoin={mayJoinBoard ? () => workshopJoin.current?.() : null} joining={Boolean(workshopSlate && lead.joining)} /> : null
+  // Someone the sharing lets comment and not edit: Comment stands where Edit does, and the banner says so.
+  const phoneCommenter = Boolean(onPhone && accessLevel.current.isCommentOnly && !mayJoinBoard)
   // The phone banner speaks of view mode, so it shows only on this slate while this phone views it (growth tick 64):
   // not while editing, not on a course's step, and saying "Tap Edit" only where Edit is offered. Leaving the slate
   // takes it away (My slates, the pay sheet and a 404 have no slate, so no banner).
   const setPhoneViewSlate = useSetAtom(phoneViewSlate)
   // What its boards ask: where one asks a question, no notice lies over it on a phone.
   const boardModels = boards.map(board => board.model)
-  const bannerSlate = phoneBannerSlate({ phone: onPhone, loaded: boardLoaded, embedded: Boolean(asEmbed), learning: Boolean(learnMode.projectId), quiz: checksTaken.length > 0 || asksHere(boardModels), mode: phoneMode, settling: boardSettling })
+  const bannerSlate = phoneBannerSlate({ phone: onPhone, loaded: boardLoaded, embedded: Boolean(asEmbed), learning: Boolean(learnMode.projectId), quiz: checksTaken.length > 0 || asksHere(boardModels), mode: phoneMode, commentOnly: phoneCommenter, settling: boardSettling })
   const bannerOfferEdit = bannerSlate ? bannerSlate.offerEdit : null
-  React.useEffect(() => { setPhoneViewSlate(bannerOfferEdit === null ? null : { offerEdit: bannerOfferEdit, join: mayJoinBoard }) }, [bannerOfferEdit, mayJoinBoard])
+  const bannerOfferComment = Boolean(bannerSlate?.offerComment)
+  React.useEffect(() => { setPhoneViewSlate(bannerOfferEdit === null ? null : { offerEdit: bannerOfferEdit, offerComment: bannerOfferComment, join: mayJoinBoard }) }, [bannerOfferEdit, bannerOfferComment, mayJoinBoard])
   React.useEffect(() => () => setPhoneViewSlate(null), [])
-  // In view mode a commenter (the comment role, or an editor with an account, as "+ Add" offers it) still adds a
-  // comment: the comment note, its thread open in the drawer, as "+ Add" makes it.
-  // (offerEdit: a phone in view mode, for someone the sharing lets comment or edit.)
-  const viewComment = Boolean(phoneMode.offerEdit && boardLoaded && !asEmbed && !creativeKind &&
-    (accessLevel.current.isCommentOnly || mayStartComments(Meteor.user())))
+  // In view mode an editor with an account still adds a comment, as "+ Add" offers it: the comment note, its thread open in
+  // the drawer. (offerEdit: a phone in view mode, for someone the sharing lets comment or edit.)
+  const viewComment = Boolean(phoneMode.offerEdit && !phoneCommenter && boardLoaded && !asEmbed && !creativeKind && mayStartComments(Meteor.user()))
   const addComment = () => {
     if (!slate.current) return
+    // someone who may only comment writes it first, in view mode too: the server puts the bubble there once it is posted
     if (accessLevel.current.isCommentOnly) { writeCommentFirst(); return }
     handleNodeCreated(addNote(slate.current, { key: 'comment' }))
   }
   // Comment, wherever it is pressed: without an account it is asked for first, before anything is on the slate.
   const startComment = useCommentStart({ shareId: id, ready: boardLoaded, add: addComment, may: Boolean(!asEmbed && !overlayKind && (phoneMode.offerEdit || !viewOnly)),
     own: Boolean(Meteor.userId() && Meteor.userId() === slate.current?.userId), projectKey: projectKeyRef.current })
+  const phoneModeControl = boardLoaded && !asEmbed && (phoneMode.offerEdit || phoneMode.offerDone)
+    ? <PhoneModeButton editing={phoneMode.offerDone} onChange={setPhoneEditing} onComment={phoneCommenter ? startComment : null}
+      onJoin={mayJoinBoard ? () => workshopJoin.current?.() : null} joining={Boolean(workshopSlate && lead.joining)} /> : null
   // Agent chat works in view mode too (the owner, 2026-12-01): what it proposes is kept through the conversation.
   const canShowConversation = boardLoaded && (workshopSlate ? Boolean(lead.editable && lead.ready) : !creativeKind && nativeBoard.canConverse)
   // Somebody not signed in who may edit this slate by its link: in the conversation's place, that signing in brings it

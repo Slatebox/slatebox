@@ -52,13 +52,14 @@ export default function PhoneAppBanner() {
   const phoneView = usePhoneView()
   const location = useLocation()
   const embedded = useAtomValue(isSlateEmbedded)
-  // Its words are about a slate in view mode: only while the canvas says this phone views one ({ offerEdit }). A slate
+  // Its words are about a slate in view mode: only while the canvas says this phone views one ({ offerEdit, offerComment }). A slate
   // the phone is editing (one it made, or after Edit), a course's step and every page without a slate leave it null.
   const viewing = useAtomValue(phoneViewSlate)
   const offerEdit = Boolean(viewing?.offerEdit)
+  const offerComment = Boolean(viewing?.offerComment)
   const join = Boolean(viewing?.join)
   const [closed, setClosed] = React.useState(false)
-  const banner = React.useMemo(() => phoneBanner({ settings: Meteor.settings, storage: storage(), offerEdit, join }), [offerEdit, join])
+  const banner = React.useMemo(() => phoneBanner({ settings: Meteor.settings, storage: storage(), offerEdit, offerComment, join }), [offerEdit, offerComment, join])
   const shown = Boolean(phoneView && viewing && !closed && banner && !embedded && !embeddedView(location) && !bannerHiddenOn(location.pathname))
   const ref = React.useRef(null)
   useRoomFor(ref, shown)

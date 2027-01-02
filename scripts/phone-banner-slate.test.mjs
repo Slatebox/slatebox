@@ -38,6 +38,38 @@ test('a reader is never told to tap Edit', () => {
   assert.equal(phoneBanner({ storage: memory(), offerEdit: true }).editLine, 'Tap Edit to make changes.')
 })
 
+test('someone the sharing lets comment and not edit is told to tap Comment, never Edit', () => {
+  const mode = phoneCanvasMode({ phone: true, editing: false, readOnly: false })
+  const seen = phoneBannerSlate({ ...viewing, mode, commentOnly: true })
+  assert.deepEqual(seen, { offerEdit: false, offerComment: true })
+  assert.equal(phoneBanner({ storage: memory(), ...seen }).editLine, 'Tap Comment to add a comment.')
+  // where Done is offered, and for a reader: nothing to tap
+  assert.equal(phoneBannerSlate({ ...viewing, mode: phoneCanvasMode({ phone: true, editing: true, readOnly: false }), commentOnly: true }), null)
+  assert.deepEqual(phoneBannerSlate({ ...viewing, mode: phoneCanvasMode({ phone: true, editing: false, readOnly: true }), commentOnly: true }), { offerEdit: false })
+  const canvas = ui('pages/Canvas.jsx')
+  // Comment is the button at the thumb, and it starts a comment: written first, in view mode, and the server places its bubble
+  assert.match(canvas, /const phoneCommenter = Boolean\(onPhone && accessLevel\.current\.isCommentOnly && !mayJoinBoard\)/)
+  assert.match(canvas, /if \(accessLevel\.current\.isCommentOnly\) \{ writeCommentFirst\(\); return \}\n\s*handleNodeCreated\(addNote/)
+  assert.match(canvas, /const writeCommentFirst = \(\) => \{ if \(slate\.current\) openComments\(null, bubblePlace\(slate\.current\)\) \}/)
+})
+
+test('the button under a phone\'s canvas for a commenter: Comment starts one, Done ends it; an editor\'s stays Edit', async () => {
+  await import('./pay-sheet-render-hooks.mjs')
+  const React = (await import('app:react')).default
+  const { renderToStaticMarkup } = await import('app:react-dom/server')
+  const { default: PhoneModeButton } = await import('../web/app/imports/ui/components/PhoneModeButton.jsx')
+  const drawn = (props) => renderToStaticMarkup(React.createElement(PhoneModeButton, { onChange() {}, ...props }))
+  assert.match(drawn({ onComment() {} }), /aria-label="Comment on this slate"/)
+  assert.doesNotMatch(drawn({ onComment() {} }), /Edit/)
+  assert.match(drawn({ editing: true, onComment() {} }), /aria-label="Done commenting"/)
+  assert.match(drawn({}), /aria-label="Edit this slate"/)
+  // both buttons: one press each, to the one that is meant
+  const pressed = []
+  const press = (props) => PhoneModeButton({ onChange: (on) => pressed.push(on), onComment: () => pressed.push('comment'), ...props }).props.onClick()
+  press({ editing: false }); press({ editing: true }); press({ editing: false, onComment: null })
+  assert.deepEqual(pressed, ['comment', false, true])
+})
+
 test('the banner waits for the canvas: nothing shows it on a page without a slate', () => {
   const banner = ui('components/PhoneAppBanner.jsx')
   const atoms = ui('jotai/atoms.js')
@@ -47,12 +79,12 @@ test('the banner waits for the canvas: nothing shows it on a page without a slat
   assert.doesNotMatch(atoms, /phoneEditingSlate/)
   assert.match(banner, /const viewing = useAtomValue\(phoneViewSlate\)/)
   assert.match(banner, /const shown = Boolean\(phoneView && viewing && /)
-  assert.match(banner, /phoneBanner\(\{ settings: Meteor\.settings, storage: storage\(\), offerEdit, join \}\)/)
+  assert.match(banner, /phoneBanner\(\{ settings: Meteor\.settings, storage: storage\(\), offerEdit, offerComment, join \}\)/)
   // each line its own paragraph ("Tap Edit" too), so the lines the canvas shell paints first are never outgrown
   assert.match(banner, /\{banner\.editLines\.map\(\(line\) => \(\s*<Typography key=\{line\} component="p" sx=\{\{ fontSize: 12\.5, lineHeight: 1\.3 \}\}>/)
   // only Canvas sets it, from phoneBannerSlate, and clears it when it leaves the slate
   assert.match(canvas, /const bannerSlate = phoneBannerSlate\(/)
-  assert.match(canvas, /setPhoneViewSlate\(bannerOfferEdit === null \? null : \{ offerEdit: bannerOfferEdit, join: mayJoinBoard \}\)/)
+  assert.match(canvas, /setPhoneViewSlate\(bannerOfferEdit === null \? null : \{ offerEdit: bannerOfferEdit, offerComment: bannerOfferComment, join: mayJoinBoard \}\)/)
   assert.match(canvas, /React\.useEffect\(\(\) => \(\) => setPhoneViewSlate\(null\), \[\]\)/)
   // a course step counts from the address, so the player never flashes the banner while its course loads
   assert.match(canvas, /learning: Boolean\(learnMode\.projectId\)/)

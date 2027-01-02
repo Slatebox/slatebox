@@ -197,7 +197,7 @@ test('the canvas: the engine hears read-only in a phone\'s view mode, per gestur
   assert.match(canvas, /const showHuddle = Boolean\(boardLoaded && !onPhone && /)
   // The banner (which speaks of view mode) shows only while the phone views this slate: never while it edits it, and
   // never on a page with no slate (growth tick 64; scripts/phone-banner-slate.test.mjs has the rest).
-  assert.match(canvas, /const bannerSlate = phoneBannerSlate\(\{ phone: onPhone, loaded: boardLoaded, embedded: Boolean\(asEmbed\), learning: Boolean\(learnMode\.projectId\), quiz: checksTaken\.length > 0 \|\| asksHere\(boardModels\), mode: phoneMode, settling: boardSettling \}\)/)
+  assert.match(canvas, /const bannerSlate = phoneBannerSlate\(\{ phone: onPhone, loaded: boardLoaded, embedded: Boolean\(asEmbed\), learning: Boolean\(learnMode\.projectId\), quiz: checksTaken\.length > 0 \|\| asksHere\(boardModels\), mode: phoneMode, commentOnly: phoneCommenter, settling: boardSettling \}\)/)
   assert.match(ui('components/PhoneAppBanner.jsx'), /const shown = Boolean\(phoneView && viewing && !closed && banner && !embedded && /)
   assert.match(canvas, /const viewOnly = phoneView \|\| Boolean\(accessLevel\.current\.isReadOnly\)/)
   assert.match(canvas, /setCanManageSlate\(Boolean\(Meteor\.userId\(\) && !viewOnly && /)
@@ -305,8 +305,8 @@ test('editing on a phone is the simple tools: add, text, color, style, ask, dele
   const add = ui('components/stylebar/AddTools.jsx')
   assert.match(add, /\.\.\.\(simple \? \[\] : \[\{ key: 'line'/)
   assert.match(add, /\.\.\.\(simple \? \[\] : \[\{ key: 'custom'/)
-  assert.match(add, /\{!commentOnly && !simple && <React\.Suspense fallback=\{null\}><BoardsRow/)
-  assert.match(add, /\{simple && !commentOnly && <p className="sb-hint">\{PHONE_MORE_TOOLS\}<\/p>\}/)
+  assert.match(add, /\{!simple && <React\.Suspense fallback=\{null\}><BoardsRow/)
+  assert.match(add, /\{simple && <p className="sb-hint">\{PHONE_MORE_TOOLS\}<\/p>\}/)
   // A visitor who has just joined a board: "+ Add" waits for the write token (a note made before it never went live).
   assert.match(canvas, /const holdAdd = awaitingWrite \|\| Boolean\(boardEditable && slate\.current\?\.v2\?\.collab\?\.isReadOnlyRole\?\.\(\)\)/)
   assert.match(canvas, /onDraw=\{onPhone \? null : \(\) => setDrawAsked\(true\)\} holding=\{holdAdd\} \/>/)
@@ -451,10 +451,13 @@ test('Edit is remembered per slate in this tab until Done; blocked or junk stora
 })
 
 test('the phone mode copy; no welcome dialog on a shared slate (the banner and Edit say it)', () => {
-  assert.deepEqual(PHONE_MODE_COPY, { edit: 'Edit', editHint: 'Edit this slate', join: 'Join to edit', joining: 'Joining…', done: 'Done', doneHint: 'Done editing', comment: 'Comment' })
+  assert.deepEqual(PHONE_MODE_COPY, { edit: 'Edit', editHint: 'Edit this slate', join: 'Join to edit', joining: 'Joining…', done: 'Done', doneHint: 'Done editing', comment: 'Comment',
+    commentHint: 'Comment on this slate', commentDoneHint: 'Done commenting' })
   // The spoken name starts with the words on the button (label in name).
   assert.ok(PHONE_MODE_COPY.editHint.startsWith(PHONE_MODE_COPY.edit))
   assert.ok(PHONE_MODE_COPY.doneHint.startsWith(PHONE_MODE_COPY.done))
+  assert.ok(PHONE_MODE_COPY.commentHint.startsWith(PHONE_MODE_COPY.comment))
+  assert.ok(PHONE_MODE_COPY.commentDoneHint.startsWith(PHONE_MODE_COPY.done))
   // shared-link sign-up 2026-12-13: a phone visitor met five layers at once (banner, this dialog, cookie bar, Made-with,
   // the viewer card); the dialog said what the banner says. It is gone, and the arrival line is not drawn on a phone.
   const phoneView = ui('common/phoneView.mjs')
@@ -472,7 +475,7 @@ test('the canvas wires Edit and Done into the bar under it, through the engine\'
   // strip, which a phone shows only while editing).
   assert.match(canvas, /const mayJoinBoard = Boolean\(workshopSlate && lead\.canJoin && !asEmbed\)/)
   assert.match(canvas, /const phoneMode = phoneCanvasMode\(\{ phone: onPhone, editing: phoneEditing, readOnly: Boolean\(accessLevel\.current\.isReadOnly\) && !mayJoinBoard \}\)/)
-  assert.match(canvas, /<PhoneModeButton editing=\{phoneMode\.offerDone\} onChange=\{setPhoneEditing\}\n\s*onJoin=\{mayJoinBoard \? \(\) => workshopJoin\.current\?\.\(\) : null\} joining=/)
+  assert.match(canvas, /<PhoneModeButton editing=\{phoneMode\.offerDone\} onChange=\{setPhoneEditing\} onComment=\{phoneCommenter \? startComment : null\}\n\s*onJoin=\{mayJoinBoard \? \(\) => workshopJoin\.current\?\.\(\) : null\} joining=/)
   assert.match(canvas, /\(canShowConversation \|\| askAfterSignIn \|\| showHuddle \|\| \(addInBar && showTools\) \|\| phoneModeControl\) &&\n\s*<CanvasBottomBar conversation=\{canShowConversation \|\| askAfterSignIn\} huddle=\{showHuddle\} mode=\{phoneModeControl\}/)
   // Comments: the drawer posts for a commenter in view mode, a tap on a comment note opens its thread, and Comment adds one.
   // (accountMayComment: a visitor on a project's comment link, whom the drawer offers an account: comment-drawer-render.test.mjs)
@@ -500,7 +503,7 @@ test('the canvas wires Edit and Done into the bar under it, through the engine\'
   assert.match(bar, /data-view-comment onClick=\{comment\}/)
   const button = ui('components/PhoneModeButton.jsx')
   assert.match(button, /data-phone-mode=\{editing \? 'edit' : 'view'\}/)
-  assert.match(button, /onClick=\{\(\) => onChange\(!editing\)\}/)
+  assert.match(button, /onClick=\{\(\) => \(!editing && onComment \? onComment\(\) : onChange\(!editing\)\)\}/)
   assert.match(button, /minHeight: 44/, 'a thumb-sized target')
 })
 

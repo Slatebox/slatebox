@@ -117,7 +117,7 @@ for (const [width, size] of [['1440', WIDE], ['390', PHONE]]) for (const way of 
 
     // start one: a mark until it is posted, then a bubble on both pages
     const before = await stored(owner, shareId)
-    await max.getByRole('button', { name: phone ? 'Comment' : 'Add Comment', exact: true }).click()
+    await max.getByRole('button', { name: phone ? 'Comment on this slate' : 'Add Comment', exact: true }).click()
     await expect(box(max)).toBeVisible({ timeout: 15000 })
     await expect(max.locator('[data-comment-draft]')).toHaveCount(1)
     expect((await bubbles(max)).length, 'nothing on the slate yet').toBe(1)
@@ -209,7 +209,7 @@ for (const [width, size] of [['1440', WIDE], ['390', PHONE]]) {
     await max.keyboard.press('Enter')
     await max.waitForTimeout(800)
     await expect(drawer(max)).toBeHidden()
-    await expect(max.getByRole('button', { name: /^(Add )?Comment$/ })).toHaveCount(0)
+    await expect(max.getByRole('button', { name: /^(Add )?Comment( on this slate)?$/ })).toHaveCount(0)
     await shot(max, `view-${width}`)
     expect(max.errors).toEqual([])
   })

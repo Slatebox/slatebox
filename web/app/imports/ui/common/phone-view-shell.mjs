@@ -98,13 +98,14 @@ function dismissed(storage) {
 export const PHONE_VIEW_LINE = 'Drag to look around, pinch to zoom.'
 export const PHONE_TAP_EDIT = 'Tap Edit to make changes.'
 export const PHONE_TAP_JOIN = 'Tap Join to edit to make changes.'
-export function phoneBanner({ settings, storage, offerEdit = true, join = false } = {}) {
+// …and for someone who may comment here and not edit: what they can really do.
+export const PHONE_TAP_COMMENT = 'Tap Comment to add a comment.'
+export function phoneBanner({ settings, storage, offerEdit = true, offerComment = false, join = false } = {}) {
   if (dismissed(storage)) return null
   const mobile = settings?.public?.mobile ?? {}
   const stores = STORES.map(({ key, label }) => ({ label, href: storeHref(mobile[key]) })).filter((store) => store.href)
-  const words = join ? PHONE_TAP_JOIN : PHONE_TAP_EDIT
-  const tapEdit = offerEdit ? words : null
-  const editLines = [stores.length ? PHONE_VIEW_LINE : null, tapEdit].filter(Boolean)
+  const tap = offerComment ? PHONE_TAP_COMMENT : !offerEdit ? null : join ? PHONE_TAP_JOIN : PHONE_TAP_EDIT
+  const editLines = [stores.length ? PHONE_VIEW_LINE : null, tap].filter(Boolean)
   return {
     text: stores.length ? 'Slatebox works best in the app.' : PHONE_VIEW_LINE,
     editLine: editLines.length ? editLines.join(' ') : null,
