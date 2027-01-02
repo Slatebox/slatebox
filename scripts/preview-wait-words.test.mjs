@@ -6,7 +6,7 @@ import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
 import { infographicAsk } from '../web/app/imports/api/common/start-goals.mjs'
 import { askMaking } from '../web/app/imports/ui/components/infographics/making.mjs'
-import { PREVIEW_WAIT_STEPS, drawingWaitWords, eitherWaitWords, infographicWaitWords, previewWaitWords } from '../web/app/imports/api/common/chat-words.mjs'
+import { PREVIEW_WAIT_STEPS, drawingWaitWords, eitherWaitWords, infographicWaitWords, landingWaitWords, previewWaitWords } from '../web/app/imports/api/common/chat-words.mjs'
 
 const read = (path) => readFileSync(new URL(`../web/app/${path}`, import.meta.url), 'utf8')
 
@@ -103,7 +103,19 @@ test('Ask Slatebox says the words for how long it has waited, not one fixed line
   const chat = read('imports/ui/components/NativeCanvasConversation.jsx')
   // Restated (chat that flows, 2026-12-26): nothing holds the box any more; the words stand in the talk, as the turn being answered.
   assert.match(chat, /const doing = [\s\S]{0,600}: previewWaitWords\)\(waited\)\)/)
-  assert.match(chat, /<ChatWait words=\{doing \|\| previewWaitWords\(waited\)\}/)
+  assert.match(chat, /<ChatWait words=\{doing \|\| landingWaitWords\(lastWait\.current,\{turn:turn\.id,busy\}\) \|\| previewWaitWords\(waited\)\}/)
   assert.doesNotMatch(chat, />Working on it…|reason:'Working on it…'/)
   assert.match(chat, /PREVIEW_WAIT_STEPS\.map\(ms=>setTimeout\(/)
+})
+
+test('what is done goes on the slate: the words of its last step stay until its reply stands, never back to the first ones', () => {
+  const at = { turn: 'a', words: infographicWaitWords(30000, 'draw') }
+  assert.equal(landingWaitWords(at, { turn: 'a', busy: 'keeping' }), 'Drawing it… Usually under a minute.')
+  // another turn's words are never said for this one, nor when nothing goes on the slate
+  assert.equal(landingWaitWords(at, { turn: 'b', busy: 'keeping' }), null)
+  assert.equal(landingWaitWords(at, { turn: 'a', busy: null }), null)
+  assert.equal(landingWaitWords(null, { turn: 'a', busy: 'keeping' }), null)
+  const pane = readFileSync(new URL('../web/app/imports/ui/components/NativeCanvasConversation.jsx', import.meta.url), 'utf8')
+  assert.match(pane, /useEffect\(\(\) => \{if\(pending && doing\) lastWait\.current=\{turn:pending\.id,words:doing\}\}\)/)
+  assert.match(pane, /<ChatWait words=\{doing \|\| landingWaitWords\(lastWait\.current,\{turn:turn\.id,busy\}\) \|\| previewWaitWords\(waited\)\}/)
 })

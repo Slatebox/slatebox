@@ -203,7 +203,7 @@ test('a board slate\'s Ask Slatebox labels an invited agent\'s answer with the a
   // Restated (chat that flows, 2026-12-26): one turn says what is being done (ChatWait), under the agent's own name on both.
   assert.match(workshop, /<ChatWait as="li" words=\{doing\} agent=\{asking \? askingAgent : null\}>/)
   assert.match(workshop, /: askingAgent \? `\$\{askingAgent\.name\} is working…`/)
-  assert.match(native, /<ChatWait words=\{doing \|\| previewWaitWords\(waited\)\} agent=\{turn\.agent \?\? null\}>/)
+  assert.match(native, /<ChatWait words=\{doing \|\| landingWaitWords\(lastWait\.current,\{turn:turn\.id,busy\}\) \|\| previewWaitWords\(waited\)\} agent=\{turn\.agent \?\? null\}>/)
   const { ChatWait } = await import('../web/app/imports/ui/components/ChatTurn.jsx')
   assert.match(renderToStaticMarkup(React.createElement(ChatWait, { words: 'Walk Ideas is working…', agent })), /data-chat-agent="Walk Ideas"/)
   // the board's AI and drawing calls hear an agent's answer as who was asked

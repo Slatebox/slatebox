@@ -354,3 +354,6 @@ export function previewWaitWords(ms) {
 const INFOGRAPHIC_STEPS = { read: 'Reading what you gave me…', facts: 'Finding the facts…', plan: 'Planning the page…', draw: 'Drawing it…' }
 /** The same while an infographic is made: the step it is at, when the server says it, and how long one takes (28 to 45 seconds, measured 2027-01-02). */
 export const infographicWaitWords = (ms, step = null) => (last(ms) ? LONGER : `${INFOGRAPHIC_STEPS[step] ?? 'Making your infographic.'} ${(Number(ms) || 0) < PREVIEW_WAIT_STEPS[2] ? 'Usually under a minute.' : 'This one takes a little longer.'}`)
+
+/** While what was made goes on the slate (busy 'keeping'): the words its turn last waited with, { turn, words }, so they stay until its reply stands. */
+export const landingWaitWords = (last, { turn, busy }) => (busy === 'keeping' && last?.turn === turn ? last.words : null)

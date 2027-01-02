@@ -45,7 +45,7 @@ import {talkKey} from '../../api/common/unsaved-here.mjs'
 import {drawingReadHere} from '../../api/common/drawings-here.mjs'
 import {aboutKeptDrawing} from '../../api/common/design-art/flag.mjs'
 import {drawingsHere} from '../../api/common/design/parts.mjs'
-import {DRAFT_WAIT_GAVE_WAY,DRAFT_WAIT_TRIES,PREVIEW_WAIT_STEPS,REDRAWING_WORDS,designStepWords,designWordNotes,draftWaitWords,drawingWaitWords,infographicWaitWords,eitherWaitWords,keptReply,previewWaitWords} from '../../api/common/chat-words.mjs'
+import {DRAFT_WAIT_GAVE_WAY,DRAFT_WAIT_TRIES,PREVIEW_WAIT_STEPS,REDRAWING_WORDS,designStepWords,designWordNotes,draftWaitWords,drawingWaitWords,infographicWaitWords,eitherWaitWords,keptReply,landingWaitWords,previewWaitWords} from '../../api/common/chat-words.mjs'
 import {loadLibrary} from './library/libraryBus'
 import {canPlay,previewAsksForCards,previewCheck,KEEP_WHY,keepProblem,NOTHING_MADE,previewHeading,previewIsEmpty,previewKeepSentence,previewSaid,previewSaidLine,previewShownLine} from '../../api/common/conversation-preview.mjs'
 import SignInToAsk from './SignInToAsk'
@@ -1193,6 +1193,9 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
     : makingStep || (infographicsHere() && infographicAsk(pending?.sent ?? pending?.message)) ? infographicWaitWords(waited,makingStep)
     : (drawingNow ? drawingWaitWords : reading==='unsure' ? eitherWaitWords : previewWaitWords)(waited))
   const working = Boolean(doing)
+  // (its turn waits on while it goes on the slate, after `doing` is over)
+  const lastWait=useRef(null)
+  useEffect(() => {if(pending && doing) lastWait.current={turn:pending.id,words:doing}})
   // An empty slate opens with the library's first turn ("What are you working on?") instead of starters.
   // Watched live: a new slate starts empty, and its first note (the welcome's, a double-click, an
   // agent's) turns the first turn into the usual starters without a reload; emptied, it comes back.
@@ -1518,7 +1521,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
         {((turn.message && !turn.quiet) || (turn.files?.length>0 && !turn.shownFiles)) && <ChatTurn who="you" as="div">{turn.files?.length>0 && !turn.shownFiles
           ? <><Box component="span" sx={{display:'flex',flexWrap:'wrap',gap:.5,mb:turn.message ? .75 : 0}}>{turn.files.map((file,i)=><FileChip key={i} name={file.name} />)}</Box>{turn.message && <Typography component="span" variant="body2" sx={{whiteSpace:'pre-wrap'}}>{turn.message}</Typography>}</>
           : turn.message}</ChatTurn>}
-        {turn.pending && !card_ ? <><ChatWait words={doing || previewWaitWords(waited)} agent={turn.agent ?? null}>{design.hold?.actions}</ChatWait>{drawingNow && <Suspense fallback={null}><DrawingWait /></Suspense>}</>
+        {turn.pending && !card_ ? <><ChatWait words={doing || landingWaitWords(lastWait.current,{turn:turn.id,busy}) || previewWaitWords(waited)} agent={turn.agent ?? null}>{design.hold?.actions}</ChatWait>{drawingNow && <Suspense fallback={null}><DrawingWait /></Suspense>}</>
           : card_ ? <ChatTurn who="slatebox" as="div">{card}{turn===last && design.stillWait(turn.id) && <Typography variant="body2" data-designs-wait="" sx={{mt:1}}>{design.stillWait(turn.id)}</Typography>}</ChatTurn>
           : <ChatTurn who={turn.agent ? 'agent' : 'slatebox'} agent={turn.agent ?? null} as="div" after={turn.attach?.type!=='design' && landed.under(turn.id) ? <>{landed.under(turn.id)}{turn.suggest && turn===last && <EnterpriseSlot name="place.ask.suggest" shareId={shareId} />}</>
             : turn.answers ? <Answers inSight items={turn.answers.map(({label,message})=>({label,disabled:Boolean(busy),onClick:()=>send(message)}))} />
