@@ -6,7 +6,7 @@ import {resolvePresentationSlate} from './creative-slates'
 import {sharedSaveConditions} from './native-slate-save.mjs'
 import {CREDIT_REFUSALS,existingDrawingRequest,nativeCanvasDraft,nativeRequestKind} from '../../imports/api/common/native-canvas-conversation.mjs'
 import {builderBoard,builderBrief,builderDescription,builderSaid} from '../../imports/api/common/builder-freeform.mjs'
-import {asAsked,boardAsWritten,boardBrief,namedBoard} from '../../imports/api/common/named-board.mjs'
+import {asAsked,askedBoard,boardAsWritten,boardBrief,namedBoard} from '../../imports/api/common/named-board.mjs'
 import {gridDescription} from '../../imports/api/common/builder-grid.mjs'
 import {noteRequest,noteRequestProblem} from '../../imports/api/common/note-requests.mjs'
 import {workshopFromLaneBrief} from '../../imports/api/common/native-lane-brief.mjs'
@@ -127,7 +127,9 @@ const keptBefore=(board,id,uid)=>{
   if(last?.id!==id || last.uid!==uid) return null
   const made=slateBoards(board).find(item=>item.id===(last.boardId??'main'))
   if(!made) return null
-  return {kept:true,boardId:made.id,origin:made.origin??board.options?.workshopOrigin??null,nativeConversationRevision:board.nativeConversationRevision??0}
+  const source=board.options?.boardSource?.[made.id]
+  return {kept:true,boardId:made.id,origin:made.origin??board.options?.workshopOrigin??null,nativeConversationRevision:board.nativeConversationRevision??0,
+    ...(source?.from==='examples' && board.userId===uid && {examples:{[made.id]:source}})}
 }
 // A board a person kept, or one that lands by itself (lands: what must still hold of the slate as it is saved), put on the slate.
 async function put(call,{shareId,board,id,p,lands=null}) {
@@ -173,7 +175,9 @@ async function put(call,{shareId,board,id,p,lands=null}) {
   const sources=draft.source?.from==='tool' && ((await fillToolBoards(await Meteor.users.findOneAsync({_id:call.userId}),shareId))?.sources ?? {[made.boardId]:draft.source})
   // The page takes the board live (no reload): where it sits, and the revision its saves now name.
   // `name`: the slate's new name, when the board named it (the page shows it, and its saves keep it).
-  return {kept:true,boardId:made.boardId,origin,nativeConversationRevision:(board.nativeConversationRevision??0)+1,...(named && {name:named}),...(sources && {sources,said:sourceReply(sources[made.boardId])}),...(draft.replace && {replaced:true})}
+  return {kept:true,boardId:made.boardId,origin,nativeConversationRevision:(board.nativeConversationRevision??0)+1,...(named && {name:named}),...(sources && {sources,said:sourceReply(sources[made.boardId])}),
+    // (cards the agent wrote as examples: the page offers to clear them at once, as it does after a reload)
+    ...(draft.source?.from==='examples' && board.userId===call.userId && {examples:{[made.boardId]:draft.source}}),...(draft.replace && {replaced:true})}
 }
 
 // A board made for an empty slate, put on it, once: by its page, or by itself when that page is gone. → { landed } or { waits }
@@ -184,7 +188,7 @@ function landed(call,{shareId,board,id,p}) {
 }
 async function land(call,{shareId,board,id,p}) {
   // (a board beside those of the start page is one more of them, with no Undo of its own there: it waits)
-  const about={message:p.message,beside:false}
+  const about={message:p.message,beside:false,too:p.too===true}
   if(p.left || !p.alone || p.draft.mode!=='play' || !await landing.may(board,call.userId,about)) return waitsNow(call,{shareId,p})
   try {
     const answer=await put(call,{shareId,board,id,p,lands:stillEmpty(call.userId,about,p)})
@@ -229,12 +233,12 @@ const landsWhenEmpty=preview=>async function previewOrLand(shareId,message,histo
   const {shown,p,again}=await arrivals.once({userId:call.userId,shareId,name},async left=>{
     const board=await resolve(shareId,call.userId), there=landedBefore(board,call.userId,name)
     if(there) return {shown:there,p:null}
-    const may=await landing.may(board,call.userId,{message,beside:false})
+    const too=typeof view.beside==='string', may=await landing.may(board,call.userId,{message,beside:false,too})
     const answer=await preview.apply(this,may ? [...asked,true] : asked)
     const made=may && call.connection[KEY]?.id===answer.id ? call.connection[KEY] : null
     // (one that fills itself from a tool of theirs is not as it landed a moment later, so no Undo could take it off: Keep it is)
     if(!made || made.draft.mode!=='play' || made.draft.source?.from==='tool' || left()) return {shown:answer,p:null}
-    Object.assign(made,{lands:true,alone:true,message,shown:answer,ask:name})
+    Object.assign(made,{lands:true,alone:true,message,shown:answer,ask:name,...(too && {too})})
     comes(made)
     return {shown:{...answer,lands:true},p:made}
   })
@@ -249,12 +253,14 @@ Meteor.methods(onSlates({
   // `view`: { revise }, the id of the board's preview these words are about; { files }, the ids of the files attached to this
   // message (server/chat-files): a board is then drafted from both.
   // { ask }: this request's own name, by which it can be stopped (metering/left-asks.mjs; lands is one too).
+  // view.beside: these words are the part of a longer request that asks for a board, made after the design that came with it: all they said,
+  // for the day and the place (make/pair.mjs workPart).
   // lands: the server's own word (landing), never the page's.
   'nativeCanvas.preview': holding.sealing(KEY, landsWhenEmpty(async function preview(shareId,message,history=[],selection=null,view=null,lands=false) {
     if(typeof message!=='string'||!message.trim()||!fitsWords(message,MESSAGE_MAX)) throw new Meteor.Error('invalid-turn',`Write a request of up to ${WORDS_SAID} characters.`)
     if(!isTalk(history)) throw new Meteor.Error('invalid-turn','Reload the conversation and try again.')
     if(selection!==null && (typeof selection!=='object' || !['card','lane','board'].includes(selection.kind) || typeof selection.label!=='string' || selection.label.length>120)) throw new Meteor.Error('invalid-turn','Reload the conversation and try again.')
-    if(view!==null && (typeof view!=='object' || Array.isArray(view) || Object.keys(view).some(key=>!['revise','files','lands','ask'].includes(key)) || ![view.lands,view.ask].every(name=>name===undefined || isRequestName(name)) || !(view.revise===undefined || /^[A-Za-z0-9]{17}$/.test(view.revise)))) throw new Meteor.Error('invalid-turn','Reload the conversation and try again.')
+    if(view!==null && (typeof view!=='object' || Array.isArray(view) || Object.keys(view).some(key=>!['revise','files','lands','ask','beside'].includes(key)) || !(view.beside===undefined || typeof view.beside==='string' && view.beside.trim() && fitsWords(view.beside,MESSAGE_MAX)) || ![view.lands,view.ask].every(name=>name===undefined || isRequestName(name)) || !(view.revise===undefined || /^[A-Za-z0-9]{17}$/.test(view.revise)))) throw new Meteor.Error('invalid-turn','Reload the conversation and try again.')
     const asked=nativeRequestKind(message)
     const board=await resolve(shareId,this.userId), base=digest(board), id=Random.id()
     const rows=await filesOfMessage(view?.files,{userId:this.userId,slateId:board._id}), attached=rows.length>0
@@ -266,7 +272,8 @@ Meteor.methods(onSlates({
     // cells and a tray of tiles (builder-grid.mjs), not lanes.
     const grid=freeform && gridDescription(message)
     // "a board with the columns To do, Doing and Done", "a task board for the opening day": a real board, with their columns (named-board.mjs)
-    const named=asked==='draw' && !freeform ? namedBoard(board,message) : null
+    const whole=view?.beside ?? null
+    const named=whole!==null && !board.creative ? askedBoard(message) ?? {columns:null,alone:false} : asked==='draw' && !freeform ? namedBoard(board,message) : null
     // A launch plan, pipeline or budget made from a file is the agent's to draft: the sentence alone does not hold it.
     const fromFiles=attached && asked==='board'
     const kind=freeform || fromFiles || named ? 'lanes' : asked
@@ -351,7 +358,7 @@ Meteor.methods(onSlates({
       if(selection) tail.push('Selected on the canvas: the '+selection.kind+' “'+selection.label.replace(/[<>]/g,'')+'”')
       const room=MESSAGE_MAX-message.length-12
       // (the newest first, as many as fit whole, each with what the agent asked after it: the next one may be the answer; what does not fit is said)
-      const lines=open.map(({message:theirs,reply})=>'Earlier: '+theirs+(asksBack(reply) ? '\nAsked: '+reply.slice(0,180) : ''))
+      const lines=(whole===null ? open : [...open.filter(turn=>turn.message!==whole),{message:whole,reply:''}]).map(({message:theirs,reply})=>'Earlier: '+theirs+(asksBack(reply) ? '\nAsked: '+reply.slice(0,180) : ''))
       let left=room-tail.join('\n').length-LEFT_OUT.length-2, first=lines.length
       while(first>0 && lines[first-1].length+1<=left) {first-=1;left-=lines[first].length+1}
       tail.push(...(first>0 || open[0]?.cut==='long' ? [LEFT_OUT] : []),...lines.slice(first))
@@ -365,7 +372,7 @@ Meteor.methods(onSlates({
       if(ofTool) generated=ofTool.workshop
     }
     let draft
-    try {draft=nativeCanvasDraft(board,message,id,generated,samples,ofTool ? {kind:'lanes'} : freeform || fromFiles || named ? {kind:grid ? 'grid' : 'lanes'} : {})}
+    try {draft=nativeCanvasDraft(board,message,id,generated,samples,ofTool ? {kind:'lanes'} : freeform || fromFiles || named ? {kind:grid ? 'grid' : whole===null || !generated?.kind ? 'lanes' : generated.kind==='grid' ? 'grid' : 'board'} : {})}
     catch(e){throw new Meteor.Error('invalid-turn',e.message)}
     // A new board, marked as made in the studio look: its preview is the board Keep adds (Workshop.look).
     if(draft.workshop) draft={...draft,workshop:studioBoard(draft.workshop)}

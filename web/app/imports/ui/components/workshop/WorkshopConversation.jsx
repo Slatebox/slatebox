@@ -1097,7 +1097,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
           : drawing.beside ? drawing.said : 'Added ' + drawing.title + ' beside the board' + (drawing.rules?.length ? ' · ' + drawing.rules.join(' ') : '')
         settleDrawing(said)
         examplePreview(shareId, drawing.example, 'kept')
-        onKept?.({ board: true, boardId: kept?.boardId, origin: kept?.origin, nativeConversationRevision: kept?.nativeConversationRevision, ...(kept?.name && { name: kept.name }) })
+        onKept?.({ board: true, boardId: kept?.boardId, origin: kept?.origin, nativeConversationRevision: kept?.nativeConversationRevision, ...(kept?.examples && { examples: kept.examples }), ...(kept?.name && { name: kept.name }) })
         onStay?.()
         setDrawing(null)
         running.current = false

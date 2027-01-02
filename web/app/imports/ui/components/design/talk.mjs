@@ -25,7 +25,7 @@ import { dayClash } from '../../../api/common/design/day-clash.mjs'
 import { lookFor, wordedLine } from '../../../api/common/make/ready-look.mjs'
 import { askedOf, besideOf, withoutPlease } from '../../../api/common/make/pair.mjs'
 import { colorsAsked, plainDesign } from '../../../api/common/design/request.mjs'
-import { designEndWords, notMadeYet } from '../../../api/common/chat-words.mjs'
+import { comesNext, designEndWords, notMadeYet } from '../../../api/common/chat-words.mjs'
 import { designDrawingOf, pageInView } from '../../../api/common/design-art/brief.mjs'
 import { SWAP_OPEN, swapSaid, thingName, titleOf } from '../../../api/common/design/swap.mjs'
 import { NO_AGENT, designsPaused, readyFor, readyWhy } from '../../../api/common/design/ready-for.mjs'
@@ -449,6 +449,12 @@ export function createDesignTalk(host) {
 
   // ---- the three to choose from ----------------------------------------------------------------------------------------
 
+  // The board they asked for with this design, where this page makes it by itself once the design is on the slate (host.board): { part, whole },
+  // or null. The start page's plan makes its own (host.planned). It goes with the choice (too), never with the others brought back: one board.
+  const boardToo = (message, turn) => { const beside = message && host.board && !host.planned?.(turn) ? besideOf(message) : null; return beside && { part: beside.part, whole: message } }
+  /** The server's word that it is not made yet, as it is here: it comes next, or (made) nothing of it. */
+  const withComes = (say, too, lang) => (too ? String(say ?? '').replace(notMadeYet(too.part, lang), comesNext(too.part, lang)) : say)
+  const withoutComes = (say, message, lang) => { const too = say && message ? besideOf(message) : null; return too ? say.replace(comesNext(too.part, lang), '').trim() : say }
   const runItem = (one, i) => ({ key: `n${one.n}`, n: one.n, name: one.name || `The ${NTH[i] ?? 'last'} one`, also: one.also ?? [], ours: one.ours ?? null, left: one.left ?? [], lang: one.lang ?? 'en', say: one.say ?? '', ...(one.on && { on: one.on }), nodes: one.canvas.nodes, page: one.canvas.design, small: smallRun(one.canvas) })
   function smallRun({ nodes, design }) {
     const [page, ...parts] = optionsOf(nodes)
@@ -472,11 +478,12 @@ export function createDesignTalk(host) {
     // on an empty slate the one there is to have is on it at once: with nothing to choose from, there is nothing to ask
     const lands = Boolean(host.empty?.())
     let landing = null
-    setChoice({ turn, source: 'run', id: answered.id, label: answered.title, phase: 'making', step: 'idea', items: [], chosen: null, message, yours: null, asked })
+    const too = boardToo(message, turn)
+    setChoice({ turn, source: 'run', id: answered.id, label: answered.title, phase: 'making', step: 'idea', items: [], chosen: null, message, yours: null, asked, too })
     const mine = host.watch({ call: host.call, shareId: host.shareId, id: answered.id, onState(now) {
       if (watch !== mine || !choice) return
       // (one that something was said of stays as that left it)
-      const items = (now.takes?.length ? now.takes : now.n ? [{ ...now, n: now.n }] : []).map(runItem).map((one) => choice.items.find(({ key, made }) => made && key === one.key) ?? one)
+      const items = (now.takes?.length ? now.takes : now.n ? [{ ...now, n: now.n }] : []).map(runItem).map((one) => ({ ...one, say: withComes(one.say, too, one.lang) })).map((one) => choice.items.find(({ key, made }) => made && key === one.key) ?? one)
       if (choice.phase === 'finishing') {
         if (now.canvas && now.n) setChoice({ ...choice, step: now.step, items: [{ ...choice.items[0], ...runItem(now, 0), name: choice.items[0].name, ...(choice.items[0].made && { nodes: choice.items[0].nodes, small: choice.items[0].small }) }] })
         else setChoice({ ...choice, step: now.step })
@@ -587,7 +594,17 @@ export function createDesignTalk(host) {
   }
 
   /** A design of a run, saved by the server as ordinary notes and drawn here as this person's own step. */
-  async function keepRun(item, { turn, id, label, others = [], then = null, message, asked: said_ = [], chosen = null }, { byItself = false } = {}) {
+  let onSlate = false // whether the run that was kept last is on the slate
+  async function keepRun(item, how, options) {
+    onSlate = false
+    const done = await landRun(item, how, options), too = onSlate ? how.too : null
+    if (!too) return done
+    // (a request of its own, with an Undo of its own: a real board beside the page. Another board may have come here meanwhile: then it is named as not made)
+    const make = host.board
+    make?.(too.part, too.whole)
+    return { ...done, reply: `${done.reply.replace(/ Say what to change, or press any part of it\.$/, '')} ${make ? comesNext(too.part, item.lang, { now: true }) : notMadeYet(too.part, item.lang)}` }
+  }
+  async function landRun(item, { turn, id, label, others = [], then = null, message, asked: said_ = [], chosen = null }, { byItself = false } = {}) {
     const asked = saidFor(said_, chosen ?? item.key), later = said_.filter(({ agent }) => agent)
     const before = new Set(readPages(host.nodes()).map((page) => page.id))
     leave()
@@ -612,10 +629,10 @@ export function createDesignTalk(host) {
       if (page) host.look(page.box)
     }
     await host.settled()
-    const own = item.say && toldOf.has(item.say) ? saidOnce(item.say) : item.say
+    const own = withoutComes(item.say && toldOf.has(item.say) ? saidOnce(item.say) : item.say, message, item.lang)
     const say = `Done, and on your slate.${item.ours ? ` “${item.ours}” is mine. The rest is yours.` : ''}${own ? ` ${own}` : ''} Say what to change, or press any part of it.`
     last = { turn, say, slider: null, ids: page ? [page.id] : [], undo: Boolean(page), at: host.mark(), fill: toFill(page), others: others.length ? { turn, source: 'run', id, label, message, asked: said_, phase: 'choose', items: others } : null }
-    if (page) { memory.given = page.id; nameIt(message, label) }
+    if (page) { memory.given = page.id; nameIt(message, label); onSlate = true }
     tell()
     const done = { reply: say, attach: { type: 'design' } }
     if (!page) return done

@@ -271,6 +271,16 @@ export function notMadeYet(part, lang = 'en') {
   return all.length ? NOT_YET[its](all.length > 1 ? `${all.slice(0, -1).join(', ')} ${AND_THE[its]} ${all.at(-1)}` : all[0]) : ''
 }
 
+const COMES = {
+  en: ['Next, once one is on your slate', 'Next'], es: ['Después, cuando una esté en tu slate', 'Ahora'], pt: ['Depois, quando uma estiver no seu slate', 'Agora'],
+  fr: ['Ensuite, dès que l’une est sur votre slate ', 'Maintenant '], de: ['Danach, sobald eine auf deinem Slate ist', 'Jetzt'],
+}
+/** The same where it is made by itself as soon as the design is on their slate; now: it is there, and this is made next. */
+export function comesNext(part, lang = 'en', { now = false } = {}) {
+  const one = String(part ?? '').trim().replace(/[.!?]+$/, '')
+  return one ? `${(COMES[lang] ?? COMES.en)[now ? 1 : 0]}: ${one.charAt(0).toLowerCase() + one.slice(1)}.` : ''
+}
+
 /** What the person is told about a design's words: the line written for them, and what of theirs is not on it. landed: it is on the slate, no Keep is ahead. */
 export const designWordNotes = ({ ours = null, left = [], lang = 'en', say = '' } = {}, { landed = false } = {}) => {
   const [missing, given, add] = NOT_ON_IT[lang] ?? NOT_ON_IT.en
@@ -296,12 +306,12 @@ export function designEndWords({ state, reason, question, label = 'design' } = {
 }
 
 /**
- * What Ask Slatebox says while the next drawing waits for the draft burst to free up (canvasConversation.preview
+ * What Ask Slatebox says while the next drawing or board waits for the draft burst to free up (canvasConversation.preview
  * refuses with retryAfterMs): a moment, counted down in seconds, never a dead "please wait a minute".
  */
 export function draftWaitWords(ms) {
   const s = Math.max(1, Math.ceil((Number(ms) || 0) / 1000))
-  return `One moment: I can start the next drawing in ${s} ${plural(s, 'second')}.`
+  return `One moment: I can start the next one in ${s} ${plural(s, 'second')}.`
 }
 
 // How many times in a row the conversation waits out the draft burst and asks again by itself before it stops and
@@ -309,7 +319,7 @@ export function draftWaitWords(ms) {
 export const DRAFT_WAIT_TRIES = 3
 
 // A drawing that was waiting for the burst to free up, given way to a newer request (it is not sent by itself then).
-export const DRAFT_WAIT_GAVE_WAY = 'I didn\'t start this drawing: your newer request went first. Try again when you want it.'
+export const DRAFT_WAIT_GAVE_WAY = 'I didn\'t start this one: your newer request went first. Try again when you want it.'
 
 /**
  * When the words of a wait change while a preview is drafted (canvasConversation.preview): an agent drawing takes

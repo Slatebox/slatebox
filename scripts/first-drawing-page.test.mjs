@@ -432,6 +432,71 @@ test('a board and a flyer in one plan: the board\'s chat goes on with the flyer 
   assert.deepEqual([named('canvasConversation.preview').length, named('canvasConversation.land').length], [1, 1])
 })
 
+// "A flyer and a board with the jobs until then" on an open slate: the flyer is chosen and used, and the board is asked for by itself.
+const PAIR = 'Make a flyer for our bakery opening on Saturday, May 8. And a board with the jobs until then'
+async function flyerAndBoard(t, board = { _id: 's1', shareId: 'share1', nodes: [], options: {} }, early = 0) {
+  const page = { nodes: [note('page', '', 0), note('page-title', 'Opening day', 20)].map(({ options }) => ({ options: { ...options, ...(options.id === 'page' && { page: { name: 'Flyer' } }) } })), links: [], design: { x: 0, y: 0, width: 160, height: 80 } }
+  const own = { ...answers }
+  t.after(() => { for (const name of Object.keys(answers)) delete answers[name]; Object.assign(answers, own) })
+  const { notMadeYet } = await import('../web/app/imports/api/common/chat-words.mjs'), { besideOf } = await import('../web/app/imports/api/common/make/pair.mjs'), { part } = besideOf(PAIR)
+  answers['canvasConversation.designProgress'] = () => ({ state: 'made', step: 'look', n: 1, takes: [{ n: 1, name: 'Big letters', canvas: page, labels: [], left: [], lang: 'en', say: notMadeYet(part, 'en') }] })
+  answers['nativeCanvas.preview'] = (_share, message) => ({ id: 'b'.repeat(17), mode: 'play', format: 'lanes', provider: 'ai', title: 'Opening day', labels: ['Order flour'], links: 0, changes: [], removed: [], warnings: [], calls: [], lands: true, canvas: { nodes: [], workshop: createLaneWorkshop({ title: 'Opening day', lanes: [{ id: 'todo', label: 'To do' }, { id: 'done', label: 'Done' }], cards: [] }) }, message })
+  // (early: how often it is asked for before the minute of the flyer's own draft is over)
+  const board_ = answers['nativeCanvas.preview']
+  let left = early
+  answers['nativeCanvas.preview'] = (...asked) => { if (left > 0) { left -= 1; throw Object.assign(new Error('busy'), { error: 'busy', reason: 'Please wait a minute before requesting another draft.', details: { retryAfterMs: 1500 } }) } return board_(...asked) }
+  answers['nativeCanvas.land'] = () => ({ landed: { kept: true, boardId: 'main', origin: { x: 900, y: 0 }, nativeConversationRevision: 2, examples: { main: { from: 'examples', cards: {} } } } })
+  const v2 = { nodes: { get allNodes() { return slate.map((one) => ({ id: one.options.id, relationships: { associations: [] }, ...one })) } }, getAllNodes: () => slate, getNode: () => null, selectNodes() {}, worldToClient: (at) => at, element: document.createElement('div'), canvas: { viewbox: () => ({ x: 0, y: 0, width: 1000, height: 800 }) }, undoRedoState: () => ({ canUndo: true }) }
+  const drawing = { v2, shareId: 'share1', options: { id: 's1', name: 'Untitled slate' }, exportJSON: () => JSON.stringify({ options: { id: 's1' }, nodes: slate }) }
+  await open(t, Panel, { ...props, isOwner: true, board, slateNow: () => drawing, readFrame: () => null })
+  server.notes = page.nodes
+  server.preview = () => ({ id: 'run1', run: true, title: 'flyer' })
+  // (its notes come by the feed, as ever)
+  server.land = async () => { setTimeout(() => { slate = page.nodes }, 20); return { landed: { revisions: [7], nativeConversationRevision: 1 } } }
+  await say(PAIR)
+  return part
+}
+test('a flyer and a board in one sentence: once the flyer is on the slate the board is asked for by itself, lands with an Undo of its own, and is asked for once', async (t) => {
+  const part = await flyerAndBoard(t)
+  await settle(() => named('nativeCanvas.preview').length)
+  const [, , asked, , , view] = named('nativeCanvas.preview')[0]
+  assert.deepEqual([asked, view.beside], [part, PAIR])
+  assert.match(view.lands, /^[A-Za-z0-9]{17}$/, 'to land by itself, by a name of its own')
+  await settle(() => kept.length === 2)
+  assert.deepEqual(kept.map(({ landed, board }) => [landed, board]), [[true, undefined], [true, true]])
+  assert.ok(kept[1].examples.main, 'its example cards are said to the page')
+  await later(700)
+  assert.deepEqual([named('canvasConversation.preview').length, named('nativeCanvas.preview').length, named('nativeCanvas.land').length], [1, 1, 1])
+  assert.match(words(), /Next: a board with the jobs until then\./)
+  assert.doesNotMatch(words(), /Not made yet|Ask for it after this/)
+})
+
+test('a flyer chosen within the minute of its own draft: the board counts down, is asked for again by itself as the same board, and lands', async (t) => {
+  const part = await flyerAndBoard(t, undefined, 1)
+  await settle(() => /One moment/.test(words()))
+  assert.match(words(), /One moment: I can start the next one in [12] seconds?\./)
+  assert.doesNotMatch(words(), /Please wait a minute|Try again/)
+  await later(3200)
+  await settle(() => kept.length === 2)
+  const asks = named('nativeCanvas.preview').map(([, , asked, , , view]) => [asked, view.beside])
+  assert.deepEqual(asks, [[part, PAIR], [part, PAIR]], 'the second time with all they said, too')
+  assert.deepEqual(kept.map(({ landed, board }) => [landed, board]), [[true, undefined], [true, true]])
+  assert.deepEqual([named('canvasConversation.preview').length, named('nativeCanvas.land').length], [1, 1])
+  assert.doesNotMatch(words(), /One moment/)
+})
+
+test('they made a board themselves in the moment before theirs is asked for: no second one is asked for', async (t) => {
+  const board = { _id: 's1', shareId: 'share1', nodes: [], options: {} }, real = globalThis.setTimeout
+  t.after(() => { globalThis.setTimeout = real })
+  // (the board's request is set to go a moment after the flyer is there: their own board comes just then)
+  let set = false
+  globalThis.setTimeout = (run, ms, ...more) => { if (/onBoard/.test(String(run))) { set = true; board.creative = { model: { kind: 'workshop' } } } return real(run, ms, ...more) }
+  await flyerAndBoard(t, board)
+  await settle(() => set)
+  await later(900)
+  assert.deepEqual([named('nativeCanvas.preview').length, kept.length], [0, 1])
+})
+
 // With the studio on a flyer is made in steps, a minute long: its chat follows the run, and the board comes while it is made.
 const flying = async (t, from, to, { quiet = true, just = null } = {}) => {
   const studio = ([where, View, given]) => [where, View, { ...given, slateNow: () => null }]

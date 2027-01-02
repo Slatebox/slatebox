@@ -375,8 +375,12 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
   }
   // Designs (design/useDesignTalk.jsx): what is selected, what a sentence does to it, and the cards under its reply.
   const madeNow=useRef(null)
+  // What they asked for with a design ("a flyer and a board with the jobs until then"), on a slate of their own with no board on it yet:
+  // a request of its own once the design is there (design/talk.mjs). whole: all they said, for the day and the place.
+  const boardToo={may:()=>isOwner && canEdit && !board.creative && board.library?.mode!=='build',
+    make:(part,whole)=>{if(inFlight.current || draftNow.current) return false;ask(part,{notFeedback:true,fresh:true,outside:true,beside:whole,under:{via:'nativeCanvas'}});return true}}
   // (planned: a drawing the start page's plan asked for, which makes what stands beside it too)
-  const design=useDesignTalk({planned:id=>historyNow.current.find(turn=>turn.id===id)?.quiet===true,onLeave:hand.leaves,made:()=>madeNow.current,onAgent:message=>ask(message,{notFeedback:true,byAgent:true}),shareId,slateNow:canEdit ? slateNow : null,viewed:!canEdit && mayEdit ? slateNow : null,readNodes,selection:frame,readFrame,busy:Boolean(busy),drafted:Boolean(draft),onKeeping,onStay,onKeep,onLanded:one=>landed.put(one),
+  const design=useDesignTalk({planned:id=>historyNow.current.find(turn=>turn.id===id)?.quiet===true,onLeave:hand.leaves,made:()=>madeNow.current,onAgent:message=>ask(message,{notFeedback:true,byAgent:true}),onBoard:boardToo,shareId,slateNow:canEdit ? slateNow : null,viewed:!canEdit && mayEdit ? slateNow : null,readNodes,selection:frame,readFrame,busy:Boolean(busy),drafted:Boolean(draft),onKeeping,onStay,onKeep,onLanded:one=>landed.put(one),
     onTurn:(turnId,said)=>{const row=historyNow.current.find(turn=>turn.id===turnId);if(row) remember({...row,...said,pending:false,failed:false,next:undefined})}})
   // What is made on an empty slate of theirs is on it at once (useLanded.jsx). landing: what is drawn until its notes are here.
   const [landing,setLanding]=useState(null)
@@ -393,10 +397,12 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
   }, [shareId])
   const forget=id=>store(historyNow.current.filter(turn=>turn.id!==id))
   // A drawing asked for past the draft burst (canvasConversation.preview says busy, with retryAfterMs): the wait is
-  // counted down in its turn ("One moment: I can start the next drawing in 20 seconds."), and the request is sent
+  // counted down in its turn ("One moment: I can start the next one in 20 seconds."), and the request is sent
   // again when the time is up, while the person stays: up to DRAFT_WAIT_TRIES times in a row, then Try again. A newer
   // request gives it way (its turn says so, with Try again); closing the conversation drops it.
   const [draftWait,setDraftWait]=useState(null)
+  // The board asked for with a design (boardToo) stays that board when it is sent again, by itself or by them.
+  const boardOf=turn=>turn?.beside ? {beside:turn.beside,under:{via:'nativeCanvas'}} : {}
   // The preview, a request on its way or waiting its turn, one refused for now, and words back in the box are only on this page.
   useReleaseHold(draft || draftWait || busy || refusal || text.trim())
   useEffect(() => {
@@ -406,7 +412,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       const left=draftWait.until-Date.now()
       if(left>0) {remember({...historyNow.current.find(row=>row.id===draftWait.id),id:draftWait.id,message:draftWait.shown,reply:draftWaitWords(left),waiting:true});return}
       setDraftWait(null)
-      ask(draftWait.message,{shown:draftWait.shown,replace:draftWait.id,outside:draftWait.outside,waits:draftWait.waits,quiet:draftWait.quiet,attached:draftWait.attached,shownFiles:draftWait.shownFiles})
+      ask(draftWait.message,{shown:draftWait.shown,replace:draftWait.id,outside:draftWait.outside,waits:draftWait.waits,quiet:draftWait.quiet,attached:draftWait.attached,shownFiles:draftWait.shownFiles,...boardOf(historyNow.current.find(row=>row.id===draftWait.id))})
     }
     const timer=setInterval(tick,1000)
     return () => clearInterval(timer)
@@ -454,7 +460,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
   // shown: what the person typed, where the message says what was picked with it ("Make a flyer: …"): the talk shows their words only.
   // While a preview waits, what is written changes it: it is sent with the preview's id (`view.revise`), and the preview that is
   // shown stays, and can be kept, until the new one is there.
-  async function ask(message,{to=null,replace=null,notFeedback=false,outside=false,byAgent=false,waits=0,quiet=false,batch=null,attached=null,press=false,fresh=false,sends=null,shownFiles=false,along=false,alone=false,anew=false,under=null,shown=message}={}) {
+  async function ask(message,{to=null,replace=null,notFeedback=false,outside=false,byAgent=false,waits=0,quiet=false,batch=null,attached=null,press=false,fresh=false,sends=null,shownFiles=false,along=false,alone=false,anew=false,under=null,beside=null,shown=message}={}) {
     if(inFlight.current || !message.trim()) return
     const revising=fresh ? null : draftNow.current
     if(revising) {
@@ -478,7 +484,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
     const id=replace || 'turn-'+Date.now()
     // A drawing still waiting out the draft burst gives way to this newer request: never a countdown left frozen.
     historyNow.current.filter(row=>row.waiting && row.id!==id).forEach(waiting=>remember({...waiting,waiting:false,reply:DRAFT_WAIT_GAVE_WAY,failed:true,next:{kind:'retry'}}))
-    const row={id,message:shown,...(shown!==message && {sent:message}),...(quiet && {quiet:true}),...((batch?.files || attached) && {files:batch?.files ?? attached,...(shownFiles && {shownFiles:true})})}
+    const row={id,message:shown,...(shown!==message && {sent:message}),...(quiet && {quiet:true}),...(beside && {beside}),...((batch?.files || attached) && {files:batch?.files ?? attached,...(shownFiles && {shownFiles:true})})}
     const tell=entry=>remember({...row,...entry})
     let direct=false, again=false, passed=null, going=null
     unwrite(message)
@@ -708,8 +714,8 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
         tell({reply:'',pending:true})
       }
       // nothing here yet: what is made may be on the slate at once, if the server finds it empty and theirs too
-      const lands=!revising && canEdit && !stale && noNotes(asOf)
-      const seen=lands || narrow || pageId || design.on || files?.length || revising ? {...(lands && {lands:Random.id()}),...(narrow && {narrow:true}),...(pageId && {pageId}),...(design.on && via==='canvasConversation' && {choose:true}),...(changed?.does && {does:changed.does}),...(files?.length && {files}),...(changes && {revise:revising.id})} : null
+      const lands=!revising && canEdit && !stale && (Boolean(beside) || noNotes(asOf))
+      const seen=lands || narrow || pageId || design.on || files?.length || revising ? {...(lands && {lands:Random.id()}),...(beside && {beside}),...(narrow && {narrow:true}),...(pageId && {pageId}),...(design.on && via==='canvasConversation' && {choose:true}),...(changed?.does && {does:changed.does}),...(files?.length && {files}),...(changes && {revise:revising.id})} : null
       // (another chat's, when it gave way to this one: useHandOver.js; the first asking only)
       let given=under?.answer
       const ask=async view=>{
@@ -955,7 +961,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       if(kept.sources) showSources({shareId,sources:kept.sources,named:kept.name})
       keptQuiet.current=true
       setDraft(null);inFlight.current=false;setBusy(null)
-      onKeep(kept.sources ? null : {board:true,...byIt,origin:kept.origin,nativeConversationRevision:kept.nativeConversationRevision,...(kept.name && {name:kept.name})})
+      onKeep(kept.sources ? null : {board:true,...byIt,origin:kept.origin,nativeConversationRevision:kept.nativeConversationRevision,...(kept.examples && {examples:kept.examples}),...(kept.name && {name:kept.name})})
       return replyAnswer(reply)
     }
     // A drawing kept here is drawn on this page as the server saved it (no reload), as one step its person can undo.
@@ -1376,8 +1382,8 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
   </ConversationPanel></>
   // A drawing previewed on the canvas: under it (a phone), the sheet gives the canvas room to show it.
   // Sent again as it was: its words, whether they are shown, and its files (one that is no longer kept is said by the server).
-  const again = (turn,more={}) => ask(turn.sent ?? turn.message,{shown:turn.message,replace:turn.id,quiet:turn.quiet===true,attached:turn.files?.some(file=>file.id) ? turn.files : null,shownFiles:turn.shownFiles===true,...more})
-  const plain = ({id,message,sent,quiet,files:went,shownFiles}) => ({id,message,...(sent && {sent}),...(quiet && {quiet}),...(went && {files:went}),...(shownFiles && {shownFiles})})
+  const again = (turn,more={}) => ask(turn.sent ?? turn.message,{shown:turn.message,replace:turn.id,quiet:turn.quiet===true,attached:turn.files?.some(file=>file.id) ? turn.files : null,shownFiles:turn.shownFiles===true,...boardOf(turn),...more})
+  const plain = ({id,message,sent,quiet,files:went,shownFiles,beside}) => ({id,message,...(beside && {beside}),...(sent && {sent}),...(quiet && {quiet}),...(went && {files:went}),...(shownFiles && {shownFiles})})
   // What waits to be kept, in the turn that asked for it.
   const card = draft && <PreviewCard heading={previewHeading(draft)} what={stale ? null : draft.what} line={stale ? KEEP_WHY[stale]
         : designStep ? designStepWords(designStep,{shown:true}) : previewShownLine(draft)}>

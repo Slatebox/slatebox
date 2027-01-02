@@ -68,8 +68,8 @@ test('a board draft (workshops.draft) holding the lock is waited out, counted fr
 })
 
 test('past the burst the person reads a countdown, and the method says how long (the conversation asks again then)', () => {
-  assert.equal(draftWaitWords(20000), 'One moment: I can start the next drawing in 20 seconds.')
-  assert.equal(draftWaitWords(400), 'One moment: I can start the next drawing in 1 second.')
+  assert.equal(draftWaitWords(20000), 'One moment: I can start the next one in 20 seconds.')
+  assert.equal(draftWaitWords(400), 'One moment: I can start the next one in 1 second.')
   const method = read('server/methods/canvas-conversation.js')
   assert.match(method, /const slot = await takeCanvasDraftSlot\(Meteor\.users, this\.userId\)/)
   assert.match(method, /throw new Meteor\.Error\('busy', draftWaitWords\(slot\.retryAfterMs\), \{ retryAfterMs: slot\.retryAfterMs \}\)/)

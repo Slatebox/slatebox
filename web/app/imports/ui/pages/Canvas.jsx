@@ -623,6 +623,8 @@ export default function Canvas() {
     // nothing more to draw (its notes come as runs, SlateOperationListener): the revision its saves name moves
     holdRevision(drawingState.revision)
   }, [awaitingOwn, drawingState?.revision, drawingState?.holdsBoard])
+  // Which cards of a board made on this page are the agent's examples (nativeCanvas.keep and .land say it): offered to clear at once.
+  const examplesHere = (examples) => examples && setNativeBoard(board => board && { ...board, options: { ...board.options, boardSource: { ...board.options?.boardSource, ...examples } } })
   // A board made on this page from a tool the person connected: drawn in place, and what is said beside it.
   const sourcesHere = (boardSource) => setNativeBoard(board => board && { ...board, options: { ...board.options, boardSource } })
   useEffect(() => {
@@ -2570,7 +2572,7 @@ export default function Canvas() {
   const boardLanded = (one) => slate.current?.v2?.recordHostStep?.(boardStep(one, {
     call: callOwn,
     off: dropBoard,
-    on: (landed) => { takeBoardName(landed.name); takeBoard(landed) },
+    on: (landed) => { takeBoardName(landed.name); takeBoard(landed); examplesHere(landed.examples) },
   }))
   // Viewing only: on a phone in view mode (whatever the sharing grants), or with read access.
   const viewOnly = phoneView || Boolean(accessLevel.current.isReadOnly)
@@ -3332,6 +3334,7 @@ export default function Canvas() {
                 if (Array.isArray(kept?.revisions)) { keptDrawing(kept, { stay: kept.stay }); return }
                 takeBoardName(kept?.name)
                 if (kept?.nativeConversationRevision !== undefined) takeBoard({ ...kept, boardIds: [...new Set([...(nativeBoard?.boardIds ?? ['main']), kept.boardId].filter(Boolean))] })
+                examplesHere(kept?.examples)
                 if (kept?.boardId) setRevealing(kept.boardId)
                 if (kept === null) setAwaitingOwn(true)
               }} onClose={()=>setNativeChatOpen(false)} onPreview={setDrawingPreview} onStay={stayAtKept}
@@ -3361,6 +3364,7 @@ export default function Canvas() {
                 if(kept?.pageName && untitledSlateName(slate.current?.options?.name)) takeBoardName(kept.pageName)
                 if(Array.isArray(kept?.revisions)) { keptDrawing(kept,{stay:kept.stay}); return }
                 if(kept?.board && (slate.current?.creativeKind==='workshop' || takeBoard(kept))) {
+                  examplesHere(kept.examples)
                   if(kept.landed) boardLanded(kept)
                   // On a phone the sheet gives the screen to the board just kept (as it opens after a reload).
                   if(window.innerWidth<600) setNativeChatOpen(false)

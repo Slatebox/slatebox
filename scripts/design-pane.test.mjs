@@ -193,6 +193,55 @@ test('a design asked for: three side by side as they come, one chosen, the other
   w.talk.close()
 })
 
+// "A flyer and a board with the jobs until then" on an open slate: the flyers alone, and the board by itself after the one that is used.
+const PAIR = 'Make a flyer for our bakery opening on Saturday, May 8 at 9 am. And a board with the jobs until then'
+async function pairKitchen(host = {}) {
+  const { besideOf } = await import('../web/app/imports/api/common/make/pair.mjs'), { notMadeYet } = await import('../web/app/imports/api/common/chat-words.mjs')
+  const server = kitchen(), boards = [], part = besideOf(PAIR).part
+  for (const take of server.takes) take.say = notMadeYet(part, 'en')
+  const w = world({ server, host: { board: (...asked) => { boards.push(asked) }, ...host } })
+  await w.talk.take({ run: true, id: 'run1', title: 'flyer' }, { turn: 't0', message: PAIR })
+  await until(() => w.state().choice?.phase === 'choose')
+  return { w, boards, part }
+}
+test('a board asked for with a design: named while they choose, asked for once as one of them is used, with all they said', async () => {
+  const { w, boards, part } = await pairKitchen()
+  assert.match(w.said.t0, /Next, once one is on your slate: a board with the jobs until then\./)
+  assert.doesNotMatch(w.said.t0, /Not made yet|Ask for it after this/)
+  assert.deepEqual(boards, [], 'nothing is made before a design is there')
+  const kept = await w.ask('big letters')
+  assert.deepEqual(boards, [[part, PAIR]])
+  assert.match(kept.reply, /^Done, and on your slate\..* Next: a board with the jobs until then\.$/)
+  assert.doesNotMatch(kept.reply, /once one is|Not made yet/)
+  // another of them is used as well: there is no second board
+  w.talk.others()
+  const other = await w.ask('under the tree')
+  assert.match(other.reply, /^Done, and on your slate\./)
+  assert.doesNotMatch(other.reply, /Next|Not made yet/)
+  assert.equal(boards.length, 1)
+  w.talk.close()
+})
+test('the board stays named as not made where this page cannot make it, and the start page makes its own', async () => {
+  const none = await pairKitchen({ board: null })
+  assert.match(none.w.said.t0, /Not made yet: a board with the jobs until then/)
+  assert.match((await none.w.ask('big letters')).reply, /Not made yet: a board with the jobs until then/)
+  none.w.talk.close()
+  const gone = await pairKitchen()
+  gone.w.host.board = null
+  assert.match((await gone.w.ask('big letters')).reply, /Not made yet: a board with the jobs until then/)
+  assert.deepEqual(gone.boards, [])
+  gone.w.talk.close()
+  const planned = await pairKitchen({ planned: () => true })
+  await planned.w.ask('big letters')
+  assert.deepEqual(planned.boards, [])
+  planned.w.talk.close()
+})
+test('a design that could not be saved brings no board', async () => {
+  const { w, boards } = await pairKitchen({ keep: async () => { throw new Error('No room') } })
+  await assert.rejects(w.ask('big letters'))
+  assert.deepEqual(boards, [])
+})
+
 test('three takes say once what is still to fill in, and the one that is kept has a way to each of them', async () => {
   const server = kitchen()
   for (const [i, take] of server.takes.entries()) {

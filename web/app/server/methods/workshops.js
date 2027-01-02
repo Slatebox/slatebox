@@ -243,7 +243,11 @@ async function draftWorkshop(brief, format = 'lanes', currentDraft, forYou = nul
       { workshopDraftAvailableAt: { $lte: now } },
     ],
   }, { $set: { workshopDraftAvailableAt: now + 60000 } })
-  if (!acquired) throw new Meteor.Error('busy', 'Please wait a minute before requesting another draft.')
+  if (!acquired) {
+    // (how long, so that a conversation can count it down and ask again by itself, as it does for a drawing: canvas-draft-slot.mjs)
+    const until = Number((await Meteor.users.findOneAsync({ _id: user._id }, { fields: { workshopDraftAvailableAt: 1 } }))?.workshopDraftAvailableAt) || 0
+    throw new Meteor.Error('busy', 'Please wait a minute before requesting another draft.', { retryAfterMs: Math.min(60000, Math.max(1000, until - now)) })
+  }
 
   // the instructions, tools and retries are prompts an administrator can edit (ai-control/prompts/workshop.mjs)
   const special = base ? {

@@ -85,6 +85,17 @@ const KINDS = {
   'hero picture the service blurred': () => { picture = async () => { throw new ImageConnectionError('it was blurred.', { made: true, refused: true }) }; return service.makePicture(principal, { prompt: 'bees', width: 512, height: 512, shareId: 'its-slate' }) },
 }
 
+test('a board asked for within the minute says how long is left, so the conversation can ask again by itself', async () => {
+  await world()
+  const now = Date.now()
+  await Meteor.users.updateAsync({ _id: 'u1' }, { $set: { workshopDraftAvailableAt: now + 42000 } })
+  await assert.rejects(meteor.call('workshops.draft', { userId: 'u1' }, BRIEF, 'lanes'), ({ error, reason, details }) => {
+    assert.deepEqual([error, reason], ['busy', 'Please wait a minute before requesting another draft.'])
+    assert.ok(details.retryAfterMs > 40000 && details.retryAfterMs <= 42000, String(details.retryAfterMs))
+    return true
+  })
+})
+
 // an infographic that ends with nothing made charges nobody (owner, 2026-12-21): the free request goes back. What it cost
 // stays on the person's day and Cloud's, as for every free request that made nothing, so no daily limit gets weaker; a picture's
 // is on Cloud's alone: nobody got one (the lead, 2026-12-28) (a network

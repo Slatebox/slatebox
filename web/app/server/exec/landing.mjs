@@ -20,9 +20,12 @@ function begunFor(slate, message, boards) {
     && boards.length === (talk.added?.length ?? 0) + (talk.fallback ? 1 : 0) && boards.every(({ revision }) => revision === 0)
 }
 
-/** Whether this slate is this person's own and holds nothing yet, or (beside) only what the start page put there for this request. */
-export function emptyForThem(slate, userId, { message = '', beside = true } = {}) {
-  if (!slate || !userId || slate.userId !== userId || slate.nodes?.length || slate.archivedDate || slate.library?.mode === 'review' || slate.classCopy === true || isCourseSlate(slate)) return false
+/**
+ * Whether this slate is this person's own and holds nothing yet, or (beside) only what the start page put there for this request. too: a
+ * board they asked for together with the design that is there by now ("a flyer and a board"): notes are no hindrance, another board is.
+ */
+export function emptyForThem(slate, userId, { message = '', beside = true, too = false } = {}) {
+  if (!slate || !userId || slate.userId !== userId || (slate.nodes?.length && !too) || slate.archivedDate || slate.library?.mode === 'review' || slate.classCopy === true || isCourseSlate(slate)) return false
   const boards = boardsOf(slate)
   return boards.length ? beside && begunFor(slate, message, boards) : !slate.creative
 }

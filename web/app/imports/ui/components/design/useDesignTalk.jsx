@@ -58,7 +58,7 @@ const onDesign = (o) => Boolean(o?.page || o?.pageId || o?.sbRole === 'backgroun
  * slateNow() → the open slate; readNodes() → its notes as stored, as JSON; frame: what is selected (Canvas selectionFrame);
  * viewed() → the open slate where somebody who may edit it only looks at it (a phone, before Edit), else null; nearby: with nothing selected, the page that fills the view is spoken about as if it were; onTurn(id, { reply, attach }) says something under a turn; onKeeping, onKeep, onStay: Canvas's own Keep.
  */
-export default function useDesignTalk({ shareId, slateNow, readNodes, selection, readFrame, onTurn, onKeeping, onKeep, onStay, onLanded = null, made = null, busy = false, drafted = false, nearby = true, viewed = null, onAgent = null, onLeave = null, planned = null }) {
+export default function useDesignTalk({ shareId, slateNow, readNodes, selection, readFrame, onTurn, onKeeping, onKeep, onStay, onLanded = null, made = null, busy = false, drafted = false, nearby = true, viewed = null, onAgent = null, onLeave = null, planned = null, onBoard = null }) {
   const on = designHere() && Boolean(slateNow)
   const phone = useMediaQuery('(max-width:599.95px)')
   const [lib, setLib] = useState(null)
@@ -76,7 +76,7 @@ export default function useDesignTalk({ shareId, slateNow, readNodes, selection,
     const mod = lib_.current ?? (lib_.current = await loadTalk())
     return mod.wantsEdit(nodes.map(({ options }) => ({ options })), message, props.current.readFrame?.()) ? { reply: mod.TAP_EDIT, keep: true } : null
   }
-  props.current = { slateNow, readNodes, readFrame, onTurn, onKeeping, onKeep, onStay, onLanded, made, phone, whole, near: null, busy, onAgent, onLeave, planned }
+  props.current = { slateNow, readNodes, readFrame, onTurn, onKeeping, onKeep, onStay, onLanded, made, phone, whole, near: null, busy, onAgent, onLeave, planned, onBoard }
   const pressed = selection?.kind === 'node' || selection?.kind === 'nodes' ? selection.ids ?? [] : []
   // nothing selected, and one page fills the view (it was opened from "What should we make?"): that one, with the same tag and chips
   // (looked at all the while, so it is there the moment nothing is selected any more)
@@ -110,6 +110,8 @@ export default function useDesignTalk({ shareId, slateNow, readNodes, selection,
       watch: watchDesign, change: setState,
       // (once the reply it is said under is there, and nothing else is being asked)
       agent(message) { const go = () => { if (!talk.current) return; if (props.current.busy) setTimeout(go, 200); else props.current.onAgent?.(message) }; setTimeout(go, 100) },
+      // the board they asked for with a design, once that is here and nothing else is being asked or waits (onBoard.may: whether it can be made; asked again each time, they may have made a board themselves meanwhile)
+      get board() { return props.current.onBoard?.may() ? (part, whole) => { const go = () => { if (talk.current && props.current.onBoard?.may() && !props.current.onBoard.make(part, whole)) setTimeout(go, 300) }; setTimeout(go, 100) } : null },
       say: (id, reply) => props.current.onTurn(id, { reply }),
       planned: (id) => Boolean(props.current.planned?.(id)),
       async apply(plans, label) {

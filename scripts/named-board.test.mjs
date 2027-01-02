@@ -147,6 +147,55 @@ test('a board by its columns, of things only they have: their columns and no que
   const { workshop } = (await slate()).creative.model
   assert.deepEqual([workshop.lanes.map(({ label }) => label), workshop.cards.length], [['To do', 'Doing', 'Done'], 1])
 })
+test('the agent\'s example cards come with the board, so the page offers to clear them without a reload', async () => {
+  const { decided } = await import('../web/app/server/own-facts.mjs')
+  meteor.methods.set('workshops.draft', async () => { decided({ kind: 'examples' }); return structuredClone(DRAFT) })
+  const shown = await ask(COLUMNS)
+  const { landed } = await call('nativeCanvas.land', 'share1', shown.id), stored = (await slate()).options.boardSource
+  assert.equal(Object.keys(stored.main.cards).length, 4)
+  assert.deepEqual(landed.examples, stored)
+  // asked again, after its answer was lost
+  assert.deepEqual((await call('nativeCanvas.land', 'share1', shown.id)).landed.examples, stored)
+})
+
+// "A flyer and a board with the jobs until then", once the flyer is on the slate: the board's part of their words, with all they said.
+const PAIR = 'Make a flyer for our bakery opening on May 8 at 12 Mill Street. And a board with the jobs until then'
+const PART = 'A board with the jobs until then'
+const flyer = { options: { id: 'flyer', xPos: 5000, yPos: 5000, width: 816, height: 1056, text: 'Opening day' } }
+const askBeside = (view = {}) => call('nativeCanvas.preview', 'share1', PART, [], null, { lands: `ask${String(n += 1).padStart(14, '0')}`, beside: PAIR, ...view })
+test('the board asked for with a design lands beside it by itself, made from all they said, and its Undo leaves the design', async () => {
+  await db.slates.updateOne({ _id: 'd1' }, { $set: { nodes: [flyer] } })
+  const shown = await askBeside()
+  assert.equal(shown.lands, true, 'no Keep')
+  assert.equal(drafts.length, 1)
+  assert.equal(drafts[0][1], 'component')
+  for (const words of [PART, '12 Mill Street', 'May 8']) assert.ok(drafts[0][0].includes(words), words)
+  await call('nativeCanvas.land', 'share1', shown.id)
+  const now = await slate()
+  assert.equal(now.creative.model.workshop.cards.length, 4)
+  assert.deepEqual(now.nodes.map(({ options }) => options), [flyer.options])
+  await call('nativeCanvas.takeBack', 'share1', shown.id)
+  const after = await slate()
+  assert.equal(after.creative ?? null, null)
+  assert.deepEqual(after.nodes.map(({ options }) => options), [flyer.options])
+})
+test('without that word a board beside notes waits for Keep, and nothing lands on an archived slate', async () => {
+  await db.slates.updateOne({ _id: 'd1' }, { $set: { nodes: [flyer] } })
+  assert.notEqual((await ask(COLUMNS)).lands, true)
+  await db.slates.updateOne({ _id: 'd1' }, { $set: { archivedDate: new Date() } })
+  assert.notEqual((await askBeside().catch(() => ({}))).lands, true)
+})
+test('a board that came meanwhile: the one beside the design waits', async () => {
+  await db.slates.updateOne({ _id: 'd1' }, { $set: { nodes: [flyer] } })
+  const shown = await askBeside()
+  await db.slates.updateOne({ _id: 'd1' }, { $set: { creative: { model: { kind: 'workshop', workshop: structuredClone(DRAFT) }, revision: 2 } } })
+  const out = await call('nativeCanvas.land', 'share1', shown.id).catch((error) => ({ error }))
+  assert.equal(out.landed, undefined)
+  assert.equal((await slate()).creative.revision, 2)
+})
+test('the word is words: nothing else is taken for it', async () => {
+  for (const beside of ['', '  ', 4, null, {}, 'x'.repeat(40000)]) await assert.rejects(askBeside({ beside }), { error: 'invalid-turn' }, String(beside).slice(0, 9))
+})
 test('Ask Slatebox takes that way for a slate of theirs, never for what a plan sends to be drawn', () => {
   const page = readFileSync('imports/ui/components/NativeCanvasConversation.jsx', 'utf8')
   assert.match(page, /!\(own && namedBoard\(board,message\)\) \? 'canvasConversation' : 'nativeCanvas'/)

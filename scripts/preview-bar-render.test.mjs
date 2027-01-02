@@ -146,9 +146,9 @@ test('a drawing past the burst, on a slate with a board: counted down, sent agai
   let ms
   flushSync(() => { ms = wait.begin(busy, 0, ['a flyer', null]) })
   assert.equal(ms, 25000)
-  assert.equal(host.textContent, 'One moment: I can start the next drawing in 25 seconds.')
+  assert.equal(host.textContent, 'One moment: I can start the next one in 25 seconds.')
   seconds(10)
-  assert.equal(host.textContent, 'One moment: I can start the next drawing in 15 seconds.')
+  assert.equal(host.textContent, 'One moment: I can start the next one in 15 seconds.')
   assert.deepEqual(sent, [])
   seconds(15)
   assert.deepEqual(sent, [['a flyer', null, 1]])
