@@ -83,14 +83,20 @@ const hasNote = (page, id) => page.evaluate((nid) => Boolean(window.slate.v2.nod
 async function member(browser, name) {
   const context = await browser.newContext(desktop)
   await context.addInitScript(watchDock)
+  // A returning member has answered the cookie notice. The canvas keeps 80 px at its foot while the notice is up, so
+  // answering it on the slate moves the canvas's corner, and the dock with it. /login never shows the notice (it is drawn
+  // outside Main.jsx), so a press on it there answered nothing: ready() pressed it on the slate, and the test failed
+  // whenever the dock had shown first (TEST suite red 2026-12-22: 812, then 892 px).
+  await context.addCookies([{ name: 'CookieConsent', value: 'true', url: ORIGIN }])
   const page = await context.newPage()
   await page.goto(withProbe(ORIGIN + '/login'))
   await page.waitForFunction(() => window.Accounts && window.Meteor.status().connected, null, { timeout: 90000 })
-  // The cookie notice is answered here, as a returning member has: its bar leaving would move the canvas's corner.
-  await page.locator('[data-cookie-notice] button').first().click({ timeout: 3000 }).catch(() => {})
   await page.evaluate((credentials) => new Promise((resolve, reject) => window.Accounts.createUser(credentials, (error) => (error ? reject(new Error(error.reason || error.message)) : resolve()))),
     { email: `join-race-${name}-${randomBytes(6).toString('hex')}@slatebox.invalid`, password: randomBytes(20).toString('hex'), profile: { firstName: 'Join', lastName: 'Race' } })
   await page.waitForFunction(() => Boolean(window.Meteor.userId()), null, { timeout: 30000 })
+  // Signed in, /login goes home by itself. That is over before a test watches where its page goes: a late one was read
+  // as leaving the slate (2026-12-24).
+  await page.waitForURL((url) => url.pathname !== '/login', { timeout: 30000 })
   return page
 }
 
@@ -108,11 +114,12 @@ async function ownersBoard(browser, kind) {
 }
 
 /** Press + the moment it shows, then Note straight away: the new note's id. */
-async function addNoteAtOnce(page) {
-  const before = new Set(await noteIds(page))
+async function addNoteAtOnce(page, owner, hold) {
+  // what is on the board is asked of the owner's page: here its notes may still be arriving
+  const before = new Set(await noteIds(owner))
   const plus = page.getByRole('button', { name: PLUS })
   await plus.waitFor({ state: 'visible', timeout: 30000 })
-  await plus.click({ timeout: 5000 })
+  await plus.click({ timeout: 5000, delay: hold })
   await page.evaluate(() => { window.__dock.pressedAt = Math.round(performance.now()) })
   // A person reaches for Note at once: the dock their press opened is still open, Note under their pointer.
   await page.locator('[aria-label="stickyNote"]').first().click({ timeout: 5000 })
@@ -121,8 +128,8 @@ async function addNoteAtOnce(page) {
   return made
 }
 
-async function checkOneStep({ owner, visitor, key, errors, left }) {
-  const fromVisitor = await addNoteAtOnce(visitor)
+async function checkOneStep({ owner, visitor, key, errors, left, hold }) {
+  const fromVisitor = await addNoteAtOnce(visitor, owner, hold)
   await expect.poll(() => hasNote(owner, fromVisitor), { timeout: LIVE_MS, message: "the visitor's first note reaches the owner live" }).toBe(true)
   const dock = await visitor.evaluate(() => window.__dock)
   expect(dock.moves, `the + dock stays where it first showed (first frames ${JSON.stringify(dock.frames)})`).toEqual([])
@@ -144,6 +151,9 @@ function watchPage(page, key) {
 }
 
 for (const kind of ['unlisted', 'public']) {
+  // A quick tap on one link, a press held as long as a person's on the other: the focus a press gives opens the dock
+  // before it is let go, and letting go shut it again (2026-12-22).
+  const hold = kind === 'public' ? 90 : 0
   const how = kind === 'unlisted' ? 'a shared edit link' : 'a public edit link'
 
   test(`a guest who presses Join to edit on ${how} adds a note at once, with no move, no shut dock, no detour (1440)`, async ({ browser }) => {
@@ -159,7 +169,7 @@ for (const kind of ['unlisted', 'public']) {
     // View only until they join: no + dock yet.
     await expect(visitor.getByRole('button', { name: PLUS })).toHaveCount(0)
     await visitor.getByRole('button', { name: 'Join to edit' }).click({ timeout: 30000 })
-    await checkOneStep({ owner, visitor, key, errors, left })
+    await checkOneStep({ owner, visitor, key, errors, left, hold })
   })
 
   test(`a member who opens ${how} adds a note at once, with no move, no shut dock, no detour (1440)`, async ({ browser }) => {
@@ -167,9 +177,52 @@ for (const kind of ['unlisted', 'public']) {
     const visitor = await member(browser, 'visitor')
     const { errors, left } = watchPage(visitor, key)
     await visitor.goto(link)
-    await ready(visitor)
-    // A member edits a board on its edit link at once: there is nothing to join.
+    await visitor.waitForFunction(() => Boolean(window.slate?.v2?.canvas), null, { timeout: 90000 })
+    // One look, no wait (the notice is drawn in the same render as the canvas's page), and no ready(): it waits seconds
+    // for what a member is not asked, and a dock that shuts under an early press would go unseen.
+    expect(await visitor.locator('[data-cookie-notice]').count(), 'a member who answered the cookie notice is not asked again').toBe(0)
+    await checkOneStep({ owner, visitor, key, errors, left, hold })
+    // A member edits a board on its edit link at once: there was nothing to join.
     await expect(visitor.getByRole('button', { name: 'Join to edit' })).toHaveCount(0)
-    await checkOneStep({ owner, visitor, key, errors, left })
   })
 }
+
+const dockOpen = (page) => page.evaluate(() => !document.querySelector('.sb-add-dock .MuiSpeedDial-actions').classList.contains('MuiSpeedDial-actionsClosed'))
+/** The dock is as `open` says, and still is a moment later: a press that shuts what it opened does so on its release. */
+async function staysOpen(page, open, message) {
+  await expect.poll(() => dockOpen(page), { timeout: 5000, message }).toBe(open)
+  await page.waitForTimeout(600)
+  expect(await dockOpen(page), message).toBe(open)
+}
+
+test('the + opens on one press and shuts on the next, by mouse, finger and keyboard; a double click leaves it open (1440)', async ({ browser }) => {
+  const { owner, link } = await ownersBoard(browser, 'public')
+  const plus = owner.getByRole('button', { name: PLUS })
+  for (const hold of [0, 90, 600]) {
+    await plus.click({ delay: hold })
+    await staysOpen(owner, true, `a press of ${hold} ms opens the dock`)
+    await plus.click({ delay: hold })
+    await staysOpen(owner, false, `the next press of ${hold} ms shuts it`)
+  }
+  await plus.dblclick()
+  await staysOpen(owner, true, 'a double click leaves the dock open')
+  await plus.press('Enter')
+  await staysOpen(owner, false, 'Enter shuts it')
+  await plus.press('Space')
+  await staysOpen(owner, true, 'Space opens it')
+  await plus.press('Enter')
+  await staysOpen(owner, false, 'Enter shuts it again')
+
+  const context = await browser.newContext({ viewport: { width: 1180, height: 820 }, hasTouch: true })
+  await context.addCookies([{ name: 'CookieConsent', value: 'true', url: ORIGIN }])
+  const tablet = await context.newPage()
+  await tablet.goto(link)
+  await ready(tablet)
+  await tablet.getByRole('button', { name: 'Join to edit' }).tap({ timeout: 30000 })
+  const fab = tablet.getByRole('button', { name: PLUS })
+  await fab.waitFor({ state: 'visible', timeout: 30000 })
+  await fab.tap()
+  await staysOpen(tablet, true, 'a finger opens the dock')
+  await fab.tap()
+  await staysOpen(tablet, false, 'the next tap shuts it')
+})

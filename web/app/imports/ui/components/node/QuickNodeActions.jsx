@@ -90,6 +90,7 @@ export default function QuickNodeActions({
   // not open because that notice went away from over it with the pointer still resting there.
   const lastPressAt = React.useRef(0)
   const hoverOpenedAt = React.useRef(0)
+  const closedAtPress = React.useRef(false)
   React.useEffect(() => {
     const pressed = (event) => { if (!event.target?.closest?.('.sb-add-dock')) lastPressAt.current = performance.now() }
     window.addEventListener('pointerdown', pressed, true)
@@ -112,7 +113,11 @@ export default function QuickNodeActions({
   // A pointer that arrives on the + and presses it at once opens the dock by hover and then clicks it.
   // React 19 commits the hover's open before the click is handled, so the click's toggle would shut the
   // dock it just opened: a toggle that soon after a hover-open keeps it open.
+  // A press also gives the + the focus, which opens the dock before the press is let go: a press that began on a shut
+  // dock never shuts it, however long it is held, and neither does the second click of a double click (a click from the
+  // keyboard has detail 0 and still toggles).
   const handleActionMenuClose = (event, reason) => {
+    if (reason === 'toggle' && (event?.detail > 1 || (event?.detail === 1 && closedAtPress.current))) return
     if (reason === 'toggle' && performance.now() - hoverOpenedAt.current < 400) return
     if (!actionMenuPinned) {
       setActionMenuOpen(false)
@@ -313,6 +318,7 @@ export default function QuickNodeActions({
           },
         }}
         FabProps={{
+          onPointerDown: () => { closedAtPress.current = !actionMenuOpen },
           // Dismissing a notice can reveal the button under the pointer.
           // Firefox then sends movement inside it without a new mouseenter.
           onPointerMove: (event) => {
