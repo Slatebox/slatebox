@@ -66,6 +66,7 @@ import { TEAM_SOURCE, TEAM_START_WORDS, readTeamRequest, teamStartDue } from '..
 import { growthOn, privacySignal } from '../../../api/common/growth.mjs'
 
 import { shownName } from '../../../api/common/person-name.mjs'
+import SharedWithRow from './SharedWithRow'
 import { linkGivesMore, linkRoleLabel } from './link-roles.mjs'
 import { PICTURE_GOES, REACH_FAILED, addressWords, privateTitle, privateWords } from '../../../api/common/private-words.mjs'
 import { CHOICE_WORDS, applyWords, ignoreHeldEnter, leaveStep, openChoice, storedLinkWords } from '../../../api/common/share-choice.mjs'
@@ -655,16 +656,7 @@ export default function SlateSharing({ slate }) {
                       </TableRow>
                     )}
                     {members.map((member, index) => (
-                      <TableRow
-                        key={member._id}
-                        sx={{
-                          bgcolor: index % 2 ? 'shell.offset' : '',
-                        }}
-                      >
-                        <TableCell sx={{ minWidth: 96, overflowWrap: 'anywhere' }}>
-                          {recipientName(member)}
-                        </TableCell>
-                        <TableCell>
+                      <SharedWithRow key={member._id} name={recipientName(member)} shaded={index % 2 === 1}>
                           {!memberPermissions.ready ? <Typography>Loading permissions…</Typography> : !memberPermissions.admins.has(member._id) ? (
                             <RadioGroup
                               row
@@ -711,8 +703,7 @@ export default function SlateSharing({ slate }) {
                               Admin users have full access to every team slate
                             </Typography>
                           )}
-                        </TableCell>
-                      </TableRow>
+                      </SharedWithRow>
                     ))}
                     {members.length > 0 && (
                       <TableRow>
