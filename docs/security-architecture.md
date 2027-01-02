@@ -46,6 +46,8 @@ Sensitive means Confidential, Personal, Health, Payment, or Secrets and credenti
 
 Each typed part and each line between typed parts gets STRIDE questions, by kind: people and outside systems get Spoofing and Repudiation; data stores and queues get Tampering, Repudiation, Information disclosure and Denial of service; lines get Tampering, Information disclosure and Denial of service; services, ways in and devices get all six. The STRIDE categories follow [Microsoft's Threat Modeling Tool page](https://learn.microsoft.com/en-us/azure/security/develop/threat-modeling-tool-threats). Which questions go with which kind of part follows common threat modeling practice; it is not on that page.
 
+An agent draws the questions as sticky notes beside the slate with `security.draw`, `what: "stride"`: one for each part and line that has none yet, up to 40 at a time. Asked again, it adds only what is missing. A note stays as people left it, also when they rewrote it or renamed its part.
+
 ## Templates
 
 Three templates are in the library, under Map. Each is a slate with every part, line and boundary typed. **Make it yours** opens a copy.

@@ -121,7 +121,7 @@ export function specSecurity(spec, id) {
   return { notes, lines }
 }
 
-/** Plans that add sticky notes in columns to the right of a box (the drawing's bounds). */
+/** Plans that add sticky notes in columns to the right of a box (the drawing's bounds). A note's id is its own, or the prefix and its place. */
 export function stickyPlans(stickies, { prefix, box, maxHeight, message }) {
   const ops = []
   const columnHeight = Math.max(900, maxHeight ?? box.height)
@@ -135,7 +135,7 @@ export function stickyPlans(stickies, { prefix, box, maxHeight, message }) {
       y = box.y
     }
     ops.push({
-      kind: 'add_nodes', count: 1, ids: [`${prefix}_note${k + 1}`], shape: 'rectangle', text: s.text.slice(0, 10000),
+      kind: 'add_nodes', count: 1, ids: [s.id ?? `${prefix}_note${k + 1}`], shape: 'rectangle', text: s.text.slice(0, 10000),
       x: Math.round(x), y: Math.round(y), width, height,
       style: { ...(STICKY_LOOK[s.kind] || STICKY_LOOK.stride), fontSize: 13, textXAlign: 'left', textYAlign: 'top', ...(s.link && { link: s.link }) },
     })
@@ -262,15 +262,38 @@ export function componentFiles(files) {
  */
 export const componentViewFromFiles = (files, { repo = null, sha = null, name } = {}) => componentView({ ...modelOfFiles(componentFiles(files), { repo }), repo, sha }, { name })
 
+// A STRIDE note's id, made from the part or line it is about: the note is known as that part's whatever a person writes in it.
+function strideId({ type, id }) {
+  let a = 0x811c9dc5
+  let b = 0x9e3779b9
+  for (const char of `${type}:${id}`) {
+    const code = char.codePointAt(0)
+    a = Math.imul(a ^ code, 0x01000193)
+    b = Math.imul(b ^ code, 0x85ebca6b) ^ (b >>> 13)
+  }
+  return `stride_${(a >>> 0).toString(36)}${(b >>> 0).toString(36)}`
+}
+const firstLine = (text) => String(text ?? '').split('\n')[0].trim()
+
 /**
  * STRIDE prompts as sticky notes beside a slate's typed parts: one note per part or flow that has
- * none yet, in a column to the right of the slate. → { plans, count }.
+ * none yet, in a column to the right of the slate. A part has one when the note drawn for it is there, as the
+ * person left it, or one with its first line (a template's, or drawn before notes were marked).
+ * → { plans, count, asked }: asked is how many parts and flows have questions at all.
  */
 export function stridePlans(slate, { limit = 40 } = {}) {
   const { notes } = slateParts(slate)
-  const prompts = stridePrompts(slate).slice(0, limit)
-  const existing = [...notes.keys()]
-  const prefix = freePrefix(existing, 'stride')
+  const all = stridePrompts(slate).map((p) => ({ ...p, noteId: strideId(p.target), title: `STRIDE · ${p.name}` }))
+  const marked = new Set(all.map((p) => p.noteId))
+  // (by first line, each note stands for one part: two parts of one name need two)
+  const titled = new Map()
+  for (const [id, o] of notes) if (!marked.has(id)) titled.set(firstLine(o.text), (titled.get(firstLine(o.text)) || 0) + 1)
+  const prompts = all.filter((p) => {
+    if (notes.has(p.noteId)) return false
+    const left = titled.get(p.title) || 0
+    if (left) titled.set(p.title, left - 1)
+    return !left
+  }).slice(0, limit)
   let maxX = 0
   let minY = Infinity
   let maxY = 0
@@ -280,7 +303,7 @@ export function stridePlans(slate, { limit = 40 } = {}) {
     maxY = Math.max(maxY, (Number(o.yPos) || 0) + (Number(o.height) || 0))
   }
   if (!Number.isFinite(minY)) minY = 0
-  const stickies = prompts.map((p) => ({ kind: 'stride', text: `STRIDE · ${p.name}\n${p.prompts.map((q) => `${q.letter} · ${q.category}: ${q.question}`).join('\n')}` }))
+  const stickies = prompts.map((p) => ({ kind: 'stride', id: p.noteId, text: `${p.title}\n${p.prompts.map((q) => `${q.letter} · ${q.category}: ${q.question}`).join('\n')}` }))
   const box = { x: maxX, y: minY, width: 0, height: Math.max(900, maxY - minY) }
-  return { plans: stickyPlans(stickies, { prefix, box, message: 'Added STRIDE prompts' }), count: stickies.length }
+  return { plans: stickyPlans(stickies, { box, message: 'Added STRIDE prompts' }), count: stickies.length, asked: all.length }
 }

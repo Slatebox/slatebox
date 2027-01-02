@@ -303,6 +303,50 @@ test('STRIDE prompts go beside a slate\'s typed parts, one sticky note each, to 
   assert.match(added[0].options.text, /^STRIDE · Browser\nS · Spoofing/)
 })
 
+test('STRIDE notes asked for twice are there once; one a person rewrote, moved or whose part has a new name stays theirs', () => {
+  const add = (s) => { const { plans, count } = stridePlans(s); return { count, slate: { ...plans.reduce((now, plan) => apply(now, plan).slate, s), security: s.security } } }
+  const slate = sample()
+  slate.security = { notes: { browser: { element: 'actor' }, api: { element: 'process' } }, lines: {} }
+  const first = add(slate)
+  assert.equal(first.count, 3)
+  const notes = () => first.slate.nodes.filter((n) => n.options.id.startsWith('stride_'))
+  Object.assign(notes()[0].options, { text: 'Done: every visitor signs in', xPos: 5 })
+  first.slate.nodes.find((n) => n.options.id === 'api').options.text = 'Orders API'
+  const second = add(first.slate)
+  assert.equal(second.count, 0)
+  assert.deepEqual(second.slate.nodes, first.slate.nodes)
+  // a part typed since gets its own, and the flow to it; one deleted comes back when asked for
+  second.slate.security.notes.db = { element: 'datastore' }
+  second.slate.nodes = second.slate.nodes.filter((n) => n.options.id !== notes()[1].options.id)
+  const third = add(second.slate)
+  assert.equal(third.count, 3)
+  assert.deepEqual(third.slate.nodes.slice(-3).map((n) => n.options.text.split('\n')[0]), ['STRIDE · Orders API', 'STRIDE · Database', 'STRIDE · the flow Orders API → Database'])
+  assert.equal(new Set(third.slate.nodes.map((n) => n.options.id)).size, third.slate.nodes.length)
+})
+
+test('STRIDE notes drawn before they were marked, and the threat model\'s own, count by their first line; two parts of one name need two', () => {
+  const drawn = drawSpec(threatModelSpec(), null, apply).slate
+  const missing = stridePlans(drawn)
+  const names = missing.plans.flatMap((p) => p.operations).map((op) => op.text.split('\n')[0])
+  assert.ok(names.length > 0 && names.every((n) => n.startsWith('STRIDE · the flow ')), names.join('; '))
+  const slate = sample()
+  slate.nodes.find((n) => n.options.id === 'db').options.text = 'API'
+  slate.nodes.push(note('stride_note1', 'STRIDE · API\nS · seen', 1200, 0))
+  slate.security = { notes: { api: { element: 'process' }, db: { element: 'process' } }, lines: {} }
+  assert.equal(stridePlans(slate).plans.flatMap((p) => p.operations).filter((op) => op.text.startsWith('STRIDE · API\n')).length, 1)
+})
+
+test('more parts than one ask draws: the next ask draws the rest', () => {
+  const slate = { options: {}, nodes: Array.from({ length: 50 }, (_, k) => note(`p${k}`, `Part ${k}`, 0, k * 100)), security: { lines: {}, notes: Object.fromEntries(Array.from({ length: 50 }, (_, k) => [`p${k}`, { element: 'actor' }])) } }
+  const counts = []
+  for (let k = 0; k < 3; k += 1) {
+    const { plans, count } = stridePlans(slate)
+    counts.push(count)
+    for (const plan of plans) slate.nodes = apply(slate, plan).slate.nodes
+  }
+  assert.deepEqual(counts, [40, 10, 0])
+})
+
 // ─── The panel and the bar ─────────────────────────────────────────────
 
 test('the panel shows a line\'s fields, a boundary only what a boundary takes, and the checks about the item', () => {
@@ -522,6 +566,9 @@ test('security.draw draws a repository\'s component view and STRIDE prompts besi
   const stride = await registry.run(person('owner'), 'security.draw', { what: 'stride', shareId: 'demo' })
   assert.equal(stride.body.notes, 1)
   assert.match(stride.body.message, /STRIDE prompts for 1 part/)
+  const again = await registry.run(person('owner'), 'security.draw', { what: 'stride', shareId: 'demo' })
+  assert.deepEqual([again.body.notes, again.body.revision], [0, stride.body.revision], 'nothing drawn, nothing saved')
+  assert.match(again.body.message, /has its STRIDE prompts already/)
   await assert.rejects(registry.run(person('owner'), 'security.draw', { what: 'architecture', architecture: { services: [] } }), (e) => e.status === 422)
   // From files: what an agent or CI sends from a checkout.
   const files = Object.entries(ACME_FILES).map(([path, text]) => ({ path, text }))

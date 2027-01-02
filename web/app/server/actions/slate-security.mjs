@@ -362,15 +362,15 @@ export const securityDraw = defineAction({
     // Draw onto what the slate holds (stride: the prompts for its parts).
     const draw = (target) => {
       if (input.what === 'stride') {
-        const { plans, count } = stridePlans(target)
-        if (!count) throw problem(422, 'nothing_to_draw', 'No typed parts yet: set security properties first (security.set).')
+        const { plans, count, asked } = stridePlans(target)
+        if (!asked) throw problem(422, 'nothing_to_draw', 'No typed parts yet: set security properties first (security.set).')
         let current = target
         const applied = plans.map((plan) => {
           const result = apply(current, plan)
           current = result.slate
           return result
         })
-        return { slate: current, applied, security: securityReport(current).security, message: `Added STRIDE prompts for ${count} part${count === 1 ? '' : 's'} and flows.` }
+        return { slate: current, applied, security: securityReport(current).security, message: count ? `Added STRIDE prompts for ${count} part${count === 1 ? '' : 's'} and flows.` : 'Every typed part and flow has its STRIDE prompts already.' }
       }
       const drawn = drawSpec(spec, target, apply, { preset })
       return { ...drawn, message: spec.message }
@@ -400,7 +400,8 @@ export const securityDraw = defineAction({
     const { slate } = where
     await teamLook(slate.orgId)
     const first = draw(slate)
-    if (mode === 'preview') {
+    // (nothing to add: nothing is saved either)
+    if (mode === 'preview' || !first.applied.length) {
       const report = securityReport(first.slate)
       return { ok: true, mode, shareId: slate.shareId, url: url(slate.shareId), revision: slate.revision ?? 0, ...counts(first.slate, slate), typed: Object.keys(report.security.notes).length + Object.keys(report.security.lines).length, findings: report.findings, message: first.message }
     }
