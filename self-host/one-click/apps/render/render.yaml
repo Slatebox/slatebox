@@ -9,7 +9,7 @@ services:
     name: slatebox
     runtime: image
     image:
-      url: ghcr.io/slatebox/slatebox:2.105.1
+      url: ghcr.io/slatebox/slatebox:2.106.0
     plan: standard
     numInstances: 1
     envVars:
