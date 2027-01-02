@@ -128,7 +128,6 @@ export default function DoorPage({ search, text, setText, focusWords, returning,
       {/* (while it says nothing it takes no line of its own on a phone) */}
       <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1, minWidth: 0, '&:not(:has(> :not(:empty)))': { position: 'absolute' } }}>
         <Typography role="status" aria-live="polite" data-make-line="" sx={{ fontSize: 15, fontWeight: 600, color: 'primary.main' }}>{status}</Typography>
-        {maker.asked?.need === 'day' && <Button size="small" variant="outlined" data-make-skip="" onClick={maker.skip} sx={{ borderRadius: 5 }}>{DOOR.noDate}</Button>}
       </Box>
     </Box>
     {drawn && !designs && !looking && <React.Suspense fallback={null}><Ready part="fits" text={door.said} kind={door.read.kinds[0] ?? null} /></React.Suspense>}

@@ -34,7 +34,6 @@ export const DOOR = Object.freeze({
   have: 'Already have something?',
   import: 'Import a diagram',
   picture: 'Use a picture or document',
-  noDate: 'No date yet',
 })
 
 // (three to a row on a phone, two rows: scripts/start-ready.test.mjs)

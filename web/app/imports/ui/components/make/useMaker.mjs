@@ -1,6 +1,7 @@
-import { useRef, useState } from 'react'
-import { gap, readMake } from '../../../api/common/make/read.mjs'
+import { useState } from 'react'
+import { readMake, toAsk } from '../../../api/common/make/read.mjs'
 import { makeOf } from '../../../api/common/make/list.mjs'
+import { bareMessage } from '../../../api/common/make/message.mjs'
 import { asksPair } from '../../../api/common/make/pair.mjs'
 import { pastedDiagram } from '../../../api/common/pasted-diagram.mjs'
 import { tooLongBy } from '../../../api/common/words-limit.mjs'
@@ -11,15 +12,13 @@ import { designHere } from '../../../api/common/design/flag.mjs'
  *   say(words)          their own words, made as they are read       board(row)   a working board, at once
  *   hand({make,text})   Slatebox's own turn in the conversation      empty()      an empty slate
  *   both(words, make)   a design and a board in one breath, planned together; null where there is no start conversation
- * Something still missing is asked for in the box, never on another page: { asked } is that question, with the words that go
- * on without an answer.
+ * What a talk or a course is about is asked for in the box, never on another page: { asked } is that question. A design never waits.
  */
 export default function useMaker({ door, text, inputRef, act }) {
   const [asked, setAsked] = useState(null)
-  const skipped = useRef(false)
   const focus = () => requestAnimationFrame(() => inputRef.current?.focus())
-  const clear = () => { door.setTag(null); setAsked(null); skipped.current = false; focus() }
-  const tag = (row) => { door.setTag(row.id); setAsked(null); skipped.current = false; focus() }
+  const clear = () => { door.setTag(null); setAsked(null); focus() }
+  const tag = (row) => { door.setTag(row.id); setAsked(null); focus() }
   // too many words are not taken anywhere: the box says so, and the keyboard goes back to it
   const long = Boolean(tooLongBy(text))
   const pick = (row) => {
@@ -39,11 +38,11 @@ export default function useMaker({ door, text, inputRef, act }) {
     if (!row || (row.when === 'designs' && !designHere())) return act.say(words, row?.id)
     if (row.opens === 'job' && !words) return act.board(row)
     if (act.both && asksPair(words, { tag: door.tag })) return act.both(words, row.id)
-    const missing = skipped.current ? null : gap(row, read)
-    // (what a newsletter tells of is asked in Ask Slatebox, where the answer goes with what was said: useMakeTurn.mjs)
-    if (missing && missing.need !== 'story') { door.setTag(row.id); setAsked(missing); focus(); return undefined }
+    const missing = toAsk(row, read)
+    if (missing) { door.setTag(row.id); setAsked(missing); focus(); return undefined }
     if (row.opens === 'job' || row.opens === 'steps') return act.say(words, row.id)
-    return act.hand({ make: row.id, text: words })
+    // (Enter on a design that was pressed and nothing typed: it is made with its samples)
+    return act.hand({ make: row.id, text: words || bareMessage(row) })
   }
   // A message sent before the app was here (pages/shellHandover.mjs): it stays sent, so what is still missing is asked for in the
   // conversation it opens. → what does it, or null: more words than are read at once, and they belong in the box again.
@@ -53,9 +52,9 @@ export default function useMaker({ door, text, inputRef, act }) {
     const read = readMake(words, { tag }), row = makeOf(read.kinds[0])
     if (!row || (row.when === 'designs' && !designHere())) return () => act.say(words, row?.id)
     if (act.both && asksPair(words, { tag })) return () => act.both(words, row.id)
-    if (gap(row, read)) return () => act.hand({ make: row.id, text: words, asks: true })
+    if (toAsk(row, read)) return () => act.hand({ make: row.id, text: words, asks: true })
     return row.opens === 'job' || row.opens === 'steps' ? () => act.say(words, row.id) : () => act.hand({ make: row.id, text: words })
   }
   const design = (one) => (long ? focus() : act.design(one))
-  return { pick, design, submit, sent, clear, asked, skip: () => { skipped.current = true; submit() }, ready: Boolean(text.trim() || door.tag || door.enter === 'empty') }
+  return { pick, design, submit, sent, clear, asked, ready: Boolean(text.trim() || door.tag || door.enter === 'empty') }
 }

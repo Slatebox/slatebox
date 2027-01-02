@@ -5,6 +5,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { catalogEntry } from 'slateboxjs/catalog'
 import { DOOR, MAKE, firstMakes, makeLink, makeOf } from '../web/app/imports/api/common/make/list.mjs'
+import { readMake, toAsk } from '../web/app/imports/api/common/make/read.mjs'
+import { bareMessage } from '../web/app/imports/api/common/make/message.mjs'
 import { BOARD_ENTRY, firstAsk, paneGoal, paneMessage, paneNext } from '../web/app/imports/api/common/make/pane.mjs'
 import { startersFit, toldOf } from '../web/app/imports/api/common/make/starters.mjs'
 import { WELLS } from '../web/app/imports/api/common/make/wells.mjs'
@@ -52,23 +54,23 @@ test('one question at most, then the words go out and are read as that design', 
   }
 })
 
-test('a sentence that lacks the day is asked for it once, keeping what was said', () => {
-  const goal = firstAsk('a wedding invitation for Wren and Otis', { on: true })
-  assert.equal(goal.id, 'invitation')
-  const { send } = paneNext(goal, 'September 18')
-  assert.match(send, /Wren and Otis/)
-  assert.match(send, /September 18/)
-  assert.equal(firstAsk('a wedding invitation for Wren and Otis', { on: false }), null, 'off: as today')
-  assert.equal(firstAsk('a wedding invitation for Wren and Otis on September 18', { on: true }), null)
+test('a design is made at once, whatever it still lacks; only what a talk, a course or an infographic is about is asked first', () => {
+  // (the owner, 2027-01-02: what somebody asks for by its name is always drawn, and what only they know is said beside it)
+  for (const words of ['birthday invitation', 'make me a flyer', 'business card', 'thank you card', 'certificate', 'newsletter', 'a newsletter for my church', 'flyer for a yard sale', 'a wedding invitation for Wren and Otis', 'an invitation for Jo and Max on September 31',
+    'Einladung zum Geburtstag', 'Speisekarte', 'invitación de cumpleaños', 'convite de aniversário']) {
+    const read = readMake(words), row = makeOf(read.kinds[0])
+    assert.equal(row?.group, 'designs', words)
+    assert.deepEqual([toAsk(row, read), firstAsk(words, { on: true })], [null, null], words)
+  }
+  assert.equal(firstAsk('A party for Mia', { on: true, tag: 'invitation' }), null, 'nor where the press named it')
+  assert.deepEqual(['presentation', 'course', 'infographic'].map((id) => toAsk(makeOf(id), readMake(`make a ${id}`, { tag: id }))?.need), ['who', 'who', 'who'])
+  assert.equal(firstAsk('make a presentation', { on: true })?.question, makeOf('presentation').ask)
   assert.equal(firstAsk('make the blue note bigger', { on: true }), null)
-  // sent with Invitation pressed before the app was here: the words name no invitation, the press did
-  assert.equal(firstAsk('A party for Mia', { on: true }), null)
-  const pressed = firstAsk('A party for Mia', { on: true, tag: 'invitation' })
-  assert.deepEqual([pressed.id, pressed.need], ['invitation', 'day'])
-  assert.match(paneNext(pressed, 'September 18').send, /invitation.*A party for Mia.*September 18/i)
-  assert.equal(firstAsk('A party for Mia on September 18', { on: true, tag: 'invitation' }), null)
+  // Enter with the choice pressed and nothing typed: the kind by its name
+  assert.deepEqual(['invitation', 'card', 'post'].map((id) => bareMessage(makeOf(id))), ['Make an invitation', 'Make a greeting card', 'Make a social post'])
+  const maker = readFileSync(new URL('../web/app/imports/ui/components/make/useMaker.mjs', import.meta.url), 'utf8')
+  assert.match(maker, /act\.hand\(\{ make: row\.id, text: words \|\| bareMessage\(row\) \}\)/)
   assert.match(readFileSync(new URL('../web/app/imports/ui/components/make/useMakeTurn.mjs', import.meta.url), 'utf8'), /firstAsk\(words, \{ on: true, tag: make\.asks \? row\?\.id : null \}\)/)
-  assert.equal(paneMessage(goal, ''), paneMessage(goal, '  '))
 })
 
 test('a picked design is a slate of real pages with the person\'s words, open on the one shown', async () => {
@@ -118,15 +120,8 @@ test('an answer that is no answer is not put on the page: no date yet, show me d
     assert.match(ask.question, /^That can wait\./, text)
     assert.equal(paneNext(ask, 'Wren and Otis').send, 'Make an invitation: Wren and Otis', 'the day is not asked for again')
   }
-  // said in words first, with nobody named: the same, and once only
-  const { ask: who } = paneNext(firstAsk('a wedding invitation', { on: true }), 'No date yet')
-  assert.match(who.question, /^That can wait\./)
-  assert.equal(paneNext(who, 'Wren and Otis').send, 'a wedding invitation. Wren and Otis')
-  assert.equal(paneNext(who, 'I don’t know').send, 'a wedding invitation')
-  assert.equal(paneNext(firstAsk('an invitation for Mina', { on: true }), 'No date yet').send, 'an invitation for Mina')
-  const { ask: day } = paneNext(goal, 'Wren and Otis')
-  assert.equal(day.question, 'When is it?')
-  assert.equal(paneNext(day, 'No date yet').send, 'Make an invitation: Wren and Otis')
+  // (an answer is enough to begin with: the day is not asked for after it)
+  assert.equal(paneNext(goal, 'Wren and Otis').send, 'Make an invitation: Wren and Otis')
   for (const text of ['Show me designs first', 'show me some examples']) assert.deepEqual([paneNext(goal, text).ask.showing, paneNext(goal, text).send], [true, undefined], text)
   // put off for good: the same question never comes round again
   for (const [row, ends] of [['invitation', true], ['flyer', true], ['talk', false]].filter(([id]) => makeOf(id))) for (const off of ['skip', 'later', 'I don’t know']) {

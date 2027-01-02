@@ -3,7 +3,8 @@
 // says back what it understood: a sentence it cannot place goes to Ask Slatebox as it stands.
 //
 //   readMake(text, { tag, now })  → { kinds, size, page, day, noDay, who, brand, ofThis, line }
-//   gap(row, read)                → the one thing to ask before it is made, or null
+//   gap(row, read)                → the one thing that is still missing, or null
+//   toAsk(row, read)              → what is asked before anything is made, or null
 //
 // A thing is only named when the sentence asks for it: "a flyer for our open day" is a flyer, "a flyer distribution plan"
 // is a plan, and "invite the team to the retro" is a retro. scripts/make-read.test.mjs holds the sentences.
@@ -185,7 +186,13 @@ function announced(words, now) {
   if (INVITES.test(words)) return [makeOf('invitation')]
   return PUBLIC.test(words) ? [makeOf('flyer')] : PRIVATE.test(words) || AT_OURS.test(words) || /^\s*(?:come |join us to )?celebrate \p{Lu}/iu.test(words) ? [makeOf('invitation')] : []
 }
-/** The one thing to ask before a thing is made, with the words that go on without it, or null. */
+/**
+ * What is asked before anything is made, or null. A design never waits for an answer: it is made at once, with samples where only
+ * they know what goes there, and what is missing is said beside it, so their next line fills it in. A talk, a course or an
+ * infographic is about something, and that is asked when they have not said it.
+ */
+export const toAsk = (row, read) => (row?.group === 'designs' ? null : gap(row, read))
+/** The one thing still missing, with the words that go on without it, or null. */
 export function gap(row, read) {
   if (!row || row.opens === 'job' || row.opens === 'empty' || read.ofThis) return null
   if (row.needs.includes('who') && !read.who) return { need: 'who', question: row.ask, skip: row.group === 'designs' ? ['Show me designs first'] : [] }

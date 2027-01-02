@@ -1511,7 +1511,6 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       {firstTurn && goal && <Box component="li" aria-label="Opening message" data-goal-asked={goal.id} sx={{listStyle:'none'}}>
         <ChatTurn who="you" as="div">{goal.label}</ChatTurn>
         <ChatTurn who="slatebox" as="div" after={<Answers items={[
-          ...(goal.make && goal.asked && goal.need==='day' ? [{label:door?.noDate,'data-make-skip':'',onClick:()=>{setGoal(null);ask(paneMessage(goal,text))}}] : []),
           ...(goal.make && !tray.open ? [{label:'Show me designs','data-make-show':'',onClick:()=>tray.peek(true)}] : []),
           {label:'Pick something else','data-goal-back':'',onClick:()=>setGoal(null)}]} />}>{goal.question}</ChatTurn>
       </Box>}

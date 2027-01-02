@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url'
 import { matchChatIntent, intentReply } from '../web/app/imports/api/common/chat-intents/index.mjs'
 import { EXAMPLES, samplesLeft } from '../web/app/imports/api/common/design/samples.mjs'
 import { makeOf } from '../web/app/imports/api/common/make/list.mjs'
+import { replyOf } from '../web/app/server/design/ready/reply.mjs'
 import { firstAsk, paneGoal, paneNext } from '../web/app/imports/api/common/make/pane.mjs'
 import { READY_PAGES } from '../web/app/imports/api/common/make/ready-list.mjs'
 import { LOOKS, lookAsk, lookFor, pictureUrl } from '../web/app/imports/api/common/make/ready-look.mjs'
@@ -194,22 +195,13 @@ test('the card on an empty slate hands the wish to look on as it was said', () =
   assert.match(read('imports/ui/components/make/useMakeTurn.mjs'), /else if \(lookAsk\(words\)\) send\(words\)/)
 })
 
-test('a newsletter that only says whose it is is asked for its story first, and the answer goes with it', () => {
-  for (const words of ['a newsletter for my church', 'newsletter for Harbor Lane School', 'make me a monthly newsletter for our soccer club', 'boletín para mi iglesia']) {
-    const goal = firstAsk(words, { on: true })
-    assert.equal(goal?.need, 'story', words)
-    assert.match(goal.question, /big story/)
-    assert.ok(paneNext(goal, 'the january sledding tournament').send.endsWith(`${words}. the january sledding tournament`))
-    assert.ok(paneNext(goal, 'show me designs first').ask.showing)
-    // (an answer that says nothing of the story is no word for the page)
-    for (const none of ['Start with samples', 'just make it', 'surprise me', 'make it up', 'nothing yet', 'skip']) assert.doesNotMatch(paneNext(goal, none).send, /sample|just|surprise|make it up|nothing|skip/i, none)
-    assert.match(paneNext(goal, 'make it about the picnic').send, /picnic/)
-  }
-  // (what says anything of what is in it is made at once)
-  for (const words of ['a newsletter for our january sledding tournament', 'a newsletter for our neighborhood, the new dog park opened', 'a newsletter about bees for my class', 'a newsletter for my church about the picnic', 'a flyer for my church']) assert.equal(firstAsk(words, { on: true }), null, words)
-  // the start page hands it to Ask Slatebox, which asks it wherever the words came from
-  assert.match(read('imports/ui/components/make/useMaker.mjs'), /missing && missing\.need !== 'story'/)
-  assert.match(read('imports/ui/components/make/useMakeTurn.mjs'), /asks\?\.need === 'story'/)
+test('a newsletter that only says whose it is is made at once, with samples where its stories go, and says so', async () => {
+  for (const words of ['a newsletter for my church', 'newsletter for Harbor Lane School', 'make me a monthly newsletter for our soccer club', 'boletín para mi iglesia']) assert.equal(firstAsk(words, { on: true }), null, words)
+  // (an answer that says nothing of the story is no word for the page: as it was, for a newsletter pressed in the card)
+  const goal = paneGoal(makeOf('newsletter'))
+  assert.ok(paneNext(goal, 'show me designs first').ask.showing)
+  assert.match(paneNext(goal, 'make it about the picnic').send, /picnic/)
+  for (const lang of ['en', 'es', 'pt', 'fr', 'de']) assert.match(replyOf({ samples: [{ asks: 'date' }], kind: { name: 'flyer', names: {} }, family: 'event', lang }), /Tell me and I put|Dímelo|Diga-me|Dites-le-moi|Sag sie mir/, lang)
 })
 
 test('a card with a back is one design: a new phone is put where the old one stands, whichever side is in hand', async () => {

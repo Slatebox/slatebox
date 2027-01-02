@@ -3,7 +3,7 @@
 import { makeMessage } from './message.mjs'
 import { hasStarters } from './kinds.mjs'
 import { makeOf } from './list.mjs'
-import { gap, readMake } from './read.mjs'
+import { toAsk, readMake } from './read.mjs'
 import { lookAsk, lookFor } from './ready-look.mjs'
 
 // a working board on the slate that is open: the library's own, previewed and then kept, as its card there does
@@ -17,7 +17,7 @@ export function firstAsk(text, { on = false, tag = null } = {}) {
   if (lookAsk(text)) return null
   const read = readMake(text, { tag }), row = makeOf(read.kinds[0])
   if (!on || !row || !['design', 'topic'].includes(row.opens)) return null
-  const missing = gap(row, read)
+  const missing = toAsk(row, read)
   return missing ? { ...paneGoal(row, { said: String(text).trim(), missing }), asked: true } : null
 }
 // what is said instead of an answer
@@ -44,7 +44,7 @@ export function paneNext(goal, text) {
     return (hasStarters(row.id) || lookFor(row.id)) && !goal.showing ? { ask: { ...goal, question: 'Here are some to pick from. Or tell me what it is for, any time.', showing: true } } : { stop: true }
   }
   const said = [goal.first, words].filter(Boolean).join('. ')
-  const missing = goal.asked ? null : gap(row, readMake(said, { tag: row.id }))
+  const missing = goal.asked ? null : toAsk(row, readMake(said, { tag: row.id }))
   return missing ? { ask: { ...paneGoal(row, { said, missing }), asked: true } } : { send: paneMessage(goal, text) }
 }
 /** Whether words say no more than what is to be made ("make a presentation, please"). */

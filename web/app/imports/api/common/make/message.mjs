@@ -10,6 +10,8 @@ import { readMake } from './read.mjs'
 const ASKED_AS = { post: 'social post', card: 'greeting card', story: 'Instagram story', logo: 'logo', shirt: 't-shirt design', 'photo-page': 'photo book page', size: 'design' }
 const a = (label) => `${/^[aeiou]/i.test(label) ? 'an' : 'a'} ${label.replace(/^[A-Z](?=[a-z])(?!nstagram)/, (letter) => letter.toLowerCase())}`
 const A_TALK = /^(?:an? |my |our |the )?(?:talk|speech|keynote|lecture|presentation|slides|deck|slide ?show)(?: (?:about|on|for|of)|:) (?=\S)/i
+/** A kind by its name alone, as a request: "Make an invitation". */
+export const bareMessage = (row) => `Make ${a(ASKED_AS[row.id] ?? row.label)}`
 export function makeMessage(row, text) {
   const words = String(text ?? '').trim()
   if (!row || !words) return words
@@ -20,5 +22,5 @@ export function makeMessage(row, text) {
   if (readMake(words).kinds.includes(row.id) && (row.opens !== 'design' || (plainDesign(words) ?? startAsk(words))?.id === (row.id === 'size' ? null : row.id))) return words
   if (row.opens === 'topic') return goalMessage(row.id, words)
   if (row.opens !== 'design') return words
-  return `Make ${a(ASKED_AS[row.id] ?? row.label)}: ${words}`
+  return `${bareMessage(row)}: ${words}`
 }
