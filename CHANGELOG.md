@@ -20,7 +20,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-### Added
+## [2.104.0] - 2027-01-02
+
+### Highlights
+
+#### Added
 
 - **Sign in, on the start page.** app.slatebox.com/new has a Sign in link at the top right for everybody who is not signed in, and our
   mark at the top left leads to slatebox.com. What you had typed is in the box again when you press Create slate after signing in, for half
@@ -39,12 +43,12 @@ shipped early. The next release is 2.0.0, which is above both lines.
   sign in to Slatebox with: an administrator enters it in the new **Microsoft Azure** row of the Integration apps tab, on the
   admin pages.
 
-### Changed
+#### Changed
 
 - **Stripe's card names the day.** From January 11, 2027, Stripe's server takes agent API keys only, and the card now says so.
 - **A card for a public repository says more.** It names the repository and what would go there, with a box to tick before you approve.
 
-### Fixed
+#### Fixed
 
 - Security fixes: update as soon as you can.
 - **Integrations, recipes and the admin pages fit a phone better,** down to the narrowest: nothing is cut at the right edge, and a
@@ -61,6 +65,22 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **A connection that needs you to sign in again says so.** When the other service answers that you have to sign in, agree
   or take another step there, Slatebox now says "Sign in again". It used to say it couldn't renew the sign-in and to try
   again in a minute, which never helped. This is the same for every connected service.
+
+### Added
+
+- **connections:** Google Cloud and Azure for living architecture, asking before a service spends, and security fixes ([d51bac2f](https://github.com/Slatebox/slatebox/commit/d51bac2f90760dfada325c9eda7fe1247b06f573))
+- **start:** sign in, and our mark, on the start page ([b44cc4dd](https://github.com/Slatebox/slatebox/commit/b44cc4dd7dd260b206727d12697fc6263f2031cd))
+- **video:** Save as video (MP4) where people look for it ([1fd97020](https://github.com/Slatebox/slatebox/commit/1fd97020fad22792529b62962b5d419226cfc17f))
+
+### Changed
+
+- **present:** a viewer no longer downloads what only the server does with a timetable ([5a76052e](https://github.com/Slatebox/slatebox/commit/5a76052ef084d24a06e0434a9babbd6782450ef6))
+
+### Fixed
+
+- **slatebox:** install the signed 2.103.0 image ([84b80066](https://github.com/Slatebox/slatebox/commit/84b8006614c10aa7f294bbd43c24d00f0befc825))
+- **video:** Escape always closes the dialog opened in the presenter ([44b96ca5](https://github.com/Slatebox/slatebox/commit/44b96ca57a22d9cb43b918f3a52ae7a6b63978ca))
+- **video:** asked again while one is made, the video's own card says when the next one can start ([fb413a78](https://github.com/Slatebox/slatebox/commit/fb413a78342db11b3a9e757d69e84a9e07de5b47))
 
 ## [2.103.0] - 2027-01-01
 
@@ -9817,7 +9837,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.103.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.104.0...HEAD
+[2.104.0]: https://github.com/Slatebox/slatebox/compare/v2.103.0...v2.104.0
 [2.103.0]: https://github.com/Slatebox/slatebox/compare/v2.102.0...v2.103.0
 [2.102.0]: https://github.com/Slatebox/slatebox/compare/v2.101.1...v2.102.0
 [2.101.1]: https://github.com/Slatebox/slatebox/compare/v2.101.0...v2.101.1
