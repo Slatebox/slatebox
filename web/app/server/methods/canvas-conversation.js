@@ -18,7 +18,7 @@ import { renderExecTool } from '../actions/client-render.mjs'
 import { createAppRegistry } from '../actions/index.mjs'
 import { deps, exec as apiExec, idempotency, limiter } from '../actions/mount'
 import { createMeteorExec } from '../exec/meteor'
-import { canRevise, onePlan, waitingOf } from '../exec/waiting.mjs'
+import { canRevise, onePlanDrawn, waitingOf } from '../exec/waiting.mjs'
 import { WAITS_MS } from '../exec/held.mjs'
 import { held } from '../exec/held-meteor'
 import { boardMark } from '../../imports/api/common/landed.mjs'
@@ -499,7 +499,7 @@ async function answeredHere(call, { board, base, id, principal, shareId, message
   const off = { values: values.map((value) => ({ value, sort: sortOf(value) })), wishes: [] }, tell = tookSaid(values, lang)
   const shown = async (plan) => { const { canvas, ...answered } = await conversation.previewPlan({ principal, shareId, board, message, id, plan }), frame = designFrame(canvas?.nodes); return { ...answered, tell, canvas: frame ? { ...canvas, design: frame } : canvas } }
   if (waits) {
-    const plan = onePlan(waits.writes)
+    const plan = onePlanDrawn(waits.writes)
     if (!plan) return null
     const { writes, taken } = offWrites([{ method: 'slates.applyOperations', input: { shareId, plan } }], shareId, off, '')
     return taken.length ? shown(writes[0].input.plan) : null
@@ -574,14 +574,14 @@ async function revised(call, { board, shareId, message, history, selection, view
   const stillThere = async () => { if (digest(await resolve(shareId, call.userId)) !== base) throw changed() }
   try {
     // notes asked for as they stand join what is there, with no agent asked
-    const first = !attached && noteRequest(message) ? onePlan(was.writes) : null
-    if (first) return await put({ ...await conversation.previewMore({ principal, shareId, board, message, id, first, before: waiting.words }), mayOpen: was.mayOpen })
+    const first = !attached && noteRequest(message) ? onePlanDrawn(was.writes) : null
+    if (first) return await put({ ...await joining(() => conversation.previewMore({ principal, shareId, board, message, id, first, before: waiting.words })), mayOpen: was.mayOpen })
     // so does a picture to put on the slate as it is; anything else said with a file is the agent's
-    const joins = attached && placement(message, rows)?.pictures.length ? onePlan(was.writes) : null
+    const joins = attached && placement(message, rows)?.pictures.length ? onePlanDrawn(was.writes) : null
     if (joins) {
       const there = conversation.withPlan(board, joins, waiting.words)
-      const placed = await placeMessageFiles({ rows, message, board: there, shareId, id, principal, userId: call.userId, pageId: view.pageId ?? pageOf(there, board), registry, deps, sessionAuthorize,
-        previewPlan: ({ plan }) => conversation.previewPlan({ principal, shareId, board, message: `${waiting.words}\n${message}`, id, plan: { ...plan, operations: [...joins.operations, ...plan.operations] } }) })
+      const placed = await joining(() => placeMessageFiles({ rows, message, board: there, shareId, id, principal, userId: call.userId, pageId: view.pageId ?? pageOf(there, board), registry, deps, sessionAuthorize,
+        previewPlan: ({ plan }) => conversation.previewPlan({ principal, shareId, board, message: `${waiting.words}\n${message}`, id, plan: { ...plan, operations: [...joins.operations, ...plan.operations] } }) }))
       return await put({ ...placed.preview, mayOpen: was.mayOpen })
     }
     const unread = !canGenerate && attached ? await filesRefusal(await Meteor.userAsync()) : null
@@ -623,6 +623,14 @@ async function revised(call, { board, shareId, message, history, selection, view
     return await messageFiles.open(rows, call.userId, changedBy)
   } catch (error) {
     throw fail(error, { builder: board.library?.mode === 'build', design: was.design?.[0] ?? null })
+  }
+}
+
+// What is to join a change that waits, and the canvas takes no such plan (one holds 50 steps at most): what they can do, never the plan's own words.
+const joining = async (work) => {
+  try { return await work() } catch (error) {
+    if ((error?.name !== 'OperationPlanError' && error?.code !== 'invalid_operation_plan') || ['no_match', 'id_taken', 'slate_changed'].includes(error.code)) throw error
+    throw new Meteor.Error('invalid-turn', 'It can’t go into the change that waits. Keep that one first, then ask again.')
   }
 }
 

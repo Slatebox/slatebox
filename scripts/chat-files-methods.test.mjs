@@ -20,6 +20,7 @@ const realFetch = globalThis.fetch
 test.after(() => { globalThis.fetch = realFetch })
 
 process.env.SLATEBOX_START_TEXT_TALK = '1'
+process.env.SLATEBOX_DESIGN = '1'
 const [ANA, BO] = ['a'.repeat(17), 'b'.repeat(17)]
 const store = new Map()
 // every name the server looks up to open an address (safe-fetch.mjs): none is ever reached
@@ -237,7 +238,7 @@ test('addresses after a message with a file', async () => {
 })
 
 // a preview that waits, made by words alone (or with a file), and words said about it
-const waits = async (files) => { await ana(); answer = program(NOTE); return ask('make a newsletter', files) }
+const waits = async (files) => { await ana(); answer = program(NOTE); return ask('draw our evening', files) }
 const change = (shown, message, files, history = []) => call('canvasConversation.preview', 'share1', message, history, null, { revise: shown.id, ...(files && { files }) })
 
 test('a file sent with words that change a waiting preview is read with them', async () => {
@@ -297,6 +298,37 @@ test('a picture put on the slate joins the preview that waits, with no agent', a
   const nodes = JSON.stringify((await db.slates.findOne({ _id: 'd1' })).nodes)
   assert.match(nodes, /Parents evening/)
   assert.match(nodes, /our logo/)
+})
+
+test('a picture put on the slate joins a preview the agent wrote in its own way', async () => {
+  await ana()
+  answer = program('await slatebox.slates.applyOperations({ shareId: "share1", expectedRevision: 0, plan: { message: "Two notes.", operations: ["Welcome", "Bake sale"].map((text, i) => ({ kind: "add_nodes", count: 1, shape: "roundedrectangle", x: 5000 + i * 260, y: 5000, width: 220, height: 110, text, fill: "#cfe2f3" })) } })')
+  const first = await ask('draw two ideas for our evening', undefined), file = await id(PHOTO, 'our-logo.png')
+  asked = []
+  const got = await change(first, 'Put it on the slate', [file])
+  assert.equal(asked.length, 0)
+  const notes = got.canvas.nodes.map(({ options: o }) => [o.text || o.image && 'picture', o.xPos, o.yPos, o.width])
+  assert.equal(notes.length, 3)
+  assert.ok(got.canvas.nodes.some(({ options: o }) => o.image), 'the picture is among them')
+  await call('canvasConversation.keep', 'share1', got.id)
+  assert.equal((await db.slates.findOne({ _id: 'd1' })).nodes.length, 3)
+})
+
+test('a picture put on the page of a waiting flyer that was moved clear of what is there lands inside that page', async () => {
+  await ana()
+  const at = (i, xPos, yPos) => ({ options: { id: `th${i}`, text: `There ${i}`, xPos, yPos, width: 220, height: 120 }, relationships: { associations: [] } })
+  await db.slates.updateOne({ _id: 'd1' }, { $set: { nodes: [at(1, 300, 600), at(2, 1500, 800), at(3, 900, 1000)] } })
+  answer = program(`await slatebox.slates.applyOperations({ shareId: "share1", expectedRevision: 0, plan: { message: "A flyer.", operations: ${JSON.stringify([
+    { kind: 'add_nodes', count: 1, ids: ['flyer-page'], shape: 'rectangle', x: 200, y: 500, width: 816, height: 1056, style: { backgroundColor: '#fff3d6', page: { w: 8.5, h: 11, unit: 'in', name: 'Flyer' } } },
+    { kind: 'add_nodes', count: 1, ids: ['flyer-title'], shape: 'rectangle', x: 260, y: 560, width: 690, height: 120, text: 'Bake sale on Friday', style: { design: { page: 'flyer-page', part: 'Words' } } },
+  ])} } })`)
+  const first = await ask('draw our bake sale', undefined), box = ({ options: o }) => [o.xPos, o.yPos, o.xPos + o.width, o.yPos + o.height]
+  const pageOf = (shown) => box(shown.canvas.nodes.find(({ options: o }) => o.page)), was = pageOf(first)
+  assert.notEqual(was[1], 500, 'it was moved clear')
+  const got = await change(first, 'Put it on the slate', [await id(PHOTO, 'our-logo.png')])
+  assert.deepEqual(pageOf(got), was, 'the page stays where they saw it')
+  const picture = box(got.canvas.nodes.find(({ options: o }) => o.image))
+  assert.ok(picture[0] >= was[0] && picture[1] >= was[1] && picture[2] <= was[2] && picture[3] <= was[3], `the picture ${picture} is inside the page ${was}`)
 })
 
 test('a board that waits: its agent is given the file with the words', async () => {

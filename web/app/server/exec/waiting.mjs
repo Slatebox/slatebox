@@ -23,6 +23,8 @@ export function waitingFor(connection, key, id) {
 const plansOf = (writes) => (writes ?? []).filter(({ method, input }) => method === 'slates.applyOperations' && Array.isArray(input?.plan?.operations))
 /** The one plan a preview is, when it is one plan and nothing else (what more notes can be added to with no agent), or null. */
 export const onePlan = (writes) => (writes?.length === 1 ? plansOf(writes)[0]?.input.plan ?? null : null)
+/** That plan as it was drawn (conversation.mjs remembered): what an agent wrote its own way put right, and moved clear of what is there. What joins is placed beside this one, and joined to it: joined to the plan as written, all of it would be moved once more. */
+export const onePlanDrawn = (writes) => (onePlan(writes) && (writes[0].drawn ?? onePlan(writes)))
 
 /**
  * p: the preview's record; p.said: its first words, then every change since. → { words: what they said about it, left: how many of the

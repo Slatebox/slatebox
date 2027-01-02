@@ -249,6 +249,50 @@ test('a note asked for as it stands joins the preview with no agent, and so it w
   await none.call('canvasConversation.keep', 'demo', none.shown.id)
 })
 
+// (an agent names a color or an id its own way; the save puts that right, and so the note that joins is placed beside what was drawn)
+const LOOSE = `const slate = await slatebox.slates.get({ shareId: 'demo' })
+return await slatebox.slates.applyOperations({ shareId: 'demo', expectedRevision: slate.revision, plan: { message: 'Notes', operations: [0, 1].map((i) => ({ kind: 'add_nodes', count: 1, shape: 'roundedrectangle', x: 5000 + i * 260, y: 5000, width: 220, height: 110, text: ['Call the venue', 'Order the food'][i], fill: '#cfe2f3' })) } })`
+test('a note asked for as it stands joins a preview the agent wrote in its own way', async () => {
+  const at = sitting([LOOSE])
+  at.shown = await at.call('canvasConversation.preview', 'demo', 'Draw the steps for our summer picnic')
+  assert.deepEqual(texts(at.shown), ['Call the venue', 'Order the food'])
+  const shown = await change(at, 'add a note saying "Bring chairs"')
+  assert.deepEqual(texts(shown), ['Call the venue', 'Order the food', 'Bring chairs'])
+  assert.equal(said.reqs.length, 1, 'only the first preview asked')
+  const seen = (one) => one.canvas.nodes.slice(0, 2).map(({ options: o }) => [o.xPos, o.yPos, o.width, o.height, o.backgroundColor])
+  assert.deepEqual(seen(shown), seen(at.shown), 'what waited stands as it stood')
+  await at.call('canvasConversation.keep', 'demo', shown.id)
+  assert.equal(at.demo.nodes.length, fresh.nodes.length + 3)
+})
+
+test('a note joins a drawing that was moved clear of what is there: the drawing stays where they saw it, and the note stands right below', async () => {
+  const at = sitting([draws('Call the venue', 'Order the food')])
+  const [there] = at.demo.nodes, over = { xPos: 5040, yPos: 5040, width: 220, height: 120 }
+  at.demo.nodes = [{ ...structuredClone(there), options: { ...structuredClone(there.options), ...over }, relationships: { associations: [] } }]
+  at.shown = await at.call('canvasConversation.preview', 'demo', 'Draw the steps for our summer picnic')
+  const place = ({ options: o }) => [o.text, o.xPos, o.yPos, o.width, o.height], was = at.shown.canvas.nodes.map(place)
+  assert.notDeepEqual(was.map(([, x, y]) => [x, y]), [[5000, 5000], [5000, 5200]], 'it was moved clear')
+  for (const words of ['Bring chairs', 'Bring a table']) {
+    const before = at.shown.canvas.nodes.map(place)
+    at.shown = await change(at, `add a note saying "${words}"`)
+    const now = at.shown.canvas.nodes.map(place), bottom = Math.max(5160, ...before.map(([, , y, , h]) => y + h))
+    assert.deepEqual(now.slice(0, -1), before)
+    assert.ok(now.at(-1)[2] >= bottom - 1 && now.at(-1)[2] <= bottom + 60, `${words} at ${now.at(-1)[2]}, what is there ends at ${bottom}`)
+  }
+  await at.call('canvasConversation.keep', 'demo', at.shown.id)
+  assert.deepEqual(at.demo.nodes.slice(1).map(place), at.shown.canvas.nodes.map(place), 'kept as shown')
+})
+
+test('a change that waits and holds no more: what to do is said, not the plan\u2019s own words, and it stays to be kept', async () => {
+  const at = sitting([`const slate = await slatebox.slates.get({ shareId: 'demo' })
+return await slatebox.slates.applyOperations({ shareId: 'demo', expectedRevision: slate.revision, plan: { message: 'Steps', operations: Array.from({ length: 50 }, (_, i) => ({ kind: 'add_nodes', count: 1, shape: 'rectangle', x: 4000 + (i % 10) * 260, y: 5000 + Math.floor(i / 10) * 160, width: 200, height: 90, text: ['Book the hall', 'Bake the bread', 'Hang the lights', 'Call the band', 'Print the menus'][i % 5] + ' in week ' + (i + 1) })) } })`])
+  at.shown = await at.call('canvasConversation.preview', 'demo', 'Draw all fifty steps')
+  assert.equal(at.shown.canvas.nodes.length, 50)
+  await assert.rejects(change(at, 'add a note saying "Bring chairs"'), { error: 'invalid-turn', reason: 'It can’t go into the change that waits. Keep that one first, then ask again.' })
+  await at.call('canvasConversation.keep', 'demo', at.shown.id)
+  assert.equal(at.demo.nodes.length, fresh.nodes.length + 50)
+})
+
 test('a drawn picture that waits is changed as its own box changes it, with one step back', async () => {
   const at = sitting()
   at.shown = await at.call('canvasConversation.preview', 'demo', 'draw a fox')
