@@ -269,7 +269,7 @@ export default function VideoSheet({ source, shape: asked = 'wide', nameFor = ()
                 )}
               </Box>
               <Box sx={{ borderTop: { xs: 1, md: 0 }, borderColor: 'divider', mt: { md: -1 } }}>
-                {shape === 'tall' && <Pick label="Made for" value={use} options={USES} onChange={setUse} data-video-use="" />}
+                {shape === 'tall' && <Box sx={{ pt: 1 }}><Pick label="Made for" value={use} options={USES} onChange={setUse} data-video-use="" /></Box>}
                 <Choice title="Sound" data-video-sound="" checked={sound && can?.sound !== false} disabled={can?.sound === false} onChange={setSound}
                   about={can?.sound === false ? NO_SOUND : music ? 'Music and a sound for every move, ours and free to post.' : 'The music and sounds of this presentation, free to post.'} />
                 {heard && music && (
@@ -293,8 +293,8 @@ export default function VideoSheet({ source, shape: asked = 'wide', nameFor = ()
           </>
         )}
       </DialogContent>
-      <DialogActions sx={{ px: 3, pb: 2.5, gap: 1 }}>
-        <Box sx={{ flex: 1, minWidth: 0 }}>
+      <DialogActions sx={{ px: 3, pb: 2.5, gap: 1, flexDirection: { xs: 'column', sm: 'row' }, alignItems: { xs: 'stretch', sm: 'center' }, '& > :not(style) ~ :not(style)': { ml: { xs: 0, sm: 1 } } }}>
+        <Box sx={{ flex: { sm: 1 }, minWidth: 0 }}>
           {!stopped && ready && <Typography variant="body2" noWrap title={nameFor(layout)} data-video-name="">{nameFor(layout)}</Typography>}
           {!stopped && <Typography variant="body2" color="text.secondary" data-video-size="">{ready ? `MP4, ${sizeWords(ready.seconds, { rate: ready.rate, sound: heard })}. ` : ''}Made in your browser, nothing is uploaded.</Typography>}
         </Box>

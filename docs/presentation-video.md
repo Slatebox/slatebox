@@ -28,8 +28,15 @@ It goes as fast as the computer can. A slow one takes longer and leaves nothing 
 ## The dialog
 
 The shape is chosen first, and everything below it is shown in that shape: the preview (the film itself, on the canvas the file is
-made from), and a small picture of each step to go to. The whole length, the file's name and the most it can weigh are said before
-anything is made. **What apps cover**, in a tall one, shades what TikTok and YouTube Shorts lay their own buttons and words over, by
+made from), and a small picture of each step to go to. The whole length, the file's name and about how large it gets are said before
+anything is made.
+
+A tall video is **made for** one of two things. **TikTok, Reels, Shorts** keeps words clear of the buttons those apps lay over it. **A
+phone, full screen** is for a video sent to somebody: nothing is kept clear, and it is framed as Present frames a phone, so everything
+is larger (`PHONE` in `plan.mjs`, `framed` in `room.mjs`). Both take what a presentation's own timetable says of an upright screen
+(`tall` in `presentation-timetable.md`): its words, its things and its camera.
+
+**What apps cover**, in the first of them, shades what TikTok and YouTube Shorts lay their own buttons and words over, by
 what each of them publishes for 1080 x 1920 (the larger of the two at each edge: 288 at the top, 672 at the foot, 192 at the right
 in the middle). `SHAPES.tall.clear` in `plan.mjs` keeps words out of the top and the foot of it: a step in 3D and a step the video
 lays out itself end above it. A flat step with a tall layout of its own (`phone.place`) keeps that, without the air at its sides.
@@ -50,6 +57,25 @@ lays out itself end above it. A flat step with a tall layout of its own (`phone.
   more, and the film ends as the camera gets there, so that it can play round and round. The mark is then small, in a corner.
 - In a tall or a square video the dialog says how many steps have words too small to read on a phone, and names the steps in 3D where
   words of a note are outside the picture (`missedAt` in `sceneFrame.mjs`: gone, or more than a quarter of them).
+
+## How large a file is
+
+Where the browser lets a page say how good each picture is, every picture is as good as the next (`QUALITY` in `support.mjs`, H.264's
+quantizer 26). A picture that stands still takes next to nothing, and a flight takes what it needs. 77 seconds are about 20 MB. At the
+steady 10 million bits a second used before, they were 85 MB. Where a browser does not, it is 4 million bits a second.
+
+Measured in Chrome on a Mac (VMAF against the same film at 60 million bits a second, 100 is the same):
+
+| First light, 77 s, wide | Size | On average | The worst 1 % |
+| --- | --- | --- | --- |
+| 10 million bits a second | 83 MB | 98.3 | 95.7 |
+| Quantizer 26 | 20 MB | 97.2 | 94.5 |
+| 4 million bits a second | 36 MB | 97.3 | 89.8 |
+| 2 million bits a second | 19 MB | 95.3 | 79.6 |
+
+To say the size before, the dialog gives the encoder three pictures of a move and three of the step after it, for seven steps at the
+most (`weighed` in `make.mjs`): under a second on a quick computer. The file came within a quarter of what was said. An encoder that
+fails there is used at the steady rate instead, and then the dialog says the most the file can be. Music and sounds are as before.
 
 ## Steps in 3D, in each shape
 

@@ -174,15 +174,15 @@ export async function makeFilm(open, { sound = null, can, tell = () => {}, signa
 /** So many steps are weighed at the most, and so many pictures of each: as it is on its way, and as it stands. */
 const WEIGHED = 7, RUN = 3
 /**
- * How many bytes a second the pictures of a film take: some of it is given to the encoder, a few pictures in the middle of a move and a
- * few of the step that stands then, and the rest is taken to be like them. open, can: as in makeFilm → a number, or null: this
+ * How many bytes a second the pictures of a film take: some of it is given to the encoder, a few pictures of a move, where it is as quick as it is all
+ * in all, and a few of the step that stands then, and the rest is taken to be like them. open, can: as in makeFilm → a number, or null: this
  * encoder can't do what it says it can (then can.even is not to be used), or there is nothing to weigh
  */
 export async function weighed(open, can, { signal = null } = {}) {
   if (!can.even) return null
   const size = { width: open.canvas.width, height: open.canvas.height }, { steps } = open.plan.timetable, out = [], runs = []
   const all = steps.map(({ from, to }, k) => ({ from, to, until: steps[k + 1]?.from ?? open.plan.closes })).filter(({ from, until }) => until > from + 0.2), every = Math.max(1, all.length / WEIGHED)
-  for (let n = 0; n < all.length; n += every) { const { from, to, until } = all[Math.floor(n)]; if (to > from) runs.push({ at: (from + to) / 2, long: to - from }); if (until > to) runs.push({ at: (to + until) / 2, long: until - to }) }
+  for (let n = 0; n < all.length; n += every) { const { from, to, until } = all[Math.floor(n)]; if (to > from) runs.push({ at: from + (to - from) * 0.35, long: to - from }); if (until > to) runs.push({ at: (to + until) / 2, long: until - to }) }
   let failed = null
   const encoder = new window.VideoEncoder({ output: (chunk) => out.push(chunk.byteLength), error: (error) => { failed = error } })
   try {
