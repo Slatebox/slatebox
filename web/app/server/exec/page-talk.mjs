@@ -112,7 +112,24 @@ const ABOUT = /^(?:about|on|for|with|sobre|de|con|sur|über|mit|zu|su|di|over|me
 const SUBJECT = /^(?:about|sobre|sur|über|zum?|zur|su|sulle?|sulla|over)\s+/iu
 const PLACED = /(?<!\p{L})(?:to|on|in|around|of|from|over|under|a|en|sur|auf|um|em|su|op|number|border|title)(?!\p{L})/iu
 const PLEASE = /^,?\s*(?:please|bitte|por favor|s’il (?:te|vous) plaît|per favore|alsjeblieft)(?=[\s,]|$)[\s,]*/iu
-const POLITE = /[\s,]*(?:please|again|too|otra vez|por favor|bitte|noch ?mal|encore|de nouveau|s’il (?:te|vous) plaît|di nuovo|opnieuw|de novo)?[\s.!]*$/iu
+// (from the end, each letter once: a long run of blanks or commas costs no more than a short one)
+const POLITE = /(?:please|again|too|otra vez|por favor|bitte|noch ?mal|encore|de nouveau|s’il (?:te|vous) plaît|di nuovo|opnieuw|de novo)$/iu
+const without = (text, form) => { let end = text.length; while (end && form.test(text[end - 1])) end -= 1; return text.slice(0, end) }
+const withoutPolite = (text) => without(without(text, /[\s.!]/).replace(POLITE, ''), /[\s,]/)
+/** The figures of a text, a small number only with the word before it ("step 2": alone it is the page's own). Each word is read once. */
+function figuresIn(text) {
+  const found = []
+  let before = ''
+  for (const [word] of String(text ?? '').toLowerCase().matchAll(/[\p{L}\p{N}]+/gu)) {
+    const at = word.search(/\p{N}/u)
+    if (at < 0) { before = word; continue }
+    // ("a4" by itself is the letter and its number, behind a word it is one figure)
+    const figure = before ? word : word.slice(at)
+    found.push(/^\p{N}{1,2}$/u.test(figure) ? `${before || word.slice(0, at)} ${figure}` : figure)
+    before = ''
+  }
+  return found
+}
 const PAGE_AT = /^(design-page(?:-of\d+)?)(?:-(\d{1,3}))?$/
 const SMALL = new Set(Object.values(SPEECH).flatMap(({ common }) => common.split(' ')))
 const wordsIn = (text) => new Set((String(text ?? '').toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? []).filter((word) => !SMALL.has(word)))
@@ -129,9 +146,7 @@ export const saysTheSame = (text, given) => { const theirs = wordsIn(given); ret
  */
 export function pagesFound(sheets, pages, given, { others = true } = {}) {
   // ("prices for adults", "prices for children": what they share tells nothing, so a word or a figure only that one has must be there too)
-  // (a small number only with the word before it, "step 2": alone it is the page's own)
-  const figures = (text) => [...String(text ?? '').toLowerCase().matchAll(/(?:(\p{L}+)[^\p{L}\p{N}]*)?(\p{L}*\p{N}[\p{L}\p{N}]*)/gu)].map(([, before = '', figure]) => (/^\p{N}{1,2}$/u.test(figure) ? `${before} ${figure}` : figure))
-  const marks = (text) => new Set([...wordsIn(text), ...figures(text)]), all = pages.map((_, i) => marks(given[i]))
+  const marks = (text) => new Set([...wordsIn(text), ...figuresIn(text)]), all = pages.map((_, i) => marks(given[i]))
   const own = all.map((words, i) => [...words].filter((word) => !all.some((others, k) => k !== i && others.has(word)))), alike = (i) => own[i].length > 0 && own[i].length < all[i].size
   const says = sheets.map(({ text }) => { const there = marks(text); return pages.flatMap((_, i) => ((alike(i) ? own[i].some((word) => there.has(word)) && inBoth(all[i], there) * 2 >= all[i].size : saysTheSame(text, given[i])) ? [i] : [])) }), at = pages.map(() => -1), used = new Set()
   const take = (i, n) => { if (n >= 0) { at[i] = n; used.add(n) } }
@@ -192,7 +207,8 @@ const offered = (reply) => [...String(reply ?? '').matchAll(/„\s?([^„“]+?)
  * → { label, asked, pages: [{ id, label, about, x, y, width, height, said }] } | null
  */
 export function pageAdded({ message, history = [], board = null }) {
-  const text = String(message ?? '')
+  // (several blanks read as one; an end of line stays one)
+  const text = String(message ?? '').replace(/[^\S\n\r\u2028\u2029]+/g, ' ')
   if (YES.test(text)) { for (const words of offered((history ?? []).at(-1)?.reply)) { const found = YES.test(words) ? null : pageAdded({ message: words, history, board }); if (found) return found } return null }
   const match = ADD.exec(text), rest = !match && GO_ON.test(text)
   if (!match && !rest) return null
@@ -218,7 +234,7 @@ export function pageAdded({ message, history = [], board = null }) {
   const page = (i, about) => { const { o, n } = its[0], place = numbered(i), width = Number(o.width), height = Number(o.height); return { ...spec.page, width, height, asked: true, id: `${base}-${place + 1}`, label: names[i] ?? `${label}, page ${i + 1}`, about, x: Number(o.xPos) + (place + 1 - n) * (width + 80), y: Number(o.yPos) } }
   const these = (list) => (list.length ? { label, asked: turns.join('\n'), pages: list.map((i) => page(i, words[i]?.words ?? null)) } : null)
   if (rest) return these(gone.slice(0, MOST_PAGES))
-  const [, verb, first, noun, last] = match, lead = first.trim(), tail = last.replace(POLITE, ''), again = new RegExp(`^(?:${AGAIN})$`, 'iu').test(verb)
+  const [, verb, first, noun, last] = match, lead = first.trim(), tail = withoutPolite(last), again = new RegExp(`^(?:${AGAIN})$`, 'iu').test(verb)
   if (!(tail && lead && MISSING[0].test(lead)) && (MISSING[0].test(lead) || MISSING[1].test(tail))) return these(gone.slice(0, MOST_PAGES))
   const at = pointedAt(lead, noun, tail)
   if (at) return !PLACED.test(lead) && gone.includes(at.i) && (/^\s*(?:$|[:,(–—-])/u.test(at.rest) || ABOUT.test(at.rest.trim())) ? these([at.i]) : null

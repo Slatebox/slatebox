@@ -432,6 +432,20 @@ test('pages drawn in calls of their own are counted and held to the same', async
   assert.deepEqual([wide.nodes['design-page-2'], Object.keys(wide.nodes).length, wide.preview.short], [undefined, 50, true])
 })
 
+test('a missing page is asked for as quickly in long text as in short', () => {
+  const at = (n) => ({ options: { id: `design-page-${n}`, xPos: (n - 1) * TWO, yPos: 0, width: 1920, height: 1080 } }), board = { nodes: [at(1), at(3), note('w', 'The elevator costs 38.400 €', 200, 200, 400, 90)] }
+  const asked = (more = '') => `make three slides. One: the elevator costs 38.400 €. Two: the garden party${more}. Three: we vote on Friday`
+  const got = (message, was = asked()) => pageAdded({ message, history: [{ message: was, reply: 'Two slides.' }], board })?.pages.map(({ id }) => id) ?? null
+  const long = (unit) => unit.repeat(2000).slice(0, 2000)
+  for (const unit of ['a', '1', ' ', 'a ', ', ', '. ', '! ', 'a1', '-']) for (const [message, was] of [['add the missing page', asked(` ${long(unit)}`)], [`add the slide about the garden${long(unit)}party`, asked()]]) {
+    got(message, was)
+    const ms = Math.min(...[0, 1].map(() => { const began = performance.now(); got(message, was); return performance.now() - began }))
+    assert.ok(ms < 100, `${JSON.stringify(unit)}: ${Math.round(ms)} ms`)
+  }
+  for (const text of ['add the slide about the garden party', 'add the slide  about the   garden party , please !', 'add the missing page', 'add slide 2 please']) assert.deepEqual(got(text), ['design-page-2'], text)
+  assert.deepEqual(got('add the missing page', asked(` ${long('a')}`)), ['design-page-2'])
+})
+
 test('a change to a page, or a page about something else, never brings the one left out; a yes to the offer does', () => {
   const at = (n) => ({ options: { id: `design-page-${n}`, xPos: (n - 1) * TWO, yPos: 0, width: 1920, height: 1080 } }), ask = 'make three slides. One: the elevator costs 38.400 €. Two: the garden party. Three: we vote on Friday'
   const told = pagesSaid({ turns: [ask], noun: 'slide', made: 2, asked: 3, missing: [{ k: 2, subject: 'the garden party' }] }), history = [{ message: ask, reply: told }], board = { nodes: [at(1), at(3)] }, got = (message, on = board, before = history) => pageAdded({ message, history: before, board: on })?.pages.map(({ id, about }) => [id, about])
