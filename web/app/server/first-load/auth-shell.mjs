@@ -63,7 +63,7 @@ const STYLE = '<style>'
   + `@font-face{font-family:sb-auth-words;font-style:normal;font-weight:200 800;font-display:block;src:url(${NEW_SHELL_FONT}) format("woff2");unicode-range:${LATIN}}`
   + `@font-face{font-family:sb-auth-title;font-weight:700;font-display:block;src:url(${HEADING_FONT}) format("truetype")}`
   + `${P}{--ink:#213d32;--soft:#53685b;--paper:#fffef8;--edge:#d3d7c9;--main:#254b3b;--main-half:rgba(37,75,59,.5);--on:#fff;--page:#f8f7ef;--field:rgba(0,0,0,.23);--focus:#39604c;`
-  + 'position:fixed;inset:0;z-index:2;overflow:auto;background:var(--page);color:var(--ink);font:16px/1.5 sb-auth-words,Manrope,system-ui,sans-serif;-webkit-font-smoothing:antialiased}'
+  + 'position:fixed;inset:0;z-index:2;overflow:auto;scroll-padding-bottom:72px;background:var(--page);color:var(--ink);font:16px/1.5 sb-auth-words,Manrope,system-ui,sans-serif;-webkit-font-smoothing:antialiased}'
   + `${P}.sb-dark{--ink:#f5f3e9;--soft:#bdcdbd;--paper:#23362d;--edge:#475e50;--main:#f2ce8b;--main-half:rgba(242,206,139,.5);--on:#17251f;--page:#17251f;--field:rgba(255,255,255,.23);--focus:#bed7b5;color-scheme:dark}`
   + `${P},${P} *{box-sizing:border-box}${P} h1,${P} p{margin:0}${P} a{color:inherit}`
   // buttons, as the theme draws them
@@ -82,7 +82,11 @@ const STYLE = '<style>'
   + `${P} .w input:-webkit-autofill+label{transform:translateY(-18px) scale(.75)}`
   + `${P} .h{margin:4px 14px 0;font-size:12px;line-height:1.66;color:var(--soft)}`
   + `${P} .or{display:flex;align-items:center;color:var(--soft);font-size:14px;line-height:1.5;white-space:nowrap}${P} .or::before,${P} .or::after{content:"";flex:1;border-top:1px solid var(--edge)}${P} .or span{padding:0 9.6px}`
-  + `${P} .late:not(:empty){margin-top:8px}${P} .late{font-size:14px;color:var(--soft);text-align:center}${P} .again{margin:4px auto 0;width:auto}`
+  // what became of a page that does not come: a strip along the bottom of the screen, in sight whatever ways to sign in there
+  // are above it. It is the page's last part, so nothing moves when it comes and nothing is under it at the page's end.
+  // The foot of the screen is its alone: this page lies over the app, whose cookie notice is seen once this page has gone.
+  + `${P} .strip{position:sticky;bottom:0;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 12px;padding:10px 16px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--edge);background:var(--paper);text-align:center}`
+  + `${P} .strip:not(.on){height:0;padding:0;border:0;overflow:hidden}${P} .late{font-size:14px;line-height:21px;color:var(--ink)}${P} .b.again{padding:3px 14px;border-color:var(--main-half);color:var(--main)}`
   + `${P} .heard{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}`
   + `@media (prefers-reduced-motion:reduce){${P} .b[aria-busy]::after{animation:none}}`
   + `${NEW_SHELL_PHONE_TAP}{${P} .b{min-height:44px}}`
@@ -119,8 +123,10 @@ const field = (name, label, attrs) => `<div class="w"><input id="${AUTH_SHELL_ID
 const PASSKEY = ' hidden data-auth-passkey=""'
 const social = (ways) => (ways?.social || []).filter((name) => Object.hasOwn(PROVIDERS, name)).map((name) => button(`social:${name}`, 'l way', PROVIDERS[name].label)).join('')
 const ways = (hint) => { const list = social(hint); return list ? `<div class="ways">${list}<div class="or" role="separator"><span>or with email</span></div></div>` : '' }
-// beside the button pressed: that it was heard (said only: the button shows it), and what became of a page that does not come
-const LATE = '<p class="heard" role="status" data-auth-heard></p><p class="late" role="status" data-auth-late></p><button type="button" class="b s again" data-auth-again hidden>Try again</button>'
+// a press was heard: said only (the button shows it)
+const HEARD = '<p class="heard" role="status" data-auth-heard></p>'
+// (its paragraph is there from the start, so a screen reader hears its words when they come)
+const STRIP = '<div class="strip" data-auth-strip><p class="late" role="status" data-auth-late></p><button type="button" class="b s again" data-auth-again hidden>Try again</button></div>'
 
 function loginHtml(hint, sso) {
   const words = loginWelcome(false)
@@ -128,7 +134,7 @@ function loginHtml(hint, sso) {
   const school = (hint?.school || []).filter((name) => Object.hasOwn(PROVIDER_NAMES, name)).map((name) => button(`school:${name}`, 'o', `Log in with ${PROVIDER_NAMES[name]}`)).join('')
   const form = sso.only ? '' : `${school ? `<div class="school">${school}</div>` : ''}${ways(hint)}`
     + `<form method="post" action="/login" novalidate>${field('email', 'Email address', 'type="text" autocomplete="username webauthn"')}${field('password', 'Password', 'type="password" autocomplete="current-password"')}`
-    + `${button('submit', 'l f go', 'Sign in')}${LATE}${hint?.passkeys ? button('passkey', 'l o key', PASSKEY_WORDS.signIn, ICONS.key, PASSKEY) : ''}`
+    + `${button('submit', 'l f go', 'Sign in')}${HEARD}${hint?.passkeys ? button('passkey', 'l o key', PASSKEY_WORDS.signIn, ICONS.key, PASSKEY) : ''}`
     + `<div class="row"><a class="b s" href="/recover" data-auth="forgot">Forgot password?</a>${button('link', 's', 'Email me a sign-in link')}</div></form>`
     + '<div class="or new" role="separator"><span>New to Slatebox?</span></div>'
     + '<div class="else"><a class="b l o" href="/signup" data-auth="create">Create an account</a><a class="b" href="/start" data-auth="start">Start a slate, no account needed</a></div>'
@@ -136,7 +142,7 @@ function loginHtml(hint, sso) {
     + '<button type="button" class="b mode" data-auth="mode">Dark mode</button></header>'
     + `<main><h1 data-back="${esc(back.heading)}">${esc(words.heading)}</h1><p class="lede" data-back="${esc(back.lede)}">${esc(words.lede)}</p>`
     + `<div class="sso">${sso.enabled ? `<button type="button" class="b f" data-auth="company">${esc(sso.label || 'Sign in with SSO')} &rarr;</button>` : ''}${button('sso', '', 'Sign in with SSO')}</div>`
-    + `${form || LATE}<p class="terms"><span>By signing in or creating an account, you agree to the <a href="https://slatebox.com/terms/" target="_blank" rel="noopener">Terms of Service</a> and <a href="https://slatebox.com/privacy/" target="_blank" rel="noopener">Privacy Policy</a>.</span></p></main>`
+    + `${form || HEARD}<p class="terms"><span>By signing in or creating an account, you agree to the <a href="https://slatebox.com/terms/" target="_blank" rel="noopener">Terms of Service</a> and <a href="https://slatebox.com/privacy/" target="_blank" rel="noopener">Privacy Policy</a>.</span></p></main>`
 }
 
 function signupHtml(hint) {
@@ -147,8 +153,22 @@ function signupHtml(hint) {
     + `<form method="post" action="/signup" novalidate>${field('email', 'Email address', `type="email" autocomplete="email" aria-describedby="${AUTH_SHELL_ID}-eh"`).replace('</div>', `<p class="h" id="${AUTH_SHELL_ID}-eh">${esc(copy.emailHelper)}</p></div>`)}`
     + `${field('password', 'Password', `type="password" autocomplete="new-password" aria-describedby="${AUTH_SHELL_ID}-ph"`).replace('</div>', `<p class="h" id="${AUTH_SHELL_ID}-ph">At least 8 characters.</p></div>`)}`
     + `${hint?.passkeys ? `<div class="choice"${PASSKEY}>${button('choice', '', PASSKEY_WORDS.useInstead)}</div>` : ''}`
-    + `${button('submit', 'l f go', copy.action)}${LATE}${button('dismiss', 'no', copy.dismiss)}</form></main>`
+    + `${button('submit', 'l f go', copy.action)}${HEARD}${button('dismiss', 'no', copy.dismiss)}</form></main>`
 }
+
+/**
+ * How long the page waits for the app before it says so, from when it is shown, whatever is pressed meanwhile: a press never
+ * makes a wait longer. A slow phone needs 4.6 s, a line of 400 kbit/s 16 s: so the first words only say what is going on.
+ * Try again comes later (as start-wait.mjs DATA_MS): it fetches from the start what was still coming. At 200 kbit/s the app is
+ * here after 30 s, and somebody who tried again every 11 s was still without it after ten times (2026-12-25).
+ */
+export const LATE_MS = 10000
+export const AGAIN_MS = 45000
+/** After the first press: the page is not coming. */
+export const LOST_MS = 90000
+export const LATE_WORDS = Object.freeze({ slow: 'Still loading. This can take a minute on a slow connection.', stuck: 'Still loading. Check your connection.', lost: 'Slatebox did not finish loading. Check your connection and try again.' })
+/** The email address typed here, over Try again's reload: in this tab only, taken out as soon as the page is back. Never the password. */
+export const AGAIN_KEY = 'slatebox:again-email'
 
 /**
  * Shows the page and keeps what is done on it, ES5, run as soon as the page's own element is open, before its form is
@@ -158,14 +178,22 @@ function signupHtml(hint) {
 export function authShellScript(page) {
   return '<script>(function(){'
     + `var d=document,w=window,l=location,el=d.getElementById("${AUTH_SHELL_ID}");if(!el)return;`
-    + 'var s=w.sbAuth={want:null,at:null,down:false,ime:false,lost:lost},coarse=false,before=false,missing=false,timers=[],q;'
+    + 'var s=w.sbAuth={want:null,at:null,down:false,ime:false,lost:lost},coarse=false,before=false,missing=false,losing=false,kept="",q;'
+    + `try{kept=sessionStorage.getItem("${AGAIN_KEY}")||"";sessionStorage.removeItem("${AGAIN_KEY}")}catch(e){}`
     + 'function gone(){if(el.parentNode)el.parentNode.removeChild(el);w.sbAuth=undefined;w.removeEventListener("error",failed,true)}'
     // the app did not arrive (its script could not be fetched, or it stopped: client/main.jsx), so nothing here can be sent
-    + 'function say(words){each("[data-auth-late]",function(p){p.textContent=words})}'
-    + 'function calm(){timers.forEach(clearTimeout);timers=[];each("[aria-busy]",function(x){x.removeAttribute("aria-busy")});each("[data-auth-heard]",function(p){p.textContent=""})}'
-    + 'function lost(){if(!el.parentNode)return;missing=true;calm();say("Slatebox did not finish loading. Check your connection and try again.");each("[data-auth-again]",function(x){x.hidden=false})}'
+    + 'function say(words){each("[data-auth-late]",function(p){p.textContent=words});each("[data-auth-strip]",function(x){x.className="strip on";clear(x)})}'
+    // the button that was pressed, or Sign in, stays in sight above the strip where the strip would lie over it
+    + 'function clear(x){var b=el.querySelector("[aria-busy]")||el.querySelector("[data-auth=submit]");if(!b)return;var r=b.getBoundingClientRect(),t=x.getBoundingClientRect().top;if(r.top<w.innerHeight&&r.bottom>t-8)el.scrollTop+=Math.ceil(r.bottom-t+8)}'
+    + 'function calm(){each("[aria-busy]",function(x){x.removeAttribute("aria-busy")});each("[data-auth-heard]",function(p){p.textContent=""})}'
+    + 'function again(){each("[data-auth-again]",function(x){x.hidden=false});each("[data-auth-strip]",clear)}'
+    + `function retry(){each("[data-auth=email]",function(x){try{if(x.value)sessionStorage.setItem("${AGAIN_KEY}",x.value)}catch(e){}});l.reload()}`
+    + `function lost(){if(!el.parentNode||missing)return;missing=true;calm();say("${LATE_WORDS.lost}");again()}`
     + 'function failed(e){var t=e.target;if(t&&t.tagName==="SCRIPT"&&/[?&]meteor_js_resource=true/.test(t.src)){if(d.readyState==="loading")d.addEventListener("DOMContentLoaded",lost);else lost()}}'
     + 'w.addEventListener("error",failed,true);'
+    // still without the app: each said once, whether or not anything was pressed. The strip may come up under a finger, so it
+    // waits for a press to end; once there it stays, also when something is pressed or typed after it.
+    + 'function late(words,more){if(!el.parentNode||missing)return;if(s.down){setTimeout(function(){late(words,more)},100);return}say(words);if(more)more()}'
     // another address this HTML is kept for offline (public/sw.js), or one whose page starts with something else
     + `if(l.pathname.replace(/\\/+$/,"")!=="/${page}")return gone();`
     + `try{q=new URLSearchParams(l.search)${page === 'login' ? ';if(q.get("pay")||q.get("sso"))return gone()' : ''}}catch(e){return gone()}`
@@ -178,26 +206,27 @@ export function authShellScript(page) {
     + 'function each(sel,f){var a=el.querySelectorAll(sel);for(var i=a.length;i--;)f(a[i])}'
     + 'function named(t){t=t&&t.closest?t.closest("[data-auth]"):null;return t&&el.contains(t)?t:null}'
     + 'function mode(){each("[data-auth=mode]",function(b){b.textContent=el.className?"Light mode":"Dark mode"})}'
-    // kept for the app: the button shows that it heard, and a page still without the app after a while says so
-    + 'function want(b,name){s.want=name;if(missing)return;calm();say("");if(b)b.setAttribute("aria-busy","true");'
+    // kept for the app: the button shows that it heard, and a page still without the app after a while says so (late)
+    + 'function want(b,name){s.want=name;if(missing)return;calm();if(b)b.setAttribute("aria-busy","true");'
     + 'each("[data-auth-heard]",function(p){p.textContent="One moment. Slatebox is still loading."});'
-    + 'timers=[setTimeout(function(){if(el.parentNode)say("Still loading. Check your connection.")},15000),setTimeout(lost,90000)]}'
+    + `if(!losing){losing=true;setTimeout(lost,${LOST_MS})}}`
     // typing on after sending it: it is not sent by itself with half a password. (A password manager's fill is no typing:
     // the browser may tell of it only after the press that sends it.)
-    + 'el.addEventListener("input",function(e){if(!e.inputType||e.inputType==="insertReplacementText")return;if(s.want!=="submit"&&s.want!=="link")return;s.want=null;if(!missing){calm();say("")}});'
+    + 'el.addEventListener("input",function(e){if(!e.inputType||e.inputType==="insertReplacementText")return;if(s.want!=="submit"&&s.want!=="link")return;s.want=null;if(!missing)calm()});'
     + 'el.addEventListener("submit",function(e){e.preventDefault();want(el.querySelector("[data-auth=submit]"),"submit")},true);'
-    + 'el.addEventListener("click",function(e){var b=named(e.target);s.down=false;if(e.target.hasAttribute&&e.target.hasAttribute("data-auth-again")){l.reload();return}if(!b||b.tagName!=="BUTTON")return;var a=b.getAttribute("data-auth");if(a==="submit")return;'
+    + 'el.addEventListener("click",function(e){var b=named(e.target);s.down=false;if(e.target.hasAttribute&&e.target.hasAttribute("data-auth-again")){retry();return}if(!b||b.tagName!=="BUTTON")return;var a=b.getAttribute("data-auth");if(a==="submit")return;'
     + 'if(a==="mode"){var k=!el.className;el.className=k?"sb-dark":"";try{localStorage.setItem("mui-mode",k?"dark":"light")}catch(x){}mode();return}'
     + 'if(e.isTrusted!==false)want(b,a)});'
     + 'el.addEventListener("pointerdown",function(){s.down=true});["pointerup","pointercancel"].forEach(function(t){w.addEventListener(t,function(){setTimeout(function(){s.down=false},60)})});'
     + 'el.addEventListener("compositionstart",function(){s.ime=true});el.addEventListener("compositionend",function(){s.ime=false});'
     + 'el.addEventListener("focusin",function(e){var b=named(e.target);s.at=b?b.getAttribute("data-auth"):null});el.addEventListener("focusout",function(e){if(!e.relatedTarget)s.at=null});'
-    + 'el.hidden=false;'
+    + `el.hidden=false;setTimeout(function(){late("${LATE_WORDS.slow}")},${LATE_MS});setTimeout(function(){late("${LATE_WORDS.stuck}",again)},${AGAIN_MS});`
     // once its parts are parsed: the words for someone who has been here, what this browser can do, the query passed on
     + 'function parsed(){if(before)each("[data-back]",function(x){x.textContent=x.getAttribute("data-back")});mode();'
     + 'if(typeof w.PublicKeyCredential==="function")each("[data-auth-passkey]",function(x){x.hidden=false});'
     + 'each("[data-auth=create]",function(a){if(l.search.length>1)a.href="/signup"+l.search});'
     + 'if(/^[0-9a-f]{32}$/.test(q.get("oauth")||""))each("[data-auth-note]",function(x){x.hidden=false});'
+    + 'if(kept)each("[data-auth=email]",function(x){if(!x.value)x.value=kept});'
     + 'if(!coarse)each("[data-auth=email]",function(x){x.focus()})}'
     + 'w.sbAuthParsed=parsed;'
     // under this page: the app's own is not reached by Tab or a screen reader until it takes over, and the splash is gone
@@ -216,5 +245,5 @@ export const authShellHead = () => `<link rel="preload" href="${NEW_SHELL_FONT}"
 export function authShellHtml(page, { ways: hint = {}, sso = {} } = {}) {
   const server = { enabled: sso?.enabled === true, only: sso?.enabled === true && sso?.only === true, label: sso?.label }
   return `${STYLE}${PAGE_STYLE}${page === 'login' ? LOGIN_STYLE : SIGNUP_STYLE}${HIDDEN}</style><div id="${AUTH_SHELL_ID}" data-auth-page="${page}" hidden>${authShellScript(page)}`
-    + `${page === 'login' ? loginHtml(hint, server) : signupHtml(hint)}${PARSED}</div>`
+    + `${page === 'login' ? loginHtml(hint, server) : signupHtml(hint)}${STRIP}${PARSED}</div>`
 }

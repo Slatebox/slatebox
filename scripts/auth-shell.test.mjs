@@ -8,7 +8,7 @@ import test from 'node:test'
 import { JSDOM } from 'jsdom'
 import { AUTH_SHELL_ID, authShell, authShellLost, dropAuthShell, onEarlyPasskey, setAsideAuthShell, takeOverAuthShell } from '../web/app/imports/api/common/auth-hand-off.mjs'
 import { AUTH_CHUNKS, afterFirstSlate } from '../web/app/imports/api/client/first-load.mjs'
-import { authFormHandler, authShellHead, authShellHtml, authShellPage } from '../web/app/server/first-load/auth-shell.mjs'
+import { AGAIN_KEY, AGAIN_MS, LATE_MS, LATE_WORDS, authFormHandler, authShellHead, authShellHtml, authShellPage } from '../web/app/server/first-load/auth-shell.mjs'
 import { AUTH_BUDGET, BOOT_PATHS, SERVER_PAGES, budgetFor, overBudget } from './boot-tbt-budget.mjs'
 import { SIGNED_IN_BEFORE_KEY, loginWelcome, registrationCopy } from '../web/app/imports/ui/common/accountCopy.mjs'
 import { PASSKEY_WORDS } from '../web/app/imports/ui/passkeys/passkey-copy.mjs'
@@ -21,7 +21,8 @@ test.after(() => { for (const dom of opened) dom.window.close() })
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 // The page as a browser gets it: the shell, then the app's root, then the splash.
-function open(address, { ways = WAYS, sso = {}, storage = {}, passkeys = true, coarse = false, dark = false } = {}) {
+// clock: the page's own waits are moved on by hand (clock.go), none runs by itself.
+function open(address, { ways = WAYS, sso = {}, storage = {}, session = {}, passkeys = true, coarse = false, dark = false, clock = null } = {}) {
   const url = new URL(address, 'https://app.example')
   const page = /signup/.test(address) ? 'signup' : 'login'
   const dom = new JSDOM(`<!DOCTYPE html><html><head></head><body>${authShellHtml(page, { ways, sso })}<div id="react-target"></div><div id="sb-boot"></div></body></html>`, {
@@ -30,14 +31,37 @@ function open(address, { ways = WAYS, sso = {}, storage = {}, passkeys = true, c
     pretendToBeVisual: true,
     beforeParse(win) {
       for (const [key, value] of Object.entries(storage)) win.localStorage.setItem(key, value)
+      for (const [key, value] of Object.entries(session)) win.sessionStorage.setItem(key, value)
       win.matchMedia = (query) => ({ matches: query.includes('pointer') ? coarse : dark })
       if (passkeys) win.PublicKeyCredential = function PublicKeyCredential() {}
+      if (clock) { win.setTimeout = clock.set; win.clearTimeout = clock.clear }
     },
   })
   opened.push(dom)
   const doc = dom.window.document
   const part = (name) => doc.querySelector(`#${AUTH_SHELL_ID} [data-auth="${name}"]`)
   return { dom, win: dom.window, doc, part, shell: () => authShell(doc) }
+}
+// Waits that pass when told: go(ms) runs what is due by then, in order, each at its own time.
+function handClock() {
+  let now = 0
+  let id = 0
+  const due = new Map()
+  return {
+    set: (run, ms = 0) => { id += 1; due.set(id, { run, at: now + ms }); return id },
+    clear: (key) => { due.delete(key) },
+    go: (ms) => {
+      const end = now + ms
+      for (;;) {
+        const next = [...due].filter(([, t]) => t.at <= end).sort((a, b) => a[1].at - b[1].at || a[0] - b[0])[0]
+        if (!next) break
+        due.delete(next[0])
+        now = next[1].at
+        next[1].run()
+      }
+      now = end
+    },
+  }
 }
 const words = (el) => el.textContent.replace(/\s+/g, ' ').trim()
 
@@ -169,10 +193,177 @@ test('when the app does not come, the form says so and offers to try again; anot
       assert.equal(page.win.sbAuth.want, 'submit')
     }
   }
-  // the words are beside the button, inside the form a phone shows
-  assert.ok(open('/login').part('submit').parentNode.querySelector('[data-auth-late]'))
   assert.match(read('client/main.jsx'), /onUncaughtError: \(error, info\) => \{\n\s*authShellLost\(\)/)
   authShellLost(open('/login', { storage: { 'Meteor.loginToken': 'x' } }).win) // no form here: nothing to say
+})
+
+// What a waiting page says: the words of its strip, whether the strip is up, whether Try again is there, and every time words were set.
+function waiting(page) {
+  const late = page.doc.querySelector('[data-auth-late]')
+  const button = page.doc.querySelector('[data-auth-again]')
+  const said = []
+  const text = Object.getOwnPropertyDescriptor(page.win.Node.prototype, 'textContent')
+  Object.defineProperty(late, 'textContent', { configurable: true, get() { return text.get.call(this) }, set(value) { said.push(value); text.set.call(this, value) } })
+  return { now: () => [late.textContent, page.doc.querySelector('[data-auth-strip]').classList.contains('on'), !button.hidden], said, late }
+}
+const send = (page) => page.doc.querySelector('form').dispatchEvent(new page.win.Event('submit', { bubbles: true, cancelable: true }))
+const typeOn = (page) => page.part('password').dispatchEvent(new page.win.InputEvent('input', { bubbles: true, inputType: 'insertText' }))
+const { slow, stuck, lost } = LATE_WORDS
+
+test('a page still without the app after 10 s says so by itself, and offers Try again after 45 s; each is said once and what was typed stays', () => {
+  assert.deepEqual([LATE_MS, AGAIN_MS], [10000, 45000])
+  for (const [path, sso] of [['/login', {}], ['/signup', {}], ['/login', { enabled: true, only: true }]]) {
+    const clock = handClock()
+    const page = open(path, { clock, sso })
+    const { now, said, late } = waiting(page)
+    const typed = sso.only ? [] : [['email', 'ada@example.invalid'], ['password', 'half a pass']]
+    for (const [name, value] of typed) page.part(name).value = value
+    clock.go(9999)
+    assert.deepEqual(now(), ['', false, false], `${path} before 10 s`)
+    clock.go(1)
+    assert.deepEqual(now(), [slow, true, false], `${path} at 10 s: a slow line is on its way, so nothing to press yet`)
+    clock.go(34999)
+    assert.deepEqual(now(), [slow, true, false])
+    clock.go(1)
+    assert.deepEqual(now(), [stuck, true, true], `${path} at 45 s`)
+    assert.equal(late.getAttribute('role'), 'status', 'a screen reader hears it')
+    clock.go(300000)
+    assert.deepEqual(said, [slow, stuck])
+    for (const [name, value] of typed) assert.equal(page.part(name).value, value)
+    assert.equal(page.win.sbAuth.want, null, 'nothing is sent by itself')
+    assert.ok(!/ada|half/.test(JSON.stringify(page.win.sbAuth) + late.textContent))
+  }
+})
+
+test('however often it is pressed, no wait gets longer: the words, Try again and the end come at their time', () => {
+  for (const every of [3000, 9000, 14000]) {
+    const clock = handClock()
+    const page = open('/login', { clock })
+    const { now, said } = waiting(page)
+    const at = {}
+    for (let t = 0; t < 120000; t += 1000) {
+      if (t % every === 0) send(page)
+      clock.go(1000)
+      if (now()[1]) at.words ??= t + 1000
+      if (now()[2]) at.again ??= t + 1000
+      if (now()[0] === lost) at.lost ??= t + 1000
+    }
+    assert.deepEqual(at, { words: 10000, again: 45000, lost: 90000 }, `pressed every ${every} ms`)
+    assert.deepEqual(said, [slow, stuck, lost], 'and each is said once')
+  }
+})
+
+test('a page whose code failed says so at once, and nothing after it says that it is still loading', () => {
+  const clock = handClock()
+  const page = open('/login', { clock })
+  const { now, said } = waiting(page)
+  clock.go(2000)
+  authShellLost(page.win)
+  assert.deepEqual(now(), [lost, true, true])
+  send(page)
+  clock.go(300000)
+  assert.deepEqual(said, [lost])
+})
+
+test('a press is heard while the words are up, and one taken back leaves them', () => {
+  const clock = handClock()
+  const page = open('/login', { clock })
+  const { now } = waiting(page)
+  clock.go(10000)
+  send(page)
+  assert.equal(page.win.sbAuth.want, 'submit')
+  assert.equal(page.part('submit').getAttribute('aria-busy'), 'true')
+  assert.deepEqual(now(), [slow, true, false])
+  typeOn(page)
+  assert.equal(page.win.sbAuth.want, null)
+  assert.deepEqual(now(), [slow, true, false])
+  clock.go(35000)
+  assert.deepEqual(now(), [stuck, true, true])
+})
+
+test('Try again brings the email address back, once and in this tab only; the password is typed again', () => {
+  for (const path of ['/login', '/signup']) {
+    const clock = handClock()
+    const page = open(path, { clock })
+    page.part('email').value = 'ada@example.invalid'
+    page.part('password').value = 'half a pass'
+    clock.go(AGAIN_MS)
+    assert.equal(page.win.sessionStorage.length, 0, 'nothing is kept before Try again')
+    page.doc.querySelector('[data-auth-again]').click() // (jsdom reloads nothing)
+    const kept = { ...page.win.sessionStorage }
+    assert.deepEqual(kept, { [AGAIN_KEY]: 'ada@example.invalid' })
+    assert.equal(page.win.localStorage.length, 0)
+    const back = open(path, { session: kept })
+    assert.equal(back.part('email').value, 'ada@example.invalid')
+    assert.equal(back.part('password').value, '')
+    assert.equal(back.win.sessionStorage.length, 0, 'taken out at once')
+  }
+  // also where this page is not the one to show
+  assert.equal(open('/login', { session: { [AGAIN_KEY]: 'ada@example.invalid' }, storage: { 'Meteor.loginToken': 'x' } }).win.sessionStorage.length, 0)
+  // a page with no fields has nothing to bring back
+  const only = open('/login', { sso: { enabled: true, only: true } })
+  only.doc.querySelector('[data-auth-again]').click()
+  assert.equal(only.win.sessionStorage.length, 0)
+})
+
+test('the words wait for a finger that is down, and never come once the page is the app\'s or another\'s', () => {
+  const clock = handClock()
+  const page = open('/login', { clock })
+  const { now } = waiting(page)
+  page.part('link').dispatchEvent(new page.win.Event('pointerdown', { bubbles: true }))
+  clock.go(12000)
+  assert.deepEqual(now(), ['', false, false], 'nothing comes up between press and release')
+  page.win.dispatchEvent(new page.win.Event('pointerup'))
+  clock.go(1000)
+  assert.deepEqual(now(), [slow, true, false])
+
+  const taken = handClock()
+  const mine = open('/login', { clock: taken })
+  const seen = waiting(mine)
+  send(mine)
+  dropAuthShell(mine.doc)
+  taken.go(200000)
+  assert.deepEqual(seen.said, [])
+  const none = handClock()
+  open('/login', { clock: none, storage: { 'Meteor.loginToken': 'x' } })
+  none.go(200000)
+})
+
+test('the words are the page\'s last part, in a strip that stays at the bottom of the screen, above nothing anybody could miss', () => {
+  // (where it lies at every size, with every way to sign in, is measured in a browser: scripts/auth-shell-strip.spec.mjs)
+  for (const path of ['/login', '/signup']) {
+    const page = open(path)
+    const strip = page.doc.querySelector('[data-auth-strip]')
+    assert.equal(strip.parentNode, page.shell())
+    assert.equal(strip.previousElementSibling.tagName, 'MAIN')
+    assert.ok(strip.querySelector('[data-auth-late]') && strip.querySelector('[data-auth-again]'))
+    assert.match(page.doc.querySelector('style').textContent, /\.strip\{position:sticky;bottom:0;/)
+  }
+})
+
+test('the strip never lies over the button that was pressed, nor over Sign in: the page moves up under it, once', () => {
+  // the boxes as a phone has them: the strip's top at 600 of 664, the page moved by what it is scrolled
+  const placed = (at) => {
+    const clock = handClock(), page = open('/login', { clock }), shell = page.shell()
+    const box = (el, top, height, still) => { el.getBoundingClientRect = () => { const y = top - (still ? 0 : shell.scrollTop); return { top: y, bottom: y + height, left: 16, right: 374, width: 358, height } } }
+    Object.defineProperty(page.win, 'innerHeight', { value: 664, configurable: true })
+    box(page.doc.querySelector('[data-auth-strip]'), 600, 64, true)
+    box(page.part('submit'), at, 48)
+    return { page, shell, clock, box }
+  }
+  for (const [at, moved, why] of [[580, 36, 'half under the strip'], [520, 0, 'clear of it'], [700, 0, 'below the screen: nobody sees it yet, so nothing moves']]) {
+    const { shell, clock } = placed(at)
+    clock.go(10_000)
+    assert.equal(shell.scrollTop, moved, why)
+    clock.go(35_000)
+    assert.equal(shell.scrollTop, moved, `${why}, and Try again moves nothing more`)
+  }
+  // another button was pressed: that one stays in sight
+  const { page, shell, clock, box } = placed(900), google = page.doc.querySelector('[data-auth="google"]') ?? page.doc.querySelector('main button:not([data-auth=submit])')
+  box(google, 590, 44)
+  google.setAttribute('aria-busy', 'true')
+  clock.go(10_000)
+  assert.equal(shell.scrollTop, 42)
 })
 
 test('the app\'s form has its first values before it takes over, and is sent once however often it is pressed', () => {
