@@ -172,12 +172,20 @@ test('said of something else, or with more in it, it is not taken for an answer'
 })
 
 test('a topic the planner cannot lay out is drawn another way on an empty slate, in the same request', async () => {
-  page = { title: 'T', keyMessage: 'K', sections: [{ id: 's', kind: 'stat', data: { items: [{ label: 'X', value: { fact: 'zz' } }] } }] }
+  page = { title: 'T', keyMessage: 'K', sections: [{ id: 's', kind: 'stat', data: { items: [{ label: 'X', value: { fact: 'zz' } }] } }] }; sourced = true
   program = `return await slatebox.slates.applyOperations({ shareId: 'share1', expectedRevision: (await slatebox.slates.get({ shareId: 'share1' })).revision, plan: { message: 'Draw it', operations: [{ kind: 'add_nodes', count: 1, ids: ['n1'], shape: 'rectangle', text: 'The sun warms the air', x: 0, y: 0, width: 260, height: 80 }] } })`
   const made = await say(tab(), ASKS.en[0])
   assert.ok(!made.reply, made.reply)
   assert.deepEqual(made.asked, ['record_facts', 'plan_infographic', 'plan_infographic', 'program'])
   assert.ok(texts(made).some((text) => text.includes('The sun warms the air')))
+})
+test('a plan with nothing to show, where there are numbers: a page of the numbers, each with its mark', async () => {
+  page = { title: 'Why it gets warmer', keyMessage: 'K', sections: [{ id: 'h', kind: 'hero', data: { concept: 'x' } }] }
+  const made = await say(tab(), ASKS.en[0])
+  assert.ok(!made.reply, made.reply)
+  assert.deepEqual(made.asked, ['record_facts', 'plan_infographic', 'plan_infographic'])
+  assert.ok(marks(made).length >= 1)
+  assert.match(made.tell, /4 numbers on it have no source yet/)
 })
 test('while it is made the page can ask what it is at, and nobody else', async () => {
   const at = tab(), seen = new Set(), running = say(at, ASKS.en[0])
@@ -279,7 +287,7 @@ test('"Make an infographic", then "global warming": drawn even where the agent\'
   assert.ok(made.asked.includes('plan_infographic') && marks(made).length >= 1)
 })
 test('the same where the first answer was a drawing to fill in, which still waits', async () => {
-  program = `return await slatebox.slates.applyOperations({ shareId: 'share1', expectedRevision: (await slatebox.slates.get({ shareId: 'share1' })).revision, plan: { message: 'Draw it', operations: [{ kind: 'add_nodes', count: 1, ids: ['n1'], shape: 'rectangle', texts: ['What it is about'] }] } })`
+  program = `return await slatebox.slates.applyOperations({ shareId: 'share1', expectedRevision: (await slatebox.slates.get({ shareId: 'share1' })).revision, plan: { message: 'Draw it', operations: [{ kind: 'add_nodes', count: 1, ids: ['n1'], shape: 'rectangle', text: 'The sun warms the air', x: 0, y: 0, width: 260, height: 80 }] } })`
   const at = tab(), blank = await say(at, 'a drawing to fill in')
   assert.ok(!blank.reply, blank.reply)
   program = CHANGES_NOTHING

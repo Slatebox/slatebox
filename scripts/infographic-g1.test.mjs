@@ -338,7 +338,7 @@ test('B: a plan that draws nothing (G1\'s loop: only title and hero sections) is
   assert.ok(!settlePlan(MIRO, FACTS, { topic: 'Miro vs Slatebox', maxSections: 8 }).problems.some((p) => /no section that shows/.test(p)))
 })
 
-test('B: a plan code can fix needs no second call; one it cannot gets one repair call at most, then plan_unusable', async () => {
+test('B: a plan code can fix needs no second call; one it cannot gets one repair call at most, then a page of its facts, or plan_unusable where there are none', async () => {
   const sheet = call('record_facts', { facts: [{ id: 'f1', text: 'Hybrid share', value: 52, unit: '%', display: '52%', source: 's1', quote: '52% hybrid' }] })
   const fixable = scriptedModel([sheet, call('plan_infographic', { ...MIRO, sections: MIRO.sections.filter((s) => !['share', 'remote'].includes(s.id)) }), ...Array(3).fill(call('critique_infographic', { fixes: [] }))])
   const deps = { ...fakeCompiler(), plans: null }
@@ -346,14 +346,19 @@ test('B: a plan code can fix needs no second call; one it cannot gets one repair
   assert.equal(fixable.asked.filter((a) => a.which === 'plan').length, 2, 'the fact sheet and the plan: no repair call')
   assert.equal(out.content.title, 'Miro vs Slatebox')
   assert.ok(out.content.sections.length <= 10)
-  // a number from a fact the sheet does not hold cannot be fixed in code: one repair, then refused
+  // a plan whose only number is from a fact the sheet does not hold has nothing left to show: one repair, then refused
   const broken = { title: 'T', keyMessage: 'K', sections: [{ id: 'hero', kind: 'hero', data: { concept: 'x' } }, { id: 's', kind: 'stat', data: { items: [{ label: 'X', value: { fact: 'f9' } }] } }] }
-  const unfixable = scriptedModel([sheet, call('plan_infographic', broken), call('plan_infographic', broken)])
+  const bare = call('record_facts', { facts: [] }), unfixable = scriptedModel([bare, call('plan_infographic', broken), call('plan_infographic', broken)])
   await assert.rejects(planInfographic({ principal: { userId: 'ana' }, deps: { ...deps, ask: unfixable.ask }, config: infographicsConfig({}) }, { brief: 'Miro vs Slatebox. 52% hybrid.' }),
     (e) => e.status === 422 && e.code === 'plan_unusable' && !/f9/.test(JSON.stringify([e.message, e.details])), 'what the agent wrote is not in the refusal')
   assert.equal(unfixable.asked.filter((a) => a.which === 'plan').length, 3, 'the fact sheet, the plan and one repair')
-  assert.match(JSON.stringify(unfixable.asked[2].request.prompts.at(-1)), /f9/, 'the repair names what is wrong')
-  assert.deepEqual(contentProblems(settlePlan(broken, FACTS, { maxSections: 8 }).content).length > 0, true)
+  assert.match(JSON.stringify(unfixable.asked[2].request.prompts.at(-1)), /no section that shows the facts/, 'the repair names what is wrong')
+  assert.ok(settlePlan(broken, FACTS, { maxSections: 8 }).problems.length > 0)
+  // where the sheet has facts the page is made of them, after the same one repair
+  const facts = scriptedModel([sheet, call('plan_infographic', broken), call('plan_infographic', broken), ...Array(3).fill(call('critique_infographic', { fixes: [] }))])
+  const drawn = await planInfographic({ principal: { userId: 'ana' }, deps: { ...deps, ask: facts.ask }, config: infographicsConfig({}) }, { brief: 'Miro vs Slatebox. 52% hybrid.' })
+  assert.equal(facts.asked.filter((a) => a.which === 'plan').length, 3)
+  assert.deepEqual(drawn.content.sections.find((s) => s.kind === 'stat').data.items.map(({ label, value }) => [label, value.fact]), [['Hybrid share', 'f1']])
 })
 
 // ---------- C. Compare looks ----------

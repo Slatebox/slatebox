@@ -32,6 +32,7 @@ import { HERO_WORDS, heroAllowed, heroNotesOn, heroOperations, heroPrompt, heroO
 import { boxOf } from './hero-place.mjs'
 import { fitOperations, leftOutWords, PLAN_OPERATIONS } from './fit.mjs'
 import { PLAN_REFUSALS } from './refusals.mjs'
+import { mendRefs, plainPlan } from './plan-mend.mjs'
 
 /** A refusal the actions turn into an API problem: status, code and a plain sentence. */
 export class InfographicError extends Error {
@@ -163,7 +164,10 @@ export function planAdvice(content, { topic = '', facts = [], small = false } = 
  */
 export function settlePlan(args, facts, { topic, checkContent, maxSections, small = false }) {
   if (!args) return { content: contentFrom(null, facts), problems: ['The agent did not plan the infographic.'], fixed: [], advice: [] }
-  const { content: raw, fixed } = normalizeContent(args, { topic, maxSections })
+  const { content: named, fixed } = normalizeContent(args, { topic, maxSections })
+  // an id that is not on the fact sheet costs its own cell at most, never the plan (plan-mend.mjs)
+  const { raw, read, out: unknown } = mendRefs(named, facts)
+  if (read.length || unknown.length) fixed.push(`read ${read.length} fact ids with words after them, left out ${unknown.length} that name no fact`)
   // a verdict about a product that no fact backs is never printed (content.mjs dropUnsourcedClaims)
   const { content: claimed, dropped } = dropUnsourcedClaims(contentFrom(raw, facts))
   // nor a sentence about a product that no fact backs (content.mjs dropUnbackedProductClaims)
@@ -288,6 +292,15 @@ async function planContent(deps, principal, { brief, facts: sheet, config, budge
       cut = repair.cut
       args = repair.args || args
       settled = again
+    }
+  }
+  // nothing it planned can be drawn: the numbers are there all the same, and a page of them is better than none
+  if (settled.problems.length) {
+    // (an agent that gave no plan at all may have had its reasons: then there is no page, as before)
+    const plain = args && plainPlan(args, facts), stands = plain && settlePlan(plain, facts, options)
+    if (stands && !stands.problems.length) {
+      console.warn('[infographics] plan drawn from its facts alone:', settled.problems.slice(0, 12).join(' ').slice(0, 1200))
+      settled = stands
     }
   }
   // what the checks found quotes names the agent wrote: for the log, never for the person, whose request goes back

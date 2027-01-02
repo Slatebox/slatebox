@@ -42,6 +42,8 @@ const PLAN = {
 }
 const GUESS = { facts: [...FACTS.facts, { id: 'f4', text: 'Layers', value: 27, display: '27 layers', source: 'none' }], gaps: [] }
 const GUESSED = { ...PLAN, sections: [...PLAN.sections.slice(0, 2), { id: 'n', kind: 'stat', data: { items: [{ label: 'Layers', value: { fact: 'f4' } }] } }, PLAN.sections[2]] }
+// nothing to show and no number either: the one plan no page can be made of
+const USELESS = { record_facts: { facts: [] }, plan_infographic: { title: 'T', keyMessage: 'K', sections: [{ id: 'h', kind: 'hero', data: { concept: 'x' } }] } }
 const GOOD = { record_facts: FACTS, plan_infographic: PLAN, critique_infographic: { fixes: [] } }
 const FAILED = { abort: true, abortMessage: 'The model did not answer.' }
 const model = async (request) => {
@@ -254,7 +256,7 @@ const ENDINGS = {
   'refused before it starts: the input': { run: (s) => refuses(() => s.create({ planId: 'both' })) },
   'the facts are cut off': { run: (s) => { answers.record_facts = FAILED; return refuses(() => s.create()) } },
   'the plan is cut off after the facts were paid for': { run: (s) => { answers.plan_infographic = FAILED; return refuses(() => s.create()) } },
-  'the plan cannot be used, twice': { run: (s) => { answers.plan_infographic = { title: 'T', keyMessage: 'K', sections: [{ id: 's', kind: 'stat', data: { items: [{ label: 'X', value: { fact: 'zz' } }] } }] }; return refuses(() => s.create(), (e) => assert.equal(e.code, 'plan_unusable')) } },
+  'the plan cannot be used, twice': { run: (s) => { Object.assign(answers, USELESS); return refuses(() => s.create(), (e) => assert.equal(e.code, 'plan_unusable')) } },
   'the plan comes back cut off, twice': { run: (s) => { answers.plan_infographic = { abort: true, shape: true }; return refuses(() => s.create(), (e) => { assert.equal(e.code, 'plan_incomplete'); assert.equal(asked.length, 3) }) } },
   'laying it out fails': { run: (s) => { s.service.compileVariants = () => { throw new Error('no layout') }; return refuses(() => s.create()) } },
   'its numbers have no source: it is drawn with their marks': { made: true, run: async (s) => { Object.assign(answers, { record_facts: GUESS, plan_infographic: GUESSED }); await s.create(); await s.later(36) } },
@@ -779,7 +781,7 @@ test('every ending of ours says what it did not cost and what to do next: laying
     'a new slate was made and the answer lost': [false, (s) => { s.wrong.after = lost(); return s.create({ shareId: undefined }) }, () => LOST_NEW, ['guest']],
     'a change cannot be laid out': [true, (s) => { answers.edit_infographic = UNFIT; return update(s) }, (free) => `${PLAN_REFUSALS.edit_unfit} ${free}`],
     'the agent cannot tell what to change': [true, (s) => { answers.edit_infographic = { title: 'No summary' }; return update(s) }, (free) => `${PLAN_REFUSALS.edit_unusable} ${free}`],
-    'the plan cannot be used': [false, (s) => { answers.plan_infographic = GUESSED; return s.create() }, (free) => `${PLAN_REFUSALS.plan_unusable} ${free}`],
+    'the plan cannot be used': [false, (s) => { Object.assign(answers, USELESS); return s.create() }, (free) => `${PLAN_REFUSALS.plan_unusable} ${free}`],
     'the plan is cut off twice': [false, (s) => { answers.plan_infographic = { abort: true, shape: true }; return s.create() }, (free) => `${PLAN_REFUSALS.plan_incomplete} ${free}`],
     'a picture cannot be stored': [true, (s) => { storing = async () => { throw new Error('storage is down') }; return s.act('infographics.hero', {}) }, (free) => `The picture could not be saved. ${free} ${AGAIN}`],
     'a picture cannot be placed': [true, (s) => { s.wrong.before = lost(); return s.act('infographics.hero', {}) }, (free) => `The picture could not be made. ${free} ${AGAIN}`],
@@ -1196,7 +1198,7 @@ test('every ending of an ask that made no infographic: one run, its own words wi
   const OWN = { message: 'Show how our bakery works, please', code: 'return await slatebox.infographics.create({"shareId":"board","brief":"How our bakery bakes"})' }
   const CHANGE = { message: 'Show the layers in it too, please', code: 'return await slatebox.infographics.update({"shareId":"board","instructions":"show the layers"})' }
   const none = () => { answers.plan_infographic = FAILED }
-  const useless = () => { answers.plan_infographic = GUESSED }
+  const useless = () => { Object.assign(answers, USELESS) }
   const TURNS = {
     'the plan cannot be used': [ASK, useless, () => PLAN_REFUSALS.plan_unusable],
     'the plan is cut off twice': [ASK, () => { answers.plan_infographic = { abort: true, shape: true } }, () => PLAN_REFUSALS.plan_incomplete],
@@ -1247,7 +1249,7 @@ test('an ask past the day\'s free previews: one that fails is not charged and sa
   const MAKE = { message: 'Make an infographic about how our bakery bakes a croissant in 3 days' }
   const CHANGE = { message: 'Show the layers in it too, please', code: 'return await slatebox.infographics.update({"shareId":"board","instructions":"show the layers"})' }
   for (const who of ['confirmed member', 'Pro', 'own balance']) for (const [ending, ask, wrong] of [
-    ['the plan cannot be used', MAKE, () => { answers.plan_infographic = GUESSED }],
+    ['the plan cannot be used', MAKE, () => { Object.assign(answers, USELESS) }],
     ['it runs out of time', { ...MAKE, outOfTime: true }, () => {}],
     ['a change that changes nothing', CHANGE, () => { answers.edit_infographic = { summary: 'Nothing' } }],
     ['it is shown', MAKE, null],
