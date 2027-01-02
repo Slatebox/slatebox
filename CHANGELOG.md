@@ -20,9 +20,19 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-### Fixed
+## [2.105.1] - 2027-01-02
+
+### Highlights
+
+#### Fixed
 
 - Long typed text in the chat and a long pasted diagram are read faster.
+
+### Fixed
+
+- **chat:** read long typed text faster ([0c06e4c4](https://github.com/Slatebox/slatebox/commit/0c06e4c4dd8ae7b639eb1e2c97c893d9df512897))
+- **chat:** read long typed text faster ([9cac829e](https://github.com/Slatebox/slatebox/commit/9cac829ecf97776da48d19972a43c70b47a64ae3))
+- **chat:** read long typed text faster where pages are asked for ([ad7cadb8](https://github.com/Slatebox/slatebox/commit/ad7cadb8e46313f51423ad046e48aa42672459a6))
 
 ## [2.105.0] - 2027-01-02
 
@@ -9972,7 +9982,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.105.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.105.1...HEAD
+[2.105.1]: https://github.com/Slatebox/slatebox/compare/v2.105.0...v2.105.1
 [2.105.0]: https://github.com/Slatebox/slatebox/compare/v2.104.0...v2.105.0
 [2.104.0]: https://github.com/Slatebox/slatebox/compare/v2.103.0...v2.104.0
 [2.103.0]: https://github.com/Slatebox/slatebox/compare/v2.102.0...v2.103.0
