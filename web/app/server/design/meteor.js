@@ -17,6 +17,7 @@ import { oldWay } from './route.mjs'
 import { designHere } from '../../imports/api/common/design/flag.mjs'
 import { askedPicture } from './picture-of.mjs'
 import { behind, servedWith } from './ready/gathered.mjs'
+import { bareIn } from './ready/bare.mjs'
 import { asOne, madeByRule, pastedIn, servedAgain, servedBy } from './ready/make.mjs'
 import { createPageRecords } from './ready/records.mjs'
 import { layoutOf } from './ready/edit.mjs'
@@ -108,7 +109,7 @@ async function startReady({ id, user, teamId, board, shareId, message, design: r
   const again = asked.again?.record ?? asked.ready?.record
   const { design: whole, served } = again ? { design: asked, served: { ...servedAgain(again), ...(asked.again ? {} : { page: asked.page }) } } : servedWith(behind(asked, asked.gave?.earlier.length ? [...await store.given(user._id, board._id).catch(() => []), ...await pageRecords.wordsOn(board._id).catch(() => [])] : []), (one) => servedHere(one, board, { recent: [...recent, ...(asked.ready?.used ?? [])] }))
   if (!served?.offered) return null
-  const design = pastedIn(whole, served)
+  const design = bareIn(pastedIn(whole, served), served)
   // (its words are there already: nobody is asked, and nobody pays)
   const idea = design.ready ? null : await writerFor(user._id)
   // (nobody to write it, and nothing we make by rule: it goes on below, as it does without templates. So does everything of a person whose

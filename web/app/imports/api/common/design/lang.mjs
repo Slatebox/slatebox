@@ -5,7 +5,8 @@ import { LANGS } from './samples.mjs'
 
 export const plain = (text) => String(text ?? '').normalize('NFKD').replace(/\p{M}+/gu, '').toLowerCase().replace(/ß/g, 'ss').replace(/[’‘`´]/g, "'").replace(/[^\p{L}\p{N}'.,;:!?()\n&-]+/gu, ' ').replace(/ +/g, ' ').trim()
 export const LANG_WORDS = { en: 'the and for our your with is we to of at on from a an in by my you are have has it be', es: 'el la los las para con un una nuestra nuestro del y en es somos por cartel folleto tarjeta certificado visita cumpleaños', pt: 'o os para com um uma nossa nosso minha minhas meu meus do da e em é não você cardápio cartaz cartão convite folheto certificado visita aniversário', fr: 'le la les pour avec un une notre nos du et est nous des à affiche certificat carte visite vœux anniversaire', de: 'der die das für mit eine unser unsere und ist wir am im zum visitenkarte urkunde zertifikat plakat flugblatt handzettel grußkarte dankeskarte geburtstagskarte einladung geburtstag' }
-const OURS = /^\s*make an? (?:[\p{L}-]+ ){0,3}[\p{L}-]+: (?=\S)/iu
+/** "Make a business card: ", as the page puts it before what they typed (make/message.mjs). */
+export const OURS = /^\s*make an? (?:[\p{L}-]+ ){0,3}[\p{L}-]+: (?=\S)/iu
 /** The language of some words among ours, or null when it is another one. */
 export function langOf(text) {
   const other = tongueOf(text)?.id

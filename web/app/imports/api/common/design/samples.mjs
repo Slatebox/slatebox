@@ -70,6 +70,9 @@ const S = {
   ask: [['A name and a phone number', 'Un nombre y un teléfono', 'Um nome e um telefone', 'Un nom et un téléphone', 'Ein Name und eine Telefonnummer'], ['whom to ask', 'a quién preguntar', 'com quem falar', 'qui contacter', 'wen man fragt']],
   reach: [['Your street, town and phone', 'Tu calle, ciudad y teléfono', 'Sua rua, cidade e telefone', 'Votre rue, ville et téléphone', 'Eure Straße, Ort und Telefon'], ['your address and phone', 'tu dirección y teléfono', 'seu endereço e telefone', 'votre adresse et téléphone', 'Adresse und Telefon']],
   reach2: [['Your website or email', 'Tu sitio web o correo', 'Seu site ou e-mail', 'Votre site ou e-mail', 'Eure Webseite oder E-Mail'], ['your website', 'tu sitio web', 'seu site', 'votre site', 'eure Webseite']],
+  // a flyer, a poster or a post of which nobody has said yet what it is about
+  event: [['The name of your event', 'El nombre de tu evento', 'O nome do seu evento', 'Le nom de votre événement', 'Name eurer Veranstaltung'], ['what it is for', 'para qué es', 'para que é', 'ce qu’elle annonce', 'worum es geht']],
+  news: [['Your news in a few words', 'Tu noticia en pocas palabras', 'Sua notícia em poucas palavras', 'Votre nouvelle en quelques mots', 'Eure Neuigkeit in wenigen Worten'], ['what it is about', 'de qué trata', 'sobre o que é', 'son sujet', 'worum es geht']],
   // a newsletter of which nobody has said yet what is in it
   headline: [['Your main story in one line', 'Tu noticia principal en una línea', 'Sua notícia principal em uma linha', 'Votre article principal en une ligne', 'Euer Hauptartikel in einer Zeile'], ['the main story', 'la noticia principal', 'a notícia principal', 'l’article principal', 'den Hauptartikel']],
   second: [['A second story', 'Una segunda noticia', 'Uma segunda notícia', 'Un deuxième article', 'Ein zweiter Artikel'], null], third: [['Something people ask about', 'Algo que la gente pregunta', 'Algo que as pessoas perguntam', 'Ce que l’on vous demande souvent', 'Wonach oft gefragt wird'], null],
@@ -139,7 +142,7 @@ export const EXAMPLES = Object.freeze({
 const LIST = { en: [' and ', 'more'], es: [' y ', 'más'], pt: [' e ', 'mais'], fr: [' et ', 'de plus'], de: [' und ', 'weitere'] }
 /** "the day, the time and your church's name": up to eight, then "and 3 more". */
 export function named(list, lang = 'en', most = 8) {
-  const all = [...new Set(list.filter(Boolean))], [and, more] = LIST[lang] ?? LIST.en, first = all.slice(0, most), rest = all.length - first.length
+  const all = [...new Set(list.filter(Boolean))], [and, more] = LIST[lang] ?? LIST.en, first = all.slice(0, all.length === most + 1 ? all.length : most), rest = all.length - first.length
   if (rest) return `${first.join(', ')}${and}${rest} ${more}`
   return first.length > 1 ? `${first.slice(0, -1).join(', ')}${and}${first.at(-1)}` : first[0] ?? ''
 }

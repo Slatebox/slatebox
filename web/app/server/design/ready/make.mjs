@@ -575,7 +575,7 @@ export async function makeReady(deps, { design: request, config, routes, served,
       const texts = textsIn(one.content, family, { samples: true }), samples = texts.filter(({ sample }) => sample), words = one.sheets.flatMap(({ sheet }) => sheet.notes.filter((note) => note.words))
       // what they gave has to be on this very page: a layout that leaves a part out is not given
       shown += 1
-      const wrote = texts.some(({ sample, text, spec }) => !sample && spec[2] === 'write' && strangers(text, whole).length > 0)
+      const wrote = by !== 'bare' && texts.some(({ sample, text, spec }) => !sample && spec[2] === 'write' && strangers(text, whole).length > 0)
       // (what a crowded page has no room for is named, never dropped in silence)
       const remarks = toUs && remarksIn(toUs, words.map(({ text }) => text).join('\n'), design, lang)
       const laidOut = new Set(texts.map(({ text }) => text)), read = [...laidOut].map(plain), stands = (text) => laidOut.has(text) || ((own) => read.some((other) => other.includes(own)))(plain(text))

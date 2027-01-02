@@ -107,7 +107,6 @@ async function kept(page, name) {
   expect(Math.min(spot.left - spot.in.left, spot.in.right - spot.right, spot.top - spot.in.top, spot.in.bottom - spot.bottom), `the page kept is whole in view: ${JSON.stringify(spot)}`).toBeGreaterThan(-2)
   return made
 }
-const wordsOn = async (page, id) => (await all(page)).filter((one) => one.pageId === id).map(({ text }) => text).join(' ')
 
 const CHURCH = 'a newsletter for my church', SLEDS = 'the january sledding tournament'
 for (const [from, begin] of [

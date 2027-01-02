@@ -148,7 +148,8 @@ export function complete(all, { design, kind, family, lang, now, lean = 0, spots
   }
   if (family === 'business') {
     // whose it is, or what they do: a shop's card needs no person on it, and nobody is asked for a name twice
-    const trade = tradeOf(design, kind), any = ['phone', 'email', 'web', 'address', 'also'].some((key) => given(content[key]))
+    // ("carte de visite" is the card's own name: bare.mjs)
+    const trade = design.ready?.by === 'bare' ? null : tradeOf(design, kind), any = ['phone', 'email', 'web', 'address', 'also'].some((key) => given(content[key]))
     out.host = given(content.host) ? content.host : null
     out.role = given(content.role) ? content.role : out.host ? null : trade && !(given(content.who) && plain(trade).includes(plain(content.who))) ? trade : s('trade')
     out.who = given(content.who) ? content.who : out.host ? null : s('from')
