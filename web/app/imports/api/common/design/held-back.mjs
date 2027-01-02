@@ -20,7 +20,7 @@
 // phone, "everything but my number" or a new page never do. Pure.
 import { CONTACT } from './facts.mjs'
 import { ALLOW, AWAY, MAY_SPEAK, NOT_OFF, WISH, WITHOUT_MY, FOR_US, KEPT_SO, TAKES, PAPER, TIRED, LOOKS, ONLY, MAYBE_PRIVATE } from './held-words.mjs'
-import { priceWritten, privateReader } from './held-private.mjs'
+import { ONLY_PRIVATE, priceWritten, privateReader } from './held-private.mjs'
 
 const WISHES = new RegExp(WISH.source, 'giu')
 const NUMBER = "(?:(?:phone|cell|mobile|telephone|contact|private|home) ){0,2}numbers?(?! (?:of(?!\\p{L})|\\d{1,3}(?!\\d)))|(?:phone|cell|mobile|telephone)(?! (?:case|shop|store|repair|bank|icon|picture|booth))|digits|(?:telefon|handy|mobil)?nummer(?! \\d{1,3}(?!\\d))|telefon|handy|n[úu]mero(?: de (?:tel[ée]fono|telefone|celular|m[óo]vil))?(?! (?:de(?!\\p{L})|\\d{1,3}(?!\\d)))|tel[ée]fono|celular|num[ée]ro(?: de (?:t[ée]l[ée]phone|portable))?(?! (?:de(?!\\p{L})|\\d{1,3}(?!\\d)))|t[ée]l[ée]phone|telefone"
@@ -291,9 +291,12 @@ const RINGS = /(?<!\p{L})(?:calls?|(?:me )?(?:llame|ligue|appelle)|anrufe?|llama
 const IN_PORTUGUESE = /[ãõ]|(?<!\p{L})(?:ligue|em|uma|com|voc[êe]s?|meu|minha|nosso|nossa|às|rua|dia|da|do)(?!\p{L})/iu
 const NOT_THIS = "(?<!\\p{L})(?:not|no|nicht|kein|keine|pas|plus|n[ãa]o)(?:\\s+(?:longer|more|mehr|anymore|the|die|der|el|la|le|a|o))?\\s+"
 const given = (text) => [...contactsIn(text), ...placesIn(text).map((value) => ({ value, sort: 'address' }))]
+// (an Italian mobile number, "333 5550192", for the question)
+const ITALIAN = /(?<![\p{L}\d.,:/-])3\d\d[ .]?\d{3}[ .]?\d{3,4}(?![\p{L}\d]|[.,:/-]\d| \d)/gu
+const givenThere = (text) => [...given(text), ...[...String(text).matchAll(ITALIAN)].map(([value]) => ({ value, sort: 'number' })).filter((one) => !contactsIn(text).some((other) => standsIn(one, other.value) || same(one, other)))]
 /** "my number is 555-0199 now, not 555-0123" speaks of the old number alone: those values, and the text without them. */
 function notThis(text) {
-  const found = given(text)
+  const found = givenThere(text)
   let rest = text, values = []
   // (only where another of its sort is given beside it, so that something is left to print)
   for (const one of found) if (found.some((other) => other.sort === one.sort && !same(other, one))) {
@@ -310,7 +313,7 @@ function notThis(text) {
 function speaksOf(said, { near, late }) {
   const left = (IN_PORTUGUESE.test(said) ? said.replace(/(?<!\p{L})no(?!\p{L})/giu, ' ') : said).replace(NOT_OFF, ' '), begged = left !== said && NOT_OFF.test(said)
   NOT_OFF.lastIndex = 0
-  const own = given(said), sorts = sortsOf(left), no = MAY_SPEAK.test(left), takes = TAKES.test(left)
+  const own = givenThere(said), sorts = sortsOf(left), no = MAY_SPEAK.test(left), takes = TAKES.test(left)
   if (own.length) return KEPT_SO.test(left) || takes || (no && (sorts.length || PAPER.test(left))) ? { values: own } : null
   if (late && ONLY.test(left) && (sorts.length || OF_IT.test(left))) return { sorts: SORTS }
   if (RINGS.test(left) && (no || TIRED.test(left)) && !/\d/.test(left)) return { sorts: [...new Set(['number', ...sorts])] }
@@ -325,17 +328,21 @@ function speaksOf(said, { near, late }) {
  */
 export function openOn({ texts, messages, held = null, from = 0 }) {
   const page = texts.map((text) => String(text ?? '')).join('\n'), said = messages.map((text) => String(text ?? '')), all = said.join('\n')
-  const there = given(page).filter((one, i, list) => list.findIndex((other) => same(other, one)) === i && standsIn(one, all) && !(held?.lifted ?? []).some((value) => standsIn(one, value)))
+  const there = givenThere(page).filter((one, i, list) => list.findIndex((other) => same(other, one)) === i && standsIn(one, all) && !(held?.lifted ?? []).some((value) => standsIn(one, value)))
   if (!there.length) return null
   // (what they said may stay is not asked about again, unless they speak of it once more)
   const since = (one) => (held?.settled ?? []).filter((other) => same(other, one)).reduce((most, { at }) => Math.max(most, at), -1)
-  const those = said.map(notThis), found = [], first = said.findIndex((text) => given(text).length)
+  const those = said.map(notThis), found = [], first = said.findIndex((text) => givenThere(text).length)
   let before = []
   those.forEach(({ rest, values }, at) => {
     if (at >= from && values.length) found.push({ values, at })
-    for (const clause of clausesOf(rest)) {
-      before = [...before.slice(-2), given(clause).length > 0]
-      const about = at >= from && speaksOf(clause, { near: before.some(Boolean) || (at > 0 && given(said[at - 1]).length > 0), late: first >= 0 && at > first })
+    const clauses = clausesOf(rest)
+    for (const [i, clause] of clauses.entries()) {
+      // ("555-0175, strictly confidential", "confidential: 555-0175")
+      const its = givenThere(clause), beside = its.length ? its : [...givenThere(clauses[i - 1] ?? ''), ...givenThere(clauses[i + 1] ?? '')]
+      if (at >= from && beside.length && ONLY_PRIVATE.test(its.reduce((left, one) => left.replace(patternOf(one), ' '), clause))) found.push({ values: beside, at })
+      before = [...before.slice(-2), givenThere(clause).length > 0]
+      const about = at >= from && speaksOf(clause, { near: before.some(Boolean) || (at > 0 && givenThere(said[at - 1]).length > 0), late: first >= 0 && at > first })
       // (a preview drawn again brings its first words along: what stands in those was said then)
       const then = said.findIndex((text, i) => i < at && text.length < said[at].length && said[at].startsWith(text) && text.includes(clause.trim()))
       if (about) found.push({ ...about, at: then < 0 ? at : then })

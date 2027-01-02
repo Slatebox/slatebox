@@ -57,6 +57,10 @@ test('an ordinary page asks nothing', () => {
     'Sommerfest am 5. Juni, Tel. 0351 555012, kein Eintritt', 'Brocante le 9 mai, tél 06 12 34 56 78, pas de chiens', '20% off all mugs, call 555-0133', "Don't forget to call 555-0133", 'Vergiss nicht meine Nummer 0351 555012', 'No olvides mi número 555-0133', "N'oublie pas mon numéro 06 12 34 56 78", 'Não esqueça meu número 555-0133', 'Private piano lessons, call 555-0133', TOLD]) assert.deepEqual(open(said), [], said)
   // (nothing of the kind on the page, and what is held or let on already)
   assert.equal(openOn({ texts: ['Yard sale'], messages: [TOLD, 'nobody needs my number'] }), null)
+  // (a number with no more than "confidential" beside it)
+  for (const said of ['555-0175, strictly confidential', '555-0175, confidential', '555-0175 (confidential)', '555-0175. Strictly confidential.', 'Confidential: 555-0175', '555-0175 is confidential', '0171 5550175, streng vertraulich', 'Vertraulich: 0171 5550175', '0171 5550175, unter uns', '06 39 98 01 92, strictement confidentiel', 'Confidentiel : 06 39 98 01 92', '06 39 98 01 92, entre nous',
+    '600 555 019, estrictamente confidencial', 'Confidencial: 600 555 019', '600 555 019, entre nosotros', '912 555 019, estritamente confidencial', '912 555 019, entre nós', '333 5550192, strettamente riservato', 'Riservato: 333 5550192', '333 5550192 è riservato', '333 5550192, tra noi', 'ann@oak.example, strictly confidential', 'Strictly confidential, 555-0175']) assert.equal(open(`Dog wash. ${said}`).length, 1, said)
+  for (const said of ['Call 555-0175, free and confidential', 'Confidential helpline: 555-0175', 'For you: 555-0175', 'Call 555-0175, June 5, strictly confidential']) assert.deepEqual(open(`Dog wash. ${said}`), [], said)
   assert.equal(openOn({ texts: ['Call 555-0133'], messages: [TOLD, 'nobody needs my number'], held: { values: [], wishes: [], lifted: ['555-0133'] } }), null)
   // (a number that is in none of their words is another check's matter)
   assert.equal(openOn({ texts: ['Call 555-0199'], messages: [TOLD, 'nobody needs my number'] }), null)
