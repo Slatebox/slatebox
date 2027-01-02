@@ -20,7 +20,7 @@ const NAMED = new RegExp(`(?<![\\p{L}\\d-])(?:${NAMES.map(({ words }, i) => `(?<
 
 // What may follow a design's name when the design is the thing asked for: the end, a mark, or a small word. Another noun means
 // it only describes that noun ("a poster session", "the invitation list"). In Hebrew and Arabic the small word is the next word's first letter.
-const AFTER = /^\s*(?:$|[.,;:!?()"“”&+\n–—]|(?:for|of|with|on|in|at|to|from|about|that|which|saying|says|showing|announcing|using|and|or|plus|by|like|as|please|we|so|para|für|pour|per|zur?|zum|am|von|de|del|di|du|au|avec|con|voor|van|today|tonight|tomorrow|next|this)(?!\p{L})|[לשبل]\p{L}|\d)/iu
+const AFTER = /^\s*(?:$|[.,;:!?()"“”&+\n–—]|(?:for|of|with|on|in|at|to|from|about|that|which|saying|says|showing|announcing|using|and|or|plus|by|like|as|please|we|so|para|für|pour|per|zur?|zum|am|von|vom|de|del|di|du|des|der|do|da|dos|das|d['’]\p{L}+|au|avec|con|mit|und|über|sobre|sur|voor|van|today|tonight|tomorrow|next|this)(?!\p{L})|[לשبل]\p{L}|\d)/iu
 // or a day, or a name: "party invitation Dec 20", "birthday invitation Maya turns 6". "Flyer Distribution Plan" is a plan.
 const AFTER_DAY = /^\s*(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec|january|february|march|april|june|july|august|september|october|november|december)(?!\p{L})|(?:sun|mon|tues|wednes|thurs|fri|satur)days?(?!\p{L}))/iu
 const AFTER_NAME = /^\s+\p{Lu}[\p{L}'’.-]*/u
@@ -96,8 +96,8 @@ export function noDay(text) {
 
 // Words that tell which language a request is in, where its own words must not stand beside ours.
 const TONGUES = Object.freeze({
-  de: [/(?<!\p{L})(?:einladung|hochzeit|geburtstag|speisekarte|heiraten|herzlich|uhr)(?!\p{L})/iu, 'und'], es: [/(?<!\p{L})(?:invitaci[oó]n|boda|cumpleaños|casamos)(?!\p{L})/iu, 'y'],
-  fr: [/(?<!\p{L})(?:faire-part|mariage|anniversaire|marions)(?!\p{L})/iu, 'et'], it: [/(?<!\p{L})(?:matrimonio|compleanno|invito)(?!\p{L})/iu, 'e'], pt: [/(?<!\p{L})(?:casamento|aniversário|convite)(?!\p{L})/iu, 'e'], nl: [/(?<!\p{L})(?:uitnodiging|bruiloft|verjaardag)(?!\p{L})/iu, 'en'],
+  de: [/(?<!\p{L})(?:einladung|hochzeit|geburtstag|speisekarte|heiraten|herzlich|uhr)(?!\p{L})/iu, 'und'], es: [/(?<!\p{L})(?:invitaci[oó]n|boda|cumpleaños|casamos|menú)(?!\p{L})/iu, 'y'],
+  fr: [/(?<!\p{L})(?:faire-part|mariage|anniversaire|marions)(?!\p{L})/iu, 'et'], it: [/(?<!\p{L})(?:matrimonio|compleanno|invito|biglietto|locandina|volantino|attestato)(?!\p{L})/iu, 'e'], pt: [/(?<!\p{L})(?:casamento|aniversário|convite)(?!\p{L})/iu, 'e'], nl: [/(?<!\p{L})(?:uitnodiging|bruiloft|verjaardag)(?!\p{L})/iu, 'en'],
 })
 /** The language a request is in: { id, and } for one that is not English ("other" for another alphabet), or null. */
 export function tongueOf(text) {
@@ -143,7 +143,7 @@ export function readMake(text, { tag = null, now = new Date() } = {}) {
   const page = asked && !size ? inUnits(asked) : null
   const said = size ?? page
   return {
-    kinds: kinds.map(({ id }) => id), size: isDesign ? size?.id ?? null : null, page: isDesign ? page : null, day,
+    said: words, kinds: kinds.map(({ id }) => id), size: isDesign ? size?.id ?? null : null, page: isDesign ? page : null, day,
     who: saysWho(words, itself, day),
     ...(first?.id === 'newsletter' && !eventful(words) && ONLY_WHOSE.test(words) && { noStory: true }),
     // a date in letters this does not read (Hebrew, Arabic) is there all the same: nobody is asked for it again
@@ -191,12 +191,19 @@ function announced(words, now) {
  * they know what goes there, and what is missing is said beside it, so their next line fills it in. A talk, a course or an
  * infographic is about something, and that is asked when they have not said it.
  */
-export const toAsk = (row, read) => (row?.group === 'designs' ? null : gap(row, read))
+export const toAsk = (row, read) => {
+  // ("any size" with nothing said names no thing)
+  const missing = row?.group === 'designs' && (row.id !== 'size' || read.said) ? null : gap(row, read), own = missing?.need === 'who' && ABOUT_IN.find(([words]) => words.test(read.said))
+  return own ? { ...missing, question: own[1] } : missing
+}
+// (nobody who wrote in another language is asked in English)
+const ABOUT_IN = [[/präsentation|vortrag|infografik|(?<!\p{L})kurs(?!\p{L})/iu, 'Worum geht es?'], [/presentaci[oó]n|diapositivas|infografía|(?<!\p{L})(?:haz|necesito) /iu, '¿De qué trata?'], [/apresenta[cç][aã]o|infográfico/iu, 'Sobre o que é?'],
+  [/présentation|exposé|infographie/iu, 'De quoi s’agit-il ?'], [/presentazione|infografica|(?<!\p{L})corso(?!\p{L})/iu, 'Di che cosa parla?'], [/(?<!\p{L})curso(?!\p{L})/iu, '¿De qué trata?']]
 /** The one thing still missing, with the words that go on without it, or null. */
 export function gap(row, read) {
   if (!row || row.opens === 'job' || row.opens === 'empty' || read.ofThis) return null
-  if (row.needs.includes('who') && !read.who) return { need: 'who', question: row.ask, skip: row.group === 'designs' ? ['Show me designs first'] : [] }
-  if (read.noStory) return { need: 'story', question: 'What is the big story this time?', skip: ['Start with samples', 'Show me designs first'] }
-  if (row.needs.includes('day') && !read.day && !read.dated && !read.dayless) return { need: 'day', question: read.noDay ? `There is no ${read.noDay}. When is it?` : 'When is it?', skip: [DOOR.noDate, 'Show me designs first'] }
+  if (row.needs.includes('who') && !read.who) return { need: 'who', question: row.ask }
+  if (read.noStory) return { need: 'story', question: 'What is the big story this time?' }
+  if (row.needs.includes('day') && !read.day && !read.dated && !read.dayless) return { need: 'day', question: read.noDay ? `There is no ${read.noDay}. When is it?` : 'When is it?' }
   return null
 }

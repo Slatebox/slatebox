@@ -115,25 +115,47 @@ test('an empty slate opens without a fit where designs are on, so what is picked
 
 test('an answer that is no answer is not put on the page: no date yet, show me designs, cancel', () => {
   const goal = paneGoal(makeOf('invitation'))
-  for (const text of ['No date yet', 'not sure yet', 'I don’t know']) {
-    const { ask } = paneNext(goal, text)
-    assert.match(ask.question, /^That can wait\./, text)
-    assert.equal(paneNext(ask, 'Wren and Otis').send, 'Make an invitation: Wren and Otis', 'the day is not asked for again')
+  // (the owner, 2027-01-02: it is made all the same, with samples where the day goes)
+  for (const text of ['No date yet', 'not sure yet', 'I don’t know', 'skip', 'later']) {
+    assert.deepEqual(paneNext(goal, text), { send: 'Make an invitation' }, text)
+    assert.deepEqual(paneNext({ ...goal, first: 'an invitation for Mina' }, text), { send: 'an invitation for Mina' }, text)
   }
-  // (an answer is enough to begin with: the day is not asked for after it)
-  assert.equal(paneNext(goal, 'Wren and Otis').send, 'Make an invitation: Wren and Otis')
+  assert.equal(paneNext(goal, 'Wren and Otis').send, 'Make an invitation: Wren and Otis', 'the day is not asked for after it')
   for (const text of ['Show me designs first', 'show me some examples']) assert.deepEqual([paneNext(goal, text).ask.showing, paneNext(goal, text).send], [true, undefined], text)
-  // put off for good: the same question never comes round again
-  for (const [row, ends] of [['invitation', true], ['flyer', true], ['talk', false]].filter(([id]) => makeOf(id))) for (const off of ['skip', 'later', 'I don’t know']) {
-    let now = paneGoal(makeOf(row)), shown = false, turns = 0
-    const seen = new Set()
-    while (now && turns < 6) { assert.ok(!seen.has(now.question), `${row}: asked twice: ${now.question}`); seen.add(now.question); const next = paneNext(now, off); turns += 1; shown ||= Boolean(next.ask?.showing); now = next.ask ?? null }
-    assert.ok(turns <= 3, `${row}, ${off}: ${turns}`)
-    assert.equal(shown, ends, row)
-  }
-  for (const text of ['cancel', 'never mind', 'forget it']) assert.deepEqual(paneNext(day, text), { stop: true }, text)
+  // what a talk is about, or a page of any size, cannot be made up: put off, the question ends and never comes round again
+  for (const row of ['presentation', 'course', 'infographic', 'size']) for (const off of ['skip', 'later', 'I don’t know']) assert.deepEqual(paneNext(paneGoal(makeOf(row)), off), { stop: true }, `${row}, ${off}`)
+  assert.equal(toAsk(makeOf('size'), readMake('', { tag: 'size' }))?.question, makeOf('size').ask)
+  for (const text of ['cancel', 'never mind', 'forget it']) assert.deepEqual(paneNext(goal, text), { stop: true }, text)
   assert.match(paneNext(goal, 'Cancel culture book club, June 5').send, /Cancel culture book club, June 5$/, 'words that only begin so are an answer')
   // for a talk or a course what they said first is kept
   const course = { ...paneGoal(makeOf('course')), first: 'Volcanoes', asked: true }
   assert.match(paneNext(course, 'for ten year olds').send, /Volcanoes\. for ten year olds/)
+})
+
+test('a kind named in German, Spanish, Portuguese, French or Italian is that kind, made in that language, and no question comes in English', async () => {
+  const { langOf } = await import('../web/app/imports/api/common/design/lang.mjs')
+  const { makeMessage } = await import('../web/app/imports/api/common/make/message.mjs')
+  const { doorAsk, startAsk } = await import('../web/app/imports/api/common/design/say.mjs')
+  const { infographicAsk, makeRequest } = await import('../web/app/imports/api/common/start-goals.mjs')
+  const { matchCourseTopic } = await import('../web/app/imports/api/common/chat-intents/course.mjs')
+  const sent = (words) => { const read = readMake(words), row = makeOf(read.kinds[0]); return { row: row?.id ?? null, asks: toAsk(row, read)?.question ?? null, goes: makeMessage(row, words) } }
+  // designs (Italian is none of the languages our finished pages are in: null, and the agent draws it in Italian)
+  for (const [words, id, lang] of [['Einladung zum Geburtstag', 'invitation', 'de'], ['Speisekarte', 'menu', 'de'], ['Visitenkarte', 'business-card', 'de'], ['Urkunde', 'certificate', 'de'], ['Plakat', 'poster', 'de'], ['Flugblatt', 'flyer', 'de'],
+    ['invitación de cumpleaños', 'invitation', 'es'], ['menú', 'menu', 'es'], ['tarjeta de visita', 'business-card', 'es'], ['certificado', 'certificate', 'es'], ['folleto', 'flyer', 'es'],
+    ['convite de aniversário', 'invitation', 'pt'], ['cardápio', 'menu', 'pt'], ['cartão de visita', 'business-card', 'pt'], ['cartaz da festa', 'poster', 'pt'], ['certificado para minha aluna', 'certificate', 'pt'], ['panfleto para minha padaria', 'flyer', 'pt'],
+    ['invitation d\'anniversaire', 'invitation', 'fr'], ['carte de visite', 'business-card', 'fr'], ['affiche pour la fête', 'poster', 'fr'], ['certificat', 'certificate', 'fr'],
+    ['invito di compleanno', 'invitation', null], ['locandina', 'poster', null], ['volantino', 'flyer', null], ['biglietto da visita', 'business-card', null]]) {
+    const { row, asks, goes } = sent(words)
+    assert.deepEqual([row, asks, langOf(goes), (startAsk(goes) ?? doorAsk(goes))?.id], [id, null, lang, id], words)
+  }
+  for (const words of ['menu', 'business card', 'a la carte menu for our cafe', 'certificate', 'poster']) assert.equal(langOf(words), 'en', words)
+  // a talk, an infographic, a course and a drawing
+  for (const words of ['Präsentation über Vulkane', 'presentación sobre el agua', 'apresentação sobre o café', 'présentation sur les abeilles', 'presentazione sul caffè']) assert.deepEqual([sent(words).row, sent(words).asks, makeRequest(sent(words).goes, { empty: true })?.kind], ['presentation', null, 'presentation'], words)
+  for (const words of ['Infografik über Bienen', 'infografía sobre el café', 'infográfico sobre abelhas', 'infographie sur le climat', 'infografica sul caffè']) assert.deepEqual([sent(words).row, sent(words).asks, infographicAsk(sent(words).goes)], ['infographic', null, true], words)
+  for (const [words, topic] of [['Kurs über Erste Hilfe', 'Erste Hilfe'], ['curso sobre fotografía', 'fotografía'], ['corso di cucina', 'cucina']]) assert.deepEqual([sent(words).row, matchCourseTopic(sent(words).goes)?.topic], ['course', topic], words)
+  for (const words of ['Organigramm', 'organigrama de nuestra empresa', 'mapa mental', 'organigramme', 'carte mentale', 'mappa mentale', 'Flussdiagramm']) assert.deepEqual([sent(words).row, sent(words).asks, sent(words).goes], ['flow', null, words], words)
+  // what a talk is about cannot be a blank: asked, in the language they wrote in
+  for (const [words, asks] of [['Präsentation', 'Worum geht es?'], ['presentación', '¿De qué trata?'], ['apresentação', 'Sobre o que é?'], ['présentation', 'De quoi s’agit-il ?'], ['presentazione', 'Di che cosa parla?'], ['make a presentation', makeOf('presentation').ask]]) assert.equal(sent(words).asks, asks, words)
+  // and no kind where the word only stands in a sentence
+  for (const words of ['Karte der Stadt', 'menu principal', 'the concourse', 'write a prospectus for the fund']) assert.equal(sent(words).row, null, words)
 })

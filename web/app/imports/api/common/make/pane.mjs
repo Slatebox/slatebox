@@ -1,6 +1,6 @@
 // "What should we make?" in Ask Slatebox: what a pick there does (a board comes from the library, anything else asks its one
 // question first), and the words the answer goes out as. Pure.
-import { makeMessage } from './message.mjs'
+import { bareMessage, makeMessage } from './message.mjs'
 import { hasStarters } from './kinds.mjs'
 import { makeOf } from './list.mjs'
 import { toAsk, readMake } from './read.mjs'
@@ -34,15 +34,12 @@ export function paneNext(goal, text) {
   // (they would rather look through some first: the finished pages of what they named, with this question still open)
   if (lookAsk(words)) return { look: words }
   if (SHOW.test(words)) return { ask: { ...goal, question: hasStarters(row.id) || lookFor(row.id) ? `Here they are. Pick one, or tell me: ${goal.question.charAt(0).toLowerCase()}${goal.question.slice(1)}` : goal.question, showing: true } }
+  // (a design needs no answer: it is made with samples, and what is missing is said beside it)
+  if (row.group === 'designs' && row.id !== 'size' && NOT_YET.test(words)) return { send: goal.first ? paneMessage(goal, '') : bareMessage(row) }
   // (with nobody and nothing named yet, that is asked once before it goes on)
   if (goal.first && goal.need === 'who' && NOT_YET.test(words)) return { ask: { ...goal, need: null, question: 'That can wait. What is it for, and whose is it?' } }
   if (goal.first && NOT_YET.test(words)) return { send: paneMessage(goal, '') }
-  // (the day can wait, and is not asked for again)
-  if (!goal.first && NOT_YET.test(words)) {
-    if (goal.need === 'day') return { ask: { ...goal, need: null, asked: true, question: 'That can wait. What is it for, and whose is it?' } }
-    // (put off twice: the finished designs instead of the same question, and after those the box is theirs again)
-    return (hasStarters(row.id) || lookFor(row.id)) && !goal.showing ? { ask: { ...goal, question: 'Here are some to pick from. Or tell me what it is for, any time.', showing: true } } : { stop: true }
-  }
+  if (NOT_YET.test(words)) return { stop: true }
   const said = [goal.first, words].filter(Boolean).join('. ')
   const missing = goal.asked ? null : toAsk(row, readMake(said, { tag: row.id }))
   return missing ? { ask: { ...paneGoal(row, { said, missing }), asked: true } } : { send: paneMessage(goal, text) }

@@ -37,6 +37,10 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **A presentation by its name is a presentation.** "Pitch deck for my bakery" or "I need a presentation for my class about volcanoes"
   draws the points and then makes the presentation of them, in German, Spanish, Portuguese, French and Italian as well. It works without
   an account too, within the day's free presentations.
+- **A design is made at once.** "Birthday invitation", "business card" or "make me a flyer" gives you the page, with samples in a lighter
+  color where only you know what goes there. The reply names them, and your next line puts the real ones in. "No date yet" makes the page too.
+- **In your language.** "Visitenkarte", "cartaz", "affiche", "Präsentation über Vulkane" or "organigrama" are read like their English words,
+  the page comes in German, Spanish, Portuguese or French, and a question about what a presentation is about comes in that language too.
 
 #### Fixed
 

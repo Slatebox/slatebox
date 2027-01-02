@@ -1,7 +1,7 @@
 // The words a pick and its answer are sent to Ask Slatebox as, in sentences it already reads: a design by its name, a
 // presentation, a course or an infographic as their questions are answered today (start-goals.mjs goalMessage), a board or a
 // flow as their own words. Words that already ask for the thing go as they were typed.
-import { goalMessage, makeRequest } from '../start-goals.mjs'
+import { goalMessage, infographicAsk, makeRequest, namedTopic } from '../start-goals.mjs'
 import { plainDesign } from '../design/request.mjs'
 import { startAsk } from '../design/say.mjs'
 import { readMake } from './read.mjs'
@@ -19,8 +19,12 @@ export function makeMessage(row, text) {
   // So the words go as they were typed only where it reads the same thing in them, and with the kind's name before them otherwise.
   // A presentation goes as it was typed where the conversation makes one of it. Else its topic does: "a talk about our retro" is about the retro.
   if (row.id === 'presentation') return makeRequest(words, { empty: true }) ? words : goalMessage(row.id, words.replace(A_TALK, ''))
+  // (a course or an infographic in another language: what it is about, where the conversation reads its name only in English)
+  const named = row.opens === 'topic' ? namedTopic(words.replace(/\s+/g, ' '), row.id) : null
+  if (named) return row.id === 'infographic' && infographicAsk(words) ? words : goalMessage(row.id, named.brief)
   if (readMake(words).kinds.includes(row.id) && (row.opens !== 'design' || (plainDesign(words) ?? startAsk(words))?.id === (row.id === 'size' ? null : row.id))) return words
   if (row.opens === 'topic') return goalMessage(row.id, words)
   if (row.opens !== 'design') return words
-  return `${bareMessage(row)}: ${words}`
+  // ("ticket" says no more than its name; "Urkunde" says the language too)
+  return words.toLowerCase() === row.label.toLowerCase() ? bareMessage(row) : `${bareMessage(row)}: ${words}`
 }

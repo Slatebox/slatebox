@@ -7,6 +7,7 @@
 // courses.resources.add and courses.build.start, that MCP's add_course_resource and start_course_build call).
 // Pure: no Meteor, no React.
 import { isGoNow, urlsIn } from '../learn/course-builder-ui.mjs'
+import { namedTopic } from '../start-goals.mjs'
 
 const COURSE_WORDS = /\b(?:courses?|lesson|training)\b/i
 const TURN_INTO = /\b(?:turn|make|build|create|convert|transform)\b[^.?!]{0,80}\b(?:into|in to|a|an|as)\b[^.?!]{0,20}\b(?:courses?|lesson|training)\b/i
@@ -37,9 +38,7 @@ const TOPIC_COURSE = /^(?:(?:make|build|create|write|design|draft|start|put toge
 export function matchCourseTopic(text) {
   const words = String(text ?? '').replace(/\s+/g, ' ').trim()
   if (matchCourseFromResources(words) || urlsIn(words, 1).length || THIS_SLATE.test(words) || MY_POST.test(words)) return null
-  const found = words.match(TOPIC_COURSE)
-  if (!found) return null
-  const topic = found[1].replace(/[.!?]+$/, '').trim()
+  const topic = (words.match(TOPIC_COURSE)?.[1] ?? namedTopic(words, 'course')?.brief ?? '').replace(/[.!?]+$/, '').trim()
   return topic.length >= 2 ? { topic: topic.slice(0, 200) } : null
 }
 

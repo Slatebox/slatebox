@@ -132,7 +132,7 @@ const NEW_INFOGRAPHIC = [
 ]
 const CHANGE_INFOGRAPHIC = /\b(?:change|update|edit|fix|rename|recolou?r|restyle|move|remove|delete|shorten|redo)\b[^.?!\n]{0,40}\bthe\s+(?:infographic|one[-\s]?pager|poster|fact\s?sheet)/i
 /** Whether a message asks for a new infographic (an infographic, one-pager, poster or fact sheet). */
-export const infographicAsk = (message) => !CHANGE_INFOGRAPHIC.test(String(message ?? '')) && NEW_INFOGRAPHIC.some((re) => re.test(String(message ?? '')))
+export const infographicAsk = (message) => !CHANGE_INFOGRAPHIC.test(String(message ?? '')) && (NEW_INFOGRAPHIC.some((re) => re.test(String(message ?? ''))) || Boolean(namedTopic(tidy(message).replace(/\s+/g, ' '), 'infographic')))
 
 // ---- what a free-text ask makes -------------------------------------------------------------------------------------
 // An order for a new one, like the present card on a slate with notes (NEW_PRESENTATION), once the polite opening is off.
@@ -147,17 +147,18 @@ const WAYS = [
   { said: '(?:(?:i|we) (?:need|want)|(?:i|we) would like|(?:i|we)[\'’]d like) ', one: '(?:an?|one|some) ', like: 'new|short|quick|simple|small|little|nice|good|great|\\d{1,3}[- ](?:slide|minute|min|page|step)',
     it: 'presentation|pitch deck|slide deck|slide ?show|slides|deck', about: 'about|covering', near: 'on|for|of' },
   { to: 'German', said: '(?:bitte )?(?:mache?|erstelle?|gestalte|baue?|schreibe?|(?:ich|wir) (?:brauchen?|möchten?|will|wollen|hätten? gern)) (?:bitte )?(?:mir |uns )?(?:bitte )?', one: 'eine?n? ', like: '(?:kurz|neu|klein|einfach|schön|gut)e[nrs]?',
-    it: 'präsentation|vortrag|referat|folien', about: 'über|zum|zur|zu', near: 'für|von|vom', this: 'dies\\p{L}*' },
-  { to: 'Spanish', said: '(?:por favor,? )?(?:haz(?:me|nos)?|cr[eé]a(?:me|nos)?|prep[aá]ra(?:me|nos)?|necesit(?:o|amos)|quiero|queremos|quisiera) ', one: '(?:una|unas) ', like: 'breve|corta|nueva|buena',
-    it: 'presentaci[oó]n|diapositivas', about: 'sobre|acerca de', near: 'para|del|de', this: 'est[aeo]s?' },
-  { to: 'Portuguese', said: '(?:por favor,? )?(?:faça|faz|crie|cria|prepare|prepara|(?:preciso|precisamos) de|quero|queremos|queria) ', one: '(?:uma|uns) ', like: 'breve|curta|nova|boa',
-    it: 'apresenta[cç][aã]o|slides', about: 'sobre', near: 'para|do|da|dos|das|de', this: '(?:est|ess)[ae]s?' },
+    it: 'präsentation|vortrag|referat|folien', info: 'infografik(?:en)?', course: '(?:online-?)?kurs|lernkurs|schulung', about: 'über|zum|zur|zu', near: 'für|von|vom', this: 'dies\\p{L}*' },
+  { to: 'Spanish', said: '(?:por favor,? )?(?:haz(?:me|nos)?|cr[eé]a(?:me|nos)?|prep[aá]ra(?:me|nos)?|necesit(?:o|amos)|quiero|queremos|quisiera) ', one: '(?:una?|unas) ', like: 'breve|corta|nueva|buena',
+    it: 'presentaci[oó]n|diapositivas', info: 'infograf[ií]a', course: 'curso|taller de formación', about: 'sobre|acerca de', near: 'para|del|de', this: 'est[aeo]s?' },
+  { to: 'Portuguese', said: '(?:por favor,? )?(?:faça|faz|crie|cria|prepare|prepara|(?:preciso|precisamos) de|quero|queremos|queria) ', one: '(?:uma?|uns) ', like: 'breve|curta|nova|boa',
+    it: 'apresenta[cç][aã]o|slides', info: 'infogr[aá]fico', course: 'curso', about: 'sobre', near: 'para|do|da|dos|das|de', this: '(?:est|ess)[ae]s?' },
   { to: 'French', said: '(?:(?:fais|faites|crée|créez|prépare|préparez)(?:[- ](?:moi|nous))?|je (?:veux|voudrais)|nous voulons|il (?:me|nous) faut|(?:j[\'’]ai|nous avons) besoin d[\'’]) ?', one: '(?:une|un|des) ', like: 'courte|petite|nouvelle|belle',
-    it: 'pr[eé]sentation|diaporama|exposé', about: 'sur', near: 'pour|du|des|de', this: '(?:ce|cet|cette|ces|ceci|ça)' },
-  { to: 'Italian', said: '(?:per favore,? )?(?:fa(?:i|mmi|cci)|crea(?:mi|ci)?|prepara(?:mi|ci)?|(?:ho|abbiamo) bisogno di|(?:mi|ci) serve|vorrei|voglio|vogliamo) ', one: '(?:una|delle) ', like: 'breve|corta|nuova|bella',
-    it: 'presentazione|diapositive|slide', about: 'sull[aeo]|sul|sui|sugli|su', near: 'per|della|dello|del|dei|di', this: 'quest[aeio]' },
-].map(({ to, said, one, like, it, about, near, this: these }) => ({
-  to, starts: new RegExp(`^(?<wish>${said})?(?<thing>(?:${one})?(?:(?:${like}) ){0,2}(?:${it}) (?<join>${about}|${near}) (?<rest>\\S.*))$`, 'isu'),
+    it: 'pr[eé]sentation|diaporama|exposé', info: 'infographie', course: 'cours|formation', about: 'sur', near: 'pour|du|des|de', this: '(?:ce|cet|cette|ces|ceci|ça)' },
+  { to: 'Italian', said: '(?:per favore,? )?(?:fa(?:i|mmi|cci)|crea(?:mi|ci)?|prepara(?:mi|ci)?|(?:ho|abbiamo) bisogno di|(?:mi|ci) serve|vorrei|voglio|vogliamo) ', one: '(?:una?|delle) ', like: 'breve|corta|nuova|bella',
+    it: 'presentazione|diapositive|slide', info: 'infografica', course: 'corso', about: 'sull[aeo]|sul|sui|sugli|su', near: 'per|della|dello|del|dei|di', this: 'quest[aeio]' },
+].map(({ to, said, one, like, it, info, course, about, near, this: these }) => ({
+  to, starts: Object.fromEntries(Object.entries({ presentation: it, infographic: info, course }).filter(([, nouns]) => nouns).map(([kind, nouns]) =>
+    [kind, new RegExp(`^(?<wish>${said})?(?<thing>(?:${one})?(?:(?:${like}) ){0,2}(?:${nouns}) (?<join>${about}|${near}) (?<rest>\\S.*))$`, 'isu')])),
   about: new RegExp(`^(?:${about})$`, 'iu'), then: new RegExp(`^(?<who>(?:[^\\s.,:;!?]+ ){1,5}?)(?:${about}) (?<topic>\\S.*)$`, 'isu'), these: these && new RegExp(`^${these}(?!\\p{L})`, 'iu'),
 }))
 // a time is when it is given, not what it is about; and "the deck for the board is due Friday" says something of one
@@ -168,10 +169,10 @@ const PEOPLE_ON = /^(?<who>(?:[^\s.,:;!?]+ ){0,3}?(?:board|team|class|investors?
 // (a wish may be for something on the drawing: "I want a slideshow of my photos", "I need a presentation about bees by Friday on the calendar")
 const ON_THE_DRAWING = /(?<!\p{L})(?:by (?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|tomorrow|tonight|next week)|on (?:the|my|our|this) (?:calendar|board|slate|list|timeline|plan|canvas))(?!\p{L})/iu
 const ELSEWHERE = /(?<!\p{L})(?:in|with|using|as) (?:an? )?(?:gamma|google)(?!\p{L})/iu
-/** A presentation by its own name, and nothing that orders it. → { brief, to } or null */
-function namedPresentation(words) {
+/** A presentation by its own name, and nothing that orders it; kind: or an infographic or a course, in another language than English. → { brief, to } or null */
+export function namedTopic(words, kind = 'presentation') {
   for (const { to, starts, about, then, these } of WAYS) {
-    const found = starts.exec(words)?.groups
+    const found = starts[kind]?.exec(words)?.groups
     if (!found) continue
     // (in English what may follow is known from the orders: "a deck on the back of the house drawing" is a place)
     if (!to && !NEW_PRESENTATION.test(`make ${found.thing}`)) return null
@@ -185,6 +186,7 @@ function namedPresentation(words) {
 }
 // "make three slides. One: the elevator ... Two: the party on Friday": what each says follows at once, and all of it is theirs; not "It should be about bees"
 const THEIR_PARTS = /^[^.:;,]*?(?<![\p{L}-])(?:presentation|deck|slides?|slide ?show)\s*[.:;]\s*(?<parts>(?!(?:it|that|this|they|please|use|make|keep|in|with|about|on|for|of|covering)(?!\p{L}))\S.*)$/isu
+const LABEL = /^(?:topic|subject|title|theme)\s*:\s*/iu
 const COUNT = /(?<![\p{L}\d-])(?<n>two|three|four|five|six|seven|eight|nine|ten|[2-9]|1[0-2])[ -](?:[\p{L}-]+ )?slides?(?!\p{L})/iu
 const OF_THIS = /^(?:this|the|my|our)\s+(?:slate|board|drawing|diagram|canvas|map)\b|^(?:this|it)$/i
 
@@ -203,13 +205,15 @@ export function makeRequest(message, { empty = false } = {}) {
   const named = styleAsked(words), early = named ? null : styleAsked(`make a ${words}`)
   const asked = early?.style && !early.whole ? { ...early, rest: early.rest.replace(/^make an? /i, '') } : named
   const plain = asked ? asked.rest : words
-  const ordered = isPresentation(plain), by = ordered ? null : namedPresentation(asked?.whole ? words : plain)
+  const ordered = isPresentation(plain), by = ordered ? null : namedTopic(asked?.whole ? words : plain)
   if (!ordered && !by) return null
   const said = asked?.whole ? words : plain, parts = ordered ? THEIR_PARTS.exec(said)?.groups.parts : null, about = ordered ? said.match(ABOUT) : null
-  const brief = by ? by.brief : parts ? parts.trim() : about ? about[1].trim().replace(/[.!?]+$/, '') : ''
+  // ("Topic: bees. For the board." says what it is about, not what each one holds)
+  const label = parts ? LABEL.exec(parts)?.[0] : null
+  const brief = by ? by.brief : parts ? parts.slice(label?.length ?? 0).trim() : about ? about[1].trim().replace(/[.!?]+$/, '') : ''
   if (!brief || OF_THIS.test(brief)) return null
   const { style, near, unknown } = asked ?? {}
-  return { kind: 'presentation', brief: brief.slice(0, 400), draw: presentationDraw(brief, by?.to, { parts: Boolean(parts), count: COUNT.exec(said)?.groups.n.toLowerCase() }), ...(style && { style }), ...(near && { near }), ...(unknown && { unknown }) }
+  return { kind: 'presentation', brief: brief.slice(0, 400), draw: presentationDraw(brief, by?.to, { parts: Boolean(parts) && !label, count: COUNT.exec(said)?.groups.n.toLowerCase() }), ...(style && { style }), ...(near && { near }), ...(unknown && { unknown }) }
 }
 
 /** What the drawing step of a presentation asks for: points worth presenting, grouped so each group is a step. to: what it is written in, when not English.

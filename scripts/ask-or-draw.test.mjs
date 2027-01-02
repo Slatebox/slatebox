@@ -147,3 +147,9 @@ test('what the agent is told', () => {
   assert.match(talkRequest({ message: EXAMPLE_NOW, planNow: true, text: promptText }).prompts.at(-1).content, /plan one clearly named example of it/)
   assert.match(app('server/ai-control/prompts/exec.mjs'), /or the name of a file: use only those .{0,160}Only a drawing asked for as an example may hold made-up ones/)
 })
+
+test('what points at something of theirs is known in Portuguese, French and Italian too, and a thing that is named is none of it', () => {
+  const missing = (content) => pointsAtMissing([{ role: 'user', content }])
+  for (const text of ['desenhe este e-mail', 'mostre nossos dados', 'dessine ce document', 'montre nos chiffres', 'disegna questa lista', 'aide-moi', 'ajuda', 'aiutami', 'fais un dessin', 'desenhe algo']) assert.equal(missing(text), true, text)
+  for (const text of ['une affiche pour ma boulangerie', 'dessine un chat', 'disegna un gatto', 'desenhe um gato', 'uma lista de compras para a semana', 'nos vacances en Grèce', 'dessine notre projet', 'make me a post']) assert.equal(missing(text), false, text)
+})
