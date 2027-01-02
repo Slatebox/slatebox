@@ -34,11 +34,11 @@ test('the drawing comes first, then one bar: Present, Download, a copy of one\'s
 
 test('the bar offers only what the link gives', () => {
   const start = show({ link: { copy: false, agentMade: true }, page: { copy: false, start: true } })
-  assert.match(start, /href="\/new\?ref=viewer-copy&amp;from=agentlink"[^>]*>Start your own slate</)
+  assert.match(start, /href="\/new\?ref=viewer-copy&amp;from=agentlink"[^>]*>Start a new slate</)
   assert.doesNotMatch(start, /Make your own copy|\/copy/)
 
   const plain = show({ page: { copy: false, start: false } })
-  assert.doesNotMatch(plain, /Make your own copy|Start your own slate/, 'a self-hosted server offers neither')
+  assert.doesNotMatch(plain, /Make your own copy|Start a new slate/, 'a self-hosted server offers neither')
   assert.match(plain, /class="do first" href="[^"]*\/present"/, 'then Present stands out')
 
   const one = show({ link: { forms: ['view', 'png'] } })
