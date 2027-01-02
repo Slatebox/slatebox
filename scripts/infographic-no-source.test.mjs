@@ -1,6 +1,7 @@
 // A page whose numbers have no source yet is drawn all the same, and every such number says so: a chip beside or under
 // it, in every kind of section, every look and every frame, in the lines of a poster and in the headline. A chip is easy
 // to read and covers nothing. Once the person says yes, the chips are gone.
+import { keptReply, ON_THE_SLATE } from '../web/app/imports/api/common/chat-words.mjs'
 import { asksInfographic, namesInfographic, saysTopic, withoutTopic, answerToNoSource, noSourceSaid, withoutUnsourced } from '../web/app/server/infographics/no-source.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
@@ -266,4 +267,27 @@ test('"ok", "undo" or "help" after "Make an infographic" is no topic, and nothin
 })
 test('"ok" beside a no is answered in the language of the page', () => {
   for (const [said, page, start] of [['ok nein', 'de', 'Die Infografik'], ['ok no', 'es', 'Ya está'], ['ok non', 'fr', "C'est dessiné"], ['ok', 'pt', 'Está desenhado'], ['ok no', 'en', "It's drawn"], ['ok', 'it', "It's drawn"]]) assert.ok(noSourceSaid('drawn', { said, page }, 4).startsWith(start), `${said} (${page})`)
+})
+
+test('what is said of a page with marks ends in the language it began in, also once it is kept', () => {
+  const asked = { en: 'an infographic about bees', es: 'una infografía de las abejas', de: 'eine Infografik über Bienen', fr: 'une infographie sur les abeilles', pt: 'um infográfico sobre abelhas' }
+  for (const [lang, said] of Object.entries(asked)) for (const kind of ['drawn', 'used', 'out']) for (const n of [1, 4]) {
+    const reply = keptReply({ tell: noSourceSaid(kind, { said, page: lang }, n), labels: ['Bees'], canvas: { nodes: [{}] } })
+    assert.ok(reply.endsWith(ON_THE_SLATE[lang]), `${lang}, ${kind}, ${n}: ${reply.slice(-70)}`)
+  }
+})
+
+test('a mark on a row of its own stands clear of the words under it', () => {
+  let rows = 0
+  for (const styleId of THEME_IDS) for (const layout of LAYOUTS) {
+    const made = compile(page(['stat']), { styleId, layout }), notes = made.operations.filter((op) => op.kind === 'add_nodes' && op.style?.part?.section === 's0')
+    for (const flag of notes.filter((op) => op.style.part.slot === 'flag')) {
+      const label = notes.find((op) => op.style.part.slot === 'label' && op.style.part.index === flag.style.part.index)
+      if (!label || label.y < flag.y || label.x > flag.x + flag.width || label.x + label.width < flag.x) continue
+      rows++
+      // (the words of a note begin 7 under its edge)
+      assert.ok(label.y + 7 - (flag.y + flag.height) >= 10, `${styleId}, ${layout}: ${label.y + 7 - (flag.y + flag.height)} between the mark and "${label.text}"`)
+    }
+  }
+  assert.ok(rows > 10, `only ${rows} marks on a row of their own`)
 })

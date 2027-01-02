@@ -316,7 +316,7 @@ export function flagFor(ctx, ref, part, { index = part.index ?? 0, x, w, style, 
     return { parts: flagChip(ctx, { index, x: beside, y, sectionFill: ctx.cardFill, maxW: w }), below: Math.max(0, Math.ceil(y + size.h + FLAG_CLEAR - (note.y + note.height - STACK + TEXT_PAD))) }
   }
   const left = align === 'center' ? x + (w - size.w) / 2 : align === 'right' ? x + w - size.w : x
-  return { parts: flagChip(ctx, { index, x: left, y: note.y + note.height - TEXT_PAD + 2, sectionFill: ctx.cardFill, maxW: w }), below: flagRow(ctx, w) }
+  return { parts: flagChip(ctx, { index, x: left, y: note.y + note.height - TEXT_PAD + 2, sectionFill: ctx.cardFill, maxW: w }), below: flagRow(ctx, w) + FLAG_CLEAR + 2 }
 }
 
 /** The chip that speaks for n numbers at once, where the page has no room for one each (compile.mjs flagOnce). */

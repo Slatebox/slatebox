@@ -32,10 +32,10 @@ test('nothing under the three minutes a request is given is called longer than u
 })
 
 test('an infographic says the step the server says it is at, and how long one takes', () => {
-  assert.equal(infographicWaitWords(0), 'Making your infographic. About two minutes in all.')
-  assert.equal(infographicWaitWords(30000, 'facts'), 'Finding the facts… About two minutes in all.')
-  assert.equal(infographicWaitWords(30000, 'plan'), 'Planning the page… About two minutes in all.')
-  assert.equal(infographicWaitWords(90000, 'draw'), 'Drawing it… About two minutes in all.')
+  assert.equal(infographicWaitWords(0), 'Making your infographic. Usually under a minute.')
+  assert.equal(infographicWaitWords(30000, 'facts'), 'Finding the facts… Usually under a minute.')
+  assert.equal(infographicWaitWords(30000, 'plan'), 'Planning the page… Usually under a minute.')
+  assert.equal(infographicWaitWords(90000, 'draw'), 'Drawing it… This one takes a little longer.')
   assert.equal(infographicWaitWords(1000, 'something new'), infographicWaitWords(1000), 'a step this page does not know is not said')
 })
 

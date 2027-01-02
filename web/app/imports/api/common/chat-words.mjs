@@ -342,5 +342,5 @@ export function previewWaitWords(ms) {
 
 // The steps an infographic goes through, as the server says them (canvasConversation.making).
 const INFOGRAPHIC_STEPS = { read: 'Reading what you gave me…', facts: 'Finding the facts…', plan: 'Planning the page…', draw: 'Drawing it…' }
-/** The same while an infographic is made: the step it is at, when the server says it, and how long one takes. */
-export const infographicWaitWords = (ms, step = null) => (last(ms) ? LONGER : `${INFOGRAPHIC_STEPS[step] ?? 'Making your infographic.'} About two minutes in all.`)
+/** The same while an infographic is made: the step it is at, when the server says it, and how long one takes (28 to 45 seconds, measured 2027-01-02). */
+export const infographicWaitWords = (ms, step = null) => (last(ms) ? LONGER : `${INFOGRAPHIC_STEPS[step] ?? 'Making your infographic.'} ${(Number(ms) || 0) < PREVIEW_WAIT_STEPS[2] ? 'Usually under a minute.' : 'This one takes a little longer.'}`)
