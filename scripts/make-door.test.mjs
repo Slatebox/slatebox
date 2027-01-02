@@ -133,20 +133,21 @@ test('an answer that is no answer is not put on the page: no date yet, show me d
 })
 
 test('a kind named in German, Spanish, Portuguese, French or Italian is that kind, made in that language, and no question comes in English', async () => {
-  const { langOf } = await import('../web/app/imports/api/common/design/lang.mjs')
+  const { langOf, spokenTo } = await import('../web/app/imports/api/common/design/lang.mjs')
   const { makeMessage } = await import('../web/app/imports/api/common/make/message.mjs')
   const { doorAsk, startAsk } = await import('../web/app/imports/api/common/design/say.mjs')
   const { infographicAsk, makeRequest } = await import('../web/app/imports/api/common/start-goals.mjs')
   const { matchCourseTopic } = await import('../web/app/imports/api/common/chat-intents/course.mjs')
   const sent = (words) => { const read = readMake(words), row = makeOf(read.kinds[0]); return { row: row?.id ?? null, asks: toAsk(row, read)?.question ?? null, goes: makeMessage(row, words) } }
-  // designs (Italian is none of the languages our finished pages are in: null, and the agent draws it in Italian)
+  // designs (Italian is none of the languages we have stand-ins in, so the agent writes the page: laid out like an English one where only its
+  // name is Italian, drawn freely (null) where more of it is)
   for (const [words, id, lang] of [['Einladung zum Geburtstag', 'invitation', 'de'], ['Speisekarte', 'menu', 'de'], ['Visitenkarte', 'business-card', 'de'], ['Urkunde', 'certificate', 'de'], ['Plakat', 'poster', 'de'], ['Flugblatt', 'flyer', 'de'],
     ['invitación de cumpleaños', 'invitation', 'es'], ['menú', 'menu', 'es'], ['tarjeta de visita', 'business-card', 'es'], ['certificado', 'certificate', 'es'], ['folleto', 'flyer', 'es'],
     ['convite de aniversário', 'invitation', 'pt'], ['cardápio', 'menu', 'pt'], ['cartão de visita', 'business-card', 'pt'], ['cartaz da festa', 'poster', 'pt'], ['certificado para minha aluna', 'certificate', 'pt'], ['panfleto para minha padaria', 'flyer', 'pt'],
     ['invitation d\'anniversaire', 'invitation', 'fr'], ['carte de visite', 'business-card', 'fr'], ['affiche pour la fête', 'poster', 'fr'], ['certificat', 'certificate', 'fr'],
-    ['invito di compleanno', 'invitation', null], ['locandina', 'poster', null], ['volantino', 'flyer', null], ['biglietto da visita', 'business-card', null]]) {
+    ['invito di compleanno', 'invitation', null], ['locandina', 'poster', 'en'], ['volantino', 'flyer', 'en'], ['biglietto da visita', 'business-card', 'en']]) {
     const { row, asks, goes } = sent(words)
-    assert.deepEqual([row, asks, langOf(goes), (startAsk(goes) ?? doorAsk(goes))?.id], [id, null, lang, id], words)
+    assert.deepEqual([row, asks, langOf(goes) && spokenTo(goes), (startAsk(goes) ?? doorAsk(goes))?.id], [id, null, lang, id], words)
   }
   for (const words of ['menu', 'business card', 'a la carte menu for our cafe', 'certificate', 'poster']) assert.equal(langOf(words), 'en', words)
   // a talk, an infographic, a course and a drawing

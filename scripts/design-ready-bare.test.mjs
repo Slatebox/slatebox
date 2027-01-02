@@ -46,7 +46,7 @@ test('a bare name is a finished page with no agent asked, and the reply names wh
 })
 
 test('whatever says anything more is read by the agent as before', () => {
-  for (const said of ['a newsletter for my church', 'flyer for our bake sale', 'birthday invitation for Leo', 'a green poster', 'hiring flyer', 'a flyer in the style of the seventies', 'menu for Chez Lou']) { const { design, was } = asked(said); assert.equal(design, was, said) }
+  for (const said of ['a newsletter for my church', 'flyer for our bake sale', 'birthday invitation for Leo', 'a green poster', 'hiring flyer', 'a flyer in the style of the seventies', 'menu for Chez Lou', 'volantino', 'locandina']) { const { design, was } = asked(said); assert.equal(design, was, said) }
   // (what stands on the slate, or was said before, may be what it is about)
   const talked = asked('make me a flyer', { nodes: [] }, [{ message: 'our summer fair is on June 5 at Mill Park' }])
   assert.equal(talked.design, talked.was)

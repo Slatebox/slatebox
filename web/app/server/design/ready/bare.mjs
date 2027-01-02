@@ -2,6 +2,7 @@
 // to read, so nobody is asked and nobody pays: the page comes at once, and every part only they can fill says what goes there. Pure.
 import { sample } from '../../../imports/api/common/design/samples.mjs'
 import { OURS } from '../../../imports/api/common/design/lang.mjs'
+import { tongueOf } from '../../../imports/api/common/make/read.mjs'
 import { unasked } from './kinds.mjs'
 
 // what a page says at the top when nobody has said anything yet: in en, es, pt, fr, de, never the name of the paper ("Event flyer")
@@ -26,6 +27,9 @@ export function bareIn(design, served) {
   const { kind, lang } = served ?? {}, { id } = kind ?? {}
   if (!id || design.ready || design.again || design.card || design.photo || design.seen?.length || design.pieces || design.colors?.length || `${design.before ?? ''}${design.known ?? ''}`.trim()) return design
   if (!(SAYS[id] || ASKS[id] || ITSELF.has(id)) || !nothingBut(design.words)) return design
+  // ("volantino": we have no Italian stand-ins, so the agent writes them)
+  const tongue = tongueOf(design.words)?.id
+  if (tongue && !AT.includes(tongue)) return design
   const title = SAYS[id] ? SAYS[id][Math.max(0, AT.indexOf(lang))] : ASKS[id] ? sample(ASKS[id], lang) : null
   return { ...design, ready: { content: title ? { title } : {}, lang, by: 'bare', left: [] } }
 }
