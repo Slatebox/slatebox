@@ -13,7 +13,7 @@ const ui = (path) => JSON.stringify(fileURLToPath(new URL(`../web/app/imports/ui
 const ENTRY = `
 import { closeVideo, openVideo } from ${ui('video/open.jsx')}
 import { jobNow } from ${ui('video/job.mjs')}
-import { makeFilm, whatItMakes } from ${ui('video/make.mjs')}
+import { makeFilm, weighed, whatItMakes } from ${ui('video/make.mjs')}
 let row = null
 window.ask = (given, shape) => {
   row = given
@@ -52,6 +52,32 @@ window.look = async (url = jobNow().url) => {
     heard = { seconds: sound.duration, silent: loud.filter((v) => v < 0.001).length, loudest: Math.max(...loud) }
   } catch { /* none in it */ }
   return { width: video.videoWidth, height: video.videoHeight, seconds: video.duration, looked: seen.length, black, moved, heard }
+}
+/** An encoder that only notes what it is given: a picture that stands by itself takes 9000 bytes, any other 300. fails: it can't do what it says it can. */
+window.noted = []
+window.noteDown = (fails = false) => {
+  window.noted = []
+  window.VideoEncoder = class extends EventTarget {
+    static isConfigSupported = async () => ({ supported: true })
+    state = 'unconfigured'; encodeQueueSize = 0
+    constructor({ output, error }) { super(); this.output = output; this.error = error }
+    configure(config) { this.state = 'configured'; this.config = config; window.noted.push({ mode: config.bitrateMode ?? 'steady', pictures: [] }) }
+    encode(picture, { keyFrame, avc }) {
+      const size = keyFrame ? 9000 : 300
+      window.noted.at(-1).pictures.push({ second: picture.timestamp / 1e6, key: keyFrame, quantizer: avc?.quantizer ?? null, size })
+      if (fails && this.config.bitrateMode === 'quantizer') { this.state = 'closed'; this.error(new Error('no quantizer')); return }
+      this.output({ byteLength: size, timestamp: picture.timestamp, type: keyFrame ? 'key' : 'delta', copyTo() {} }, { decoderConfig: { description: new Uint8Array([1, 100, 0, 40, 255, 224, 0]) } })
+    }
+    async flush() { if (this.state === 'closed') throw new Error('closed') }
+    close() { this.state = 'closed' }
+  }
+}
+/** What goes to the encoder for a film whose camera lands at these seconds, and how many bytes a second were foretold. */
+window.encoded = async (seconds, steps) => {
+  const canvas = document.createElement('canvas'); canvas.width = 64; canvas.height = 64; canvas.getContext('2d').fillRect(0, 0, 64, 64)
+  const open = { canvas, seconds, plan: { closes: seconds, timetable: { steps } }, ready: async () => canvas }, can = { codec: 'avc1.640028', even: true, sound: false }
+  window.noteDown(); const rate = await weighed(open, can); window.noteDown(); await makeFilm(open, { can })
+  return { rate, pictures: window.noted[0].pictures }
 }
 window.isReady = true
 `
@@ -173,6 +199,34 @@ test('the dialog shows every step in the shape that was chosen, what apps cover,
   await tab.close()
 })
 
+test('a picture that stands by itself comes as the camera lands, better than the rest: what stands still is taken from it', { skip, timeout: 120000 }, async () => {
+  const tab = await site.page(), steps = [{ from: 0, to: 0 }, { from: 0.2, to: 0.5 }, { from: 1.5, to: 2.35 }, { from: 2.6, to: 3.1 }]
+  const { pictures, rate } = await tab.evaluate((given) => window.encoded(...given), [8, steps]), keys = pictures.filter(({ key }) => key)
+  assert.equal(pictures.length, 240)
+  for (const { to } of steps) assert.ok(keys.some(({ second }) => second >= to - 1e-4 && second < to + 1 / 30 + 1e-4), `nothing stands by itself as the camera lands at ${to} s: ${keys.map(({ second }) => second.toFixed(2)).join(', ')}`)
+  // (and never later than two seconds after the last one, for a player that jumps)
+  for (const [k, { second }] of [...keys, { second: 8 }].entries()) if (k) assert.ok(second - keys[k - 1].second <= 2 + 1e-4, `${second}`)
+  assert.deepEqual(keys.map(({ second }) => Math.round(second * 30)), [0, 15, 71, 93, 153, 213])
+  assert.ok(pictures.every(({ key, quantizer }) => quantizer === (key ? 16 : 26)))
+  // (what the dialog says of its size is what comes out, within a third)
+  const real = pictures.reduce((sum, { size }) => sum + size, 0) / 8
+  assert.ok(Math.abs(rate - real) < real / 3, `said ${Math.round(rate)}, made ${Math.round(real)} bytes a second`)
+  await tab.close()
+})
+
+test('an encoder that only says it can keep every picture equally good is found out: the most is said, and the film is made at the steady rate', { skip, timeout: 120000 }, async () => {
+  const tab = await site.page()
+  await tab.evaluate(() => { window.noteDown(true); window.AudioEncoder = undefined })
+  assert.equal(await dialog(tab, 'tall'), null)
+  assert.match(await tab.textContent('[data-video-size]'), /up to \d+ MB/)
+  assert.deepEqual(await tab.evaluate(() => window.noted.map(({ mode }) => mode)), ['quantizer'])
+  await tab.click('[data-video-make]')
+  await tab.waitForFunction(() => ['done', 'failed'].includes(window.job().state), null, { timeout: 90000 })
+  const { state, modes, asked } = await tab.evaluate(() => ({ state: window.job().state, modes: window.noted.map(({ mode }) => mode), asked: window.noted.at(-1).pictures.some(({ quantizer }) => quantizer !== null) }))
+  assert.equal(state, 'done'); assert.deepEqual(modes, ['quantizer', 'steady']); assert.equal(asked, false)
+  await tab.close()
+})
+
 test('a tall video is for an app that lays its buttons over it, or for the whole screen of a phone: one choice, and only there', { skip, timeout: 180000 }, async (t) => {
   const tab = await site.page(), can = await tab.evaluate(() => window.can(1080, 1920)), use = tab.locator('[data-video-sheet] [role=combobox]', { hasText: /TikTok|full screen/ })
   if (!can.codec) { await tab.close(); t.skip('this browser writes no H.264: run it where Google Chrome is'); return }
@@ -192,6 +246,13 @@ test('a tall video is for an app that lays its buttons over it, or for the whole
   await tab.click('[data-video-shape=square]')
   await tab.waitForSelector('[data-video-make]:not([disabled])', { timeout: 90000 })
   assert.equal(await use.count(), 0)
+  // (the file that is saved has that name too)
+  await tab.click('[data-video-shape=tall]')
+  await tab.waitForSelector('[data-video-make]:not([disabled])', { timeout: 90000 })
+  const name = await tab.textContent('[data-video-name]'), coming = tab.waitForEvent('download', { timeout: 120000 })
+  assert.match(name, /phone.*\.mp4$/)
+  await tab.click('[data-video-make]')
+  assert.equal((await coming).suggestedFilename(), name)
   await tab.close()
 })
 

@@ -78,7 +78,7 @@ Measured in Chrome on a Mac (VMAF against the same film at 60 million bits a sec
 | 2 million bits a second | 19 MB | 95.3 | 79.6 |
 
 To say the size before, the dialog gives the encoder three pictures of a move and three of the step after it, for seven steps at the
-most (`weighed` in `make.mjs`): under a second on a quick computer. The file came within a quarter of what was said. An encoder that
+most (`weighed` in `make.mjs`): under a second on a quick computer. The file came within a third of what was said. An encoder that
 fails there is used at the steady rate instead, and then the dialog says the most the file can be. Music and sounds are as before.
 
 ## Steps in 3D, in each shape

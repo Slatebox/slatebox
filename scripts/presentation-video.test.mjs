@@ -345,6 +345,10 @@ test('a video for the whole screen of a phone is as large as one for TikTok, kee
   assert.equal(phone.framed, null); assert.deepEqual(tall.framed, { narrow: true }); assert.deepEqual(solo(lines, {}, 'wide').framed, { narrow: false })
   assert.equal(phone.words, null); assert.equal(phone.covers, null)
   assert.ok(phone.footOf(lines[0]) < 50, 'what is said stands at the foot, where Present has it')
+  // (a flat step nobody says anything of has air round it, as in a wide one; and nothing is kept clear at its foot)
+  const fillOf = ({ deck }) => deck.steps.find(({ lift }) => !lift).camera?.fill ?? 0.94
+  assert.ok(Math.abs(fillOf(solo(['', '', ''], {}, 'phone')) - 0.92 * fillOf(solo(['', '', '']))) < 1e-6)
+  assert.ok(tall.inset > phone.inset)
   // (and a board nobody can read on a phone is looked at no longer there than in any tall one)
   assert.deepEqual(phone.reads.map(({ look }) => look), tall.reads.map(({ look }) => look))
 })
