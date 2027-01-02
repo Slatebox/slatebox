@@ -338,7 +338,7 @@ export const aroundNotes = (ids, boxes) => { const all = ids.map((id) => boxes.g
 /**
  * A step made for 3D may have a frame that only says where its words go, beside the slate: the 3D camera follows its notes. Played flat
  * in a presentation with a timetable, its words keep the place they have on the screen (heldStill), and its notes stand in the largest
- * part of the screen they leave free. cam: the camera of the step's own frame; levels: what each note shows at.
+ * part of the screen they leave free: a fifth of it each way at the least, or the words get smaller. cam: the camera of the step's own frame; levels: what each note shows at.
  * → the camera then, `from`: the one its words are held by. null: its own frame shows its notes.
  */
 export function besideWords(step, { boxes, levels, frame, cam, screen: { w, h } }) {
@@ -349,8 +349,14 @@ export function besideWords(step, { boxes, levels, frame, cam, screen: { w, h } 
   // (a phone's frame that cuts them has its words over them: there they have to be whole)
   if (wide > 0 && high > 0 && wide * high > box.width * box.height * (said && h > w ? 0.97 : 0.2)) return null
   // (over the foot of the screen: what the page says while it stands lies there. The gap under the words: a box to ask in is higher than they are.)
-  const from = { ...cam, roll: 0 }, at = said && rectUnder(from, { w, h }, said), foot = h * 0.72
-  return (at ? [[0, at.bottom + h * 0.03, w, foot], [0, 0, w, at.top], [at.right, 0, w, foot], [0, 0, at.left, foot]] : [[0, 0, w, h]]).map(([left, top, right, bottom]) => {
+  let from = { ...cam, roll: 0 }, at = said && rectUnder(from, { w, h }, said)
+  const foot = h * 0.72, free = () => (at ? [[0, at.bottom + h * 0.03, w, foot], [0, 0, w, at.top], [at.right, 0, w, foot], [0, 0, at.left, foot]] : [[0, 0, w, h]]).filter(([left, top, right, bottom]) => right - left >= w / 5 && bottom - top >= h / 5)
+  if (!free().length) {
+    const scale = Math.min(cam.scale, (w * 0.9) / said.width, (h * 0.4) / said.height)
+    from = { ...from, scale, cx: said.x + said.width / 2, cy: said.y + (h * 0.46 + (cam.dy || 0)) / scale }
+    at = rectUnder(from, { w, h }, said)
+  }
+  return free().map(([left, top, right, bottom]) => {
     const scale = Math.min(cam.scale, ((right - left) * 0.9) / box.width, ((bottom - top) * 0.9) / box.height)
     return { ...from, from, scale, cx: box.x + box.width / 2 + (w - left - right) / 2 / scale, cy: box.y + box.height / 2 + ((h - top - bottom) / 2 + (cam.dy || 0)) / scale }
   }).reduce((a, b) => (b.scale > a.scale ? b : a))

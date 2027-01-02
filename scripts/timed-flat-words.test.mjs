@@ -4,15 +4,28 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { after, before, test } from 'node:test'
-import { missing, openTimedPage } from './lib/timed-page.mjs'
+import { fileURLToPath } from 'node:url'
+import { madeRow, missing, openTimedPage } from './lib/timed-page.mjs'
 import { browserSkip } from './lib/test-skips.mjs'
 
 const sharp = createRequire(new URL('../web/app/package.json', import.meta.url))('sharp')
 const row = JSON.parse(readFileSync(new URL('../docs/examples/first-light/first-light.json', import.meta.url), 'utf8'))
 const skip = browserSkip(missing), READ = 16 /* px: the least a word may be on the screen */
-let site = null
-before(async () => { if (!skip) site = await openTimedPage() }, { timeout: 120000 })
-after(async () => { await site?.close() })
+const FILM = `
+import { openFilm } from ${JSON.stringify(fileURLToPath(new URL('../web/app/imports/ui/components/presentations/video/make.mjs', import.meta.url)))}
+let film = null
+window.film = async (row, shape) => { film?.close(); film = await openFilm({ deck: row.deck, slateJSON: row.slateJSON, name: 't', timetable: row.timetable }, shape, { closing: false }); return film.flat }
+/** How much ink of this color the picture has at a second, in its pixels; and where: [left, top, right, bottom] in shares of it. */
+window.ink = async (second, color) => {
+  const canvas = await film.ready(second), { width, height } = canvas, { data } = canvas.getContext('2d').getImageData(0, 0, width, height), at = [1, 1, 0, 0]
+  let n = 0
+  for (let i = 0; i < data.length; i += 4) if (color.every((v, k) => Math.abs(data[i + k] - v) < 12)) { const x = ((i / 4) % width) / width, y = Math.floor(i / 4 / width) / height; n += 1; at[0] = Math.min(at[0], x); at[1] = Math.min(at[1], y); at[2] = Math.max(at[2], x); at[3] = Math.max(at[3], y) }
+  return { n, at }
+}
+window.isReady = true`
+let site = null, films = null
+before(async () => { if (!skip) [site, films] = await Promise.all([openTimedPage(), openTimedPage({ entry: FILM })]) }, { timeout: 180000 })
+after(async () => { await site?.close(); await films?.close() })
 
 /** (the box an agent is asked in is drawn by the page, in the place of its words) */
 const asked = new Set(row.timetable.cues.filter(({ kind }) => kind === 'ask').map(({ note }) => note))
@@ -81,3 +94,85 @@ for (const [name, width, height] of SCREENS) {
     assert.deepEqual(off, [])
   })
 }
+
+/** The made-up presentation, its step in 3D framed by where its words go, far from its notes, as First light's are. change(nodes by id, steps by sid, the row) */
+function madeUp(change = () => {}) {
+  const row = madeRow(), slate = JSON.parse(row.slateJSON), at = new Map(slate.nodes.map(({ options }) => [options.id, options])), steps = new Map(row.viewpoints.map((step) => [step.sid, { ...step }]))
+  Object.assign(at.get('says'), { xPos: 40, yPos: 9100, foregroundColor: '#ff00ff' })
+  change(at, steps, row)
+  row.viewpoints = [...steps.values()]
+  row.deck = { version: 5, style: null, decor: [], steps: row.viewpoints.map((step) => {
+    const all = step.nodeIds.map((id) => at.get(id)), x = Math.min(...all.map((o) => o.xPos)), y = Math.min(...all.map((o) => o.yPos))
+    const box = step.lift ? { x: 0, y: 9000, width: 700, height: 400 } : { x, y, width: Math.max(...all.map((o) => o.xPos + o.width)) - x, height: Math.max(...all.map((o) => o.yPos + o.height)) - y }
+    return { layout: 'group', camera: { fill: 1, roll: 0 }, own: [], hide: [], lit: 'all', ...step, box }
+  }) }
+  row.slateJSON = JSON.stringify(slate)
+  return row
+}
+/** Its title stands on a flat step as well, over the notes there. first: the step in 3D is the first one */
+const shared = (first) => madeUp((at, steps, row) => {
+  Object.assign(at.get('says'), { xPos: 0, yPos: -160 })
+  if (!first) return
+  const up = steps.get('up'), all = steps.get('all')
+  steps.clear(); steps.set('up', up); steps.set('all', all)
+  row.timetable = { v: 1, seconds: 8, steps: [{ step: 'up', from: 0, to: 0 }, { step: 'all', from: 3, to: 4 }], scenes: [{ at: 0, title: 'x' }], music: { score: 'first-light', parts: [['bed', 0, 8, 0]] }, hits: [] }
+})
+/** A note as it stands: its words on the screen, how large they are, and whether anything moved it. */
+const noteAt = (tab, id) => tab.evaluate((one) => {
+  const el = document.querySelector(`.sbp-host g[data-node-id="${one}"]`), text = [...el.querySelectorAll('text')], all = (text.length ? text : [el]).map((part) => part.getBoundingClientRect()), m = (text[0] ?? el).getScreenCTM()
+  return { at: [Math.min(...all.map((b) => b.left)), Math.min(...all.map((b) => b.top)), Math.max(...all.map((b) => b.right)), Math.max(...all.map((b) => b.bottom))].map(Math.round), px: text[0] ? parseFloat(getComputedStyle(text[0]).fontSize) * Math.hypot(m.a, m.b) : 0, seen: Number(getComputedStyle(el).opacity), moved: el.style.scale || el.style.translate }
+}, id)
+
+for (const gpu of [false, true]) {
+  test(`a title that a flat step shows too stands there where the slate has it, before and after the step in 3D, ${gpu ? 'with' : 'without'} 3D`, { skip, timeout: 180000 }, async () => {
+    for (const first of [false, true]) {
+      const tab = await open(shared(first), gpu ? {} : { before: without3D }), flat = first ? 6 : 0.4
+      // (the step in 3D is drawn flat until its 3D is there)
+      await goTo(tab, first ? 1 : 5.6)
+      if (gpu) await tab.waitForTimeout(3000)
+      await goTo(tab, flat)
+      const title = await noteAt(tab, 'says'), sun = await noteAt(tab, 'sun')
+      assert.equal(title.moved, '', `3D first: ${first}`)
+      assert.ok(title.seen > 0.9 && title.at[3] <= sun.at[1] && title.at[1] >= 0 && Math.abs(title.at[0] - sun.at[0]) < 400, `over its note: ${title.at} and ${sun.at}`)
+      await tab.context().close()
+    }
+  })
+}
+
+test('a video made without 3D has the titles of the steps made for 3D, whole and in their place', { skip, timeout: 240000 }, async () => {
+  const tab = await films.page({ before: without3D }), pink = [255, 0, 255]
+  for (const shape of ['wide', 'tall']) {
+    assert.equal(await tab.evaluate(([one, as]) => window.film(one, as), [madeUp(), shape]), true)
+    const { n, at } = await tab.evaluate(([t, color]) => window.ink(t, color), [6.5, pink])
+    assert.ok(n > 1500, `${shape}: its title is there, ${n}`)
+    assert.ok(at[0] > 0.005 && at[1] > 0.005 && at[2] < 0.995 && at[3] < 0.995, `${shape}: whole, ${at}`)
+  }
+  // (and where the title was set aside as the video was opened, the next step has it where the slate does)
+  await tab.evaluate((one) => window.film(one, 'wide'), shared(true))
+  const before = await tab.evaluate(([t, color]) => window.ink(t, color), [6, pink])
+  await tab.evaluate((one) => { for (const step of one.deck.steps) delete step.lift; return window.film(one, 'wide') }, shared(true))
+  const plain = await tab.evaluate(([t, color]) => window.ink(t, color), [6, pink])
+  assert.ok(plain.n > 300, `${plain.n}`); assert.ok(Math.abs(before.n - plain.n) < 0.05 * plain.n, `${before.n} and ${plain.n}`)
+  before.at.forEach((v, k) => assert.ok(Math.abs(v - plain.at[k]) < 0.01, `${before.at} and ${plain.at}`))
+  await tab.context().close()
+})
+
+test('with less motion a title without 3D stands still from the moment its step is there', { skip, timeout: 120000 }, async () => {
+  const row = madeUp((_at, _steps, { timetable }) => { for (const step of timetable.steps) delete step.words }), tab = await open(row, { before: without3D, reducedMotion: 'reduce' }), seen = []
+  for (const at of [4.05, 4.3, 4.6, 4.9, 5.5]) { await goTo(tab, at); await tab.waitForTimeout(300); seen.push(await noteAt(tab, 'says')) }
+  for (const one of seen) { assert.deepEqual(one.at, seen.at(-1).at); assert.ok(one.px >= READ, `${one.px}`) }
+  await tab.context().close()
+})
+
+test('a title as large as its frame leaves room for its notes: it gets smaller, and is whole', { skip, timeout: 240000 }, async () => {
+  const text = 'A title that goes on and on because somebody wrote a whole sentence about the lighthouse and the team and the light that came back'
+  for (const [width, height] of SCREENS.map(([, ...size]) => size)) {
+    const tab = await open(madeUp((at) => Object.assign(at.get('says'), { text, xPos: -60, yPos: 8960, width: 820, height: 480, fontSize: 60 })), { before: without3D, viewport: { width, height } })
+    await goTo(tab, 6.9)
+    const title = await noteAt(tab, 'says'), notes = await Promise.all(['plan', 'monday', 'friday', 'done'].map((id) => noteAt(tab, id))), whole = ([left, top, right, bottom]) => left >= -2 && top >= -2 && right <= width + 2 && bottom <= height + 2
+    assert.ok(whole(title.at) && title.px >= READ, `${width}: the title at ${title.at}, ${title.px} px`)
+    for (const { at } of notes) assert.ok(whole(at) && at[2] - at[0] > 8 && (at[1] >= title.at[3] - 2 || at[3] <= title.at[1] + 2 || at[0] >= title.at[2] - 2 || at[2] <= title.at[0] + 2), `${width}: a note at ${at}, the title at ${title.at}`)
+    await tab.context().close()
+  }
+  assert.deepEqual(site.errors.filter((one) => /viewBox|negative/i.test(one)), [])
+})

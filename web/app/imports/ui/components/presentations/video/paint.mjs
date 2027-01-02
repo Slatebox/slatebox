@@ -27,6 +27,9 @@ export function linesIn(pen, text, most) {
 }
 const strengthOf = (el) => { const v = el?.style.opacity; return v === '' || v === undefined ? 1 : Number(v) }
 const stands = (el) => el?.style.visibility !== 'hidden'
+const STILL = { translate: '', scale: '' }
+/** Where the presenter has a note, when it is not where the slate has it: as far off as this, and so much larger. */
+const movedBy = ({ style: { translate, scale } }) => { const [x = 0, y = 0] = translate ? translate.split(' ').map(parseFloat) : []; return { x, y, k: scale ? Number(scale) : 1 } }
 
 /**
  * What of the slate is drawn: its notes and lines, each a picture of its own, in the order they lie.
@@ -44,7 +47,12 @@ async function sheetOf(engine) {
   for (const el of aside) el.removeAttribute(CULLED)
   const back = live.getScreenCTM().inverse(), items = [], pictures = slatePictures({ pages: true })
   const boxOf = (el) => {
-    const at = el.getBBox(), m = back.multiply(el.getScreenCTM()), corners = [[at.x, at.y], [at.x + at.width, at.y], [at.x, at.y + at.height], [at.x + at.width, at.y + at.height]].map(([x, y]) => [m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f])
+    // (where the slate has it: one that stands elsewhere now is moved as it is painted)
+    const { translate, scale } = el.style
+    Object.assign(el.style, STILL)
+    const at = el.getBBox(), m = back.multiply(el.getScreenCTM())
+    Object.assign(el.style, { translate, scale })
+    const corners = [[at.x, at.y], [at.x + at.width, at.y], [at.x, at.y + at.height], [at.x + at.width, at.y + at.height]].map(([x, y]) => [m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f])
     const xs = corners.map(([x]) => x), ys = corners.map(([, y]) => y), l = Math.min(...xs), t = Math.min(...ys), w = Math.max(...xs) - l, h = Math.max(...ys) - t
     // (a border, a shadow, an arrow's head reach past it)
     const room = 24 + Math.min(80, 0.06 * Math.max(w, h))
@@ -70,7 +78,7 @@ async function sheetOf(engine) {
         const { box, copy } = item, doc = document.implementation.createDocument(SVG, 'svg', null), root = doc.documentElement
         for (const [name, value] of [['viewBox', `${box.x} ${box.y} ${box.width} ${box.height}`], ['width', box.width], ['height', box.height]]) root.setAttribute(name, value)
         const twin = doc.importNode(copy, true), asked = new XMLSerializer().serializeToString(copy)
-        Object.assign(twin.style, { opacity: '', visibility: '', translate: '', transition: '' })
+        Object.assign(twin.style, { opacity: '', visibility: '', ...STILL, transition: '' })
         for (const def of defs) if ([...def.querySelectorAll('[id]')].some(({ id }) => asked.includes(`#${id}`))) root.append(doc.importNode(def, true))
         let inside = twin
         for (let up = copy.parentElement; up && up !== whole; up = up.parentElement) { const shell = doc.importNode(up, false); shell.append(inside); inside = shell }
@@ -102,7 +110,7 @@ export async function createPainter({ root, engine, size, scale, camera, solid }
   const itemsNow = () => {
     if (!stands(roll)) return []
     const inView = view(camera())
-    return sheet.items.filter(({ el, box }) => strengthOf(el) > 0 && stands(el) && inView(box))
+    return sheet.items.filter(({ el, box }) => { if (!(strengthOf(el) > 0) || !stands(el)) return false; const { x, y, k } = movedBy(el); return inView({ x: box.x * k + x, y: box.y * k + y, width: box.width * k, height: box.height * k }) })
   }
   function flat() {
     if (!stands(roll)) return
@@ -110,8 +118,8 @@ export async function createPainter({ root, engine, size, scale, camera, solid }
     if (ground.paint) { pen.setTransform(scale, 0, 0, scale, (w / 2) * scale, (h / 2) * scale); pen.rotate((turn * Math.PI) / 180); pen.translate(-side / 2, -side / 2); pen.fillStyle = ground.color; pen.fillRect(0, 0, side, side); ground.paint(pen) }
     for (const { el, box, image } of itemsNow()) {
       if (!image) continue
-      const [x = 0, y = 0] = el.style.translate ? el.style.translate.split(' ').map(parseFloat) : []
-      pen.setTransform(scale, 0, 0, scale, (w / 2) * scale, (h / 2 + dy) * scale); pen.rotate((turn * Math.PI) / 180); pen.scale(k, k); pen.translate(-cx + x, -cy + y)
+      const { x, y, k: larger } = movedBy(el)
+      pen.setTransform(scale, 0, 0, scale, (w / 2) * scale, (h / 2 + dy) * scale); pen.rotate((turn * Math.PI) / 180); pen.scale(k, k); pen.translate(-cx + x, -cy + y); pen.scale(larger, larger)
       pen.globalAlpha = strengthOf(el); pen.drawImage(image, box.x, box.y, box.width, box.height)
     }
     pen.setTransform(1, 0, 0, 1, 0, 0); pen.globalAlpha = 1

@@ -52,13 +52,14 @@ export function createDrive({ film: whole }) {
     const solid = (k) => Boolean(lift && k >= 0 && k !== late && liftOf(k))
     /** Where the flat camera stands for a step made for 3D that is seen without it, when it has to stand elsewhere than the step says; else null. */
     const aside = (k) => (solid(k) || !deck.steps[k]?.lift ? null : besideWords(deck.steps[k], { boxes, levels: levelsOf(k, true), frame: targetOf(k).bbox, cam: cameraOf(k), screen: size() }))
-    /** The words of such a step stay where they are on the screen, wherever the camera goes; those of every other step are the slate's. */
-    let pinned = ''
+    /** The words of such a step stay where they are on the screen, wherever the camera is put; every other note is where the slate has it. */
+    let pinned = new Map() // id → the camera that holds it
     function pin(...steps) {
-      const cam = flatNow(), ids = steps.flatMap((k) => (placeAt(k).from ? deck.steps[k].own : []))
+      const was = pinned, ids = []
+      pinned = new Map(steps.flatMap((k) => { const { from } = placeAt(k); return from ? deck.steps[k].own.map((id) => [String(id), from]) : [] }))
+      for (const id of new Set([...was.keys(), ...pinned.keys()])) { const el = nodeEl(id); if (pinned.has(id)) ids.push(id); if (el) Object.assign(el.style, heldStill(pinned.get(id), there)) }
       // (they are far from what the camera sees, where the engine draws nothing)
-      if (`${ids}` !== pinned) keepDrawn(ids, pinned = `${ids}`)
-      for (const k of steps) for (const id of deck.steps[k]?.own ?? []) { const { from } = placeAt(k), { style } = nodeEl(id) ?? {}; if (style && (from || style.scale)) Object.assign(style, heldStill(from, cam)) }
+      if (`${ids}` !== `${[...was.keys()]}`) keepDrawn(ids)
     }
 
     // ── what comes inside a step, and what the page draws itself (over.mjs) ──
@@ -103,7 +104,7 @@ export function createDrive({ film: whole }) {
       return { comes, lines: out, words: film.quietIn[k].flatMap(({ note, to, box }) => [...(nodeEl(note)?.querySelectorAll('text') ?? [])].map((el) => ({ el, to: box ? Infinity : to }))) }
     })
     let parts = new Map(), dressed = -1
-    const move = (el, x, y) => { const to = x || y ? `${Math.round(x * 100) / 100}px ${Math.round(y * 100) / 100}px` : ''; if (el.style.translate !== to) el.style.translate = to }
+    const move = (id, el, x, y) => { if (pinned.has(id)) return; const to = x || y ? `${Math.round(x * 100) / 100}px ${Math.round(y * 100) / 100}px` : ''; if (el.style.translate !== to) el.style.translate = to }
     const shareOf = ({ at, ms }) => clamp((now.ms - at) / (reduced ? 1 : ms))
     /** The flat slate at this moment of its step: who has come, how far a dragged note is, and no word that is still being typed. */
     function dress(k) {
@@ -114,7 +115,7 @@ export function createDrive({ film: whole }) {
       for (const one of comes) {
         const u = shareOf(one)
         for (const { id, el } of one.notes) {
-          if (one.how === 'move') { const left = reduced ? 0 : 1 - ease(u); move(el, -one.by[0] * left, -one.by[1] * left); continue }
+          if (one.how === 'move') { const left = reduced ? 0 : 1 - ease(u); move(id, el, -one.by[0] * left, -one.by[1] * left); continue }
           const full = levelsAt(k).get(id), from = one.how === 'light' ? dims.get(k).get(id) ?? 0 : 0
           setOpacity(el, id, Math.round((from + (full - from) * u) * 1000) / 1000)
         }
@@ -134,7 +135,7 @@ export function createDrive({ film: whole }) {
     function undress() {
       if (dressed < 0) return
       const { comes, lines: joined, words } = partsOf(dressed), all = levelsAt(dressed)
-      for (const { how, notes } of comes) for (const { id, el } of notes) if (how === 'move') move(el, 0, 0); else setOpacity(el, id, all.get(id))
+      for (const { how, notes } of comes) for (const { id, el } of notes) if (how === 'move') move(id, el, 0, 0); else setOpacity(el, id, all.get(id))
       for (const { el, id, level } of joined) setOpacity(el, id, level)
       for (const { el } of words) el.style.visibility = ''
       dressed = -1
@@ -236,7 +237,8 @@ export function createDrive({ film: whole }) {
         if (!play || stale || !on) clear(); else if (on.k !== k) keep(on.k)
         if (stale || on?.k !== k) { rest(k); stale = false }
         fade(); onStep(k)
-        if (!solid(k)) { dress(k); speakFlat(k); pin(k) }
+        pin(...(solid(k) ? [] : [k]))
+        if (!solid(k)) { dress(k); speakFlat(k) }
         lift?.draw(); drawOver()
         return now
       }
@@ -258,7 +260,8 @@ export function createDrive({ film: whole }) {
         if (both && !solid(k) && !moving) put(flatNow())
         lift.draw()
       } else { if (play && (moving || now.sway[2])) hold(k); else letGo(!play); putNew(flatNow()) }
-      if (!solid(k)) { dress(k); speakFlat(k); pin(...(moving && k > 0 ? [k - 1, k] : [k])) }
+      pin(...(solid(k) ? [] : moving && k > 0 ? [k - 1, k] : [k]))
+      if (!solid(k)) { dress(k); speakFlat(k) }
       drawOver()
       onStep(k)
       return now
@@ -339,14 +342,14 @@ export function createDrive({ film: whole }) {
       now: () => now, solid: () => solid(now.step), has3D: () => Boolean(lift) && deck.steps.some((_step, k) => liftOf(k)),
       /** Another size of screen, or 3D that went away: measured again, and the same second drawn. */
       refit() {
-        undress(); clear(); over?.forget(); pinned = ''
+        pin(); undress(); clear(); over?.forget()
         levels = new Map(); lines = new Map(); places = new Map(); parts = new Map(); stale = true; looking = null; there = null
         if (lift) { lift.forget(); if (!deck.steps.some((_step, k) => liftOf(k))) { lift.hide(); lift = null } }
         if (!playing) show(now.t)
         // (the 3D picture hears of its new size in a moment of its own, and is put right after it)
         win.requestAnimationFrame(() => { if (!closed && lift) { lift.forget(); stale = true; if (!playing) show(now.t) } })
       },
-      destroy() { closed = true; letGo(false); if (own) camera.apply = was; else delete camera.apply; gone.remove(); over?.destroy() },
+      destroy() { closed = true; pin(); letGo(false); if (own) camera.apply = was; else delete camera.apply; gone.remove(); over?.destroy() },
       /** The note the step that is on is about, for the way into the slate itself: the largest it holds, or null. */
       about() {
         const { nodeIds = [], own = [], hide = [] } = deck.steps[now.step], away = new Set([...own, ...hide].map(String)), big = (id) => { const b = boxes.get(id); return b ? b.width * b.height : 0 }

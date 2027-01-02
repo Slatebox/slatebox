@@ -15,5 +15,5 @@ ACCOUNT=/path/account.json node scripts/save-timed-presentation.mjs docs/example
 Three limits:
 
 - People can't make a timetable in Slatebox themselves yet. Don't say they can.
-- In a browser without 3D graphics it plays flat, and some titles of the 3D steps are then out of sight or tiny.
+- In a browser without 3D graphics it plays flat, each title whole beside what it is about.
 - It was tried in Chromium only.
