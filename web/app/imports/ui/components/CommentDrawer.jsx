@@ -30,6 +30,7 @@ import Box from '@mui/material/Box'
 import Grid from '@mui/material/Grid2'
 import Container from '@mui/material/Container'
 import Divider from '@mui/material/Divider'
+import { commentParts } from './comment-links.mjs'
 import { commentDisplayText, mentionedIds, mentionMembers, mentionSearch, needsGuestNames, notToldWords } from './comment-members.mjs'
 import CONSTANTS from '../../api/common/constants'
 import { Comments } from '../../api/common/models'
@@ -434,8 +435,11 @@ export default function CommentDrawer({
                       </StyledMentionsInput>
                     ) : (
                       <>
-                        <Typography color="secondary" variant="body2" data-comment-text>
-                          {commentDisplayText(c.text)}
+                        <Typography color="secondary" variant="body2" sx={{ overflowWrap: 'anywhere' }} data-comment-text>
+                          {commentParts(commentDisplayText(c.text)).map((part, i) => (part.href
+                            // eslint-disable-next-line react/no-array-index-key
+                            ? <a key={i} href={part.href} target="_blank" rel="noopener noreferrer nofollow" style={{ color: 'inherit' }}>{part.text}</a>
+                            : part.text))}
                         </Typography>
                         <Typography variant="caption">
                           {c.createdByUserName},{' '}

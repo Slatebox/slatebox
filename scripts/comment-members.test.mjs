@@ -121,3 +121,29 @@ test('a comment as people read it: mentions as @name, punctuation kept, spaces s
   assert.deepEqual(mentionedIds('no one'), [])
   assert.equal(commentDisplayText(undefined), '')
 })
+
+test('the web addresses in a comment are links; everything else, and an address that hides where it goes, stays words', async () => {
+  const { commentParts } = await import('../web/app/imports/ui/components/comment-links.mjs')
+  const links = (text) => {
+    const parts = commentParts(text)
+    assert.equal(parts.map((part) => part.text).join(''), text, 'every word stays, in order')
+    for (const part of parts) if (part.href) assert.equal(part.href, part.text, 'the address shown is the address opened')
+    return parts.flatMap((part) => part.href ?? [])
+  }
+  // Tell the room's notice, as it goes out
+  assert.deepEqual(links('Started by Tim: https://app.slatebox.com/live/notice https://app.slatebox.com/canvas/82f9404f5d. Say "Slatebox opt out" or use https://app.slatebox.com/live/optout/abc to stop it.'),
+    ['https://app.slatebox.com/live/notice', 'https://app.slatebox.com/canvas/82f9404f5d', 'https://app.slatebox.com/live/optout/abc'])
+  assert.deepEqual(links('(see https://x.example/a_(b), or "http://y.example/?q=1&r=2#z")!'), ['https://x.example/a_(b)', 'http://y.example/?q=1&r=2#z'])
+  for (const text of ['', 'No address here.', 'javascript:alert(1)', 'data:text/html,x', 'https://', 'www.x.example', 'https://slatebox.com@elsewhere.example/a', '<a href="ftp://x.example">x</a>']) assert.deepEqual(links(text), [], text)
+  assert.deepEqual(links('https://x.example/<b>bold</b>'), ['https://x.example/'])
+  assert.deepEqual(links('https://x.example/\u202Emoc.a'), ['https://x.example/'])
+  // a link only where the host as written is the host it opens: a sign that looks like a slash, an invisible letter, a
+  // backslash or a letter of another alphabet keeps the address in words (so does an honest host in other letters, bücher.example)
+  for (const text of ['https://slatebox.com\u2044login.evil.example/x', 'https://slatebox.com\u2215login.evil.example/x',
+    'https://slatebox.com\u3164.evil.example', 'https://evil.example\\.slatebox.com/login', 'https://sl\u0430tebox.com/', 'https://bücher.example/'])
+    assert.deepEqual(links(text), [], text)
+  for (const address of ['http://localhost:3000/canvas/a', 'http://127.0.0.1:3911/x', 'https://x.example:443/a', 'HTTPS://X.Example/a',
+    'http://[::1]:3000/a', 'https://x.example?q=1'])
+    assert.deepEqual(links(`see ${address} now`), [address], address)
+  assert.deepEqual(commentParts(undefined), [])
+})

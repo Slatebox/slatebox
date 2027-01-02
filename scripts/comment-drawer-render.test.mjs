@@ -463,3 +463,17 @@ test('the box, Go, the resolve switch and each comment stand on the heading\'s e
   assert.equal(side(drawer.querySelector('hr'), 'left'), side(heading, 'left'), 'each comment\'s line')
   assert.equal(side(drawer.querySelector('hr'), 'right'), side(heading, 'right'))
 })
+
+test('an address in a comment can be pressed: it opens beside the slate, and says nothing of where it came from', async () => {
+  world.me = { ...PEOPLE[0], orgId: 'org1' }
+  const { comments } = globalThis.__paySheetTest.collections
+  const text = 'What it hears: http://localhost/live/notice. <b>Plain</b>'
+  globalThis.__paySheetTest.collections.comments = () => [{ ...COMMENTS[0], text }]
+  try {
+    await draw()
+    const drawn = document.querySelector('[data-comment-text]')
+    assert.equal(drawn.textContent, text)
+    const [link, ...more] = drawn.querySelectorAll('*')
+    assert.deepEqual([link.tagName, link.getAttribute('href'), link.target, link.rel, more.length], ['A', 'http://localhost/live/notice', '_blank', 'noopener noreferrer nofollow', 0])
+  } finally { globalThis.__paySheetTest.collections.comments = comments }
+})
