@@ -80,6 +80,7 @@ const OFF_SLATE = Object.freeze({
   'library.review.feature': 'library review queue',
   'learn.courseStep': 'course player (learn and course code is another workflow\'s)',
   'learn.markSeen': 'course player (learn and course code is another workflow\'s)',
+  'learn.respond': 'course player (learn and course code is another workflow\'s)',
   'library.branch': 'library page', 'library.comment': 'library page', 'library.discard': 'library page',
   'library.saveDraft': 'library page', 'library.withdraw': 'library page',
   'library.review.approve': 'library review queue', 'library.review.open': 'library review queue',
@@ -125,7 +126,7 @@ function slateUiWrites() {
   }
   const calls = new Map()
   for (const file of seen) {
-    for (const m of readFileSync(file, 'utf8').matchAll(/\b(?:Meteor\.(?:callAsync|call|applyAsync|apply)|callAction|runChatAction|call)\(\s*['"]([a-z][\w]*(?:\.[\w]+)+)['"]/g)) {
+    for (const m of readFileSync(file, 'utf8').matchAll(/\b(?:Meteor\.(?:callAsync|call|applyAsync|apply)|callAction|runChatAction|callKept|call)\(\s*['"]([a-z][\w]*(?:\.[\w]+)+)['"]/g)) {
       const action = actions.get(m[1])
       if (!action || action.kind !== 'write') continue
       if (!calls.has(m[1])) calls.set(m[1], new Set())
