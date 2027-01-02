@@ -1,3 +1,4 @@
+import { layOnPhone } from '../web/app/imports/api/common/learn/course-phone-play.mjs'
 import './pay-sheet-render-hooks.mjs'
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
@@ -167,6 +168,31 @@ test('the preview draws each compiled slate exactly as the publisher stores it a
   assert.ok(boards.length >= 6, 'every poll, prediction and check is a smart component board')
   assert.deepEqual(Object.keys(preview.course).sort(), ['courseId', 'slates', 'stats', 'tour', 'v'], 'no keys or releases in the preview')
   assert.equal(JSON.stringify(preview.course).includes('Twelve people, from 1969 to 1972'), false, 'no reveal in the preview')
+})
+
+test('on a phone the preview plays the phone column, as the course does for a learner', async () => {
+  const { w, ann, out } = await builtDraft()
+  const { course } = await w.builder.preview(ann, { draftId: out.draftId })
+  let moved = 0
+  for (const slate of course.slates) {
+    const drawn = previewSlate(slate, { applyPlan: applyPlanToJSON, validate: validateWorkshop })
+    const steps = course.tour.steps.map((step) => ({ ...step })), laid = layOnPhone(drawn, steps)
+    assert.equal(laid.json.nodes.length, drawn.json.nodes.length)
+    for (const board of drawn.boards) {
+      const at = steps.findIndex((step) => step.id === board.stepId)
+      if (!board.phone?.stops?.[board.stepId]) continue
+      moved += 1
+      assert.equal(steps[at].phone, true, `${board.stepId}: framed as a phone's stop`)
+      assert.ok(steps[at].box.width < course.tour.steps[at].box.width, `${board.stepId}: narrower than a computer's`)
+      assert.deepEqual(laid.boards.find((one) => one.id === board.id).origin, board.phone.origin)
+    }
+  }
+  assert.ok(moved >= 4, String(moved))
+  const at = (file) => readFileSync(new URL(`../web/app/imports/ui/components/learn/${file}`, import.meta.url), 'utf8')
+  for (const file of ['CourseSlatePlayer.jsx', 'builder/CoursePreviewPlayer.jsx']) {
+    assert.match(at(file), /const phone = playsPhone\(host\.clientWidth/)
+    assert.match(at(file), /layOnPhone\((?:drawn|\{ json, boards \}), deck\.steps\)/)
+  }
 })
 
 // ---- the conversation, rendered -----------------------------------------------------------------------------------------

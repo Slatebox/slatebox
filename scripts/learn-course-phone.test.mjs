@@ -195,11 +195,11 @@ test('only a phone plays it: under 600px wide; the player decides once and passe
   assert.ok(playsPhone(390) && playsPhone(360) && !playsPhone(600) && !playsPhone(1440) && !playsPhone(0))
   const player = app('imports/ui/components/learn/CourseSlatePlayer.jsx')
   assert.match(player, /const phone = playsPhone\(/)
-  assert.match(player, /if \(phone\) \{\s*const laid = phoneSlate\(json, boards\)/)
+  assert.match(player, /if \(phone\) \{[^}]*\(\{ json, boards \} = layOnPhone\(\{ json, boards \}, deck\.steps\)\)/)
   assert.match(player, /host, Slatebox, slateJSON, deck, slateKey: first/)
   const presenter = app('imports/ui/components/presentations/livePresenter.mjs')
   assert.match(presenter, /chromeMaxScale: Number\.isFinite\(spec\.chromeMaxScale\) \? spec\.chromeMaxScale : 1\.6/)
-  // the builder's slate and its preview never read a phone station (an editor's view)
+  // the builder's slate never reads a phone station (an editor's view); its preview does: there the author takes the course as a learner
   assert.doesNotMatch(app('imports/ui/components/learn/builder/CourseLiveSlate.jsx'), /phoneSlate|course-phone-play/)
   // the check strip leaves out its how-to line on a phone (the board's own line says it); a grade still shows
   const strip = app('imports/ui/components/learn/CheckBar.jsx')

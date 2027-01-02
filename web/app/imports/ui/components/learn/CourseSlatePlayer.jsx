@@ -61,7 +61,7 @@ import { forkErrorText } from '../library/gallery/galleryCopy.mjs'
 import { MOMENT_READ_SECONDS } from '../../../api/common/learn/course-model.mjs'
 import { mountPresentation } from '../presentations/liveDeckStack.mjs'
 import { rectOfNote } from '../../common/viewCull.mjs'
-import { phoneSlate, phoneStep, playsPhone, restation } from '../../../api/common/learn/course-phone-play.mjs'
+import { layOnPhone, playsPhone, restation } from '../../../api/common/learn/course-phone-play.mjs'
 import { nextCourseWords, recallTour } from '../../../api/common/learn/recall.mjs'
 import { delightFor, finaleDelightEvent, recallDelight } from '../../../api/common/delight.mjs'
 import { isAssessment, teachingStep } from '../../../api/common/learn/assessment.mjs'
@@ -554,11 +554,8 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
       // every weight of the slate's faces asked for at once (the presenter waits on them in two rounds otherwise)
       warmSlateFaces(json)
       if (phone) {
-        const laid = phoneSlate(json, boards)
-        json = laid.json
-        boards = laid.specs
         // (phoneStep: the phone box, marked phone so a desktop `narrow` never wins, its rest beats resting there too)
-        for (const step of deck.steps) if (laid.stops[step.id]) Object.assign(step, phoneStep(step, laid.stops[step.id]))
+        ;({ json, boards } = layOnPhone({ json, boards }, deck.steps))
       }
       if (boards.some((b) => b.asks)) {
         const { askedSize } = await COURSE_CHUNKS.layout()

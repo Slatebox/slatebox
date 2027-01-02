@@ -90,3 +90,10 @@ export function phoneStep(step, box) {
     : Array.isArray(step.beats) ? step.beats.map((beat) => (beat?.rest && beat.box ? { ...beat, box: { ...at } } : beat)) : null
   return { ...rest, box: at, phone: true, ...(beats && { beats }) }
 }
+
+/** One slate of a course as a phone plays it: { json, boards } moved to its phone column, and its stops among `steps` (the deck's own) framed there. */
+export function layOnPhone({ json, boards }, steps) {
+  const laid = phoneSlate(json, boards)
+  for (const step of steps) if (laid.stops[step.id]) Object.assign(step, phoneStep(step, laid.stops[step.id]))
+  return { json: laid.json, boards: laid.specs }
+}

@@ -12,6 +12,7 @@ import Box from '@mui/material/Box'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { isGraded, isRound2, revealChanges } from '../../../../api/common/learn/component-taking.mjs'
 import { answerOfChange, claimNotes, componentGate, eraPalette, gatesOf, heldQuestions, stopComponent } from '../../../../api/common/learn/course-play.mjs'
+import { layOnPhone, playsPhone } from '../../../../api/common/learn/course-phone-play.mjs'
 import { previewRootKey, previewSlate, previewSlateOf } from '../../../../api/common/learn/course-preview.mjs'
 import { BUILDER_WORDS } from '../../../../api/common/learn/course-builder-ui.mjs'
 import { mountPresentation } from '../../presentations/liveDeckStack.mjs'
@@ -129,9 +130,11 @@ export default function CoursePreviewPlayer({ preview, onTry, onLeave }) {
     let alive = true
     let live = null
     setFailed(false)
+    // a phone plays each station in its phone column, as for a learner (CourseSlatePlayer.jsx)
+    const phone = playsPhone(host.clientWidth || window.innerWidth)
     let validate = (w) => w
     // stops of its own: a station is drawn as tall as its board, and grows with its explanation (livePresenter.mjs)
-    const deck = { ...tour, steps: tour.steps.map((step) => ({ ...step })) }
+    const deck = { ...tour, phone, steps: tour.steps.map((step) => ({ ...step })) }
     const dressed = answerBoards(host, {
       current: () => componentRef.current,
       onPress: (laneId) => { if (presenter.current?.takes?.(componentRef.current)) takingRef.current?.check?.onPress?.(laneId) },
@@ -140,7 +143,7 @@ export default function CoursePreviewPlayer({ preview, onTry, onLeave }) {
     const loadSlate = async (key) => {
       const slate = previewSlateOf(course, key)
       if (!slate) throw new Error(`The course has no slate ${key}.`)
-      const read = previewSlate(slate, { applyPlan: applyPlanToJSON, validate })
+      const drawn = previewSlate(slate, { applyPlan: applyPlanToJSON, validate }), read = phone ? layOnPhone(drawn, deck.steps) : drawn
       // each question drawn as the course player draws it (answer-view.mjs), its station as tall as its board
       const boards = read.boards.map((b) => {
         let shown = null
@@ -149,7 +152,7 @@ export default function CoursePreviewPlayer({ preview, onTry, onLeave }) {
         return { ...b, ...(shown && { shown }), ...(layout && { layout, kept: b.layout || null }) }
       })
       for (const b of boards) if (b.shown) dressed.dress(b, b.shown)
-      const json = fitStations(read.json, boards, deck.steps)
+      const json = fitStations(read.json, boards, deck.steps, { phone })
       // the kits its boards draw with (a timeline's axis, a tree's nest), before any is attached
       kits.current = await kitsFor(boards, kits.current)
       for (const b of boards) specs.current.set(b.id, b)
