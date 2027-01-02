@@ -84,6 +84,7 @@ test('who sees it: a viewer who is not a member; never the owner, their team, an
   assert.equal(show({ surface: 'share' }), true, 'a guest on a share link')
   assert.equal(show({ surface: 'share', isOwner: true }), false, 'the owner editing their slate')
   assert.equal(show({ surface: 'share', sameTeam: true }), false, 'a teammate on the team\'s slate')
+  assert.equal(show({ surface: 'share', inProject: true }), false, 'a member of the slate\'s project')
   assert.equal(show({ surface: 'embed', isOwner: true, sameTeam: true }), true, 'an embed shows it whoever looks')
   assert.equal(show({ surface: 'share', embedded: true, isOwner: true }), true)
   assert.equal(show({ surface: 'present' }), true)

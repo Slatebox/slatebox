@@ -281,6 +281,9 @@ method[CONSTANTS.methods.slates.open] = async function openSlates(opts) {
   if (!opts?.shareId || !(theirs?.slateBase || theirs?.exists === false)) return theirs
   // from where this page follows the slate's saved edits (common/opening-note.mjs)
   const opening = theirs.slateBase ? await (await import('../common/opening-note-meteor')).giveOpening(this, answer.slateBase, opts.page) : null
+  // someone in the slate's project by their own right, never by its link: at home here, as its team is (made-with.mjs)
+  const slate = theirs.accessLevel ? theirs.slateBase : null
+  const inProject = Boolean(slate?.projectId && user && !user.isAnonymous && await slateProjectRoleOf(slate, user, { publicView: false }))
   const who = { userId: user?._id, shareId: opts.shareId }
   const { museums } = pictureSwitches({ settings: Meteor.settings, env: process.env })
   const [outsideSearch, makePictures, freePictures, outsideApps, picturesNeedPro] = await Promise.all([outsideSearchOffered(who), outsideSearchOffered({ ...who, making: true }), museums && pictureSearchOffered(who), outsideAppsOffered(who), proNeededHere()])
@@ -290,7 +293,7 @@ method[CONSTANTS.methods.slates.open] = async function openSlates(opts) {
     ? !(await import('../sso')).ssoOnlyServer() && !(await classSlate(opts.shareId)) : null
   // freePictures: the chat's picture card, only where this server has the open collections on (pictures/choice.mjs); else the agent answers
   // picturesNeedPro: what a guest is told an account brings (common/picture-words.mjs guestPictures)
-  return { ...theirs, ...(opening && { opening }), outsideSearch, makePictures, freePictures, outsideApps, picturesNeedPro, ...(guestAnswers !== null && { guestAnswers }) }
+  return { ...theirs, ...(opening && { opening }), ...(inProject && { inProject }), outsideSearch, makePictures, freePictures, outsideApps, picturesNeedPro, ...(guestAnswers !== null && { guestAnswers }) }
 }
 
 const findSlates = (parts, projection) => Slates.rawCollection().find({ $and: parts }, { projection }).toArray()

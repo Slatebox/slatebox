@@ -62,6 +62,16 @@ test('the same words are on the cards of My slates and of a project; the person 
   assert.deepEqual(await listed('pia', { type: 'project', projectId: 'drafts' }), { drafted: 'Shared' })
 })
 
+test('a slate says when the person is in its project by their own right, and not when only a link opens it', async () => {
+  const opened = (userId, shareId, more = {}) => meteor.call('slates.open', userId ? { userId } : {}, { shareId: `share-${shareId}`, ...more })
+  assert.equal((await opened('pia', 'drafted')).inProject, true, 'invited to the project')
+  assert.equal((await opened('nora', 'drafted')).inProject, true)
+  const byLink = await opened('pia', 'bylink', { projectKey: 'k' })
+  assert.equal(byLink.accessLevel, 'READ')
+  assert.equal('inProject' in byLink, false, 'came by the project\'s link')
+  assert.equal('inProject' in (await opened('nora', 'open')), false, 'a slate in no project')
+})
+
 test('only the owner is told, and nothing but the word', async () => {
   assert.deepEqual(await meteor.call('slates.open', { userId: 'nora' }, { shareId: 'share-drafted', openTo: true }), { openTo: 'shared' })
   for (const ctx of [{ userId: 'pia' }, { userId: 'mate' }, {}]) assert.deepEqual(await meteor.call('slates.open', ctx, { shareId: 'share-drafted', openTo: true }), { openTo: null })

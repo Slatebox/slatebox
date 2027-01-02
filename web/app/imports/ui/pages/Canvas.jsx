@@ -1899,6 +1899,7 @@ export default function Canvas() {
         }
       }
       accessLevel.current.isMU = getSlate?.isMU
+      accessLevel.current.inProject = Boolean(getSlate?.inProject)
       commentsHidden.current = Boolean(getSlate?.commentsHidden)
       grantedReadOnly.current = Boolean(accessLevel.current.isReadOnly)
       // A workshop slate is read-only for a visitor until they have joined.
@@ -3090,7 +3091,7 @@ export default function Canvas() {
     slate: { shareId: id, userId: nativeBoard?.userId ?? slate.current.userId, orgId: slateOrgId.current, options: slate.current.options },
   }) ? { key: id, ...(projectKeyRef.current && { projectKey: projectKeyRef.current }) } : null
   const madeWithShown = Boolean(boardLoaded && slate.current && showMadeWith({
-    surface: madeWithSurface, embedded: embeddedView, editing: showTools, loading: viewer.loading,
+    surface: madeWithSurface, embedded: embeddedView, editing: showTools, loading: viewer.loading, inProject: Boolean(accessLevel.current.inProject),
     isOwner: Boolean(viewer.userId && viewer.userId === (nativeBoard?.userId ?? slate.current?.userId)),
     sameTeam: Boolean(viewer.orgId && viewer.orgId === slateOrgId.current),
   }))

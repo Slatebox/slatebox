@@ -84,14 +84,15 @@ export function madeWithPolicy({ cloud = false, hidden = false } = {}) {
  * - embedded: drawn inside another site (shown whoever looks);
  * - isOwner: the person made it (the slate's owner, the item's author, the presenter);
  * - sameTeam: the person is in the team the slate belongs to (their own team's canvas);
+ * - inProject: the person is in the project the slate is in (slates.open inProject), whatever their team;
  * - editing: the person can change it here (an edit link, a joined workshop): never while they work on it;
  * - loading: who is looking is not known yet (signed in, their account not here): wait rather than flash it.
  * A shared or public surface shows it to everyone else who only views it, guests and other teams alike.
  */
-export function showMadeWith({ enabled = true, surface, embedded = false, isOwner = false, sameTeam = false, editing = false, loading = false } = {}) {
+export function showMadeWith({ enabled = true, surface, embedded = false, isOwner = false, sameTeam = false, inProject = false, editing = false, loading = false } = {}) {
   if (!enabled || editing || loading || !MADE_WITH_SURFACES.includes(surface)) return false
   if (embedded || surface === 'embed') return true
-  return !isOwner && !sameTeam
+  return !isOwner && !sameTeam && !inProject
 }
 
 /** The surface a slate page is: an embed, or a slate opened from a share link. */
