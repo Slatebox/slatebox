@@ -66,7 +66,7 @@ import { TEAM_SOURCE, TEAM_START_WORDS, readTeamRequest, teamStartDue } from '..
 import { growthOn, privacySignal } from '../../../api/common/growth.mjs'
 
 import { shownName } from '../../../api/common/person-name.mjs'
-import { linkRoleLabel } from './link-roles.mjs'
+import { linkGivesMore, linkRoleLabel } from './link-roles.mjs'
 import { PICTURE_GOES, REACH_FAILED, addressWords, privateTitle, privateWords } from '../../../api/common/private-words.mjs'
 import { CHOICE_WORDS, applyWords, ignoreHeldEnter, leaveStep, openChoice, storedLinkWords } from '../../../api/common/share-choice.mjs'
 import {
@@ -104,7 +104,7 @@ function useClassroomHint(slateId, open) {
 
 // choice: the picked level that isn't stored yet (share-choice.mjs), kept by the window: leaving it asks. The link, its
 // Copy and the line under Unlisted or Public stay what is stored; a level that changes keeps the same link.
-function LinkSettings({ type, active, grant, currentPermission, busy, configure, shareId, slateName = '', justMade = false, slate = null, choice, setChoice, held, draft, onDraft }) {
+function LinkSettings({ type, active, grant, currentPermission, busy, configure, shareId, slateName = '', justMade = false, slate = null, choice, setChoice, held, draft, onDraft, more = null }) {
   const [copyState, setCopyState] = useState('')
   const urlField = React.useRef(null)
   const copyButton = React.useRef(null)
@@ -142,6 +142,7 @@ function LinkSettings({ type, active, grant, currentPermission, busy, configure,
       </Select>
     </Box>
     {permission === CONSTANTS.slateAccessPermissions.read.id && <Typography variant="body2" color="text.secondary" data-share-view-comments="">{CHOICE_WORDS.viewComments}</Typography>}
+    {active && more && <Typography variant="body2" role="note" data-share-link-more="">{more}</Typography>}
     {/* while the window is held, the same button stands at its foot, and only there */}
     {picked && !held && <Button variant="contained" disabled={busy} sx={GRAYED} data-share-apply="" onClick={() => configure(type, permission, 'dialog-link')}>{applyWords({ type, make: !(active && url) })}</Button>}
     {url && <>
@@ -265,6 +266,9 @@ export default function SlateSharing({ slate }) {
 
   const { link, permission } = sharedLink({ rows: slateAccess, slateId, visibility })
   // nothing is said before both answers are in: without the rows, someone who was added would be left out
+  // said to whoever shares, where the link is: whom it gives more than they were added with. A course's slate is only viewed.
+  const linkMore = accessReady && memberPermissions.ready && !ownSlate?.options?.learn?.compiled
+    ? linkGivesMore({ link, permission, rows: slateAccess, people: members.map(member => ({ id: member._id, name: recipientName(member) })), admins: memberPermissions.admins }) : null
   const privateSaid = privateWords({
     reach: accessReady ? reach : undefined,
     team: Boolean(Meteor.user()?.orgId),
@@ -782,7 +786,7 @@ export default function SlateSharing({ slate }) {
             {expandedPanel === 'unlisted' && pictureSaid}
             {expandedPanel === 'unlisted' && <LinkSettings type="unlisted" justMade={justMade === 'unlisted'} slate={ownSlate} active={visibility === 'unlisted'} grant={link} shareId={slate?.shareId} slateName={slate?.options?.name || ''}
               currentPermission={panelPermission} busy={savingLink || !visibility || !accessReady} configure={configureLink}
-              choice={choice} setChoice={setChoice} held={holding} draft={draft} onDraft={setSafetyOpen} />}
+              choice={choice} setChoice={setChoice} held={holding} draft={draft} onDraft={setSafetyOpen} more={linkMore} />}
           </AccordionDetails>
         </Accordion>
         <Accordion
@@ -810,7 +814,7 @@ export default function SlateSharing({ slate }) {
           <AccordionDetails>
             {expandedPanel === 'public' && <LinkSettings type="public" justMade={justMade === 'public'} slate={ownSlate} active={visibility === 'public'} grant={link} slateName={slate?.options?.name || ''}
               currentPermission={panelPermission} busy={savingLink || !visibility || !accessReady} configure={configureLink}
-              choice={choice} setChoice={setChoice} held={holding} draft={draft} onDraft={setSafetyOpen} />}
+              choice={choice} setChoice={setChoice} held={holding} draft={draft} onDraft={setSafetyOpen} more={linkMore} />}
             {expandedPanel === 'public' && visibility === 'public' && <Box sx={{ mt: 1.5 }}>
               <FormControlLabel data-share-allow-copy=""
                 control={<Switch checked={copyShown} disabled={savingCopy} onChange={(event) => changeCopy(event.target.checked)} />}

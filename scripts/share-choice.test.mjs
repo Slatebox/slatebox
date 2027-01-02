@@ -466,3 +466,31 @@ test('a teammate without a name has a row that says who it is, and so do its cho
   assert.deepEqual([...box().querySelectorAll('tr')].slice(0, 3).map((row) => row.querySelector('td').textContent.trim()), names)
   assert.deepEqual([...box().querySelectorAll('[role="radiogroup"]')].map((group) => group.getAttribute('aria-label')), names.map((name) => `Access for ${name}`))
 })
+
+test('a link that gives a member more than they were added with says so where the link is, and only then', async () => {
+  const added = (userId, permission, more = {}) => ({ _id: `private_${userId}_s1`, slateId: 's1', type: 'private', userId, slateAccessPermissionId: permission, ...more })
+  const note = () => box().querySelector('[data-share-link-more]')?.textContent ?? null
+  world.team = [{ _id: 'dora', profile: { firstName: 'Dora', lastName: 'Dale' } }, { _id: 'ben', label: 'ben@print.example' }, { _id: 'eve', profile: { firstName: 'Eve' } }]
+  await show({ isUnlisted: true }, [link('EDIT'), added('dora', 'READ')])
+  assert.equal(note(), 'This link also lets Dora Dale edit. This person was added to view only.')
+  assert.deepEqual(world.calls, [], 'said, nothing changed')
+  await pick('Can view')
+  assert.match(note(), /edit\./, 'what is stored, while another level is only picked')
+  await show({ isUnlisted: true }, [link('EDIT'), added('dora', 'READ'), added('ben', 'READ')])
+  assert.equal(note(), 'This link also lets Dora Dale and ben@print.example edit. They were added to view only.')
+  await show({ isPublic: true }, [link('EDIT', { type: 'public' }), added('dora', 'READ'), added('ben', 'COMMENT'), added('eve', 'READ')])
+  assert.equal(note(), 'This link also lets Dora Dale and 2 others edit. They were added to view or comment only.')
+  for (const [why, options, access] of [
+    ['the link gives no more', { isUnlisted: true }, [link('READ'), added('dora', 'READ'), added('ben', 'EDIT')]],
+    ['taken off again', { isUnlisted: true }, [link('EDIT'), added('dora', 'NONE')]],
+    ['added to edit', { isUnlisted: true }, [link('EDIT'), added('dora', 'EDIT')]],
+    ['the link has ended', { isUnlisted: true }, [link('NONE', { guard: { role: 'EDIT', expiresAt: new Date(Date.now() - 1000) } }), added('dora', 'READ')]],
+    ['a link of their own', { isUnlisted: true }, [link('EDIT'), added('dora', 'READ'), { ...added('dora', 'READ'), _id: 'own', type: 'unlisted', accessKey: 'dorakey1' }]],
+    ['someone who left the team', { isUnlisted: true }, [link('EDIT'), added('gone', 'READ')]],
+    ['a course\'s slate, only ever viewed', { isUnlisted: true, learn: { compiled: true } }, [link('EDIT'), added('dora', 'READ')]],
+  ]) { await show(options, access); assert.equal(note(), null, why) }
+  // an admin edits anyway
+  await show({ isUnlisted: true }, [link('EDIT'), added('dora', 'READ')])
+  await act(async () => { globalThis.__paySheetTest.rows.permissions = [{ orgId: 'org1', userId: 'dora', claimId: CONSTANTS.claims.admin._id }]; world.watchers.forEach((tell) => tell()) })
+  assert.equal(note(), null)
+})

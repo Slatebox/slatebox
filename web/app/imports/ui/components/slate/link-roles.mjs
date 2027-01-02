@@ -9,3 +9,25 @@ export function linkRoleLabel(id, description = '') {
   const text = String(description || id || '')
   return text ? text[0].toUpperCase() + text.slice(1) : ''
 }
+
+const RANK = Object.freeze({ READ: 1, COMMENT: 2, EDIT: 3 })
+const DOES = Object.freeze({ READ: 'view', COMMENT: 'comment', EDIT: 'edit' })
+
+/**
+ * Said beside a link that is on: whom of the people added by name it gives more than they were added with, or null. While a
+ * slate has its link, everyone opens it with what the link gives (server/methods/slate-role.mjs), however they were added.
+ * link: the slate's own link row; permission: what it gives; rows: the slate's access rows; people: [{ id, name }] who can be
+ * added; admins: ids of the team's admins, who edit anyway.
+ */
+export function linkGivesMore({ link, permission, rows, people, admins = new Set(), now = Date.now() }) {
+  const ends = link?.guard?.expiresAt
+  if (!link || !RANK[permission] || (ends && !(new Date(ends).getTime() > now))) return null
+  const apart = new Set(rows.filter((row) => row.userId && row.type === link.type).map((row) => row.userId)) // a link of their own
+  const lower = new Map(rows.filter((row) => row.userId && row.type === 'private' && RANK[row.slateAccessPermissionId] < RANK[permission]).map((row) => [row.userId, row.slateAccessPermissionId]))
+  const given = people.filter(({ id }) => lower.has(id) && !admins.has(id) && !apart.has(id))
+  if (!given.length) return null
+  const names = given.map(({ name }) => name)
+  const who = names.length < 3 ? names.join(' and ') : `${names[0]} and ${names.length - 1} others`
+  const levels = new Set(given.map(({ id }) => lower.get(id)))
+  return `This link also lets ${who} ${DOES[permission]}. ${given.length === 1 ? 'This person was' : 'They were'} added to ${levels.size === 1 ? DOES[[...levels][0]] : 'view or comment'} only.`
+}
