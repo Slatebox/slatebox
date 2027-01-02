@@ -44,9 +44,10 @@ export function createRegularPass({ prints, now = () => Date.now(), everyMs = 30
     try { return await Promise.race([promise, late]) } finally { clearTimeout(timer) }
   }
 
-  async function ask(one) {
+  // same: what its access rests on reads as it did, and it is asked for a reason of its own (every)
+  async function ask(one, same = false) {
     if (!watched.has(one)) return
-    try { await soon(one.check()) } catch { /* the feed's own check ends it on any doubt */ }
+    try { await soon(one.check(same)) } catch { /* the feed's own check ends it on any doubt */ }
   }
 
   /** Each feed's print: read once for a person on a slate. */
@@ -92,15 +93,16 @@ export function createRegularPass({ prints, now = () => Date.now(), everyMs = 30
     const found = await read(all)
     // one whose first read failed (print undefined) is asked once: nothing it opened with is known
     const changed = all.filter((one) => one.every() || one.print === undefined || found.get(one) !== one.print)
+    const same = new Set(changed.filter((one) => one.print !== undefined && found.get(one) === one.print))
     for (const one of all) one.print = found.get(one)
-    await eachOf(changed, AT_ONCE, ask)
+    await eachOf(changed, AT_ONCE, (one) => ask(one, same.has(one)))
     return changed.length
   }
 
   return {
     /**
      * Watches one open feed: { slate (with _id and sharingRevision as it was read), userId: who reads it, login, tokenId,
-     * every() → whether this pass asks it whatever its print says } and its check. → a function that stops watching it.
+     * every() → whether this pass asks it whatever its print says } and its check(same: whether its print says the same). → a function that stops watching it.
      */
     async add({ slate, userId = null, login = null, tokenId = null, every = () => false }, check) {
       if (!slate?._id || typeof check !== 'function') return () => {}

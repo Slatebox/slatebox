@@ -7,6 +7,7 @@ import './meteor-stubs.mjs' // so that meteor-mutations.test.mjs can load the fi
 
 const { ANSWER_MS, ASK_AGAIN_MS, AT_MOST, createLiveRecheck, HOLD_MS, LATER_MS, MARK_REST_MS, MOST_MS, PASS_AGAIN_MS, RECHECK_MAX_DELAY_MS, SOON_MS, UNANSWERED_MS } = await import('../web/app/server/link-protection/live-recheck.mjs')
 
+const { createRegularPass } = await import('../web/app/server/link-protection/regular-pass.mjs')
 const settle = async () => { for (let i = 0; i < 30; i += 1) await new Promise((resolve) => { setImmediate(resolve) }) }
 
 function world(options = {}) {
@@ -631,6 +632,85 @@ test('a list of projects: the mark of each is heard, once in a while, and of a p
   assert.deepEqual(w.listening(), [])
 })
 
+// Something opened later, where others are open already, is asked about once by the next pass, and then no more.
+test('something opened later is asked about at the next pass (a slate)', async () => {
+  let w = null
+  const rests = new Map()
+  const regular = createRegularPass({ now: () => w?.clock() ?? 1_000_000, prints: async (seats) => new Map(seats.map((one) => [one, rests.get(one.ask.userId) ?? 'views'])) })
+  w = world({ regular })
+  const talks = new Set()
+  const ask = (who) => async () => { w.asked.push(`${who} talks`); return talks.has(who) }
+  const talk = (who) => w.open(who, 'talks', { ask: ask(who) })
+  const halfMinute = async () => { w.asked.length = 0; await w.pass(30_000); regular.look(); await w.pass(SOON_MS); return [...w.asked].sort() }
+  const reads = await w.open('ana')
+  const ben = await w.open('ben')
+  await settle()
+  assert.deepEqual(await halfMinute(), [], 'nothing new, nobody asked')
+  talks.add('ana')
+  rests.set('ana', 'comments')
+  const first = await talk('ana')
+  talks.delete('ana')
+  rests.delete('ana')
+  assert.deepEqual(await halfMinute(), ['ana talks'], 'the new question alone')
+  assert.deepEqual([first.ended, reads.ended, ben.ended], [1, 0, 0], 'only what rested on it')
+  // who still may stays, and is asked that once; the same question again is nothing new
+  talks.add('ana')
+  const second = await talk('ana')
+  assert.deepEqual(await halfMinute(), ['ana talks'], 'the new question alone')
+  await talk('ana')
+  assert.deepEqual([await halfMinute(), await halfMinute()], [[], []])
+  assert.deepEqual([second.ended, reads.ended], [0, 0])
+  // something else changed for them too: all they have open is asked
+  await w.open('ana', 'edits', { ask: async () => { w.asked.push('ana edits'); return true } })
+  rests.set('ana', 'moved')
+  assert.deepEqual(await halfMinute(), ['ana edits', 'ana reads', 'ana talks'])
+  // one that is still being asked as the pass reads is asked afresh
+  await w.pass(26_000)
+  let answer = null
+  let may = true
+  const slow = w.keep('ben', 'slow', { ask: () => { const yes = may; return answer === null ? new Promise((resolve) => { answer = () => resolve(yes) }) : Promise.resolve(yes) } })
+  await settle()
+  may = false
+  await w.pass(4_000)
+  regular.look()
+  await settle()
+  answer()
+  await w.pass(SOON_MS)
+  assert.deepEqual([slow.ended, ben.ended], [1, 0])
+})
+
+test('something opened later is asked about at the next pass (a team, a project, a list)', async () => {
+  const places = [{ teamId: 'T' }, { projectId: 'F' }, { projectIds: ['D'] }]
+  // heard: whether the page that waits for it has ended by then
+  for (const [where, heard] of places.flatMap((one) => [[one, true], [one, false]])) {
+    const p = withPrints()
+    const open = (who, name, more) => p.w.open(who, name, { slateId: null, ...where, ...more })
+    let sees = false
+    const ask = async () => { p.w.asked.push('sees'); return sees }
+    const isIn = await open('ana', 'is in', { ask: async () => true })
+    // the page that is refused waits for it under the same name, and ends when it comes
+    const refused = await open('ana', 'sees', { ask, want: false })
+    await p.halfMinute()
+    assert.deepEqual(await p.halfMinute(), [], 'nothing new, nobody asked')
+    sees = true
+    p.rests.set('ana', 'their role')
+    if (heard) p.w.tell('person:ana', { when: 'now' })
+    await p.w.pass(10)
+    assert.equal(refused.ended, heard ? 1 : 0)
+    const list = await open('ana', 'sees', { ask })
+    assert.equal(isIn.ended, 0)
+    sees = false
+    p.rests.delete('ana')
+    assert.ok((await p.halfMinute()).includes('sees'))
+    assert.deepEqual([list.ended, isIn.ended], [1, 0], JSON.stringify(where))
+    sees = true
+    refused.leave()
+    const again = await open('ana', 'sees', { ask })
+    assert.ok((await p.halfMinute()).includes('sees'))
+    assert.deepEqual([await p.halfMinute(), again.ended], [[], 0])
+  }
+})
+
 test('the regular pass has one entry for each person and slate, its owner too, wherever the slate goes', async () => {
   const entries = new Set()
   const regular = { add: async ({ slate, userId, every }, check) => { const one = { slate, userId, every, check }; entries.add(one); return () => entries.delete(one) } }
@@ -638,7 +718,7 @@ test('the regular pass has one entry for each person and slate, its owner too, w
   const ana = await w.open('ana')
   await w.open('ana', 'edits')
   const own = await w.open('own')
-  assert.deepEqual([...entries].map((one) => `${one.userId} ${one.slate._id} ${one.every()}`), ['ana S false', 'own S false'])
+  assert.deepEqual([...entries].map((one) => `${one.userId} ${one.slate._id} ${one.every()}`), ['ana S true', 'own S false'], 'ana has asked something new there since it was read')
   w.slates.get('S').projectId = 'G'
   w.tell('slate:S', { when: 'soon' })
   await w.pass(SOON_MS)

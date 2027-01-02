@@ -37,6 +37,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 #### Fixed
 
+- Security fixes: update as soon as you can.
 - A topic and the word are enough: "global warming infographic" on an empty slate is drawn, where it could end in "I found nothing to change".
 - One number that could not be matched to its source, or one written with a decimal comma, no longer costs the whole infographic.
 - A bar is as long as its number says, however the number is written (1.200.000, 37,4 Milliarden, $1.2 trillion). Where that is not sure,

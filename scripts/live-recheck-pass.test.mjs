@@ -9,11 +9,14 @@ import { meteor } from './meteor-stubs.mjs'
 meteor.mock('sharp', { default: () => { throw new Error('sharp is not loaded in this test') } })
 meteor.mock('server/exec/meteor', { createMeteorExec: () => ({ service: {} }), execLimits: () => ({}), ensureExecCollections() {} }) // the sealed runner is not needed either
 const { ANSWER_MS, ASK_AGAIN_MS } = await import('../web/app/server/link-protection/live-recheck.mjs')
-const { followViewer, keepProjectList, keepProjectOpen, keepSlateEditing, keepSlateManaged, keepSlateReadable } = await import('../web/app/server/link-protection/live-recheck-meteor.js')
+const { followViewer, keepProjectList, keepProjectOpen, keepSlateEditing, keepSlateManaged, keepSlateReadable, keepTeamOpen } = await import('../web/app/server/link-protection/live-recheck-meteor.js')
 const { regularPass } = await import('../web/app/server/link-protection/regular-pass-meteor.js')
 const { projectAccess } = await import('../web/app/server/projects/access-meteor.js')
 const { canReadTalk, findSlate } = await import('../web/app/server/common/slate-access.js')
 const { VIEWER_FIELDS } = await import('../web/app/server/common/slate-people.mjs')
+const { default: AuthManager } = await import('../web/app/imports/api/common/AuthManager.js')
+const { default: CONSTANTS } = await import('../web/app/imports/api/common/constants.js')
+const { endTeamRoles } = await import('../web/app/server/teams/end-roles-meteor.js')
 const { createProjectsApi } = await import('../web/app/server/projects/api.mjs')
 const { recipeHooks, setRecipeHooks } = await import('../web/app/server/recipes-hooks.mjs')
 const { db, Meteor } = meteor
@@ -163,6 +166,22 @@ test('an option the recheck does not know is an error, never left out', async ()
   const S = await findSlate({ slateId: 'S' })
   const sub = { userId: 'ben', stop() {}, onStop() {} }
   for (const [keep, name] of [[() => keepSlateReadable(sub, S, { mayRead: canReadTalk }), /mayRead/], [() => keepSlateReadable(sub, null, { key: 'k' }), /key/], [() => keepSlateEditing(sub, S, true, { linkKey: 'k' }), /linkKey/]]) await assert.rejects(keep(), (error) => error instanceof TypeError && name.test(error.message))
+})
+
+test('a team\'s people, opened later than the team, are asked about at the next pass', async () => {
+  const sees = CONSTANTS.claims.canViewUsers._id
+  const ended = []
+  const stops = []
+  const keep = (name, options) => keepTeamOpen({ userId: 'ben', stop: () => ended.push(name), onStop: (fn) => stops.push(fn) }, 'team1', options)
+  await keep('the team')
+  await halfMinute()
+  await db.permissions.insertOne({ _id: 'role', userId: 'ben', orgId: 'team1', claimId: sees })
+  await keep('its people', { name: 'sees its people', right: (userId, orgId) => AuthManager.userHasClaim(userId, [sees], undefined, { inTeam: orgId }) })
+  assert.deepEqual(ended, [])
+  await endTeamRoles({ userId: 'ben', orgId: 'team1', claimId: sees })
+  await halfMinute()
+  assert.deepEqual(ended, ['its people'])
+  stops.forEach((fn) => fn())
 })
 
 test('what is open of a project ends at the next pass too', async () => {

@@ -370,7 +370,7 @@ test('what is open on a slate asks again: comments, chat, agent runs, transcript
   assert.match(wiring, /recipe: unmarked,/)
   const core = await readFile(new URL('../web/app/server/link-protection/live-recheck.mjs', import.meta.url), 'utf8')
   assert.match(core, /seat\.gone = !subject\n/)
-  assert.match(core, /every: \(\) => seat\.gone \|\| \[\.\.\.seat\.members\]\.some\(\(one\) => seat\.unmarked\.has\(one\.name\)\) \}/)
+  assert.match(core, /every: \(\) => seat\.gone \|\| \[\.\.\.seat\.members\]\.some\(\(one\) => seat\.unmarked\.has\(one\.name\)\) \|\| seat\.news\.size > 0 \}/)
   assert.match(wiring, /collection\('slateTrash'\)\.findOne\(\{ _id: slateId, checking: \{ \$exists: false \} \}, \{ projection: \{ userId: 1 \} \}\)/)
   // the owner exception at the top of keepSlateReadable is gone: the owner is watched too, so a former owner is caught
   assert.doesNotMatch(wiring, /if \(sub\.userId && slate\.userId === sub\.userId\) return/)

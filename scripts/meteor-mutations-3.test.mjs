@@ -77,6 +77,13 @@ const MUTATIONS = [
   ['meteor-publications', 'server/link-protection/live-recheck-meteor.js', "else if (row.kind !== 'user') tell", 'else tell'],
   // the people after "@": a page left open follows its person
   ['meteor-publications', 'server/link-protection/live-recheck-meteor.js', '`follows ${followed += 1}`', "'follows'"],
+  ['live-recheck', 'server/link-protection/live-recheck.mjs', 'has(one.name)) || seat.news.size > 0 }', 'has(one.name)) }'],
+  ['live-recheck', 'server/link-protection/live-recheck.mjs', 'has(name)) || seat.news.size > 0', 'has(name))'],
+  ['live-recheck', 'server/link-protection/live-recheck.mjs', 'for (const name of names) seat.known.delete(name)', ''],
+  ['live-recheck', 'server/link-protection/live-recheck.mjs', ' && other.want === want', ''],
+  ['live-recheck', 'server/link-protection/live-recheck.mjs', 'if (!same || !names.length', 'if (!names.length'],
+  ['live-recheck-pass', 'server/link-protection/live-recheck.mjs', 'if (isNew && (slateId ? seat.unwatch : !reads && seat.rests)) seat.news.add(name)', ''],
+  ['live-recheck', 'server/link-protection/live-recheck.mjs', '    seat.heard += 1\n    for (const name', '    for (const name'],
   ['live-recheck', 'server/link-protection/live-recheck.mjs', 'if (!(await listenTo(seat, keys))) return out', 'listenTo(seat, keys)\n      return out'],
   ['live-recheck', 'server/link-protection/live-recheck.mjs', 'if (seat.heard === heard) {', '{'],
   ['live-recheck', 'server/link-protection/live-recheck.mjs', '!quiet || seat.known.get(one.name) !== one.want', '!quiet || !seat.known.has(one.name)'],
