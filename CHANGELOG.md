@@ -78,10 +78,6 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 #### Changed
 
-- **An infographic is always drawn.** When you ask for one on a topic and give no sources, you get the page right away instead of a
-  question. Each number without a source wears a small "No source yet" mark, and the reply says how many there are. Say "use them as they
-  are" and the marks come off, "take them out" and the page is laid out without them, or give a source. These answers take a second and
-  cost nothing.
 - **Videos of presentations are much smaller files.** 77 seconds take about 23 MB where the browser can keep every picture equally good (it
   was 85 MB), and they look the same. The dialog says about how large the file gets before it is made.
 - **Tall and square videos keep cards whole.** The camera turns to a card, or steps back, where its edge was cut off. The dialog names what
