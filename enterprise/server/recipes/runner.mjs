@@ -1250,9 +1250,11 @@ export function createRunner(deps) {
     const fresh = (await store.instances.findOne({ _id: instance._id })) || instance
     const lastRun = await store.runs.findOne({ _id: run._id })
     try {
+      // (the slates of the project's own list)
+      const listed = new Set((await projects.listSlates(instance.projectId, { folders: true, userId: instance.ownerId, forAll: true })).map((row) => row._id))
       const slateRows = []
       for (const [roleKey, slateId] of Object.entries(byRoleKey(fresh.slateMap))) {
-        if (roleKey === STATUS_ROLE) continue
+        if (roleKey === STATUS_ROLE || !listed.has(slateId)) continue
         const read = await slates.read(slateId)
         if (read) slateRows.push({ name: read.name || roleKey, shareId: read.shareId })
       }
@@ -1267,12 +1269,14 @@ export function createRunner(deps) {
     } catch {
       // the status slate is a courtesy: a run's result stands without it
     }
-    await emitSafe({ type: 'run.finished', instance, run, data: { state: finished.state, durationMs: Math.max(0, clock() - new Date(lastRun?.startedAt || clock()).getTime()), stats: pickStats(outcome.stats), slatesChanged: outcome.stats.slatesChanged } })
+    // (asked about the slates each event names too: sight.mjs)
+    const naming = (changed) => (changed.length ? { ...run, slates: [...(run.slates || []), ...changed.map((one) => one.shareId)] } : run)
+    await emitSafe({ type: 'run.finished', instance, run: naming(outcome.changed || []), data: { state: finished.state, durationMs: Math.max(0, clock() - new Date(lastRun?.startedAt || clock()).getTime()), stats: pickStats(outcome.stats), slatesChanged: outcome.stats.slatesChanged } })
     for (const done of outcome.changed || []) {
-      await emitSafe({ type: 'slate.updated', instance, run, data: { slateId: done.slateId, shareId: done.shareId, url: `${origin()}/canvas/${done.shareId}`, added: done.stats.added || 0, updated: done.stats.updated || 0, removed: done.stats.removed || 0 } })
+      await emitSafe({ type: 'slate.updated', instance, run: naming([done]), data: { slateId: done.slateId, shareId: done.shareId, url: `${origin()}/canvas/${done.shareId}`, added: done.stats.added || 0, updated: done.stats.updated || 0, removed: done.stats.removed || 0 } })
       if (slates.mermaidHash) {
         const after = await slates.mermaidHash(done.slateId).catch(() => null)
-        if (after) await emitSafe({ type: 'diagram.changed', instance, run, data: { slateId: done.slateId, shareId: done.shareId, before: instance.lastRun?.mermaidBySlate?.[done.slateId] ?? null, after, mermaidUrl: `${origin()}/slates/${done.shareId}.mmd` } })
+        if (after) await emitSafe({ type: 'diagram.changed', instance, run: naming([done]), data: { slateId: done.slateId, shareId: done.shareId, before: instance.lastRun?.mermaidBySlate?.[done.slateId] ?? null, after, mermaidUrl: `${origin()}/slates/${done.shareId}.mmd` } })
       }
     }
     for (const event of outcome.emitted || []) await emitSafe({ type: event.type, instance, run, data: event.data, manifest })
