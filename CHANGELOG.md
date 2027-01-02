@@ -22,6 +22,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ### Added
 
+- **Sign in, on the start page.** app.slatebox.com/new has a Sign in link at the top right for everybody who is not signed in, and our
+  mark at the top left leads to slatebox.com. What you had typed is in the box again when you press Create slate after signing in, for half
+  an hour and on this device only.
+- **Save as video (MP4), where you look for it.** Beside Export, it is in the menu next to Present, in the presenter under More, and in
+  the presentation's settings where you publish it. The presentation pauses while you make the video.
 - **Ask before a connected service spends money, off until you turn it on.** With `connectors.askBeforeSpending`, tools that buy, pay,
   charge, refund or book start off. Each time an agent wants to use one, a card waits under Agents on the slate. Only the person who
   connected the service sees it and can approve it, signed in: never another editor, an API key, a recipe or "Act without asking".
@@ -37,16 +42,14 @@ shipped early. The next release is 2.0.0, which is above both lines.
 ### Changed
 
 - **Stripe's card names the day.** From January 11, 2027, Stripe's server takes agent API keys only, and the card now says so.
+- **A card for a public repository says more.** It names the repository and what would go there, with a box to tick before you approve.
 
 ### Fixed
 
+- Security fixes: update as soon as you can.
 - **Integrations, recipes and the admin pages fit a phone better,** down to the narrowest: nothing is cut at the right edge, and a
   recipe's buttons no longer cover its cards.
-- **Slatebox may ask you once more before it writes to a public repository.** When a slate shows what runs in your cloud, your yes is for
-  the clouds and accounts on the slates its card names, so a recipe you said yes to before you connected a cloud asks again. If a card changed while your
-  page was open, you look at it again first.
 - **Approve a change that waits, and the recipe says it was made.** Its card used to go without a word.
-- Security fixes: update as soon as you can.
 - **Links and agents' names can be read in the dark theme.**
 - **Copy says when your browser didn't allow it,** and selects the words so you can copy them yourself.
 - **Connect again, and the account you chose last stays.** Signing in to a connection while its sign-in before was being renewed could
@@ -58,15 +61,6 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **A connection that needs you to sign in again says so.** When the other service answers that you have to sign in, agree
   or take another step there, Slatebox now says "Sign in again". It used to say it couldn't renew the sign-in and to try
   again in a minute, which never helped. This is the same for every connected service.
-### Highlights
-
-#### Added
-
-- **Sign in, on the start page.** app.slatebox.com/new has a Sign in link at the top right for everybody who is not signed in, and our
-  mark at the top left leads to slatebox.com. What you had typed is in the box again when you press Create slate after signing in, for half
-  an hour and on this device only.
-- **Save as video (MP4), where you look for it.** Beside Export, it is in the menu next to Present, in the presenter under More, and in
-  the presentation's settings where you publish it. The presentation pauses while you make the video.
 
 ## [2.103.0] - 2027-01-01
 
