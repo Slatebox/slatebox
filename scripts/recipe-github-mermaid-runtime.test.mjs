@@ -641,6 +641,11 @@ test('a declined change stays declined, whatever run asks, until what would be w
   const run = await again()
   assert.deepEqual(await waiting(), [])
   assert.deepEqual(run.writes.map((x) => x.state), ['declined'], 'the run does not say that it waits for an approval')
+  // the recipe's own line on the slate raises the slate's revision, which the file's first line names: the diagram is the same
+  w.slates.personEdit(slate.slateId, [{ kind: 'add_nodes', count: 1, ids: ['aside'], shape: 'rectangle', text: 'x', x: 0, y: 900 }], 'ana')
+  w.slates.personEdit(slate.slateId, [{ kind: 'delete_nodes', target: { ids: ['aside'] } }], 'ana')
+  await again()
+  assert.deepEqual(await waiting(), [])
   // another drawing is another change: it asks, and a newer one takes its place while it waits
   add('fraud', 'Fraud check')
   await again()
@@ -691,6 +696,63 @@ test('a slate whose first drawing waits as suggestions: no empty file is offered
     assert.match((await waiting())[0].files[0].content, /Checkout API/)
     assert.match(syncedLine((await chip())[0]), /^Synced with /)
     assert.ok(!notes().some((text) => /^Waits for/.test(text)) && notes().some((text) => /^(Synced with|Saved to) /.test(text)), file)
+  }
+})
+
+test('two slates wait on one card and one is saved again: the card keeps both, and once allowed both are written as they are then', async () => {
+  for (const other of ['docs/architecture/refunds.mmd', 'docs/architecture/refunds.drawio']) {
+    const env = setup()
+    const { w, gh, tick } = env
+    let second
+    const refund = (text) => w.slates.personEdit(second.slateId, [{ kind: 'add_nodes', count: 1, ids: [text === 'Refund desk' ? 'refund' : 'office'], shape: 'rectangle', text, x: 0, y: 0 }], 'ana')
+    const { slate, id, ana } = await synced(env, { grant: false, maps: async (drive, mine) => {
+      second = await w.projects.api.createSlate('ana', drive, { name: 'Refunds' })
+      refund('Refund desk')
+      return [{ shareId: mine.shareId, file: FILE }, { shareId: second.shareId, file: other }]
+    } })
+    const card = async () => (await w.service.get(ana, id)).waiting[0]
+    const saved = async (text) => {
+      w.slates.personEdit(slate.slateId, [{ kind: 'add_nodes', count: 1, ids: [text.toLowerCase()], shape: 'rectangle', text, x: 0, y: 600 }], 'ana')
+      await w.slates.settle()
+      tick(QUIET + 1)
+      await w.scheduler.tick()
+      const [run] = await w.drain()
+      assert.equal(run.state, 'done', why(run))
+    }
+    const both = [FILE, other].sort()
+    assert.deepEqual((await card()).files.map((f) => f.path).sort(), both)
+    await saved('Fraud')
+    assert.deepEqual((await card()).files.map((f) => f.path).sort(), both, other)
+    assert.match((await card()).files.find((f) => f.path === FILE).content, /Fraud/)
+    // a slate somebody emptied since has nothing to offer: what it held before is not asked for any more
+    const ids = w.slates.notesOf(second.slateId).filter((n) => n.text === 'Refund desk').map((n) => n.id)
+    w.slates.personEdit(second.slateId, [{ kind: 'delete_nodes', target: { ids } }], 'ana')
+    await saved('Limits')
+    assert.deepEqual((await card()).files.map((f) => f.path), [FILE], other)
+    refund('Refund office')
+    await saved('Rules')
+    assert.deepEqual((await card()).files.map((f) => f.path).sort(), both, other)
+    // declined, then allowed for good: what goes is what the slates say now, and nothing older comes after it
+    await w.service.decideWrite(ana, (await card()).cardId, 'decline')
+    await w.service.grant(ana, id, { kind: 'github.pull_request', scope: SCOPE })
+    await saved('Tax')
+    const sent = JSON.stringify(gh.github.writes().map((c) => c.body))
+    assert.ok(sent.includes(FILE) && sent.includes(other) && /Tax/.test(sent), other)
+    await w.store.grants.updateMany({ instanceId: id }, { $set: { revokedAt: new Date(0) } })
+    await saved('Audit')
+    assert.deepEqual((await card()).files.map((f) => f.path), [FILE], 'the other one is on its branch')
+  }
+})
+
+test('a slate that holds a board and no notes: its line does not say that it is in step with a file that is not there', async () => {
+  for (const file of [FILE, 'docs/architecture/checkout.drawio']) {
+    const env = setup()
+    const { w } = env
+    let blank
+    const { id, ana } = await synced(env, { grant: false, maps: async (drive) => { blank = await w.projects.api.createSlate('ana', drive, { name: 'Drift' }); return [{ shareId: blank.shareId, file }] } })
+    await w.slates.settle()
+    assert.deepEqual(w.slates.notesOf(blank.slateId).map((n) => n.text), [`No notes on this slate yet: ${REPO} ${file} follows once it has some.`])
+    assert.deepEqual((await w.service.get(ana, id)).waiting, [])
   }
 })
 

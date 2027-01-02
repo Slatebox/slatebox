@@ -39,7 +39,7 @@ import { readsHere, secretLike } from './file.mjs'
 import { graphChanges } from './merge.mjs'
 import { renderPage } from './pages.mjs'
 import { cloudOnSlate, copyOf } from '../_github-code/cloud-signs.mjs'
-import { nestedSiblings, publicHeldSources, retiredToOffer, runSources, siblingSection, sourceDiagramMaps, sourcePaths, sourcesOf } from './sources.mjs'
+import { nestedSiblings, publicHeldSources, retiredToOffer, runSources, siblingSection, sourceDiagramMaps, sourcePaths, sourcesOf, textHash as fileHash } from './sources.mjs'
 
 const KEEP_PROPOSED = 5
 // A page's first line says Slatebox keeps it (pages.mjs HEAD; the vendor's OURS_MARK)
@@ -64,7 +64,7 @@ const EXTENSION = { md: 'md', drawio: 'drawio', excalidraw: 'excalidraw' }
 
 // A slate with no notes of its own: what its file waits for, in the run's words and on the slate.
 const emptyWords = ({ name, path, drawingWaits }) => (drawingWaits ? `${name}: its drawing waits as suggestions. Keep it, and ${path} follows.` : `${name} has no notes yet; ${path} waits until it has`)
-const waitsLine = (repo, path) => ({ key: `legend:${path}`, text: `Waits for the drawing on this slate: keep the suggestions, and ${repo} ${path} follows.`, anchor: 'legend' })
+const waitsLine = (repo, path, drawingWaits) => ({ key: `legend:${path}`, text: drawingWaits ? `Waits for the drawing on this slate: keep the suggestions, and ${repo} ${path} follows.` : `No notes on this slate yet: ${repo} ${path} follows once it has some.`, anchor: 'legend' })
 
 /** The slate, without the notes this recipe adds to it (the legend, conflicts), as a drawing file; null when it has no notes. */
 function drawingOf(slate, kind, exclude) {
@@ -149,6 +149,8 @@ export default async function run(ctx) {
   // quiet time. A push, Run now and the first run export every slate.
   const only = ['slate_saved', 'recipe_event', 'manual'].includes(trigger.kind) && Array.isArray(trigger.shareIds) && trigger.shareIds.length ? new Set(trigger.shareIds) : null
   const usedPaths = new Set()
+  // drawings this run leaves out because they were offered before, just as they are now (stillWaits)
+  const offered = new Set()
   const seen = new Set()
   // each followed file's Mermaid as this run leaves it, for its page (config.pages): only when the
   // page can show it with its file (its slate is exported now, or its file already says the same)
@@ -279,7 +281,7 @@ export default async function run(ctx) {
       } else if (exporting) entry.held = false
       const notes = [
         ...(entry.held ? [{ key: `held:${path}`, text: `Someone changed ${path} on ${config.branch}. Slatebox does not write over a person's commit: merge or close that pull request and this slate follows.`, anchor: 'legend' }] : []),
-        !out && drawingWaits && !entry.synced ? waitsLine(config.repo, path) : { key: `legend:${path}`, text: `Saved to ${config.repo} ${path}${entry.commit ? ` @ ${entry.commit.slice(0, 7)}` : ''}`, link: { url: `https://github.com/${config.repo}/blob/HEAD/${path.split('/').map(encodeURIComponent).join('/')}` }, anchor: 'legend' },
+        entry.bare ? waitsLine(config.repo, path, drawingWaits) : { key: `legend:${path}`, text: `Saved to ${config.repo} ${path}${entry.commit ? ` @ ${entry.commit.slice(0, 7)}` : ''}`, link: { url: `https://github.com/${config.repo}/blob/HEAD/${path.split('/').map(encodeURIComponent).join('/')}` }, anchor: 'legend' },
       ]
       slates.push({ role: 'mapped', key: map.shareId, slateId, expectedRevision: revision, plans: [], notes })
       if (exporting && entry.held) ctx.log('warn', 'held_by_person', `${path} was changed by a person on ${config.branch}; it is not written over`)
@@ -290,6 +292,7 @@ export default async function run(ctx) {
         if (waits) entry.waits = waitsAs(hash)
         else entry.proposed = [...entry.proposed.filter((h) => h !== hash), hash].slice(-KEEP_PROPOSED)
       }
+      if (out && !exporting && !entry.held && hash !== fileNow && !waits && hash === entry.proposed.at(-1)) offered.add(path)
       if (map.role) oneWay.add(path)
       const { base, sent, ...small } = entry
       cursor.files[path] = { ...small, conflicts: [] }
@@ -387,7 +390,7 @@ export default async function run(ctx) {
     } else if (exporting) entry.held = false
     // its page draws what the file will hold: not while a person's change to the file is held
     if (map.role && !waits && !(exporting && entry.held) && (!only || only.has(map.shareId) || out.hash === branchNow || empty)) pageDiagram.set(map.file || path, empty ? '' : out.mermaid)
-    const legend = empty && drawingWaits && !entry.synced ? waitsLine(config.repo, path) : { key: `legend:${path}`, text: `Synced with ${config.repo} ${path}${entry.commit ? ` @ ${entry.commit.slice(0, 7)}` : ''}`, link: { url: `https://github.com/${config.repo}/blob/HEAD/${path.split('/').map(encodeURIComponent).join('/')}` }, anchor: 'legend' }
+    const legend = entry.bare ? waitsLine(config.repo, path, drawingWaits) : { key: `legend:${path}`, text: `Synced with ${config.repo} ${path}${entry.commit ? ` @ ${entry.commit.slice(0, 7)}` : ''}`, link: { url: `https://github.com/${config.repo}/blob/HEAD/${path.split('/').map(encodeURIComponent).join('/')}` }, anchor: 'legend' }
     const notes = [
       ...entry.conflicts.map((c) => ({ key: `conflict:${path}:${c.kind}:${c.id}`, text: c.text, anchor: 'legend' })),
       ...(entry.held ? [{ key: `held:${path}`, text: `Someone changed ${path} on ${config.branch}. Slatebox does not write over a person's commit: merge or close that pull request and this slate follows.`, anchor: 'legend' }] : []),
@@ -424,6 +427,7 @@ export default async function run(ctx) {
       if (!same) entry.proposedRev = Math.max(0, Math.floor(Number(revision) || 0))
       entry.sent = { ...keepSent(entry.sent, entry.proposed.slice(-KEEP_SENT)), [out.hash]: graph }
     }
+    if (!empty && !exporting && !entry.held && out.hash !== fileNow && !waits && out.hash === entry.proposed.at(-1)) offered.add(path)
     if (map.role) oneWay.add(path)
     else readAt[path] = entry.commit ?? null
     const { base, sent, ...small } = entry
@@ -506,6 +510,27 @@ export default async function run(ctx) {
   for (const path of [...(config.documents || []).map((d) => d.file), ...(config.pages || []).map((p) => p.file).filter((p) => cursor.docs[p] !== PERSONS), ...(config.retired || []), ...owned]) oneWay.add(path)
   for (const path of Object.keys(readAt)) oneWay.delete(path)
   const whose = { keeps: [...oneWay], reads: readAt }
+  // What an earlier run offered and nobody approved is in no repository yet: a file that is still the same stays in the
+  // change this run asks for (its card is replaced by this one), however few files changed since.
+  const stillWaits = ({ path, content, remove }) => offered.has(path)
+    || (oneWay.has(path) && (remove ? cursor.removed[path] === true : [textHash(content), fileHash(content)].includes(cursor.docs[path])))
+  const asked = async (key, list, words) => {
+    if (!list.length) return []
+    const cards = ((await ctx.unapproved?.(key)) || []).filter((card) => /^(?::\d+)?$/.test(card.key.slice(key.length)))
+    const taken = new Set([...files, ...waiting.files].map((f) => f.path))
+    for (const { body } of cards) for (const file of body?.files || []) {
+      if (taken.has(file.path) || !stillWaits(file)) continue
+      taken.add(file.path)
+      list.push(file)
+      from[file.path] = body.from?.[file.path] || from[file.path]
+      const line = `${body.body || ''}`.split('\n').find((one) => one.startsWith(`- \`${file.path}\``))
+      if (line) words.push(line)
+    }
+    // (fewer parts than before: what the last ones held is in these)
+    return cards.map((card) => card.key).filter((one) => Number(one.slice(key.length + 1) || 0) * 40 >= list.length)
+  }
+  // (not those that wait for a yes to a public repository: each of those cards is for the slates it names)
+  const spare = await asked(`mermaid-sync:${config.repo}`, files, lines)
   if (files.length) {
     const body = [
       ...((config.maps || []).length ? ['Slatebox keeps these diagrams in step with their slates. Merge this pull request to bring the files up to date; edit the files in any pull request and the slates follow once it merges.'] : []),
@@ -543,8 +568,9 @@ export default async function run(ctx) {
     })
     cursor.waits = Math.max(cursor.waits || 0, part + 1)
   }
-  const retire = cursor.waits && !(held && (await asksFirst())) ? Array.from({ length: cursor.waits }, (_, part) => waitKey(part)) : []
-  if (retire.length) delete cursor.waits
+  const done = cursor.waits && !(held && (await asksFirst())) ? Array.from({ length: cursor.waits }, (_, part) => waitKey(part)) : []
+  if (done.length) delete cursor.waits
+  const retire = [...done, ...spare]
   ctx.setCursor(cursor)
   return {
     desired: { slates },

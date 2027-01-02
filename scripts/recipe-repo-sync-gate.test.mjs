@@ -75,6 +75,48 @@ for (const who of ['person', 'agent']) {
   })
 }
 
+test('a change declined stays declined at the next runs, in whatever order its files come, until one of them says something else', async () => {
+  const { t, card } = await parked()
+  await t.w.service.decideWrite(t.ana, card._id, 'decline')
+  const firstLines = async () => (await t.w.store.cards.findOne({ _id: card._id })).body.files.map((f) => f.content.split('\n')[0]).filter((line) => line.startsWith('%% slatebox:'))
+  assert.ok((await firstLines()).length)
+  const again = async () => { t.w.advance(10 * 60 * 1000); await t.w.service.runNow(t.ana, card.instanceId); await t.w.drain() }
+  await again()
+  await again()
+  assert.deepEqual(await waiting(t), [])
+  // the same files in another order are the same change
+  const { body } = await t.w.store.cards.findOne({ _id: card._id })
+  await t.w.store.cards.updateOne({ _id: card._id }, { $set: { 'body.files': [...body.files].reverse() } })
+  await again()
+  assert.deepEqual(await waiting(t), [])
+  // what the slate shows is another: it asks
+  const [shareId] = (await firstLines()).map((line) => line.match(/slatebox:(\S+)/)[1])
+  const slate = [...t.w.projects.slates.values()].find((s) => s.shareId === shareId)
+  t.w.slates.personEdit(slate._id, [{ kind: 'add_nodes', count: 1, ids: ['fraud'], shape: 'rectangle', text: 'Fraud check', x: 0, y: 900 }], 'ana')
+  await again()
+  assert.match(JSON.stringify((await waiting(t))[0]?.body.files), /Fraud check/)
+  assert.equal(t.sent(), '[]')
+})
+
+test('a change that waits keeps every file nobody approved yet, whatever a later run finds new; the approval brings them all', async () => {
+  const { t, card } = await parked()
+  const now = async () => { const { body } = await t.w.store.cards.findOne({ _id: card._id }); return { body, paths: body.files.map((f) => f.path).sort() } }
+  const all = (await now()).paths
+  assert.ok(all.some((path) => path.endsWith('README.md')) && all.some((path) => path.endsWith('manifest.json')) && all.some((path) => path.endsWith('.mmd')))
+  const again = async (run) => { t.w.advance(10 * 60 * 1000); await run(); await t.w.drain() }
+  await again(() => t.runAll())
+  assert.deepEqual((await now()).paths, all)
+  await again(() => t.w.service.runNow(t.ana, card.instanceId))
+  const { body, paths } = await now()
+  assert.deepEqual(paths, all)
+  // guarded, named and said as at first
+  assert.deepEqual([[...body.onlyOursPaths].sort(), Object.keys(body.from).sort()], [all, all])
+  for (const path of all) assert.ok(body.body.includes(`- \`${path}\``), path)
+  assert.equal((await t.w.service.decideWrite(t.ana, card._id, 'approve')).state, 'done')
+  const sent = t.sent()
+  for (const path of all) assert.ok(sent.includes(path), path)
+})
+
 test('the same without a cloud: slates only the team can see, and one made team-only after the card', async () => {
   const { t, card } = await parked({ live: [] })
   t.repo.private = false
@@ -746,6 +788,24 @@ test('a yes on a card is for the clouds of the slates it names: a slate of anoth
   await t.run()
   assert.match(t.sent(), /runs in Vultr/)
   assert.deepEqual(await shown(t), [], 'and the first yes still stands')
+})
+
+test('mapped by hand, waiting for a yes and declined: it stays declined although the recipe\'s own line has changed the slate since', async () => {
+  const t = await mapped({ live: DO })
+  await t.run()
+  const [card] = await shown(t)
+  const revOf = (c) => c.files[0].content.match(/^%% slatebox:\S+ rev:(\d+) /)[1]
+  await t.w.service.decideWrite(t.ana, card.cardId, 'decline')
+  const slate = await runtimeOf(t)
+  slate.revision += 1
+  await t.run()
+  assert.deepEqual(await shown(t), [])
+  // the slate says something else: it asks, and the file's first line names the newer revision
+  slate.nodes.push({ options: { id: 'n9', text: 'One more server', xPos: 0, yPos: 900, width: 120, height: 60, vectorPath: 'rectangle' }, relationships: { associations: [] } })
+  await t.run()
+  const [next] = await shown(t)
+  assert.match(next.files[0].content, /One more server/)
+  assert.ok(Number(revOf(next)) > Number(revOf(card)))
 })
 
 test('two slates wait, one of them saved again: a yes to its card leaves the other waiting, and the other gets a card again', async () => {

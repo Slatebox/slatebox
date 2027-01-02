@@ -218,7 +218,7 @@ export function createPermissions({ store, clock = Date.now, audit = async () =>
     if (existing?.state === 'done' && existing.bodyHash === hashOf(write.body)) return existing
     // A declined change is not asked again until what it would write is another (against what its card held when it was
     // declined: a newer body may have taken the first one's place), or somebody presses Save to repo now.
-    if (existing?.state === 'declined' && run?.trigger?.reason !== 'Save to repo now' && writtenOf(existing.body) === writtenOf(write.body)) return existing
+    if (existing?.state === 'declined' && run?.trigger?.reason !== 'Save to repo now' && existing.kind === write.kind && plain(existing.target) === plain(write.target) && writtenOf(existing.body) === writtenOf(write.body)) return existing
     const doc = { _id: existing?._id || newId(), instanceId: instance._id, ownerId: instance.ownerId, key: write.key, kind: write.kind, target: write.target, body: write.body, bodyHash: hashOf(write.body), slates: slatesNamed(instance), state: 'waiting', runId: run?._id ?? null, created: now, updated: now, ...((why || existing?.why) && { why }) }
     if (existing) await cards.updateOne({ _id: existing._id }, { $set: doc })
     else {
@@ -330,9 +330,9 @@ export function createPermissions({ store, clock = Date.now, audit = async () =>
         if (once) await cards.updateOne({ instanceId: instance._id, key: write.key, state: 'running' }, { $set: { state: 'failed', reason: refused, updated: new Date(clock()) } })
         return { kind: write.kind, target: targetLine(write.target), state: 'refused', reason: refused }
       }
-      // A card still waiting for the same change (proposed before the permission was given) is done
+      // A card still waiting for the same change (proposed before the permission was given), or declined, is done
       // with: this write carries the newer body.
-      if (write.key) await cards.updateMany({ instanceId: instance._id, key: write.key, state: 'waiting' }, { $set: { state: 'superseded', updated: new Date(clock()), runId: run?._id ?? null } })
+      if (write.key) await cards.updateMany({ instanceId: instance._id, key: write.key, state: { $in: ['waiting', 'declined'] } }, { $set: { state: 'superseded', updated: new Date(clock()), runId: run?._id ?? null } })
       // A write made once per key is remembered as made, so no later run makes it again.
       if (once) await cards.updateOne({ instanceId: instance._id, key: write.key, state: 'running' }, { $set: { state: 'done', ref: ref ?? null, updated: new Date(clock()) } })
       // held: files a person changed on the branch, left as they are (the vendor never writes over them)
@@ -426,12 +426,17 @@ export function createPermissions({ store, clock = Date.now, audit = async () =>
 
 // (from, what each file came from, is not the change: a card declined before it was kept stays declined)
 const hashOf = (given) => hashText(given && typeof given === 'object' && 'from' in given ? (({ from: _from, ...body }) => body)(given) : given)
-// What a change would write, as text: without what every run says anew (its own id, the commits it read its files at). A
-// key that holds nothing is left out, as the database gives it back.
+// What a change would write, as text. Files: each path with its content, in whatever order, without the slate's revision in
+// a Mermaid file's first line (the recipe's own note on the slate raises it, and the hash beside it says whether the
+// diagram is another); what is said around them comes from them. Else all of it, without what every run says anew. A key
+// that holds nothing is left out, as the database gives it back.
+const FILE_REV = /^(%% slatebox:\S+ )rev:\d+ (?=hash:)/
+const plain = (given) => JSON.stringify(given ?? null, (_key, value) => value ?? undefined)
 const writtenOf = (given) => {
-  if (!given || typeof given !== 'object' || Array.isArray(given)) return JSON.stringify(given ?? null)
+  if (!given || typeof given !== 'object' || Array.isArray(given)) return plain(given)
+  if (Array.isArray(given.files)) return plain(given.files.map((f) => [`${f?.path}`, f?.remove ? true : `${f?.content ?? ''}`.replace(FILE_REV, '$1')]).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
   const { from: _from, trailer: _trailer, reads: _reads, ...written } = given
-  return JSON.stringify(written, (_key, value) => value ?? undefined)
+  return plain(written)
 }
 const hashText = (body) => JSON.stringify(body ?? null).length + ':' + [...JSON.stringify(body ?? null)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7)
 

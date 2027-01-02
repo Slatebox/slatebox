@@ -111,6 +111,9 @@ export function createRecipeContext({ instance, run, manifest, signal = null, cl
     // refused(): why the agent stopped answering for the rest of this run (budget, allowance, a provider's no), else null
     ai: Object.freeze({ json: (request) => ai.json(request), refused: () => ai.refused?.() ?? null }),
     ledger: Object.freeze(ledger),
+    // this recipe's own changes that nobody approved, waiting or declined: [{ key, body }] of each card whose key starts so
+    unapproved: async (prefix) => (store.cards ? (await store.cards.find({ instanceId: instance._id, state: { $in: ['waiting', 'declined'] } }, { limit: 200 }).toArray()) : [])
+      .filter((card) => `${card.key}`.startsWith(prefix)).map(({ key, body }) => ({ key, body })),
     // noteId(key): the id the recipe's note for a key has on its slates (reconcile R1), to read it back
     slates: Object.freeze({ read: (role, key = '') => readSlate(role, key), noteId: (key) => noteId(manifest.idPrefix, key), mermaid: (slateId, options = { canonical: true }) => mermaid(slateId, options), ...(boardState && { boardState: (role, key = '') => boardState(role, key) }) }),
     // The project the recipe keeps (names, ids and dates only): its slates and the recipes in it.

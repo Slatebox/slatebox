@@ -26,7 +26,7 @@ export { secretLike } from './file.mjs'
 
 export const OURS = 'Kept by Slatebox'
 const ONE_WAY = new Set(['mindmap', 'gantt', 'board', 'document', 'status'])
-const textHash = (text) => `sha1:${sha1Hex(String(text))}`
+export const textHash = (text) => `sha1:${sha1Hex(String(text))}`
 const header = (name) => `<!-- ${OURS} from the slate "${`${name}`.replace(/--+/g, '-').replace(/[<>]/g, '').slice(0, 100)}". Edit the slate, not this file: the next sync replaces it. -->`
 
 /** The sources a keeper's config lists (none for a keeper of Living architecture's or hand-mapped slates only). */
