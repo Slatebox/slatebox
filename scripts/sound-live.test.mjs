@@ -378,21 +378,25 @@ test('on the way down the slate is laid out in a frame of its own, before the on
     await room.open(['ours'])
     await window.start('system')
     const real = room.player.onMove
-    let frames = null
-    room.player.onMove = (...how) => { if (how[0].kind === 'settle') out.push({ frames, after: performance.now() - window.pressed }); return real(...how) }
+    let frames = null, laid = null
+    // asked for its size, the slate is laid out then and there: in which frame after the press that happens last
+    const size = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetWidth')
+    Object.defineProperty(HTMLElement.prototype, 'offsetWidth', { ...size, get() { if (this.hasAttribute('data-lift')) laid = frames; return size.get.call(this) } })
+    room.player.onMove = (...how) => { if (how[0].kind === 'settle') out.push({ frames, laid, after: performance.now() - window.pressed }); return real(...how) }
     for (const which of ['on', 'off', 'on', 'off']) {
       room.player.use(which === 'on' ? room.ready.ours : { music: null, effects: null }); if (which === 'on') room.player.begin()
       await room.presenter.goTo(1); await window.rest(600)
       let on = true
       const each = () => { frames += 1; if (on) requestAnimationFrame(each) }
-      frames = 0; requestAnimationFrame(each); window.pressed = performance.now()
+      frames = 0; laid = null; requestAnimationFrame(each); window.pressed = performance.now()
       await room.presenter.goTo(3); on = false; await window.rest(600)
     }
+    Object.defineProperty(HTMLElement.prototype, 'offsetWidth', size)
     return out
   })
   t.diagnostic(JSON.stringify(down))
   assert.equal(down.length, 4)
-  for (const { frames, after } of down) assert.ok(frames >= 1 && after < 100, JSON.stringify(down))
+  for (const { frames, laid, after } of down) assert.ok(frames >= 1 && laid !== null && laid < frames && after < 100, JSON.stringify(down))
   await tab.context().close()
 })
 
