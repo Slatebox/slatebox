@@ -97,3 +97,38 @@ const short = (text, most = 80) => {
   const words = String(text).replace(/\s+/g, ' ').trim()
   return words.length <= most ? words : `${words.slice(0, most - 1).replace(/\s+\S*$/, '')}…`
 }
+
+// what stands where words were to come, and nothing else: "placeholder", "unused_placeholder", "TBD", "lorem ipsum"
+const NO_WORDS = /^[\s\p{P}]*(?:(?:(?:text|label|title|value|name|note|item)[ _-])?\w*place[ _-]?holders?\w*(?:[ _-](?:text|label|title|value|name|note|item|content|words?|here|\d+))*|platzhalter(?:text)?|(?:texto )?marcador de posici[oó]n|marcador de posição|espacio reservado|espaço reservado|espace réservé|segnaposto|lorem ipsum.*|tb[ad]|dummy[ -]text|x{3,})?[\s\p{P}]*$/iu
+const LISTS = { stat: 'items', bar: 'items', ring: 'items', segmented: 'items', funnel: 'stages', process: 'steps', timeline: 'events' }
+const LEAST = { stat: 1, ring: 1 } // (any other list needs two)
+/**
+ * No item is printed under the word an agent wrote where words were to come. It has the words of its fact, or goes where its fact stands
+ * beside it already or it has none, and a list with too few left goes whole; a heading, a note, a callout or a line under the title that
+ * is such a word goes, and a key message is the title. words: the person's message (a page about placeholders says so).
+ */
+export function mendWords(content, words = '') {
+  const theirs = ` ${flat(words)} `, about = /place[ _-]?holder/iu.test(words), none = (text) => typeof text === 'string' && text.trim() !== '' && NO_WORDS.test(text) && !(flat(text) && theirs.includes(` ${flat(text)} `)) && !(about && /place[ _-]?holder/iu.test(text))
+  const without = (one, keys) => Object.fromEntries(Object.entries(one).filter(([key, text]) => !(keys.includes(key) && none(text))))
+  const facts = new Map(content.facts.map((fact) => [fact.id, fact]))
+  const sections = content.sections.flatMap((given) => {
+    if (given.kind === 'callout' && none(given.data?.text)) return []
+    const headed = without(given, ['heading']), section = headed.data && ['title', 'callout'].includes(headed.kind) ? { ...headed, data: without(headed.data, ['subtitle', 'kicker', 'note']) } : headed, key = LISTS[section.kind], list = section.data?.[key]
+    if (!Array.isArray(list)) return [section]
+    const items = list.map((item) => (item && typeof item === 'object' ? without(item, ['note']) : item))
+    const shown = new Set(items.filter((item) => !none(item?.label)).map((item) => item?.value?.fact))
+    const kept = items.flatMap((item) => {
+      if (!none(item?.label)) return [item]
+      const fact = facts.get(item.value?.fact)
+      if (!fact?.text || none(fact.text) || shown.has(fact.id)) return []
+      shown.add(fact.id)
+      return [{ ...item, label: short(fact.text) }]
+    })
+    if (kept.length === list.length) return [{ ...section, data: { ...section.data, [key]: kept } }]
+    // (and parts of a whole are no whole without one of them)
+    if (section.kind === 'segmented' || kept.length < (LEAST[section.kind] ?? 2)) return []
+    const { highlight: _which, ...data } = section.data // (it counts the bars that were there)
+    return [{ ...section, data: { ...data, [key]: kept } }]
+  })
+  return { ...without(content, ['subtitle', 'kicker']), ...(none(content.keyMessage) && { keyMessage: content.title }), sections }
+}

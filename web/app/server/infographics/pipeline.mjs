@@ -33,7 +33,7 @@ import { PLAN_REFUSALS } from './refusals.mjs'
 import { amongLooks, asksDrawing, posterLast, withoutPosterWords, withScene } from './first-look.mjs'
 import { trueCounts } from './title-count.mjs'
 import { langOf } from '../../imports/api/common/design/lang.mjs'
-import { mendFacts, mendFoot, mendRefs, plainPlan } from './plan-mend.mjs'
+import { mendFacts, mendFoot, mendRefs, mendWords, plainPlan } from './plan-mend.mjs'
 
 /** A refusal the actions turn into an API problem: status, code and a plain sentence. */
 export class InfographicError extends Error {
@@ -179,8 +179,10 @@ export function settlePlan(args, facts, { topic, checkContent, maxSections, smal
   const { content: dated, fixed: echoed } = tidyComparisons(timed)
   // every icon word names an icon the page draws (content.mjs withIcons)
   const { content: drawn } = withIcons(dated)
+  // nor the word an agent wrote where words were to come (plan-mend.mjs mendWords)
+  const worded = mendWords(drawn, topic)
   // a fact that says two things at once is mended, never the plan refused for it (plan-mend.mjs)
-  const mended = withScene(withoutPosterWords(mendFoot(mendFacts(drawn), topic), topic), topic)
+  const mended = withScene(withoutPosterWords(mendFoot(mendFacts(worded), topic), topic), topic)
   // (the page's language is what its marks are said in; a title alone may be a name: "Los Angeles traffic", "Le café en chiffres",
   // and its sources may be in another one, so the words beside its numbers tell, never the fact sheet)
   const lang = mended.lang ?? langOf([String(topic ?? '').slice(0, 400), mended.title, mended.subtitle, mended.keyMessage, ...mended.sections.map(({ heading }) => heading), ...mended.sections.flatMap((section) => (listOf(section) ?? []).flatMap((item) => [item?.label, item?.note]))].filter(Boolean).join(' '))

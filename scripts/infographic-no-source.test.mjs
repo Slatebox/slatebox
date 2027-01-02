@@ -8,7 +8,7 @@ import test from 'node:test'
 import { compile } from '../web/app/imports/api/common/infographics/compile.mjs'
 import { FRAME_IDS, LAYOUTS, THEME_IDS } from '../web/app/imports/api/common/infographics/contract.mjs'
 import { checkContent } from '../web/app/imports/api/common/infographics/model.mjs'
-import { lineWidth } from '../web/app/imports/api/common/infographics/components/text.mjs'
+import { lineWidth, measureText } from '../web/app/imports/api/common/infographics/components/text.mjs'
 import { contrast } from '../web/app/imports/api/common/infographics/components/parts.mjs'
 import { settlePlan } from '../web/app/server/infographics/pipeline.mjs'
 
@@ -307,4 +307,18 @@ test('a mark on a row of its own stands clear of the words under it', () => {
     }
   }
   assert.ok(rows > 10, `only ${rows} marks on a row of their own`)
+})
+
+test('on a full page a number too long for one line stands in two, and its mark under both', () => {
+  const shown = ['2250 millones de tazas', '172,8 millones de sacos de 60 kg', '95 mg', '90-96 °C'], facts = shown.map((display, i) => ({ id: `f${i + 1}`, display, text: display, status: 'unsourced', source: { kind: 'none' } }))
+  const content = { v: 1, title: 'El café', keyMessage: 'Del grano a la taza', lang: 'es', facts, sections: [{ id: 't', kind: 'title', data: {} }, { id: 's', kind: 'stat', heading: 'En cifras', data: { items: facts.map(({ id }) => ({ label: 'Cada año', value: { fact: id } })) } }, ...[1, 2, 3, 4].map((n) => ({ id: `p${n}`, kind: 'process', heading: 'Paso a paso', data: { steps: ['Cultivar', 'Cosechar', 'Tostar', 'Servir'].map((label) => ({ label, note: 'Paso a paso, con cuidado y a mano, como siempre' })) } }))], variants: [] }
+  let two = 0
+  for (const styleId of THEME_IDS) for (const layout of ['stack', 'grid', 'bands']) {
+    const { operations } = compile(content, { styleId, layout, frame: 'portrait', origin: { x: 0, y: 0 }, seed: 1 }), part = (slot, index) => operations.find((op) => op.style?.part?.section === 's' && op.style.part.slot === slot && op.style.part.index === index)
+    const value = part('value', 1), style = { family: value.style.fontFamily, size: value.style.fontSize, weight: value.style.fontWeight, tracking: value.style.letterSpacing ?? 0 }
+    if (measureText(value.text, style, value.width).lines < 2) continue
+    two += 1
+    assert.ok(value.height >= 2 * value.style.fontSize * 1.05, `${styleId}, ${layout}: ${value.height} for ${value.style.fontSize}`)
+  }
+  assert.ok(two > 0, 'no such number was drawn')
 })

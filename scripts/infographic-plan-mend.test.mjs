@@ -112,3 +112,29 @@ test('a value and its number that are far apart by a word nobody here knows: no 
 test('a number is read as it is meant, in everyday English as in the other languages', () => {
   for (const [display, value] of Object.entries({'62%':62,'$4.2M':4.2e6,'-23%':-23,'1,200':1200,'2.4':2.4,'1,55 °C':1.55,'0.20 m':0.2,'1.200.000':1.2e6,'1,234,567':1234567,'$1,200.50':1200.5,'1.200,50 €':1200.5,'420 ppm':420,'20 cm':20,'3 bn':3e9,'5k':5000,'5K':5000,'12 M€':12e6,'37.4 Gt':37.4,'3 in 4':3,'1 in 4':1,'2006 to 2018':2006,'24/7':24,'10 minutes':10,'8 months':8,'5 meals':5,'7 billion people':7e9,'3 breaks':3,'4 beds':4,'2 kilos':2,'6 kids':6,'100 m':100,'1,5 Mio.':1.5e6,'2 Mrd. €':2e9,'1 200 km':1200,'1’200 CHF':1200,'12 mil euros':12000,'0,5 %':0.5,'+12%':12,'€ 3,50':3.5,'5 millimeters':5,'40 mills':40,'3 millennia':3,'9 trillionths':9,'2 tons':2,'2 tn':2e12,'1 000 000':1e6,'15 Tsd.':15000,'99.9%':99.9,'2 x 4':2,'10,000 steps':10000,'150 minutes a week':150,'1.5 °C':1.5,'50 mb':50,'50 MB':50,'16 GB':16,'3 mg':3,'5 b':5e9})) assert.ok(Math.abs((parseNumber(display) ?? NaN) - value) < 1e-6, `${display}: ${parseNumber(display)}`)
 })
+
+test('the word an agent wrote where words were to come is not printed under a number', () => {
+  const page = (...items) => settle(plan({ id: 's', kind: 'stat', data: { items } })), shown = (...items) => { const { content, problems } = page(...items); assert.deepEqual(problems, []); return refs(content, 'stat') }
+  // its fact has words of its own; where the fact already stands beside it the item goes
+  assert.deepEqual(shown(item('Warmer now', 'f1'), item('placeholder', 'f2')), [['Warmer now', 'f1'], ['Carbon dioxide in the air', 'f2']])
+  assert.deepEqual(shown(item('Warmer now', 'f1-should-not-use'), item('Placeholder', 'f1')), [['Warmer now', 'f1']])
+  assert.deepEqual(shown(item('Warmer now', 'f1'), { label: 'In the air', note: 'placeholder', value: { fact: 'f2' } }), [['Warmer now', 'f1'], ['In the air', 'f2']])
+  for (const word of ['unused_placeholder', 'Platzhalter', 'marcador de posición', 'espaço reservado', 'espace réservé', 'segnaposto', 'TBD', 'lorem ipsum dolor', '...']) assert.deepEqual(shown(item('Warmer now', 'f1'), item(word, 'f2'))[1], ['Carbon dioxide in the air', 'f2'], word)
+  for (const label of ['Place to live', 'Todo', 'Unused', 'Stakeholders', 'Placeholders in forms']) assert.deepEqual(shown(item(label, 'f1')), [[label, 'f1']])
+  const { content } = settle({ ...plan({ id: 's', kind: 'stat', heading: 'placeholder', data: { items: [{ ...item('In the air', 'f2'), note: 'placeholder' }] } }), subtitle: 'placeholder' })
+  assert.ok(!/placeholder/i.test(JSON.stringify(content)), JSON.stringify(content))
+  // a page about them says so
+  const asked = settlePlan(plan({ id: 's', kind: 'stat', data: { items: [item('Placeholder', 'f1'), item('Placeholder text', 'f2')] } }), facts, { topic: 'how a placeholder works', checkContent, maxSections: 6 })
+  assert.deepEqual(refs(asked.content, 'stat').map(([label]) => label), ['Placeholder', 'Placeholder text'])
+})
+test('without such a word a list with too few left goes whole, a bar chart keeps what is left, and the page is not refused for it', () => {
+  const other = { id: 'o', kind: 'stat', data: { items: [item('In the air', 'f2')] } }, kinds = (...sections) => { const { content, problems } = settle(plan(...sections)); assert.deepEqual(problems, []); assert.ok(!/placeholder/i.test(JSON.stringify(content)), JSON.stringify(content)); return content.sections.map(({ kind }) => kind).filter((kind) => kind !== 'hero') } // (the picture at the head is the server's)
+  assert.deepEqual(kinds({ id: 'p', kind: 'process', data: { steps: [{ label: 'Burn less' }, { label: 'placeholder' }] } }, other), ['stat', 'footer'])
+  assert.deepEqual(kinds({ id: 'p', kind: 'process', data: { steps: [{ label: 'Burn less' }, { label: 'Placeholder text' }, { label: 'Plant more' }] } }, other), ['process', 'stat', 'footer'])
+  assert.deepEqual(kinds({ id: 'b', kind: 'bar', data: { highlight: 2, items: [item('Seas', 'f3'), item('Warmer', 'f1'), item('placeholder', 'f3')] } }, other), ['bar', 'stat', 'footer'])
+  assert.deepEqual(kinds({ id: 'c', kind: 'callout', data: { text: 'Placeholder 2' } }, { id: 't', kind: 'title', data: { title: 'Why it gets warmer', subtitle: 'label placeholder' } }, other).includes('callout'), false)
+  const { content } = settle({ ...plan(other), keyMessage: 'placeholder' })
+  assert.equal(content.keyMessage, content.title)
+  // a fact that is itself such a word has none to give
+  assert.deepEqual(settle(plan({ id: 's', kind: 'stat', data: { items: [item('placeholder', 'f4'), item('In the air', 'f2')] } }), [...facts, fact('f4', '9', 'placeholder')]).content.sections.find(({ id }) => id === 's').data.items.length, 1)
+})

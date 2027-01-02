@@ -64,7 +64,8 @@ export default defineKind('stat', {
       }
       const display = displayOf(ctx, item.value)
       const valueStyle = { ...big, size }
-      const value = textPart(ctx, { slot: 'value', index: i, role: 'stat', text: display, style: valueStyle, color, x, y, w: cw, h: Math.ceil(size * 1.12 + 14) })
+      // (one that is too long for a line at the smallest size has two, and its mark stands under both)
+      const value = textPart(ctx, { slot: 'value', index: i, role: 'stat', text: display, style: valueStyle, color, x, y, w: cw, ...(lineWidth(display, { ...valueStyle, case: 'none', tracking: ctx.support.letterSpacing ? valueStyle.tracking : 0 }) > cw - 6 ? {} : { h: Math.ceil(size * 1.12 + 14) }) })
       parts.push(value)
       const fact = factOf(ctx, item.value)
       if (approvedUnsourced(fact)) parts.push(...approvedMark(ctx, { index: i, x: x + Math.min(cw - 14, measure(ctx, display, valueStyle, cw + 14).width + 2), y, size, color }))
