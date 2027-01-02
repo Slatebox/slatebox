@@ -42,6 +42,25 @@ test('another person is never named by their email address', () => {
   assert.equal(authorNameOf(noName, 'quiet'), 'quiet.person')
 })
 
+test('in the slate\'s team, a teammate without a name reads as on the team\'s slates; nobody else is told more', async () => {
+  const inTeam = (person, orgId, more = {}) => ({ ...person, orgId, teams: [{ orgId, owner: false, ...more }] })
+  const quiet = inTeam(noName, 'team1')
+  const nameFor = async (looking, { slate = { userId: 'quiet', orgId: 'team1' }, by = quiet } = {}) =>
+    (await withAuthorNames([slate], { viewerId: looking?._id ?? null, viewer: looking, findUsers: lookup([by]).findUsers }))[0].authorName
+  assert.equal(await nameFor(inTeam(viewer, 'team1')), 'quiet.person')
+  assert.equal(await nameFor({ ...viewer, orgId: 'team2', teams: [{ orgId: 'team2' }, { orgId: 'team1' }] }), 'quiet.person', 'whichever team they have open')
+  for (const [why, looking] of [
+    ['another team', inTeam(viewer, 'team2')], ['no team', viewer], ['nobody', null],
+    ['turned off in it', { ...viewer, orgId: 'team2', teams: [{ orgId: 'team2' }, { orgId: 'team1', disabled: true }] }],
+    ['a student', inTeam({ ...viewer, classroom: { student: true } }, 'team1', { role: 'student' })],
+    ['a co-teacher of one class', inTeam(viewer, 'team1', { role: 'coteacher' })],
+  ]) assert.equal(await nameFor(looking), UNNAMED_AUTHOR, why)
+  assert.equal(await nameFor(inTeam(viewer, 'team1'), { slate: { userId: 'quiet' } }), UNNAMED_AUTHOR, 'a slate of no team')
+  assert.equal(await nameFor(inTeam(viewer, 'team1'), { by: inTeam(noName, 'team2') }), UNNAMED_AUTHOR, 'an owner who has left the team')
+  assert.equal(await nameFor(inTeam(viewer, 'team1'), { by: { ...quiet, classroom: { student: true } } }), UNNAMED_AUTHOR, 'a student\'s address says nothing')
+  assert.match(app('server/methods/slates.js'), /viewerId: user\._id,\s*viewer: user,/)
+})
+
 test('guests, missing owners and blank names', async () => {
   assert.equal(authorNameOf(guest, 'viewer'), GUEST_AUTHOR)
   assert.equal(authorNameOf(null, 'viewer'), GUEST_AUTHOR)

@@ -65,6 +65,7 @@ import { editLinkUrl } from '../../../api/common/teammate-nudge.mjs'
 import { TEAM_SOURCE, TEAM_START_WORDS, readTeamRequest, teamStartDue } from '../../../api/common/team-start.mjs'
 import { growthOn, privacySignal } from '../../../api/common/growth.mjs'
 
+import { shownName } from '../../../api/common/person-name.mjs'
 import { linkRoleLabel } from './link-roles.mjs'
 import { PICTURE_GOES, REACH_FAILED, addressWords, privateTitle, privateWords } from '../../../api/common/private-words.mjs'
 import { CHOICE_WORDS, applyWords, ignoreHeldEnter, leaveStep, openChoice, storedLinkWords } from '../../../api/common/share-choice.mjs'
@@ -77,6 +78,8 @@ import {
 // The slate's link for anyone (server/shared-links): it loads when Share opens.
 const LinkForAnyone = lazyInside(() => import('../links/LinkForAnyone'))
 LinkForAnyone.what = 'The link for anyone'
+// Someone the slate can be shared with by name; label: what the server says for someone without one (share-recipients.mjs).
+const recipientName = (member) => shownName(member) || member.label || 'Teammate'
 
 // Share to Google Classroom's placement (imports/api/education/classroom-scope.mjs): the server's
 // answer, asked once per person and slate a page, when the dialog opens. null while it is asked.
@@ -653,15 +656,14 @@ export default function SlateSharing({ slate }) {
                           bgcolor: index % 2 ? 'shell.offset' : '',
                         }}
                       >
-                        <TableCell>
-                          {member.profile?.firstName} {member.profile?.lastName}
-
+                        <TableCell sx={{ minWidth: 96, overflowWrap: 'anywhere' }}>
+                          {recipientName(member)}
                         </TableCell>
                         <TableCell>
                           {!memberPermissions.ready ? <Typography>Loading permissions…</Typography> : !memberPermissions.admins.has(member._id) ? (
                             <RadioGroup
                               row
-                              aria-label="slateAccessPermission"
+                              aria-label={`Access for ${recipientName(member)}`}
                               name={'slateAccessPermission-' + member._id}
                             >
                               {Object.keys(

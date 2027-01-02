@@ -3,6 +3,7 @@ import { growthStep } from '../growth/meteor'
 import { stepSource } from '../../imports/api/common/growth.mjs'
 // methods.js
 import CONSTANTS from '../../imports/api/common/constants'
+import AuthManager from '../../imports/api/common/AuthManager'
 import { ProjectAccess, Projects, SlateAccess, Slates } from '../../imports/api/common/models'
 import { Random } from 'meteor/random'
 import { MongoInternals } from 'meteor/mongo'
@@ -39,6 +40,7 @@ const shareRecipients = createShareRecipients({
   get identities() { return rosterCollection('rosterIdentities') },
   get classes() { return rosterCollection('rosterClasses') },
   grants: SlateAccess.rawCollection(),
+  seesAddresses: (userId, orgId) => AuthManager.userHasClaim(userId, [CONSTANTS.claims.canViewUsers._id], undefined, { inTeam: orgId }),
 })
 method[CONSTANTS.methods.slateAccess.recipients] = async function (slateId) {
   return shareRecipients(this.userId, slateId)

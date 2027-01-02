@@ -59,13 +59,13 @@ const world = { calls: [], watchers: new Set(), connected: true, answer: null }
 const link = (permission, more = {}) => ({ _id: 's1', slateId: 's1', type: 'unlisted', userId: null, accessKey: 'key12345', slateAccessPermissionId: permission, ...more })
 const set = (options, access) => { globalThis.__paySheetTest.rows = { slates: [{ _id: 's1', userId: 'ada', shareId: 'share1', options: { id: 's1', name: 'Plan', ...options } }], access, permissions: [] }; world.watchers.forEach((tell) => tell()) }
 globalThis.__paySheetTest = {
-  settings: { public: {} }, rows: {}, userId: () => 'ada', user: () => ({ _id: 'ada', profile: { firstName: 'Ada' } }), connected: () => world.connected, ready: (name) => name !== world.waiting,
+  settings: { public: {} }, rows: {}, userId: () => 'ada', user: () => ({ _id: 'ada', profile: { firstName: 'Ada' }, ...(world.team && { orgId: 'org1' }) }), connected: () => world.connected, ready: (name) => name !== world.waiting,
   watch: (tell) => { world.watchers.add(tell); return () => world.watchers.delete(tell) },
   call: async (name, input) => {
     if (name.startsWith('projects.')) { world.calls.push({ name, ...input }); return { grants: [] } }
     if (name === 'slateAccess.projectReach') return world.reach
     if (name === 'slateAccess.pictureGoes') { world.asked = (world.asked || 0) + 1; return world.pictureGoes === true }
-    if (name !== 'slateAccess.configureLink' && name !== 'invites.protect') return name.endsWith('recipients') ? [] : null
+    if (name !== 'slateAccess.configureLink' && name !== 'invites.protect') return name.endsWith('recipients') ? world.team ?? [] : null
     world.calls.push({ name, ...input })
     if (world.answer) await world.answer()
     if (name === 'invites.protect') return {}
@@ -113,7 +113,7 @@ async function show(options = { isUnlisted: true }, access = [link('EDIT')]) {
   await act(async () => root.render(React.createElement(Provider, { store }, React.createElement(SlateSharing, { slate: { shareId: 'share1', options: { id: 's1', name: 'Plan' } } }))))
   await settle()
 }
-beforeEach(() => { Object.assign(world, { calls: [], connected: true, answer: null, reach: null, waiting: null }) })
+beforeEach(() => { Object.assign(world, { calls: [], connected: true, answer: null, reach: null, waiting: null, team: null }) })
 after(async () => { if (root) await act(async () => root.unmount()); win.close() })
 
 test('the rule', () => {
@@ -457,4 +457,12 @@ test('the line about the stored picture stands in the private part and the unlis
     await show({ isUnlisted: true })
     assert.equal(world.asked, 0, 'only a public slate is asked about')
   } finally { world.pictureGoes = false }
+})
+
+test('a teammate without a name has a row that says who it is, and so do its choices for a screen reader', async () => {
+  world.team = [{ _id: 'ben', label: 'ben@print.example' }, { _id: 'eve', profile: {}, label: 'Teammate 2' }, { _id: 'dora', profile: { firstName: 'Dora', lastName: 'Dale' } }]
+  await show({}, [])
+  const names = ['ben@print.example', 'Teammate 2', 'Dora Dale']
+  assert.deepEqual([...box().querySelectorAll('tr')].slice(0, 3).map((row) => row.querySelector('td').textContent.trim()), names)
+  assert.deepEqual([...box().querySelectorAll('[role="radiogroup"]')].map((group) => group.getAttribute('aria-label')), names.map((name) => `Access for ${name}`))
 })

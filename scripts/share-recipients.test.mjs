@@ -35,8 +35,9 @@ function world() {
       if (!selector.$and) return usersRows.find(selector, options)
       const orgId = selector.$and[0].$or[0].orgId
       const not = selector.$and[1]._id.$ne
+      const sent = new Set(['_id', ...Object.keys(options.projection).map((path) => path.split('.')[0])]) // the fields asked for, as MongoDB sends them
       const noHolder = '$exists' in (selector.$and[1].rosterHolder || {})
-      return { toArray: async () => usersRows.docs.filter((u) => u._id !== not && isMemberOf(u, orgId) && !(noHolder && u.rosterHolder)).map((u) => structuredClone(u)) }
+      return { toArray: async () => usersRows.docs.filter((u) => u._id !== not && isMemberOf(u, orgId) && !(noHolder && u.rosterHolder)).map((u) => Object.fromEntries(Object.entries(structuredClone(u)).filter(([key]) => sent.has(key)))) }
     },
   }
   const slates = libraryCollection([
@@ -118,4 +119,34 @@ test('a roster\'s holder account, in the team its classes wait in, is offered to
   const before = (await w.recipients('olga', 's-olga')).map((u) => u._id)
   w.users.docs.push({ _id: 'rosterholder-c1', profile: { firstName: 'Unattended', lastName: 'classes' }, emails: [], rosterHolder: { connectionId: 'c1' }, teams: [{ orgId: 'org1', owner: true }] })
   assert.deepEqual((await w.recipients('olga', 's-olga')).map((u) => u._id), before)
+})
+
+test('a teammate without a name is told by what the person sharing already reads of them, and two are never the same', async () => {
+  const w = world()
+  const bare = (_id, address, extra = {}) => ({ _id, orgId: 'org1', profile: {}, emails: [{ address }], ...extra })
+  w.users.docs.push(bare('n1', 'ben@print.example'), bare('n2', 'ben@press.example'), bare('n3', 'eve@print.example'), { _id: 'n4', orgId: 'org1' },
+    bare('n5', 'pupil.name@school.example', { classroom: STUDENT, teams: [{ orgId: 'org1', role: 'student' }] }))
+  w.slates.docs.push({ _id: 's-zed', userId: 'zed', orgId: 'org1' }, { _id: 's-cora', userId: 'cora', orgId: 'org1' })
+  const { users, slates, identities, classes } = w
+  const asked = []
+  const recipients = createShareRecipients({ users, slates, identities, classes, seesAddresses: async (id, orgId) => { asked.push([id, orgId]); return id === 'olga' } })
+  const labels = async (userId, slateId) => Object.fromEntries((await recipients(userId, slateId)).filter((row) => 'label' in row).map((row) => [row._id, row.label]))
+  // someone the team page shows the addresses
+  assert.deepEqual(await labels('olga', 's-olga'), { n1: 'ben@print.example', n2: 'ben@press.example', n3: 'eve@print.example', n4: 'Teammate', n5: 'pupil.name@school.example' })
+  // a member it does not: the first part, as on every slate of the team; nothing of a student's address
+  assert.deepEqual(await labels('zed', 's-zed'), { n1: 'ben 1', n2: 'ben 2', n3: 'eve', n4: 'Teammate 1', n5: 'Teammate 2' })
+  // a co-teacher of one class has no list of the team: nothing of an address
+  assert.deepEqual(await labels('cora', 's-cora'), { n1: 'Teammate 1', n2: 'Teammate 2', n3: 'Teammate 3', n4: 'Teammate 4', n5: 'Teammate 5' })
+  assert.deepEqual(asked, [['olga', 'org1'], ['zed', 'org1'], ['cora', 'org1']], 'the right is asked for in the team the slate is in')
+  for (const row of await recipients('zed', 's-zed')) assert.ok(!('emails' in row) && !('classroom' in row), 'only the word is sent')
+})
+
+test('a student never reads an address: a teacher without a name is a teammate', async () => {
+  const w = world()
+  delete w.users.docs.find((u) => u._id === 'tom').profile
+  w.users.docs.find((u) => u._id === 'tom').emails = [{ address: 'tom@school.example' }]
+  const { users, slates, identities, classes } = w
+  const rows = await createShareRecipients({ users, slates, identities, classes, seesAddresses: async () => true })('sam', 's-sam')
+  assert.equal(rows.find((row) => row._id === 'tom').label, 'Teammate')
+  assert.doesNotMatch(JSON.stringify(rows), /@|tom@/)
 })

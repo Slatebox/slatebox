@@ -152,6 +152,7 @@ const NOT_A_SLATE = {
   'server/tips/meteor.js': 'which example the person\'s own tips email shows; it reads only slates they own (userId)',
   'server/tips/recipes.mjs': 'the same choice, from a yes or no; it reads nothing itself',
   'server/team-export/export-core.mjs': 'the export\'s writer, after transfer.mjs refused (slatesShut)',
+  'server/methods/slateAccess.js': 'whether the Share window may name a teammate without a name by their address, as the team page does (canViewUsers)',
   'server/methods/users.js': 'members and their profiles; its slate door is listed above',
   '../../enterprise/server/connect-hub/admin.mjs': 'the team\'s connected apps',
   '../../enterprise/server/connect-hub/meteor.js': 'the team\'s connected apps',

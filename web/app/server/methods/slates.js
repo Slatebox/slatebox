@@ -438,6 +438,7 @@ export async function getSlatesForUser(opts, user, { inPage = false } = {}) {
     // Each card names the slate's owner, not the viewer (a shared project lists other people's slates).
     const named = await withAuthorNames(slates, {
       viewerId: user._id,
+      viewer: user,
       findUsers: (ids, fields) => Meteor.users.find({ _id: { $in: ids } }, { fields }).fetchAsync(),
     })
     // With course slates kept out, how many there are: a list with nothing else in it says where they are

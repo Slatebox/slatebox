@@ -150,6 +150,7 @@ const PLACES = [
       'projects/project-access.mjs': 'readableDriveIds',
       'publications.js': '(top)',
       'selfhost-options/meteor.js': 'isTeamAdmin status',
+      'sharing/share-recipients.mjs': 'calledBy',
       'shapes/meteor.js': '(top)',
       'sso/admin.mjs': 'view get',
       'team-export/meteor.js': 'isTeamAdmin',
