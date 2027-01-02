@@ -27,6 +27,10 @@ globalThis.fetch = async (url, options) => {
 await import('../web/app/server/methods/slateAccess.js')
 await import('../web/app/server/methods/collaborators.js')
 await import('../web/app/server/methods/team-member-slates.js')
+await import('../web/app/server/methods/organizations.js')
+await import('../web/app/server/methods/presentations.js')
+const { projectsCore } = await import('../web/app/server/projects/meteor.js')
+const { trash } = await import('../web/app/server/trash/meteor.js')
 await import('../web/app/server/publications.js')
 const { teamsCore } = await import('../web/app/server/teams/store.js')
 const { scimService } = await import('../web/app/server/scim/meteor.js')
@@ -166,6 +170,122 @@ for (const [way, happens] of Object.entries(WAYS)) {
   })
 }
 
+// ---------- what is theirs, at the same ways out ----------
+// (an invitation nobody ever accepted has neither a trash nor a presentation: that account was never used)
+const USED = Object.entries(WAYS).filter(([way]) => ENDS[way] !== null)
+const BY_ROSTER = 'removed from their class by the school'
+
+for (const [way, happens] of USED) {
+  const stays = way === BY_ROSTER
+  test(`${way}: a slate of the team in their trash ${stays ? 'and the project they made stay theirs' : 'goes to the team\'s owner'}`, async () => {
+    await db.slates.insertMany(['A', 'B'].map((orgId) => ({ _id: `mine-${orgId}`, shareId: `mine${orgId}`, userId: 'person', orgId, nodes: [], options: { id: `room-${orgId}`, name: 'Mine' } })))
+    await db.projects.insertOne({ _id: 'their-drive', rootId: 'their-drive', parentId: null, ownerId: 'person', orgId: 'A', name: 'Their work' })
+    for (const _id of ['mine-A', 'mine-B']) await trash.put({ _id }, { by: 'person' })
+    const { purgeAt } = await db.slateTrash.findOne({ _id: 'mine-A' })
+    await happens()
+    const row = await db.slateTrash.findOne({ _id: 'mine-A' })
+    assert.deepEqual([row?.userId, row?.slate.userId, row?.slate.formerOwnerId], stays ? ['person', 'person', undefined] : ['owner', 'owner', 'person'])
+    assert.equal(row.purgeAt.getTime(), purgeAt.getTime(), 'with the days it had left')
+    assert.equal((await db.slateTrash.findOne({ _id: 'mine-B' }))?.userId, 'person', 'another team\'s stays theirs')
+    if (stays) return assert.equal((await db.projects.findOne({ _id: 'their-drive' }))?.ownerId, 'person')
+    await trash.restore({ kind: 'person', userId: 'owner' }, 'mineA')
+    assert.equal((await db.slates.findOne({ _id: 'mine-A' })).userId, 'owner', 'and the owner can bring it back')
+  })
+}
+
+// Presentations published before the link kept who published it: they play while their author may edit the slate, so each way
+// out marks them first (methods/published-deck.mjs). Here that right comes from a project of the team, and ends with it.
+const STEPS = [{ nodeIds: ['a'], narrative: 'First' }]
+const LAYOUT = JSON.stringify({ nodes: [{ id: 'a', text: 'First', x: 0, y: 0, width: 100, height: 40 }] })
+async function publishedIn(projectId, author, slateOwner = 'owner', orgId = 'A') {
+  const shareId = `share-${projectId}`
+  await db.slates.insertOne({ _id: `slate-${projectId}`, shareId, userId: slateOwner, orgId, projectId, nodes: [], options: { id: `room-${projectId}`, name: 'Plan', isPrivate: true } })
+  await db.slatePresentations.insertOne({ _id: `deck-${projectId}`, slateShareId: shareId, userId: author, orgId: 'A', author, version: 1, updated: 10, timestamp: 10, isPublished: true, viewpoints: STEPS, presentationData: LAYOUT })
+}
+const plays = async (projectId) => (await meteor.call('presentations.forPlayer', {}, { slateShareId: `share-${projectId}`, asPublished: true }))?.presentation?._id ?? null
+const editorOf = (projectId, more = {}) => db.projectAccess.insertOne({ _id: `user_person_${projectId}`, projectId, kind: 'user', userId: 'person', role: 'editor', ...more })
+
+/** Whether the deck was marked before the first write that ends any access: a share, a name on a slate, a place in a team. */
+function markedFirst(t, id) {
+  const seen = { first: null }
+  // (a name that had ended before, put away by the daily check, ends nothing)
+  const watch = (name, method, ends = (_change, which) => !which.endedUntil && !which.endedAt) => {
+    const real = db[name][method]
+    db[name][method] = async function write(...args) {
+      const setUp = new Error('who writes').stack.split('\n')[2].includes('named-access.test.mjs') // (a way's own preparation, above)
+      if (seen.first === null && !setUp && ends(args[1], args[0])) seen.first = Boolean((await db.slatePresentations.findOne({ _id: id }))?.publishedFor)
+      return real.apply(this, args)
+    }
+    t.after(() => { db[name][method] = real })
+  }
+  for (const name of ['projectAccess', 'slateAccess']) for (const method of ['deleteOne', 'deleteMany']) watch(name, method)
+  for (const method of ['updateOne', 'updateMany']) watch('slateAccess', method, (change) => Boolean(change?.$set?.endedAt))
+  watch('users', 'updateOne', (change) => /"(teams|orgId|isDisabled)/.test(JSON.stringify(change)))
+  return seen
+}
+
+for (const [way, happens] of USED)
+  test(`${way}: what they published stays up`, async (t) => {
+    await db.projects.insertOne({ _id: 'drive', rootId: 'drive', parentId: null, ownerId: 'owner', orgId: 'A', name: 'Plans' })
+    await editorOf('drive')
+    await publishedIn('drive', 'person')
+    const places = ['drive']
+    if (way === BY_ROSTER) {
+      // and one in the class itself (the class is made as they are taken out of it, above)
+      places.push('class')
+      await editorOf('class', { grantedBy: 'roster' })
+      await publishedIn('class', 'person')
+    }
+    assert.equal(await plays('drive'), 'deck-drive')
+    // a slate of their own in the team, named to someone: a removal deletes it, with its sharing
+    await db.slates.insertOne({ _id: 'own', shareId: 'own', userId: 'person', orgId: 'A', nodes: [], options: { id: 'room-own', name: 'Own' } })
+    await db.slateAccess.insertOne({ _id: 'own-1', slateId: 'own', userId: 'owner', owningUserId: 'person', slateAccessPermissionId: 'READ' })
+    const marked = markedFirst(t, 'deck-drive')
+    await happens()
+    assert.equal(marked.first, true, 'kept before any access ends')
+    // (a whole account turned off opens nothing, and keeps its shares until the team lets them go: they go here)
+    if ((await account())?.isDisabled) await db.projectAccess.deleteMany({ userId: 'person' })
+    for (const place of places) {
+      assert.equal(await canEditSlate('person', await slateNow(`slate-${place}`)), false, `${place}: they edit it no more`)
+      assert.equal(await plays(place), `deck-${place}`, place)
+    }
+  })
+
+// off the school's roster (nobody took them out by hand): the daily check ends their place in the team
+test('no longer on the school\'s roster: their own project and what they published stay, and what was shared with them waits for them', async (t) => {
+  await db.users.updateOne({ _id: 'person' }, { $set: { 'teams.0': team('A', { via: 'roster', role: 'coteacher' }) } })
+  await db.projects.insertMany([['drive', 'owner'], ['class', 'owner'], ['their-drive', 'person']].map(([_id, ownerId]) => ({ _id, rootId: _id, parentId: null, ownerId, orgId: 'A', name: _id })))
+  await editorOf('drive')
+  await publishedIn('drive', 'person')
+  await db.rosterConnections.insertOne({ _id: 'conn', source: 'manual', ownerUserId: 'owner', createdBy: 'owner' })
+  await db.rosterIdentities.insertOne({ _id: 'i1', connectionId: 'conn', externalId: 'x1', role: 'student', userId: 'person' })
+  await db.rosterClasses.insertOne({ _id: 'k1', connectionId: 'conn', source: 'manual', orgId: 'A', projectId: 'class', teacherUserId: 'owner', name: 'Biology', studentIds: [], coTeacherIds: [], archivedAt: null })
+  const marked = markedFirst(t, 'deck-drive')
+  const { failed } = await rosters.sweep()
+  assert.deepEqual([failed, (await account()).teams.find((m) => m.orgId === 'A').disabled, marked.first], [0, true, true])
+  assert.equal((await db.projects.findOne({ _id: 'their-drive' }))?.ownerId, 'person')
+  assert.equal(await canEditSlate('person', await slateNow('slate-drive')), false)
+  assert.equal(await plays('drive'), 'deck-drive')
+  // listed again, they have what they had
+  await projectsCore.returnedToTeam('person', 'A')
+  assert.equal((await db.projectAccess.findOne({ _id: 'user_person_drive' }))?.role, 'editor')
+})
+
+test('a team deleted by its owner, who is in another team too: what they published on a teammate\'s slate stays up', async (t) => {
+  await db.users.updateOne({ _id: 'person' }, { $set: { orgId: 'B', teams: [team('B')] } })
+  await db.users.updateOne({ _id: 'owner' }, { $set: { teams: [team('A', { owner: true }), team('B')] } })
+  await db.projects.insertOne({ _id: 'drive', rootId: 'drive', parentId: null, ownerId: 'owner', orgId: 'A', name: 'Plans' })
+  // a slate of the other team, kept in this team's project, which its owner edits
+  await publishedIn('drive', 'owner', 'person', 'B')
+  assert.equal(await plays('drive'), 'deck-drive')
+  const marked = markedFirst(t, 'deck-drive')
+  const answer = await meteor.call('organizations.deleteTeam', { userId: 'owner' }, 'A')
+  assert.deepEqual([answer.success, answer.teamOnly], [true, true], answer.reason)
+  assert.equal(await db.organizations.findOne({ _id: 'A' }), null)
+  assert.equal(marked.first, true, 'kept before any access ends')
+  assert.equal(await canEditSlate('owner', await slateNow('slate-drive')), false, 'they edit it no more')
+  assert.equal(await plays('drive'), 'deck-drive')
+})
 
 // (1224) On Slatebox Cloud, an account this team's directory turned off, in no other team, is turned on again when an admin removes it:
 // it is theirs again, as one that never had a team, and nothing of the team opens for it, whatever it signs in with.

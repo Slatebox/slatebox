@@ -285,6 +285,8 @@ async function deleteTeamOnly(user, { invocation = null, signInAfter = null } = 
   })
   // from here on something of it is gone: if this stops, its owner reads that it is not finished until the team is gone
   await Organizations.updateAsync({ _id: orgId, deletionBegunAt: { $exists: false } }, { $set: { deletionBegunAt: begunAt } })
+  // what they published stays up: marked before anything of the team ends, as leaving and a removal do it
+  await keepPublishedDecks(user._id)
   // the team's company sign-in, directory tokens and waiting invitations end while they are still its owner: a try that
   // stops here or later is finished by the same owner's next try, and nobody is signed into the team in between
   const { endTeamSignIn } = await import('../sso')
@@ -313,7 +315,6 @@ async function deleteTeamOnly(user, { invocation = null, signInAfter = null } = 
   const ids = going.map((slate) => slate._id)
   // a student's account: what they touched of others' says so first, with no name (roster/student-marks.mjs)
   if (isStudentAccount(user)) await markTouchedBy(user._id)
-  await keepPublishedDecks(user._id)
   await releaseUploadsOfSlates({ _id: { $in: ids } })
   await removeSuggestionsOfSlates({ _id: { $in: ids } })
   // recorded first, then everything held by each slate's id (deleted-slates/core.mjs removeForGood)
