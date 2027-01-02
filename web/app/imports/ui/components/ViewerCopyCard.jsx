@@ -3,7 +3,7 @@
 // Make your own copy makes a guest copy in one click (slates.copy: a guest account first when there is none), with a small
 // burst, and opens it: the copy is the guest's own slate, so the save-your-work card takes over there (GuestSaveNudge),
 // a few seconds after it lands or right after the guest's first pan or click on it (the copy is marked: viewerCopiedKey).
-// Start your own slate opens /new?ref=viewer-copy&from=<surface>. Not now (or Escape) puts it away on that slate for good.
+// Start a new slate opens /new?ref=viewer-copy&from=<surface>. Not now (or Escape) puts it away on that slate for good.
 // Never for the slate's owner, its team, an editor, a commenter or a member (viewerCardEligible); Slatebox Cloud only.
 // No Make your own copy where the owner turned copying off (options.allowCopy false: slates.copy refuses it then); the
 // card names who shared the slate when the canvas knows (viewerCardLine).
@@ -188,10 +188,10 @@ export default function ViewerCopyCard({ shareId, name = '', loaded = false, ove
 
   // a BalancedCard (card-tokens.mjs): the X inline on the title's first line, the same padding on every side
   const content = (
-    <BalancedCard ref={card} kind="viewer-copy" dense={embedded} role="region" aria-label={VIEWER_COPY_WORDS.label} data-viewer-copy-card={surface}
+    <BalancedCard ref={card} kind="viewer-copy" dense={embedded} role="region" aria-label={canCopy ? VIEWER_COPY_WORDS.label : VIEWER_COPY_WORDS.labelStart} data-viewer-copy-card={surface}
       data-viewer-copy-armed={armed ? '' : undefined} data-viewer-copy-can-copy={canCopy ? '' : undefined}
       onKeyDown={(event) => { if (event.key === 'Escape') putAway() }}
-      title={<Typography component="h2" sx={{ font: 'inherit' }}>{VIEWER_COPY_WORDS.title}</Typography>}
+      title={<Typography component="h2" sx={{ font: 'inherit' }}>{canCopy ? VIEWER_COPY_WORDS.title : VIEWER_COPY_WORDS.titleStart}</Typography>}
       onClose={putAway} closeLabel={VIEWER_COPY_WORDS.dismiss} closeProps={{ 'data-viewer-copy-dismiss': '' }}
       actions={<Box sx={{ display: 'grid', gap: 1, width: '100%' }}>
         {canCopy && <Button ref={copyButton} variant="contained" fullWidth data-viewer-copy-copy="" startIcon={<ContentCopy />} disabled={busy}

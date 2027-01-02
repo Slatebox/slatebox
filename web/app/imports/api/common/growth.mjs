@@ -584,7 +584,7 @@ export const VIEWER_STEPS = Object.freeze(['viewer-card-shown', 'viewer-card-cli
 export const VIEWER_ANONYMOUS_STEPS = Object.freeze(['viewer-card-shown', 'viewer-card-clicked', 'viewer-card-dismissed', 'viewer-engaged'])
 export const VIEWER_STEP_LABELS = Object.freeze({
   'viewer-card-shown': 'Saw Make this slate your own on someone else\'s slate',
-  'viewer-card-clicked': 'Pressed Make your own copy or Start your own slate',
+  'viewer-card-clicked': 'Pressed Make your own copy or Start a new slate',
   'viewer-card-dismissed': 'Put away Make this slate your own',
   'viewer-copy-made': 'Made their own copy of someone else\'s slate',
   'viewer-signup': 'Signed up after a copy or Start from someone else\'s slate',
@@ -758,7 +758,7 @@ export function referrerHost(referrer) {
  * "Made with Slatebox · Make your own" (made-with.mjs: ref=made-with&from=<surface>): with no utm_campaign, the surface
  * it was pressed on is the campaign (share, embed, present, follow, library, course, certificate, room), so the funnel
  * says which shared surface brings people; an unknown surface is none.
- * Start your own slate on the viewer card (viewer-copy.mjs: ref=viewer-copy&from=<surface>) the same: share, public, embed.
+ * Start a new slate on the viewer card (viewer-copy.mjs: ref=viewer-copy&from=<surface>) the same: share, public, embed.
  * And a shared slate's own ways in (joiner-keep.mjs: ref=shared-join&from=<from>): edit, live (the joiner card), header (Try free).
  * With ?probe=1 the result also says probe: true (our own probe and test traffic).
  */

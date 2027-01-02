@@ -1,6 +1,6 @@
 // Viewer to sign-up (2026-12-13, web/app/imports/api/common/viewer-copy.mjs): a guest viewing someone else's slate (a
 // shared link, a public slate, an embed) gets "Make this slate your own" once engaged: Make your own copy (one click, a
-// guest copy) and Start your own slate (/new?ref=viewer-copy&from=<surface>). Checked here:
+// guest copy) and Start a new slate (/new?ref=viewer-copy&from=<surface>). Checked here:
 // - gating: never for the owner, the slate's team, an editor, a commenter or a member; Cloud only; not before it loads;
 // - engagement: 20 s on the canvas, or a pan, zoom or click and a pause; dismissal per slate;
 // - the funnel: shown, clicked, dismissed, copy made, sign-up (growth.mjs VIEWER_STEPS), once per account, a visitor by
@@ -93,7 +93,7 @@ test('copy only where the server lets a viewer copy (a public slate); a view lin
   assert.equal(viewer.viewerCopyName('x'.repeat(300)).length, 200)
 })
 
-test('Start your own slate is tagged ref=viewer-copy with the surface; the funnel counts it as that source', () => {
+test('Start a new slate is tagged ref=viewer-copy with the surface; the funnel counts it as that source', () => {
   assert.equal(viewer.viewerStartHref('public'), '/new?ref=viewer-copy&from=public')
   assert.equal(viewer.viewerStartHref('nope'), '/new?ref=viewer-copy&from=share')
   for (const surface of viewer.VIEWER_SURFACES) {
@@ -123,8 +123,21 @@ test('the words: short, plain, true; "agent" never "AI"; US spelling', () => {
   assert.doesNotMatch(words, /\bAI\b/)
   assert.doesNotMatch(words, /colour|organis|favourite|behaviour/i)
   assert.equal(viewer.VIEWER_COPY_WORDS.copy, 'Make your own copy')
-  assert.equal(viewer.VIEWER_COPY_WORDS.start, 'Start your own slate')
+  assert.equal(viewer.VIEWER_COPY_WORDS.start, 'Start a new slate')
   for (const line of Object.values(viewer.VIEWER_COPY_WORDS)) assert.ok(line.length <= 90, line)
+})
+
+test('a slate that cannot be copied: the card never says this slate becomes yours, and says that nothing comes along', () => {
+  const { title, titleStart, bodyStart, label, labelStart } = viewer.VIEWER_COPY_WORDS
+  assert.equal(viewer.viewerCanCopy({ isPublic: false, allowCopy: true }), false, 'an unlisted link')
+  assert.equal(viewer.viewerCardLine({ canCopy: false, sharer: 'Ada' }), `Shared by Ada. ${bodyStart}`)
+  assert.match(bodyStart, /^You start a new slate\. Nothing from this one is copied\./)
+  for (const words of [titleStart, labelStart]) assert.doesNotMatch(words, /copy|this slate/i)
+  assert.match(title, /this slate/)
+  assert.match(label, /copy/)
+  const card = read('web/app/imports/ui/components/ViewerCopyCard.jsx')
+  assert.match(card, /\{canCopy \? VIEWER_COPY_WORDS\.title : VIEWER_COPY_WORDS\.titleStart\}/)
+  assert.match(card, /aria-label=\{canCopy \? VIEWER_COPY_WORDS\.label : VIEWER_COPY_WORDS\.labelStart\}/)
 })
 
 // ---- the growth funnel ----------------------------------------------------------------------------------------------

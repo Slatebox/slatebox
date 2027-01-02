@@ -2,7 +2,7 @@
 // 2026-12-11: 83 people opened slates made by others, 1 signed up from a shared link, and the save card was shown 0
 // times (it shows only on a guest's own slate). So a guest who looks at a shared, public or embedded slate for a while
 // (VIEWER_ENGAGE_MS on the canvas, or a pan, zoom or click and a short pause) gets a small card: Make your own copy (one
-// click: a guest copy of their own, where the save-your-work flow takes over) and Start your own slate
+// click: a guest copy of their own, where the save-your-work flow takes over) and Start a new slate
 // (/new?ref=viewer-copy&from=<surface>). Pure: no Meteor, no React (tested in scripts/viewer-copy.test.mjs).
 //
 // Who sees it (viewerCardShown):
@@ -12,7 +12,7 @@
 //   never while the slate is still loading or who is looking is not known yet;
 // - not after they put it away on that slate (VIEWER_DISMISS_PREFIX + shareId, kept in the browser).
 // Make your own copy is offered only where the server lets a viewer copy (a public slate: slates.copy), and never when the
-// owner turned copying off (options.allowCopy false); otherwise the card offers Start your own slate alone.
+// owner turned copying off (options.allowCopy false); otherwise the card offers Start a new slate alone.
 //
 // Counted in the growth funnel (growth.mjs VIEWER_STEPS, source of the Start link: ref=viewer-copy): shown, a button
 // pressed (copy or start), put away, a copy made, and a sign-up after any of them (VIEWER_SIGNUP_DAYS), each by surface.
@@ -42,15 +42,17 @@ const DAY = 86_400_000
 
 export const VIEWER_COPY_WORDS = Object.freeze({
   title: 'Make this slate your own',
-  body: 'Copy it and change anything, or start a blank slate. Free, no sign-up needed to try.',
-  // a view-only link: no copy, only a slate of their own
-  bodyStart: 'Make a slate like this one. Free, no sign-up needed to try.',
+  body: 'Copy it and change anything, or start a new one. Free, no sign-up needed to try.',
+  // no copy to be had (a view-only link, or copying turned off): a new slate, and nothing that sounds like this one comes along
+  titleStart: 'Make a slate of your own',
+  bodyStart: 'You start a new slate. Nothing from this one is copied. Free, no sign-up needed to try.',
   copy: 'Make your own copy',
   copying: 'Copying…',
-  start: 'Start your own slate',
+  start: 'Start a new slate',
   dismiss: 'Not now',
-  failed: 'This slate could not be copied. Try again, or start your own.',
+  failed: 'This slate could not be copied. Try again, or start a new one.',
   label: 'Make your own copy of this slate',
+  labelStart: 'Start a new slate of your own',
 })
 
 /**
@@ -135,7 +137,7 @@ export const viewerDwelled = ({ visibleMs = 0 } = {}) => visibleMs >= VIEWER_ENG
 export const VIEWER_INPUTS = Object.freeze(['pointerdown', 'wheel', 'touchstart'])
 export const isViewerInput = ({ type = '', trusted = false, onCard = false } = {}) => Boolean(trusted) && !onCard && VIEWER_INPUTS.includes(type)
 
-/** The Start your own slate link: /new?ref=viewer-copy&from=<surface> (an unknown surface: share). */
+/** The Start a new slate link: /new?ref=viewer-copy&from=<surface> (an unknown surface: share). */
 export function viewerStartHref(surface) {
   return `/new?${new URLSearchParams({ ref: VIEWER_COPY_REF, from: viewerSurface(surface) || 'share' }).toString()}`
 }

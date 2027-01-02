@@ -1,5 +1,5 @@
 // The sign-up after the viewer card (viewer-copy.mjs): a guest made their own copy of someone else's slate, or pressed
-// Start your own slate, and within VIEWER_SIGNUP_DAYS this browser is signed in to a saved account (the save-your-work
+// Start a new slate, and within VIEWER_SIGNUP_DAYS this browser is signed in to a saved account (the save-your-work
 // flow, Google, a passkey, the registration dialog). The saved account's page says so once (growth.viewer signup,
 // '<surface>-<offer>'): a Google sign-up may be another account than the guest's, so no server step could tie it back.
 // The joiner card's keep or Start (joiner-keep.mjs) is said the same way (growth.joiner signup, '<moment>-<offer>').
