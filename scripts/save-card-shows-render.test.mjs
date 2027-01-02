@@ -35,7 +35,7 @@ const guest = { _id: 'g1', isAnonymous: true }
 const asked = []
 globalThis.__paySheetTest = {
   settings: { public: { metered: true } }, userId: () => 'g1', user: () => guest, subscribe: () => ({ ready: () => true }), watch: () => () => {},
-  call: async (name) => { asked.push(name); return { tier: 'guest', perDay: 3, savedPerDay: 10 } },
+  call: async (name) => { asked.push(name); return name === 'slates.open' ? { openTo: null } : { tier: 'guest', perDay: 3, savedPerDay: 10 } },
 }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 

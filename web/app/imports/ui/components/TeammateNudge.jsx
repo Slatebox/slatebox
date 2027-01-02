@@ -14,7 +14,7 @@ import { conversationMinimised, conversationOpen, currentSlate, isShareDialogOpe
 import CONSTANTS from '../../api/common/constants'
 import { CORNER_CARD, CornerDockItem, DOCK_ORDER } from './CanvasCornerDock'
 import { nudgeSeenKey, slateNoteCount } from '../../api/common/guest-save.mjs'
-import { TEAMMATE_COPY, TEAMMATE_KEPT_EVENT, TEAMMATE_SEEN_KEY, agentMadeAway, agentMadeAwayKey, editLinkUrl, quietOver, teammateCopy, teammateKeptAt, teammateKeptKey, teammateReason, teammateWaitMs } from '../../api/common/teammate-nudge.mjs'
+import { TEAMMATE_COPY, TEAMMATE_KEPT_EVENT, TEAMMATE_SEEN_KEY, agentMadeAway, agentMadeAwayKey, editLinkUrl, quietOver, teammateCopy, teammateKeptAt, teammateKeptKey, teammateReason, teammateRoom, teammateWaitMs } from '../../api/common/teammate-nudge.mjs'
 import { growthOn, privacySignal } from '../../api/common/growth.mjs'
 import { SEND_LABEL, canSendLink, sendLink } from '../../api/client/send-link.mjs'
 import useOnceDrawn from '../common/useOnceDrawn'
@@ -94,6 +94,8 @@ export default function TeammateNudge() {
   // the owner put "Made by <agent> for you" away on this slate (sticks per slate in this browser)
   const agentAway = loaded && agentMadeAway(read(agentMadeAwayKey(shareId)))
   const [why, setWhy] = useState(null)
+  // who opens this slate already ({ shareId, openTo }), asked once the card would show (teammateRoom)
+  const [others, setOthers] = useState(null)
 
   // A slate opening (or another one), or the guest's save card having its turn (on screen, or first marked seen):
   // the count and the clock start again, so the card waits for two more notes and a quiet minute after either.
@@ -143,9 +145,18 @@ export default function TeammateNudge() {
     agentMade,
     agentAway,
   }) : null
+  const asking = Boolean(due) && others?.shareId !== shareId
+  useEffect(() => {
+    if (!asking) return undefined
+    let here = true
+    const say = (openTo) => { if (here) setOthers({ shareId, openTo }) }
+    Meteor.callAsync(CONSTANTS.methods.slates.open, { shareId, openTo: true }).then((answer) => say(answer?.openTo), () => say(undefined))
+    return () => { here = false }
+  }, [asking, shareId])
+  const ready = teammateRoom(others, shareId) ? due : null
   // never while they type or hold a press: asked again once their hands are off
-  const reason = due && !handsBusy() ? due : null
-  const waiting = Boolean(due && !reason)
+  const reason = ready && !handsBusy() ? ready : null
+  const waiting = Boolean(ready && !reason)
   useEffect(() => (waiting ? onHandsOff(() => tick(n => n + 1)) : undefined), [waiting])
   // Marked as it shows, so a reload or another slate does not show it again for a while. Not the agent-made card: it
   // comes back on that slate until shared or put away, and leaves the once-in-a-while card's turn alone.

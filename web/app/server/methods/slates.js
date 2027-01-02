@@ -282,7 +282,7 @@ method[CONSTANTS.methods.slates.open] = async function openSlates(opts) {
   // from where this page follows the slate's saved edits (common/opening-note.mjs)
   const opening = theirs.slateBase ? await (await import('../common/opening-note-meteor')).giveOpening(this, answer.slateBase, opts.page) : null
   // someone in the slate's project by their own right, never by its link: at home here, as its team is (made-with.mjs)
-  const slate = theirs.accessLevel ? theirs.slateBase : null
+  const slate = answer.accessLevel ? answer.slateBase : null
   const inProject = Boolean(slate?.projectId && user && !user.isAnonymous && await slateProjectRoleOf(slate, user, { publicView: false }))
   const who = { userId: user?._id, shareId: opts.shareId }
   const { museums } = pictureSwitches({ settings: Meteor.settings, env: process.env })

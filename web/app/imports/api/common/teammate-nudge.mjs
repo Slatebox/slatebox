@@ -112,6 +112,15 @@ export function teammateReason(state) {
 }
 
 /**
+ * Whether the card may come for this answer about the slate: { shareId, openTo } (slates.open openTo, asked once the card
+ * would show). A private slate in a shared project or a class, or one somebody is named on, already has the people it is
+ * for: no card there, and no edit link offered over a class's own sharing. Not asked yet, or no answer: no card.
+ */
+export function teammateRoom(answer, shareId) {
+  return Boolean(shareId) && answer?.shareId === shareId && (answer.openTo === null || answer.openTo === 'admins')
+}
+
+/**
  * How long until teammateReason could answer otherwise (ms, at least 0), for the page's one timer: the minute, and for a
  * kept result its pause and the settle (or a guest's minute). sinceMs, keptAt, now and guest as teammateReason reads them.
  */
