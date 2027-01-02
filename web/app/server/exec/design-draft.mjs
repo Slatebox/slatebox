@@ -191,7 +191,10 @@ export function designContext(design, message, board = null, now = new Date(), h
  */
 export function pagesContext(design, message, ...rest) {
   const whole = designContext(design, message, ...rest)
-  const beside = besideOf(message, { design: true }), words = withoutPlease(beside?.text ?? message), things = askedOf(message, { design: true }).things
+  // ("a task list: book tables by May 2, print maps": only its name could be cut out, and its jobs would stand on the page with nobody
+  // knowing whose they are. The agent reads the whole request then, and says which words are of the list)
+  const beside = besideOf(message, { design: true }), flat = message.replace(/\s+/g, ' '), behind = beside ? flat.slice(flat.indexOf(beside.part) + beside.part.length) : '', halved = /^\s*[:(]\s*[\p{L}\d]/u.test(behind) || (/\d$/.test(beside?.part ?? '') && /^\.\s*\p{L}/u.test(behind))
+  const words = withoutPlease(halved ? message : beside?.text ?? message), things = askedOf(message, { design: true }).things
   // (one of the pages is that already)
   const made = (part) => whole.pieces?.some(({ label }) => new RegExp(`^\\S+ ${label}(?!\\p{L})`, 'iu').test(part))
   if (beside && made(beside.part)) return whole
@@ -340,6 +343,11 @@ function apartFrom(nodes, design) {
     const beside = [...its].filter((n) => !inside(n)), says = speaksOf({ ...told, gone: beside.length ? beside.map(({ node }) => wordsOf(node)) : told.gone.map((text) => text.split(/[.!?](?=\s)|\n/)[0]), things: beside.length ? [] : told.things })
     for (const n of its) if (inside(n) && (!says.only(wordsOf(n.node)) || (!beside.length && onlyWhen(wordsOf(n.node))))) its.delete(n)
   }
+  // (and what stands over them as their heading, "Who's on the cart": no words of the request, and no larger than a heading of a list)
+  const low = (text) => ` ${text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `, rest = low(String(design.words ?? '')), size = ({ node }) => Number(node.options.fontSize) || 16
+  const first = [...its].sort((a, b) => a.box.y - b.box.y)[0]
+  const over = first && all.filter((n) => !its.has(n) && wordsOf(n.node) && n.box.y < first.box.y && first.box.y - (n.box.y + n.box.height) < first.box.height * 1.5 && Math.abs(n.box.x + n.box.width / 2 - first.box.x - first.box.width / 2) < first.box.width / 2).sort((a, b) => b.box.y - a.box.y)[0]
+  if (over && !/\d/.test(wordsOf(over.node)) && size(over) <= size(first) * 1.6 && !rest.includes(low(wordsOf(over.node)))) its.add(over)
   // (and the ground under them, where no other words stand on it)
   const on = (ground, { box }) => box.x + box.width / 2 > ground.x && box.x + box.width / 2 < ground.x + ground.width && box.y + box.height / 2 > ground.y && box.y + box.height / 2 < ground.y + ground.height
   for (const one of its.size ? all.filter(({ node }) => !wordsOf(node)) : []) { const held = all.filter((n) => wordsOf(n.node) && on(one.box, n)); if (held.length && held.every((n) => its.has(n))) its.add(one) }

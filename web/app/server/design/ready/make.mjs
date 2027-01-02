@@ -12,13 +12,13 @@ import { rgbOf } from '../color.mjs'
 import { LIKELY, matchOf } from '../things/match.mjs'
 import { alsoIn } from '../formats.mjs'
 import { safetyDoubt, withSafety } from '../safety.mjs'
-import { offThePage } from '../asides.mjs'
+import { asidesOf, offThePage } from '../asides.mjs'
 import { askedPicture } from '../picture-of.mjs'
 import { wantsPhoto } from '../route.mjs'
 import { keepThing, THINGS } from '../things/index.mjs'
 import { drawThing } from '../thing-drawn.mjs'
 import { strangers, tokensOf } from '../words.mjs'
-import { designNamed } from '../../../imports/api/common/design/request.mjs'
+import { datesAsked, designNamed } from '../../../imports/api/common/design/request.mjs'
 import { LANG_WORDS, langOf, spokenTo } from '../../../imports/api/common/design/lang.mjs'
 import { resumeOf } from '../../../imports/api/common/make/resume.mjs'
 import { TEMPLATES } from './index.mjs'
@@ -32,7 +32,7 @@ import { exampled } from './example.mjs'
 import { checkContent, heldOff, isForUs, leftOut, mended, placedIn, pricedAs, readAnswer, textsIn, thingNamed, tooLong, without } from './guard.mjs'
 import { inUse } from './in-use.mjs'
 import { readable } from './length.mjs'
-import { familyOf, kindById, kindFor, plain } from './kinds.mjs'
+import { familyOf, isSign, kindById, kindFor, plain } from './kinds.mjs'
 import { eachItsHour } from './each-hour.mjs'
 import { anotherOf, isReplaced, mayBeTakenBack, ruledOff, standing, standsNow } from './taken-back.mjs'
 import { isSought, photoOf, photoSaysIt, placeSays, withPlace } from './photo.mjs'
@@ -46,7 +46,7 @@ import { SIZES, fill } from './lib/fill.mjs'
 import { headless, about, lostOf, mayLack, names, notOn, numbered, onlyOpens, owedOf as owedIn, passesBy, piecesOf, remarksIn, spread } from './gathered.mjs'
 import { inARow } from './lib/pour.mjs'
 import { notDone, apartSaid, guessedSaid, keptSaid, putRight, replyOf } from './reply.mjs'
-import { LANGS } from './samples.mjs'
+import { LANGS, isBeyond } from './samples.mjs'
 import { moreSaid } from '../../exec/page-talk.mjs'
 import { pagesUnsure } from '../../../imports/api/common/design/pages-asked.mjs'
 import { behind } from '../measure.mjs'
@@ -56,6 +56,15 @@ import { heldFor, heldSaid, leftBeside, leftOutQuietly, mayStand, notThereSaid, 
 import { heldBack, standsIn } from '../../../imports/api/common/design/held-back.mjs'
 
 class Stopped extends Error {}
+/** A call beside the writer's. whole: its answer, for who has nothing else to wait for. here(): its answer when it is there already, else null.
+ * end(): nobody needs it any more, and nobody pays for one that had not answered (req.js). */
+function besideWriter(send) {
+  const enough = new AbortController()
+  let here = null
+  const whole = send(enough.signal).then((answer) => { here = answer; return answer }, () => null)
+  // (one that came in the same moment as the writer's is there)
+  return { whole, here: async () => { await new Promise((resolve) => { setImmediate(resolve) }); return here }, end: () => enough.abort() }
+}
 /** A family needs this many layouts before its kinds are made this way: with one, everybody gets the same page. */
 export const LEAST = 3
 export const FILL_TOKENS = 7000, MEND_TOKENS = 3000, CHECK_TOKENS = 4000, MAY_TOKENS = 2000, APART_TOKENS = 3000
@@ -213,8 +222,10 @@ export async function makeReady(deps, { design: request, config, routes, served,
     const also = (request.pieces?.length || request.also?.length) && ((called) => designNamed(called)), { words, things, gone } = takenApart(request.words, entries, { printed, own, ...(also && { made: also }) })
     if (!gone.length) { if (entries?.length) log.push({ step: 'idea', name: 'another thing', problems: ['not in their words'] }); return gone }
     const less = (text) => (typeof text === 'string' ? takenApart(text, entries, { printed, own, part: true }).words : text), all = (texts) => texts?.map(less), { pasted } = design
+    // (its dates too: a page that lacks a date of theirs gets it back)
+    const on = datesAsked(words, today), off = datesAsked(gone.join('\n'), today), among = (list, day) => list.some((one) => one.month === day.month && one.day === day.day)
     log.push({ step: 'idea', name: 'another thing', problems: gone })
-    request = { ...request, words, ...(request.turns && { turns: request.turns.length > 1 ? all(request.turns).filter(Boolean) : [words] }), ...(request.known && { known: less(request.known) }), ...(request.its && { its: all(request.its) }), ...(request.kept && { kept: less(request.kept) }), ...(request.quoted?.length && { quoted: request.quoted.filter((one) => !gone.some((its) => its.includes(String(one?.said ?? one)))) }) }
+    request = { ...request, words, ...(request.dates && { dates: [...on, ...request.dates.filter((day) => !among(off, day) && !among(on, day))] }), ...(request.turns && { turns: request.turns.length > 1 ? all(request.turns).filter(Boolean) : [words] }), ...(request.known && { known: less(request.known) }), ...(request.its && { its: all(request.its) }), ...(request.kept && { kept: less(request.kept) }), ...(request.quoted?.length && { quoted: request.quoted.filter((one) => !gone.some((its) => its.includes(String(one?.said ?? one)))) }) }
     asked = ownLook(request); whole = wholly(); design = owedOf()
     if (pasted) design.pasted = whole.pasted = true
     if (unheaded) design.unheaded = true
@@ -225,13 +236,14 @@ export async function makeReady(deps, { design: request, config, routes, served,
   const budget = createBudget({ prices: { idea: routes.idea?.price, draw: routes.draw?.price, look: routes.look?.price }, ceilingMicros: config.ceilingMicros, calls: config.calls, tokens: config.tokens })
   const stopped = () => { if (signal.aborted) throw new Stopped() }
   const progress = async (step) => { try { await deps.progress?.(step) } catch { /* it goes on */ } }
+  let second = null
   const change = asked.again ?? null, base = change && contentNow(change.record, change.nodes, change.pageId)
   let shown = 0, refused = [], same = false, ended = false, unheaded = false
   // (their team's own logo, when they asked for it: read beside everything else, and none of its faults is one of the page)
   const teamLogo = !change && !request.ready?.record && deps.logo && teamLogoAsked(asked) ? logoFor(deps.logo) : null
 
-  /** One call, inside the money and the time that are left. null: not sent, or no answer. */
-  async function ask(name, request, step = 'idea') {
+  /** One call, inside the money and the time that are left. null: not sent, or no answer. enough: a signal that ends this call alone. */
+  async function ask(name, request, step = 'idea', enough = null) {
     stopped()
     const left = until - now()
     if (ended || left < 6000 || !routes[step] || routes[step].none) return null
@@ -239,7 +251,7 @@ export async function makeReady(deps, { design: request, config, routes, served,
     if (!taken) { log.push({ step, name, skipped: 'money' }); return null }
     const from = now()
     let answer = null
-    try { answer = await deps.ask(step, { ...request, maxTokens: taken.maxTokens }, { signal, timeoutMs: Math.max(1000, Math.min(config.callSeconds * 1000, left)) }) } catch (error) { log.push({ step, name, failed: String(error?.message ?? 'failed').slice(0, 60) }) }
+    try { answer = await deps.ask(step, { ...request, maxTokens: taken.maxTokens }, { signal: enough ? AbortSignal.any([signal, enough]) : signal, timeoutMs: Math.max(1000, Math.min(config.callSeconds * 1000, left)) }) } catch (error) { log.push({ step, name, failed: String(error?.message ?? 'failed').slice(0, 60) }) }
     budget.settle(taken, answer?.usage)
     log.push({ step, name, ms: now() - from, out: answer?.usage?.outputTokens })
     stopped()
@@ -261,6 +273,8 @@ export async function makeReady(deps, { design: request, config, routes, served,
     // ---- the words
     // what this request did not touch was held to their words when it was written, and may be what they typed themselves since
     const before = new Map(change ? textsIn(base.content, family).map(({ part, text }) => [part, text]) : []), held = (found, page = []) => (change ? { bad: found.bad.filter(({ part, text }) => before.get(part) !== text), missing: [] } : { ...found, missing: found.missing.filter(({ said }) => !isReplaced(said, design.words, page, among(said, design.words))) })
+    // (what they say to us alone, and what they may want on no page: no street of theirs goes back beside the one, and the other never does)
+    const forStreets = () => ({ forUs: [...(toUs ?? []), ...asidesOf(design).map(({ said }) => said)], off: leftOutQuietly({ on: `${whole.words}\n${whole.known ?? ''}`, messages: toldIn(request), held: barred }).map(({ value }) => value) })
     const unprinted = (one) => { const out = heldOff(one, family, barred, `${whole.words}\n${whole.known ?? ''}`, change && !wishNow() ? before : null); taken.push(...out.taken); return out.content }, wishNow = () => Boolean(heldBack({ messages: [toldIn(request).at(-1)], beside: toldIn(request) })?.values.length) || Boolean(request.answered) || Boolean(barred?.took?.length)
     let content = design.ready?.content ?? null, lang = design.ready?.lang ?? served.lang, choices = [], by = design.ready?.by ?? (change?.record.by === 'pasted' ? 'pasted' : 'agent'), left = design.ready?.left ?? [], doubt = null, nowhere = [], byRules = null, papers = [], truly = new Set(), several = false, weekly = false, abroad = false, toUs = null, lost = false
     // (their own words that were too long for their line twice: "Every second Tuesday of the month from January" must not end as "Tuesday" unsaid)
@@ -275,12 +289,17 @@ export async function makeReady(deps, { design: request, config, routes, served,
       if (anyKind || barred?.unsure || !ruleKind(kind, request)) return
       const certain = byRule({ ...design, words: withoutOpening(design.words).words }, kind, family)
       if (!saysMore(design.words, textsIn(certain, family).map(({ text }) => text))) return
-      const answer = await ask('apart', askApart({ design: whole, kind, maxTokens: APART_TOKENS }))
+      // (a sign's is on its way already)
+      const answer = await (second?.whole ?? ask('apart', askApart({ design: whole, kind, maxTokens: APART_TOKENS })))
       setApart(answer ? readApart(answer) ?? [] : [])
     }
     if (!content) {
       const filling = change ? null : askFill({ family, design: whole, kind, offered, now: today, maxTokens: FILL_TOKENS })
-      let answer = change ? null : await ask('fill', filling)
+      const writing = change ? null : ask('fill', filling)
+      // (a sign, "... and who sells: sat Ivy, sun Otto": the one who writes the page overlooks it at times, and the short question alone finds it.
+      // It is put at the same moment and nobody waits for it: one that is late or fails is left, and the page is made as without it)
+      if (writing && !anyKind && isSign(kind, request)) second = besideWriter((enough) => ask('apart', askApart({ design: whole, kind, maxTokens: APART_TOKENS }), 'idea', enough))
+      let answer = await writing
       // (an answer that does not say what the page is of is asked for once more: what they told of two things must not be mixed by us)
       // (and so is one that has no headline and does not say what the page is for)
       // (the second one counts only when it says more: a worse one never takes the place of a better first one)
@@ -310,22 +329,40 @@ export async function makeReady(deps, { design: request, config, routes, served,
       if (read) {
         choices = read.choices; toUs = read.toUs ?? null
         // (a board, a list of costs, a plan for the helpers: no word of it is owed to the page, and no line of the page speaks of it)
-        const gone = change ? [] : setApart(readFill(answer)?.another, textsIn(read.content, family).map(({ text }) => text), ['day', 'time', 'place', 'address', 'price'].map((part) => read.content[part]).filter((text) => typeof text === 'string'))
+        const ownIn = (one) => ['day', 'time', 'place', 'address', 'price'].map((part) => one[part]).filter((text) => typeof text === 'string'), its = await second?.here(), marked = change ? null : readFill(answer)?.another
+        let overlooked = Boolean(second) && !takenApart(request.words, marked).gone.length
+        const gone = change ? [] : setApart((overlooked && its && readApart(its)) || marked, textsIn(read.content, family).map(({ text }) => text), ownIn(read.content))
+        if (its) overlooked = false
         // (a bilingual poster has words of both)
         // (a page in another language than theirs has no word of theirs to be held to: only when they asked for one, never because we took theirs
         // for another. "Clases de guitarra, 20 €" may look French to us, and what the agent makes up in Spanish is made up all the same)
         const theirs = `${whole.words}\n${(whole.turns ?? []).join('\n')}`, foreign = asksFor(read.lang, theirs) || TWO_LANGUAGES.test(whole.words)
         if (LANGS.includes(read.lang)) lang = read.lang
         abroad = foreign
-        const ctx = { design: standsNow(whole), owed: standsNow(design, { agent: true }), foreign, lang: lang === 'en' && !surelyEnglish(theirs) ? 'any' : lang, kind: kind.name, change: Boolean(change) }
+        const contextNow = () => ({ design: standsNow(whole), owed: standsNow(design, { agent: true }), foreign, lang: lang === 'en' && !surelyEnglish(theirs) ? 'any' : lang, kind: kind.name, change: Boolean(change) })
+        let ctx = contextNow()
         content = unprinted(read.content)
-        if (gone.length) {
+        // ("it": the words over the facts are in the language of the page, or are not there)
+        if (isBeyond(read.lang)) content = { ...content, tongue: read.lang }
+        const withoutOther = (gone) => {
+          if (!gone.length) return
           const its = withoutIts(content, family, gone, `${request.words}\n${request.known ?? ''}`)
           if (its.off.length) log.push({ step: 'idea', name: 'of another thing', problems: its.off.map(({ part, text }) => `${part}: ${text}`).slice(0, 8) })
           content = its.content
           // (the agent had it on the page and among the other thing's words: when in doubt the reply names it)
           overlong.push(...bothWays(its.off, gone, notYet ?? []))
           if (its.off.some(({ part }) => part === 'title') && !content.title) { const { title } = byRule({ ...design, words: withoutOpening(design.words).words }, kind, family); if (title) content.title = title }
+        }
+        withoutOther(gone)
+        // (the short question's answer came behind the writer's, while another call of the page was on its way: it counts all the same, and nobody waited)
+        const nowFound = async () => {
+          const its = overlooked && await second.here()
+          if (!its) return
+          overlooked = false
+          const gone = setApart(readApart(its) ?? [], textsIn(content, family).map(({ text }) => text), ownIn(content))
+          if (!gone.length) return
+          withoutOther(gone); ctx = contextNow()
+          nowhere = nowhere?.filter((text) => !gone.some((one) => plain(one).includes(plain(text)) || plain(text).includes(plain(one))))
         }
         // ("not on May 9 but on May 16": only the day that counts now)
         if (!change && typeof content.day === 'string') content.day = onceOnly(withLimit(newOf(content.day), design.words), design)
@@ -334,14 +371,17 @@ export async function makeReady(deps, { design: request, config, routes, served,
         const declined = new Set()
         const wordsOf = (one) => textsIn(one, family).map(({ text }) => text)
         let found = held(checkContent(content, family, ctx), wordsOf(content))
-        if (found.bad.length || found.missing.length) {
+        // ("in 2 Farben" is told to whoever makes the page: nobody is asked to print it)
+        const wanted = found.missing.filter(({ drawn }) => !drawn)
+        if (found.bad.length || wanted.length) {
           log.push({ step: 'idea', name: 'check', problems: [...found.bad.map(({ part, why }) => `${part}: ${why}`), ...found.missing.map(({ said }) => `missing: ${said}`)].slice(0, 8) })
-          const second = await ask('mend', askMend({ design: whole, content, ...found, held: barred, maxTokens: MEND_TOKENS })), parts = second && readMend(second)
+          const second = await ask('mend', askMend({ design: whole, content, ...found, missing: wanted, held: barred, maxTokens: MEND_TOKENS })), parts = second && readMend(second)
           if (parts) { const next = mended(content, family, parts), then = held(checkContent(next, family, ctx), wordsOf(next)); if (then.bad.length + then.missing.length <= found.bad.length + found.missing.length) { for (const { said } of then.missing) if (found.missing.some((one) => one.said === said)) declined.add(plain(said)); content = next; found = then } }
           // still wrong: it leaves, and a stand-in takes its place. Still missing: their own words, where such a thing goes
           if (found.bad.length && change) { refused = found.bad.map(({ text }) => text); content = mended(content, family, found.bad.map(({ part }) => ({ part, text: before.get(part) ?? '' }))) }
           else if (found.bad.length) { lost = family === 'week' && found.bad.some(({ part }) => /^days\.\d+\.items\.\d+\.time$/.test(part)); log.push({ step: 'idea', name: 'taken off', problems: found.bad.map(({ part, why }) => `${part}: ${why}`).slice(0, 8) }); overlong.push(...found.bad.filter((bad) => tooLong(bad) && !strangers(bad.text, whole).length).map(({ text }) => text)); content = without(content, found.bad, family); found = checkContent(content, family, ctx); content = without(content, found.bad, family) }
         }
+        await nowFound()
         // what tells something they never said, sentence by sentence. One nobody could check leaves as well: a short page is no fault
         const open = openLines(content, family, whole).filter(({ part, text }) => !change || !before.get(part)?.includes(text))
         // (a day, an hour or a place that may be of something else they told: the same call says whose it is)
@@ -378,6 +418,7 @@ export async function makeReady(deps, { design: request, config, routes, served,
             if (change) { refused.push(...told.map(({ text }) => text)); content = mended(content, family, [...new Set(told.map(({ part }) => part))].map((part) => ({ part, text: before.get(part) ?? textsIn(withoutLines(content, told, family), family).find((one) => one.part === part)?.text ?? '' }))) } else content = withoutLines(content, told, family)
           }
         }
+        await nowFound()
         // (what is left of that other matter leaves with its day: "Come and rehearse" on the page of the play)
         // (the mended day once more)
         if (!change && typeof content.day === 'string') content.day = onceOnly(withLimit(newOf(content.day), design.words), design)
@@ -397,10 +438,10 @@ export async function makeReady(deps, { design: request, config, routes, served,
         const off = change || !['event', 'invite'].includes(family) ? [] : seasonsOff(design.words, on).map((said) => ({ said, why: 'a season of theirs' }))
         several = daysToCome(design.words, today) > 1 && [...mixed, ...astray].some(({ key }) => key === 'day')
         const missing = change ? [] : [...checkContent(content, family, ctx).missing, ...off].filter(({ said }) => !astray.some(({ text }) => plain(text).includes(plain(said)))), onPage = textsIn(content, family).map(({ text }) => text), beside = (one) => isReplaced(one.said, design.words, onPage, among(one.said, design.words)) || (declined.has(plain(one.said)) && (mayBeTakenBack(among(one.said, design.words), design.words) || anotherOf(one.said, onPage))) || astray.some(({ text }) => plain(one.said).includes(plain(text)))
-        const placed = placedIn(content, family, missing.filter((one) => !beside(one)).map((one) => ({ ...one, said: among(one.said, design.words) })).filter((one, i, all) => all.findIndex(({ said }) => said === one.said) === i))
+        const placed = placedIn(content, family, missing.filter((one) => !beside(one)).map((one) => ({ ...one, said: one.whole || one.told ? one.said : among(one.said, design.words) })).filter((one, i, all) => all.findIndex(({ said }) => said === one.said) === i), forStreets())
         if (missing.length) content = placed.content
         lost ||= family === 'week' && missing.some(({ said }) => HOUR.test(said))
-        if (missing.length || named.length) { apart = [...named, ...missing.filter(beside).map(({ said }) => said)]; left = [...new Set([...apart, ...placed.left])] }
+        if (missing.length || named.length) { apart = [...named, ...missing.filter((one) => ((one.told || one.drawn) && placed.left.includes(one.said)) || beside(one)).map(({ said }) => said)]; left = [...new Set([...apart, ...placed.left])] }
         // (an open day that their own words may tell is asked about here too, never one that is known to be another's)
         if (comes && !doubt) {
           const title = String(content.title ?? '')
@@ -430,8 +471,8 @@ export async function makeReady(deps, { design: request, config, routes, served,
         }
         const said = (page) => textsIn(page, family).map(({ text }) => text)
         if (family === 'event' || family === 'invite') { doubt = inDoubt(theirs.words, certain, today); if (doubt) doubt.stands = true; if (!isSought(whole)) truly = overIn(theirs.words, today) }
-        const own = withOwn(certain, ownSentences(words, said(certain), aside), family), missing = leftOut([...said(own.content), ...own.left, ' '], plainly).map((one) => ({ ...one, said: among(one.said, theirs.words) })).filter((one, i, all) => all.findIndex(({ said: other }) => other === one.said) === i)
-        const placed = placedIn(own.content, family, missing.filter((one) => !(doubt && plain(one.said) === plain(doubt.text))))
+        const own = withOwn(certain, ownSentences(words, said(certain), aside), family), missing = leftOut([...said(own.content), ...own.left, ' '], plainly).map((one) => ({ ...one, said: one.whole || one.told ? one.said : among(one.said, theirs.words) })).filter((one, i, all) => all.findIndex(({ said: other }) => other === one.said) === i)
+        const placed = placedIn(own.content, family, missing.filter((one) => !(doubt && plain(one.said) === plain(doubt.text))), forStreets())
         content = placed.content
         // (a card says whom it is for to us, and names what is not on it by itself)
         // ("the concert at 7pm bring chairs, Saturday": what stands behind the hour is told as well, and so is any sentence no word of which is on the page)
@@ -592,7 +633,7 @@ export async function makeReady(deps, { design: request, config, routes, served,
   } catch (error) {
     if (!(error instanceof Stopped)) throw error
     return { state: shown ? 'made' : 'none', stopped: true, spent: budget.spent, log }
-  }
+  } finally { second?.end() }
 }
 
 /** The color of the border a page is drawn with, or null, and what its drawings say they show (for wishes.mjs undone). */

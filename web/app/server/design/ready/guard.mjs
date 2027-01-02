@@ -14,6 +14,7 @@ import { isHeading, reasonOf } from './award.mjs'
 import { exactIn } from '../../exec/design-words.mjs'
 import { besideClaims, safetyMadeUp } from '../safety.mjs'
 import { stillOwed } from '../asides.mjs'
+import { clauseOf, isBareNumber, numbersWithWords, onlyWhen, saysAlready, standsAlone, standsAsOwn, standsBehind, streetsOn, withItsWords } from '../number-words.mjs'
 import { DATED, STOP } from './marks.mjs'
 import { mayBeTakenBack } from './taken-back.mjs'
 import { daysMeant, designFaults, monthsIn, nearWeekday, weekdaysIn } from '../given.mjs'
@@ -21,7 +22,9 @@ import { countsOther, daysAt, tongueSaid } from '../when-said.mjs'
 import { datesLeftOut, daysLeftOut, noticesLeftOut, turnedRound, wordsLeftOut } from '../facts.mjs'
 import { namesIn, strangers, tokensOf } from '../words.mjs'
 import { PAGE_ID } from '../../exec/design-draft.mjs'
-import { heldIn, offPage } from '../../../imports/api/common/design/held-back.mjs'
+import { designNamed } from '../../../imports/api/common/design/request.mjs'
+import { heldIn, offPage, standsIn } from '../../../imports/api/common/design/held-back.mjs'
+import { KEPT_SO, WISH } from '../../../imports/api/common/design/held-words.mjs'
 import { dayOf, daysSaid, hourOf, hoursApart, numbersSaid, saysByHand, wholeSaid } from './said.mjs'
 import { THINGS } from '../things/index.mjs'
 import { thingsIn } from '../things/pick.mjs'
@@ -191,13 +194,47 @@ const shutOn = (day, words) => { for (const [all, days] of words.matchAll(SHUT))
 /** What they gave that is on no part of the page: [{ said, why }]. texts: what stands on it. */
 export function leftOut(texts, design) {
   if (design.only || !texts.length) return []
-  const page = texts.join('\n'), out = [], add = (said, why) => { if (said && !out.some((one) => plain(one.said) === plain(said))) out.push({ said: String(said).replace(/\s+/g, ' ').trim().slice(0, 90), why }) }
+  const page = texts.join('\n'), out = [], add = (said, why, how = null, street = null) => { if (said && !out.some((one) => plain(one.said) === plain(said))) out.push({ said: String(said).replace(/\s+/g, ' ').trim().slice(0, 90), why, ...(how && { [how]: true }), ...(street && { street }) }) }
+  const belongs = numbersWithWords(design.words), counts = countsIn(design.words).filter(({ at }) => !belongs.some((one) => at >= one.at && at < one.at + one.said.length))
+  // (a street is owed in the clause it stands in. before: what they wrote in front of the only one there is, by which placedIn knows whether it is the page's)
+  const streets = belongs.filter(({ kind }) => kind === 'street'), only = new Set(streets.map(({ said }) => plain(said))).size === 1
+  const owesStreet = (one) => {
+    const around = aroundNumber(one.number, design.words, one.digits), own = clauseOf(one.number, design.words, one.digits) ?? one.said, alone = plain(own) === plain(one.said), whole = !alone && around?.includes(one.said) && !/\d/.test(around.replace(one.said, ''))
+    // ("Town Hall, 7 birch lane for tickets": behind a mark it is the page's only where it ends at one too)
+    const before = String(design.words).slice(0, one.at), parted = /[,;:!?()\n.–—-]\s*$/.test(before), ends = /^\s*(?:$|[,;!?)\n.])/.test(String(design.words).slice(one.at + one.said.length))
+    // (the pieces before it, each with its label: "Tickets: the bakery". "tickets at the bakery, 7 birch lane" is named with the piece before the street)
+    const pieces = alone ? piecesBefore(before) : [], last = pieces.at(-1)?.text, full = last ? `${last}${last.endsWith(':') ? '' : ','} ${own}` : own
+    add(whole ? around : full.length > 88 ? `${last.split(/\s+/).slice(-6).join(' ')}, ${own}` : full, 'a number of theirs', whole ? 'whole' : 'told', { said: one.said, before: only && (ends || !parted) ? before : '', alone: alone && ends, pieces, only })
+  }
   const faults = designFaults(nodesOf(texts.map(spelledOut), design.page), { ...design, id: 'menu', words: spelledOut(design.words), colors: [], avoid: [], own: texts.map(spelledOut) })
+  const phones = exactIn(design.words).found.filter(({ kind }) => kind === 'phone').map(({ said }) => said)
   for (const fault of faults) {
     const numbers = /^it leaves out ([\d, ]+), which/.exec(fault)?.[1]
-    for (const number of numbers?.split(', ') ?? []) if (!onlyCounts(number, design.words)) add(aroundNumber(number, design.words) ?? number, 'a number of theirs')
+    for (const number of numbers?.split(', ') ?? []) if (!onlyCounts(number, design.words)) {
+      const ownStreets = streets.filter((one) => one.number === number)
+      if (ownStreets.length) {
+        ownStreets.forEach(owesStreet)
+        for (const clause of clausesOf(number, design.words)) if (!ownStreets.some(({ said }) => clause.includes(said))) add(clause, 'a number of theirs', 'told')
+        continue
+      }
+      // ("4 evenings: March 3, March 10", "30th birthday june 5 at 6 pm our place": it is a line of its own, and the numbers beside it are none of it)
+      const around = aroundNumber(number, design.words), its = [...belongs.filter((one) => standsAlone(one, design.words)), ...counts.filter(({ alone }) => alone)].find((one) => one.number === number)?.said, alone = its && around && /\d/.test(around.replace(its, '')) ? its : null
+      // (what nobody can cut out without turning it is named in the reply by its whole clause: "Kinder unter 6 frei" is no "6 frei")
+      const sure = alone ?? (around ? null : withItsWords(number, design.words) ?? its)
+      if (sure) add(sure, 'a number of theirs', 'whole')
+      else if (around && isDirection(around)) add(around, 'a number of theirs', 'drawn')
+      else if (around) add(around, 'a number of theirs')
+      // ("Ana 06 12 34 56 78": its first digits are no number of their own)
+      else if (!phones.some((phone) => new RegExp(`(?<!\\d)${number}(?!\\d)`).test(phone))) for (const clause of clausesOf(number, design.words)) add(clause, 'a number of theirs', 'told')
+    }
     if (/^these exact words are missing/.test(fault)) for (const [, line] of fault.matchAll(/"([^"]*)"/g)) add(line, 'words they asked for exactly')
   }
+  const numbers = new Set(page.match(/\d+/g) ?? []), stands = (number) => numbers.has(number) || numbersSaid(page).has(Number(number))
+  // (the "8" of "8 rue du Port" stands in "18 h", and the street is not there for it)
+  const named = belongs.length ? streetsOn(page) : null
+  for (const one of belongs) if (one.kind === 'street' && !(stands(one.number) && named(one.said))) owesStreet(one)
+  // ("4 evenings" over dates of the 14th and the 24th: how many there are stands nowhere)
+  for (const { said, number, at, alone } of counts) if (!stands(number) && !onlyCounts(number, design.words) && !out.some((one) => one.said.includes(said))) add(alone ? said : clauseOf(number, design.words, at) ?? said, 'a number of theirs', alone ? 'whole' : 'told')
   for (const { said, kind } of exactIn(design.words).found) if (kind !== 'price' && !plain(page).includes(plain(said)) && !(kind === 'phone' && page.replace(/\D/g, '').includes(said.replace(/\D/g, '')))) add(said, `a ${kind} of theirs`)
   for (const { said, at } of pricesOff(page, design.words)) add(aroundNumber(said, design.words, at) ?? said, 'a price of theirs')
   for (const day of daysLeftOut(texts, design.words, design.dates)) add(shutOn(day, design.words) ?? dayAsSaid(day, design.words) ?? day, 'a day of theirs')
@@ -223,9 +260,9 @@ export function leftOut(texts, design) {
     if (from >= 0 && to > from && /^(?:[,:]? ?(?:at|on|al?|en el|unter|au|no)? ?|,? \(?)$/i.test(design.words.slice(from + one.said.length, to))) { reach.said = design.words.slice(from, to + reach.said.length); out.splice(out.indexOf(one), 1); break }
   }
   // (what they said to us is on no page, and nobody asks for it back: "she means it", "for my brother", asides.mjs)
-  // one thing once: "555-0142" inside "call Rosa 555-0142"
+  // one thing once: "555-0142" inside "call Rosa 555-0142" (a clause that is only named in the reply takes nothing off the page)
   // (the size of the page is no word for it: "16:9", "1080x1350", "A4")
-  return out.filter(({ said }) => !SIZE.test(said)).flatMap(({ said, why }) => { const rest = stillOwed(said, texts, design); return rest ? [{ said: rest, why }] : [] }).filter((one, i, rest) => !rest.some((other, j) => i !== j && plain(other.said).includes(plain(one.said)) && other.said.length > one.said.length))
+  return out.filter(({ said }) => !SIZE.test(said)).flatMap((one) => { const rest = stillOwed(one.said, texts, design); return rest ? [{ ...one, said: rest }] : [] }).filter((one, i, rest) => !rest.some((other, j) => i !== j && (!other.told || one.told) && (plain(other.said).includes(plain(one.said)) || (isBareNumber(one.said) && other.said.replace(/\D/g, '').includes(one.said.replace(/\D/g, '')))) && other.said.length > one.said.length))
 }
 // ("a talk by Dr. Okafor": the full stop ends no sentence. "12 Cedar Dr. Call ..." is a street)
 const TITLES = '(?:Dr|Dra|Prof|Mr|Mrs|Ms|St|Sr|Sra|Srta|Hr|Fr|Mme|Mlle|Pfr|Rev)', ONLY_TITLE = new RegExp(`^${TITLES}$`, 'u'), TITLED_ONE = new RegExp(`^${TITLES}\\. `, 'u')
@@ -238,6 +275,19 @@ const DOING = new RegExp(`(?:^|[.!?\\n]\\s*)((\\p{Lu}[\\p{L}'’-]+(?: \\p{Lu}[\
 const namesDoing = (words) => [...String(words).matchAll(DOING)].map(([, said, name]) => ({ name, said: said.trim().length > 60 || /\d/.test(said) || weekdaysIn(said).size ? name : said.trim() })).filter(({ name }) => !NOBODY.test(name.split(' ')[0]) && !OURS_AT_HOME.test(name))
 // ("Mom reads to the kids": who that is, a reader of the page cannot know)
 const OURS_AT_HOME = /^(?:Mom|Mum|Mommy|Mama|Mamá|Mamãe|Maman|Mutti|Dad|Daddy|Papa|Papá|Papai|Vati|Grandma|Grandpa|Oma|Opa|Abuela|Abuelo|Vovó|Vovô|Mamie|Papi|Thanks|Thank|Please|Gracias|Obrigad[oa]|Merci|Danke|Bitte)$/u
+// what a page is made of, in the languages read here: "with 3 photos", "in 2 Farben", "50 copies" is said to the one who draws it
+const DRAWN = /^(?:photos?|photographs?|pictures?|images?|drawings?|illustrations?|icons?|colou?rs?|lines?|columns?|rows?|pages?|sides?|sizes?|copies|versions?|ideas?|options?|drafts?|variants?|variations?|fonts?|inch(?:es)?|pixels?|px|cm|mm|fotos?|bildern?|farben?|zeilen?|spalten?|seiten?|exemplaren?|versionen|varianten?|ideen|entwurfen?|vorschlagen?|linien|grossen|couleurs?|lignes?|colonnes?|tailles?|exemplaires?|idees?|propositions?|dessins?|imagen(?:es|s)|colores|lineas|columnas|paginas?|tamanos|copias|versiones|opciones|dibujos|cores|linhas|colunas|tamanhos|versoes|ideias|opcoes|desenhos|immagini|colori|righe|colonne|pagine|dimensioni|copie|versioni|idee|disegni|kleuren|regels|kolommen|versies|afbeeldingen|tekeningen|pouces|pulgadas|polegadas|pollici|zoll)$/
+/** Whether a clause may only say how the page is to be made: "in 2 Farben", "avec 2 couleurs seulement", "50 copies", "4 versions of a poster". It is named in the reply then, and never set. */
+const TO_DRAW = /^(?:please |bitte )?(?:draw|sketch|zeichne|male|dessine[zr]?|dibuja|desenhe|disegna|make (?:the|all) (?:numbers?|letters?|words?|text|title|heading)) /
+const isDirection = (clause) => { if (TO_DRAW.test(plain(clause))) return true; const [, word] = /^(?:.{0,60}?(?<!\p{L})(?:flyer|poster|plakat|affiche|cartel|cartaz|locandina|volantino|flugblatt|folleto|panfleto|sign) )?(?:(?:in|with|mit|avec|en|con|com|met|only|nur) )?\d{1,3} (\p{L}+)(?: (?:and|und|y|e|et|en|ed) \d{1,3} \p{L}+){0,3}(?: (?:only|seulement|solo|solamente|nur|apenas|alleen|please|bitte))?$/iu.exec(String(clause).trim()) ?? []; const [, made] = /(?<!\d)\d{1,3} (\p{L}+) (?:of|for|von|für|de|del|para|pour|di|per|van|voor|da|do) (?:\p{L}+ ){0,3}?(?:flyers?|posters?|plakate?s?|affiches?|cartel(?:es)?|cartaz(?:es)?|locandin[ae]|volantin[oi]|invitations?|einladung(?:en)?|signs?|menus?)(?!\p{L})/iu.exec(String(clause)) ?? []; return [word, made].some((one) => one && DRAWN.test(plain(one))) }
+/** The clauses a number stands in, one for each place of it. */
+const clausesOf = (number, words) => [...new Set([...String(words).replace(/[^\S\n]/g, ' ').matchAll(new RegExp(`(?<![\\p{L}\\d.,:/-])${String(number).replace(/\D/g, '[^\\d\\n]')}(?!\\d|[.,:]\\d)`, 'gu'))].slice(0, 4).map(({ index }) => clauseOf(number, words, index)).filter(Boolean))]
+/**
+ * How many there are of something, as they wrote it: "4 evenings", "12 places". No hour, no day, no price, no age, and nothing the page is
+ * made of. alone: it is a piece of its own between two marks, so it says the same wherever it stands ("no more than 6 people" does not).
+ */
+const countsIn = (words) => [...String(words).matchAll(/(?<![\p{L}\d.,:/#$€£-])(\d{1,2}) (\p{Ll}[\p{L}'’-]{2,})(?![\p{L}\d])/gu)].map(({ 0: said, 1: number, 2: word, index }) => ({ said, number, at: index, word: plain(word), alone: /(?:^|[,;:.!?(\n–—])\s*$/.test(String(words).slice(Math.max(0, index - 4), index)) && /^\s*(?:$|[,;:.!?)\n])/.test(String(words).slice(index + said.length, index + said.length + 4)) }))
+  .filter(({ word }) => !DRAWN.test(word) && !AROUND.has(word) && !GLUE.has(word) && !ASKING.has(word) && !monthsIn(word).size && !/^(?:mars|may|mar|uhr|uur|ore|horas?|heures?|euros?|dollars?|pounds?|francs?|franken|cents?|zloty|kronen|noon|minutes?|minuten|minutos?|minuti|hours?|stunden?|percent|prozent)$/.test(word) && !weekdaysIn(word).size)
 // (the "1." before the first of some names is no number of theirs. "7. Klasse", "1. Preis" and "4. bis 9. Juni" are)
 function onlyCounts(number, words) {
   const lines = String(words).split('\n').map((line) => line.trim()), counted = lines.filter((line) => /^\d{1,2}[.)]\s/.test(line)), names = counted.map((line) => LINED.exec(line)?.[1].split(' ')[0])
@@ -432,11 +482,42 @@ export function without(content, bad, family) {
 
 const sentence = (text) => { const one = text.trim(); return `${one[0].toUpperCase()}${one.slice(1)}${/[.!?]$/.test(one) ? '' : '.'}` }
 const line = (text) => { const one = text.trim(); return one[0].toUpperCase() + one.slice(1) }
-/** What is missing, in the words they wrote, where such a thing goes. → { content, left } left: what the reply says is not on it. */
-export function placedIn(content, family, missing) {
+/** What people go to another door for, in six languages. "Entrada gratis" and "entrée libre" say what it costs. */
+const SERVICE = /(?<!\p{L})(?:parking|car park|tickets?|entrance|drop[- ]?offs?|after[- ]?party|parkplätze?|parken|eintrittskarten|karten|vorverkauf|eingang|abgabe|billets?|dépôt|stationnement|entr[ée]e(?! (?:libre|gratuite?))|boletos?|aparcamiento|estacionamiento|entradas?(?! (?:libre|gratis|gratuita|livre|franca))|entrega|ingressos?(?! (?:libero|gratuito))|bilhetes?|estacionamento|bigliett[oi]|parcheggio|consegna)(?!\p{L})/iu
+/** What stands before a street, piece by piece: [{ text, end }]. The dot of "Mrs." and "M. Petit" ends none, that of "4 p.m." does. */
+const piecesBefore = (before) => {
+  const marks = [...before.matchAll(/[,;!?()\n]|(?<!(?<![\p{L}.])(?:mrs?|ms|m|dra?|st|sra?|mme|mlle|sig|prof|fr|hr))\.(?=\s)/giu)].map(({ index }) => index), starts = [0, ...marks.map((at) => at + 1)]
+  return starts.map((from, i) => ({ text: before.slice(from, marks[i]).trim(), end: marks[i] ?? before.length })).filter(({ text }) => text)
+}
+/**
+ * What is missing, in the words they wrote, where such a thing goes. → { content, left } left: what the reply says is not on it.
+ * forUs: what they only say to us ("please use blue"), by the agent and by asides.mjs. off: what they may want on no page.
+ */
+export function placedIn(content, family, missing, { forUs = [], off = [] } = {}) {
   const standing = new Set(textsIn(content, family).flatMap(({ text }) => text.match(/\d+/g) ?? [])), daysOn = new Set(textsIn(content, family).flatMap(({ text }) => [...weekdaysIn(text)]))
   const out = structuredClone(content), left = [], kindOf = (said) => (exactIn(said).found.some(({ kind }) => kind !== 'price') ? 'reach' : 'line')
-  for (const { said, why } of missing) {
+  // With no place on the page a street stands there by itself, and the words before it are named where the page has not got them: they may be for us.
+  // Where those words say that it is of something else, they stand there with it: behind a label ("Tickets: the bakery, 12 Mill Lane") and where they
+  // name what people go elsewhere for ("Free parking, 12 Mill Lane").
+  const ownWords = (key) => (typeof out[key] === 'string' ? out[key] : ''), toUs = (text) => forUs.some((one) => plain(one) === plain(text) || (/\s/.test(text) && plain(one).includes(plain(text))))
+  function placeOf(street) {
+    const ends = street.pieces.slice(), labelled = (text) => /^[^:]*\p{L}[^:\d]*:(?!\/\/)/u.test(text)
+    // (what is only said to us is no word of the page: the street stands as it would without it)
+    while (ends.length && !labelled(ends.at(-1).text) && toUs(ends.at(-1).text)) ends.pop()
+    const last = ends.at(-1), opens = ends.length === 1 && (namesPaper(last.text.split(':')[0]) || designNamed(last.text)), piece = opens ? last.text.replace(/^[^:]*:\s*/, '') : last?.text ?? '', before = street.before.slice(0, last?.end ?? 0)
+    if (!piece || (opens && !labelled(piece))) return { piece, own: true }
+    // ("keep this off the poster: Joe Park": a label that speaks to us is no label of the page)
+    if (labelled(piece)) return toUs(piece) || [WISH, KEPT_SO].some((said) => said.test(piece.split(':')[0])) ? { piece } : { piece, clause: `${piece}${piece.endsWith(':') ? '' : ','} ${street.said}` }
+    const its = ['title', 'who', 'name', 'role', 'company', ...(family === 'business' ? ['host'] : [])].some((key) => standsAsOwn(ownWords(key), before))
+    if (!its && SERVICE.test(piece)) return { piece, clause: `${piece}, ${street.said}` }
+    const said = its || onlyWhen(piece, ['price', 'day', 'time'].map(ownWords)) || saysAlready(textsIn(out, family).map(({ text }) => text), piece, ['host', 'who'].map(ownWords).filter(Boolean))
+    return { piece, own: true, unsaid: said ? null : piece.length > 88 ? piece.split(/\s+/).slice(-6).join(' ') : piece }
+  }
+  const whole = []
+  for (const one of missing) {
+    if (whole.some((clause) => clause.includes(plain(one.said)))) continue
+    const { why, drawn, street } = one, shy = Boolean(street) && off.some((value) => standsIn(value, street.said) || standsIn(street.said, value)), placeless = !shy && street?.alone && !ownWords('place').trim()
+    const { piece = '', own = false, clause = null, unsaid = null } = placeless ? placeOf(street) : {}, said = own ? street.said : clause ?? one.said, onlyNamed = shy || (one.told && !own && !clause)
     const text = line(said), room = (key, most) => (out[key]?.length ?? 0) + text.length + 2 <= most, joins = (key, most) => { if (typeof out[key] === 'object' || !out[key]) { out[key] = text; return true } if (!room(key, most)) return false; out[key] = /[.!?…]$/.test(out[key]) ? `${out[key]} ${sentence(said)}` : `${out[key]}, ${said.trim()}`; return true }
     const list = (key, most, item) => { out[key] ??= []; if (out[key].length >= most) return false; out[key].push(item); return true }
     const contact = kindOf(said) === 'reach', name = why === 'a name of theirs'
@@ -444,8 +525,13 @@ export function placedIn(content, family, missing) {
     const about = weekdaysIn(said).size || monthsIn(said).size || /\d ?(?:[ap]\.?m|uhr|h)\b|\d:\d\d/i.test(said) ? 'when' : 'what'
     // a name by itself says nothing on a page; it is named to them instead
     // (half of what they wrote stands there already: the piece around the number that is missing would say it twice)
-    const again = about === 'when' && (said.match(/\d+/g) ?? []).some((number) => standing.has(number)) && [...weekdaysIn(said)].every((day) => daysOn.has(day))
-    const ok = name || again ? false : family === 'news' ? (contact ? joins(out.reach && typeof out.reach === 'string' ? 'reach2' : 'reach', 70) : (about === 'when' && text.length <= 48 && !(out.facts ?? []).some((one) => one.about === 'when') && list('facts', 4, { about, value: text })) || (wants(said) && !out.ask && said.length <= 110 && Boolean(out.ask = told(said))) || lead(out, told(said)))
+    const again = !placeless && about === 'when' && (said.match(/\d+/g) ?? []).some((number) => standing.has(number)) && [...weekdaysIn(said)].every((day) => daysOn.has(day))
+    // ("chez nous 8 rue du Port" is where it is. "billets en vente 8 rue du Port" is not, and its street alone would send people to the wrong door)
+    const here = street && typeof out.address !== 'string' && specOf(family, 'address') && !shy && !placeless && standsBehind(out.place, street.before)
+    // (and a number with no word beside it says nothing to anybody, in no language: it is named to them)
+    // ("Free coffee" stands there already: its street goes with it, and it is not said twice)
+    const grown = clause && ['what', 'notes', 'offers', 'facts'].flatMap((part) => (Array.isArray(out[part]) ? out[part] : [])).find((item) => plain(item.text ?? item.value ?? '') === plain(piece)), key = grown && (typeof grown.text === 'string' ? 'text' : 'value')
+    const ok = here ? Boolean(out.address = street.said) : grown && text.length <= ({ business: 34, post: 40, news: 48 }[family] ?? 66) ? Boolean(grown[key] = text) : clause && typeof out.line === 'string' && plain(out.line) === plain(piece) && text.length <= specOf(family, 'line')?.[0] ? Boolean(out.line = text) : name || again || onlyNamed || drawn || isBareNumber(said) ? false : family === 'news' ? (contact ? joins(out.reach && typeof out.reach === 'string' ? 'reach2' : 'reach', 70) : (about === 'when' && text.length <= 48 && !(out.facts ?? []).some((one) => one.about === 'when') && list('facts', 4, { about, value: text })) || (wants(said) && !out.ask && said.length <= 110 && Boolean(out.ask = told(said))) || lead(out, told(said)))
       : family === 'event' ? (contact ? joins('reach', 74) : text.length <= 66 && list('what', 10, { text }))
         : family === 'invite' ? (contact ? joins('rsvp', 90) : text.length <= 70 && list('notes', 3, { text }))
           : family === 'post' ? (contact && typeof out.act === 'string' && out.act.length + text.length <= 44 && !exactIn(out.act).found.length ? Boolean(out.act = `${out.act.replace(/[.!:]+$/, '')}: ${said.trim()}`) : text.length <= 46 && list('facts', 3, { value: text }))
@@ -455,7 +541,9 @@ export function placedIn(content, family, missing) {
                   : family === 'business' ? (contact ? reachBy(out, said, joins) : text.length <= 34 && list('offers', 4, { text }))
                     : family === 'resume' ? (contact ? reachBy(out, said, joins) : text.length <= 124 && list('more', 6, { text }))
                       : family === 'certificate' ? (about === 'when' && typeof out.day !== 'string' && text.length <= 32 ? Boolean(out.day = text) : joins('more', 100)) : false
-    if (!ok) left.push(said)
+    if (!ok) left.push(one.said)
+    else if (clause) whole.push(plain(clause))
+    else if (unsaid) left.push(unsaid)
   }
   return { content: out, left }
 }

@@ -5,6 +5,7 @@
 // words beside it. A value on the page is turned round only when three things hold: the words beside it there are not the
 // ones beside it in the request, it has words of its own there, and those words have another value of the same sort. So a
 // value set alone, or one the request says little about, is never called wrong. Pure.
+import { agesIn, numbersOfStreet, numbersWithWords, onlyOther, placesOf } from './number-words.mjs'
 import { datesAsked } from '../../imports/api/common/design/request.mjs'
 import { daysMeant, letterDays, monthsIn, surelyDays, weekdaysIn, weekdaysNamed } from './given.mjs'
 import { isEnglish } from './when-said.mjs'
@@ -47,6 +48,14 @@ const aMonth = (said, from, word) => {
 }
 // "Lindenweg 8", "Calle Mayor 12": the number behind the name of a street is part of that name, and no value of what comes next
 const STREET_THEN = /(?:(?<!\p{L})\p{L}{2,}(?:weg|strasse|str|gasse|allee|platz|ring|damm|ufer|straat|laan)\.?|(?<!\p{L})(?:calle|avenida|avda|plaza|paseo|rua|travessa|via|viale|piazza)(?: \p{L}+){1,4}),? ?$/u
+/**
+ * The numbers they gave once as the number of a house or as an age ("8 rue du Port", "40 ans"), each kind in a set. Each belongs to
+ * its own words and to nothing else, so it is no value that could stand at the wrong thing. Of two streets or two ages nothing is said here,
+ * and both ends of "de 6 à 10 ans" are ages.
+ */
+const ownNumbers = (said) => Object.fromEntries(['street', 'age'].flatMap((kind) => { const all = new Set(numbersWithWords(said).filter((one) => one.kind === kind).map(({ number }) => number)); return all.size === 1 ? [[kind, kind === 'age' ? agesIn(said) : all]] : [] }))
+/** A text with such numbers read as part of a name: "8 rue" is "n8 rue". */
+const asNames = (text, own) => placesOf(text, (kind, number) => own[kind]?.has(number)).reduce((out, at) => `${out.slice(0, at)}n${out.slice(at)}`, String(text))
 /** The stretches of a text, each a list of { word } and { value, sort: day | month | phone | time | date | money | share | any }. */
 function stretches(text) {
   // ("olive oil cake 11 / poached quince, bay cream 12": a slash behind a price ends the dish)
@@ -61,7 +70,9 @@ function stretches(text) {
     if (word) {
       // ("may" is a word of its own, and the month beside a day: "may 8, 2pm")
       const dated = /^(?:may|march|mar)$/.test(word) && (/^\s+\d{1,2}(?![\d:])/.test(after) || /\d(?:st|nd|rd|th)?\s+(?:of\s+)?$/.test(said.slice(Math.max(0, match.index - 9), match.index)))
-      const [day] = weekdaysIn(word), month = dated ? (word === 'may' ? 4 : 2) : aMonth(said, match.index, word) ? [...monthsIn(word)][0] : undefined
+      // ("le 12 mars": a planet has no number before it)
+      const mars = word === 'mars' && /(?<![\d:.,])\d{1,2}(?:er)?\s+$/.test(said.slice(Math.max(0, match.index - 6), match.index)) && !/^\s+bars?\b/.test(after)
+      const [day] = weekdaysIn(word), month = dated || mars ? (word === 'may' ? 4 : 2) : aMonth(said, match.index, word) ? [...monthsIn(word)][0] : undefined
       if (day !== undefined && word !== 'sun' && word !== 'mon') last.push({ value: `day${day}`, sort: 'day', said: word })
       else if (month !== undefined) last.push({ value: `month${month}`, sort: 'month', said: word })
       // ("kids eat free tuesday, adults 12": free is a price)
@@ -207,7 +218,7 @@ function misplaced(text, places, said) {
 
 /** What the pieces of a page say that is their words turned round, in sentences for the retry. said: all they wrote. */
 export function turnedRound(pieces, said) {
-  const given = stretches(said).flatMap((line) => tied(line, true))
+  const own = ownNumbers(said), given = stretches(asNames(said, own)).flatMap((line) => tied(line, true))
   const spoken = clauses(said), places = placesIn(said), words_ = plain(said).match(/\p{L}[\p{L}\p{N}]*/gu) ?? []
   const wrong = []
   const priced = given.filter((each) => !each.free && ['money', 'any'].includes(each.sort) && each.words.some((word) => !/^day\d/.test(word)))
@@ -217,11 +228,17 @@ export function turnedRound(pieces, said) {
   for (const text of pieces) {
     wrong.push(...noes(text, spoken), ...misplaced(text, places, words_))
     // a line of a list by itself, and the piece as one: only what is wrong both ways is
-    const [whole, lines] = [swaps(String(text).replace(/\n/g, ' '), given), swaps(text, given)]
-    const upward = swaps(String(text).replace(/\n(?=\W*\d)/g, ' '), given)
-    for (const [value, { said: at, own, here, other }] of whole) {
+    const [whole, lines] = [swaps(asNames(String(text).replace(/\n/g, ' '), own), given), swaps(asNames(text, own), given)]
+    const upward = swaps(asNames(String(text).replace(/\n(?=\W*\d)/g, ' '), own), given)
+    for (const [value, { said: at, own: its, here, other }] of whole) {
       if (!lines.has(value) && !upward.has(value)) continue
-      wrong.push(`${show(text)} puts ${at} in the wrong place${own ? `: they gave it for ${show(own)}` : ''}${here ? `, and ${other} for ${show(here)}` : ''}`)
+      wrong.push(`${show(text)} puts ${at} in the wrong place${its ? `: they gave it for ${show(its)}` : ''}${here ? `, and ${other} for ${show(here)}` : ''}`)
+    }
+    // ("20 rue du Port", where 20 is the hour and the house is number 8)
+    // (wrong only when none of theirs of that kind has the number: the other street of two, the other end of "6 à 10 ans" is right)
+    for (const one of numbersWithWords(text)) {
+      const theirs = one.kind === 'street' ? numbersOfStreet(one.said, said) : agesIn(said)
+      if (theirs.size && !theirs.has(one.number) && (one.kind === 'street' ? new RegExp(`(?<!\\d)${one.number}(?!\\d)`).test(String(said)) : onlyOther(one.number, said))) wrong.push(`${show(text)} puts ${one.number} in the wrong place: they gave ${[...theirs].join(' and ')} there`)
     }
     // "7 / 4.50 / 3.25" apart from the dishes: nothing says which is which
     const words = plain(text).match(/\p{L}+/gu)?.filter((word) => !SMALL.has(word)) ?? []

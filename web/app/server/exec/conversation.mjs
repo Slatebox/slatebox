@@ -36,6 +36,7 @@ import { readGiven } from './design-words.mjs'
 import { withinAddresses } from '../common/only-addresses.mjs'
 import { addressesTheyGave } from './addresses.mjs'
 import { answeredNow, heldFor, heldSaid, mayStand, offWrites, offerSaid, toldIn, tookSaid, unheldIn, unsureSaid } from '../design/held.mjs'
+import { marksSaid } from '../design/ready/another.mjs'
 import { askMay, readMay } from '../design/ready/ask.mjs'
 import { heldIn, offPage, sortOf, standsIn } from '../../imports/api/common/design/held-back.mjs'
 import { answersIn } from '../../imports/api/common/design/held-asked.mjs'
@@ -801,6 +802,8 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
           off.taken = [...new Set([...off.taken, ...next.taken])]; off.stays = [...off.stays, ...next.stays]
         }
       }
+      const marks = design && marksSaid(design)
+      if (marks) console.warn('[canvasConversation]', marks) // eslint-disable-line no-console
       // what they listed themselves is no example; with nothing else made up, nothing is said of examples either
       const mine = design ? [] : wronglyMarked(own, wordsWritten(board, outcome.writes, shareId), listedIn([message, waiting?.words, ...history.map((turn) => turn?.message)], files?.own))
       for (const one of mine) outcome.writes = reworded(outcome.writes, shareId, one)

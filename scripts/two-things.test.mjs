@@ -9,7 +9,7 @@ import { notMadeYet } from '../web/app/imports/api/common/chat-words.mjs'
 import { designContext, fitDesignPlan, pagesContext } from '../web/app/server/exec/design-draft.mjs'
 import { readOwnFacts } from '../web/app/server/own-facts.mjs'
 import { designConfig } from '../web/app/server/design/config.mjs'
-import { takenApart, withoutIts } from '../web/app/server/design/ready/another.mjs'
+import { marksSaid, takenApart, withoutIts } from '../web/app/server/design/ready/another.mjs'
 import { fillTool } from '../web/app/server/design/ready/ask.mjs'
 import { makeReady, servedBy } from '../web/app/server/design/ready/make.mjs'
 import { checkAnswer } from './fixtures/design-ready/check.mjs'
@@ -58,14 +58,19 @@ test('a line the agent made of those words all the same leaves, and the rest of 
 
 const SAID = 'Poster for the moonlight paddle on October 23 at 6:30 pm, start at Mill Pond dock, life vests are there, and on top of that a shift plan: Ann gate, Ben canoes', ITS = 'and on top of that a shift plan: Ann gate, Ben canoes'
 /** A page as it is made: fill and apart are what the agent answers, or null. */
-async function made(said, { fill = null, alone = null, none = false, label = 'poster' } = {}) {
+async function made(said, { fill = null, alone = null, none = false, label = 'poster', aloneLate = false, ended = [] } = {}) {
   const design = pagesContext(designOf(label), said, null, NOW), served = servedBy(design, { least: 1 }), shown = [], sent = []
+  let came = null
   const answer = (name, value) => ({ toolCall: { name, arguments: JSON.stringify(value) } })
   await makeReady({
-    ask: async (_, request) => {
+    ask: async (_, request, { signal } = {}) => {
       const { name } = request.function_call
       sent.push(name)
+      if (name === 'design_check') came?.()
       if (name === 'design_check') return answer(name, checkAnswer(request))
+      if (name === 'design_apart' && aloneLate === 'by the check') return new Promise((resolve) => { came = () => resolve(answer(name, { another: alone })) })
+      if (name === 'design_apart' && aloneLate) return new Promise((resolve) => { signal.addEventListener('abort', () => { ended.push(name); resolve({ abort: true }) }) })
+      if (name === 'design_apart' && alone === 'fails') throw new Error('no answer')
       if (name === 'design_apart') return alone && answer(name, { another: alone })
       return name === 'design_fill' && fill ? answer(name, { another: [], keepOff: [], mayPrint: [], occasion: 'day', onlyToUs: [], thing: '', lang: 'en', choices: [], ...fill }) : null
     },
@@ -83,6 +88,19 @@ test('with an agent: nothing of the other thing on the page, whatever it wrote t
   // an agent that left it out in silence and says so: it is named all the same
   const silent = await made('Flyer für den Töpferkurs, dienstags 18 Uhr, Werkstatt Lindenhof, 45 Euro, und obendrein eine Kostentabelle', { label: 'flyer', fill: { another: [{ called: 'eine Kostentabelle', words: 'und obendrein eine Kostentabelle' }], lang: 'de', onlyToUs: ['und obendrein eine Kostentabelle'], words: { title: 'Töpferkurs', day: 'dienstags', time: '18 Uhr', place: 'Werkstatt Lindenhof', price: '45 Euro' } } })
   assert.match(silent.reply, /Noch nicht gemacht: Kostentabelle/); assert.doesNotMatch(silent.page, /Kostentabelle/)
+})
+test('a date of the other thing alone is on no page, and a date the page has too stays', async () => {
+  const choir = 'Poster for the choir concert, March 6 at 7 pm, Trinity Hall, tickets $9. I also want a letter to the singers asking who can bake by February 12', words = { title: 'Choir concert', day: 'March 6', time: '7 pm', place: 'Trinity Hall', price: 'Tickets $9' }
+  const one = await made(choir, { fill: { another: [{ called: 'a letter to the singers', words: 'I also want a letter to the singers asking who can bake by February 12' }], words } })
+  assert.match(one.page, /March 6/); assert.doesNotMatch(one.page, /February|\b12\b/); assert.match(one.reply, /Not made yet: a letter to the singers/)
+  const run = 'Flyer: Lauftreff, jeden Montag 18 Uhr, Treffpunkt Brunnen, kostenlos. Hinterher noch wer mich vertritt: 5. Mai Jana, 12. Mai Kemal'
+  const two = await made(run, { label: 'flyer', fill: { lang: 'de', another: [{ called: 'ein Vertretungsplan', words: 'Hinterher noch wer mich vertritt: 5. Mai Jana, 12. Mai Kemal' }], words: { title: 'Lauftreff', day: 'jeden Montag', time: '18 Uhr', place: 'Treffpunkt Brunnen', price: 'kostenlos' } } })
+  assert.match(two.page, /Montag/); assert.doesNotMatch(two.page, /Mai|Jana|Kemal/); assert.match(two.reply, /Vertretungsplan/)
+  // by rule, with the question for the other thing alone
+  const ruled = await made('Poster for the spring concert on May 8 at 7 pm, Town Hall, free entry. Also track who said yes by April 20', { alone: [{ called: 'a guest list', words: 'Also track who said yes by April 20' }] })
+  assert.match(ruled.page, /May 8/); assert.doesNotMatch(ruled.page, /April|20/)
+  const both = await made(`${choir.replace('February 12', 'March 6')}`, { fill: { another: [{ called: 'a letter to the singers', words: 'I also want a letter to the singers asking who can bake by March 6' }], words } })
+  assert.match(both.page, /March 6/)
 })
 test('a request for the page alone is the page it was: no field, nothing said, no call more', async () => {
   const said = 'Poster for the moonlight paddle on October 23 at 6:30 pm, start at Mill Pond dock, life vests are there', one = await made(said, { fill: { words: { ...WORDS, what: [{ text: 'Life vests are there' }] } } })
@@ -188,4 +206,59 @@ test('what the agent drew beside the page stays beside it, also in words no list
 test('the word over examples is in the language they write', () => {
   const word = (exampleWord, wrote) => readOwnFacts({ ownFacts: 'examples', exampleWord }, wrote).own.word
   assert.equal(word('Example', 'Das Gleiche als Tabelle'), 'Beispiel'); assert.equal(word('Example', 'The same as a table, please'), 'Example'); assert.equal(word('Beispiel', 'Das Gleiche als Tabelle'), 'Beispiel'); assert.equal(word('Muster', 'Das Gleiche als Tabelle'), 'Muster')
+})
+
+test('a drawn sign has no rota on it, whether the agent marked it, marked it in its own words or marked nothing', async () => {
+  const said = 'sign for our fruit cart open thu to sat 9 to 2 cash only then work out who minds it thu Ray fri Pam sat Gus', exact = [{ called: 'who minds it', words: 'who minds it thu Ray fri Pam sat Gus' }]
+  const sign = [add('design-page', '', 0, 0, 480, 672, { backgroundColor: '#fff8ee' }), add('head', 'FRUIT CART', 30, 100, 420, 120, { fontSize: 44 }), add('day', 'Open Thursday to Saturday', 30, 300, 420, 60), add('time', '9 to 2', 30, 360, 420, 50)]
+  const cards = [["t", "Who's on the cart"], ['a', 'Thursday: Ray'], ['b', 'Friday: Pam'], ['c', 'Saturday: Gus']].map(([id, text], i) => add(id, text, 560, 20 + i * 80, 340, 60))
+  const drawn = (operations) => applyPlanToJSON({ options: {}, nodes: [] }, { message: 'm', operations }, { requireMatches: false }).slate.nodes
+  const operations = [...sign, ...cards], design = { ...designContext(designOf('sign'), said, null, NOW), another: exact }, log = marksSaid(design)
+  assert.match(log, /marked \d, word for word \d/); assert.doesNotMatch(log, /Ray|Pam|Gus|cart/); assert.equal(marksSaid({ ...design, another: undefined }), null)
+  const at = Object.fromEntries(drawn(fitDesignPlan(operations, operations.map((op) => op.ids), drawn(operations), design) ?? operations).map(({ options }) => [options.id, options])), page = at['design-page']
+  for (const id of ['t', 'a', 'b', 'c']) assert.ok(at[id].xPos >= page.xPos + page.width, `${id} beside the page`)
+  for (const id of ['head', 'day', 'time']) assert.ok(at[id].xPos < page.xPos + page.width, `${id} on the page`)
+})
+
+test('a sign that tells when they are open is a finished page, and one that forbids or explains is drawn', () => {
+  const served = (said, label = 'sign') => servedBy(pagesContext(designOf(label), said, null, NOW), { least: 1 })
+  for (const said of ['Sign for our fruit cart, open Thursday to Saturday, 9 to 2, cash only', 'sign for the egg stand, daily 8 to 6, $4 a dozen, honor box', 'Schild für unseren Hofladen, Freitag bis Sonntag 9 bis 13 Uhr, nur Barzahlung', 'Letrero para la frutería, abierto de lunes a sábado de 8 a 14, solo efectivo']) assert.equal(served(said)?.family, 'event', said)
+  for (const said of ['Sign for the restroom door', 'A sign with our wifi password: oak-tree-88', 'Sign: 2 to 3 people per boat', 'street sign saying Speed limit 20, school days Monday to Friday 7 to 4', 'wayfinding sign: parking left, entrance right, Mon to Fri 7 to 7', 'Schild: Baustelle, Mo bis Fr 7 bis 17 Uhr, Betreten verboten']) assert.equal(served(said), null, said)
+})
+
+test('a list whose jobs stand behind its name is never cut in half: the agent reads all of it, and all of it leaves the page', async () => {
+  for (const [said, lang, its, words] of [
+    ['Poster for the fair, May 9, noon, Elm Park, and a task list: book tables by May 2, print maps', 'en', 'and a task list: book tables by May 2, print maps', { title: 'The fair', day: 'May 9', time: 'noon', place: 'Elm Park' }],
+    ['Cartel para el torneo de ajedrez, 20 de abril, 10 h, Casa de Cultura, y una lista de tareas: reservar mesas antes del 2 de abril', 'es', 'y una lista de tareas: reservar mesas antes del 2 de abril', { title: 'Torneo de ajedrez', day: '20 de abril', time: '10 h', place: 'Casa de Cultura' }],
+    ['Plakat für das Straßenfest, 9. Mai, 12 Uhr, Lindenplatz, und eine Aufgabenliste: Tische bis 2. Mai bestellen, Karten drucken', 'de', 'und eine Aufgabenliste: Tische bis 2. Mai bestellen, Karten drucken', { title: 'Straßenfest', day: '9. Mai', time: '12 Uhr', place: 'Lindenplatz' }],
+  ]) {
+    assert.ok(pagesContext(designOf('poster'), said, null, NOW).words.includes(its), said)
+    const called = its.replace(/^(?:and|y|und) /, '').split(':')[0], one = await made(said, { fill: { lang, another: [{ called, words: its }], words } })
+    assert.doesNotMatch(one.page, /tables|maps|mesas|Tische|drucken|2 de abril|2\. Mai|May 2/); assert.equal(one.reply.split(called.replace(/^(?:a|una|eine) /, '')).length, 2, one.reply)
+  }
+})
+
+test('a sign is asked about once more, by name, beside the one who writes it: what the writer overlooks is found, and nobody waits for it', async () => {
+  const said = 'sign for the honey stall open sat and sun 10 to 4 jars 9 dollars card or cash and who sells: sat Ivy, sun Otto', its = 'and who sells: sat Ivy, sun Otto'
+  const words = { title: 'Honey stall', day: 'Sat and Sun', time: '10 to 4', price: '9 dollars', what: [{ text: 'Card or cash' }, { text: 'Sat Ivy' }, { text: 'Sun Otto' }] }, sign = (more) => made(said, { label: 'sign', fill: { another: [], words }, ...more })
+  const asked = (one) => one.sent.filter((name) => name === 'design_apart').length
+  const found = await sign({ alone: [{ called: 'a selling rota', words: its }] })
+  assert.doesNotMatch(found.page, /Ivy|Otto/); assert.match(found.page, /Card or cash/); assert.match(found.page, /10 to 4/); assert.match(found.reply, /Not made yet: a selling rota/)
+  assert.deepEqual(found.sent.slice(0, 2), ['design_fill', 'design_apart']); assert.equal(asked(found), 1)
+  // what the writer marked itself goes first
+  const first = await made(said, { label: 'sign', fill: { another: [{ called: 'a rota', words: its }], words }, alone: [{ called: 'something else', words: 'card or cash' }] })
+  assert.match(first.reply, /Not made yet: a rota/); assert.match(first.page, /Card or cash/); assert.equal(asked(first), 1)
+  // nothing found, no answer, a failure, or too late: the page as the writer made it, and a late one is ended
+  const ended = []
+  for (const more of [{ alone: [] }, { alone: null }, { alone: 'fails' }, { aloneLate: true, ended }]) { const one = await sign(more); assert.match(one.page, /Honey\sstall/); assert.match(one.page, /Ivy/); assert.equal(asked(one), 1) }
+  assert.deepEqual(ended, ['design_apart'])
+  // one that comes while the page is checked anyway counts all the same
+  const late = await sign({ fill: { another: [], words: { ...words, line: 'The best honey of the whole valley' } }, alone: [{ called: 'a selling rota', words: its }], aloneLate: 'by the check' })
+  assert.ok(late.sent.includes('design_check')); assert.doesNotMatch(late.page, /Ivy|Otto/); assert.match(late.page, /Card or cash/); assert.match(late.reply, /Not made yet: a selling rota/); assert.deepEqual(late.left, found.left)
+  // a sign that is laid out by rule when no writer answers: asked once as well, and its answer is waited for
+  const sale = 'Sign for the book fair, Saturday 10 to 4, Town Hall, and who sits at the table: Ann, then Ben'
+  const alone = await made(sale, { label: 'sign', alone: [{ called: 'a table rota', words: 'and who sits at the table: Ann, then Ben' }] })
+  assert.doesNotMatch(alone.page, /Ann|Ben/); assert.match(alone.page, /Town Hall/); assert.equal(asked(alone), 1)
+  // every other kind: no call more
+  for (const label of ['poster', 'flyer', 'invitation']) assert.equal(asked(await made('Poster for the moonlight paddle on October 23 at 6:30 pm, start at Mill Pond dock, life vests are there', { label, fill: { words: WORDS } })), 0, label)
 })

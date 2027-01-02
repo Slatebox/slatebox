@@ -155,3 +155,12 @@ export function saysMore(words, placed) {
   const on = tokensOf(plain(placed.join('\n')))
   return tokensOf(plain(withoutOpening(String(words ?? '')).words)).some((word) => word.length > 3 && !namesPaper(word) && !on.some((one) => near(one, word)))
 }
+
+/**
+ * For our log, of a design the agent drew itself: how many marks of another thing it set, and how many of them stand in the request word for
+ * word, so that they can be used. Never a word of theirs. null when it set none.
+ */
+export function marksSaid(design) {
+  const marks = Array.isArray(design.another) ? design.another : []
+  return marks.length ? `another thing beside a drawn ${design.label}: marked ${marks.length}, word for word ${takenApart(design.words, marks).gone.length}` : null
+}

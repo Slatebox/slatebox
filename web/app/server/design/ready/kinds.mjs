@@ -11,7 +11,7 @@ import { plain } from '../../../imports/api/common/design/lang.mjs'
 import { inUse } from './in-use.mjs'
 import { LIST, TWO_WAYS } from './kinds-list.mjs'
 import { FAMILIES } from './lib/families.mjs'
-import { tellsAWeek } from './said.mjs'
+import { daysSaid, tellsAWeek } from './said.mjs'
 
 export const KINDS = Object.freeze(LIST.map(([id, name, page, words, question, where]) => Object.freeze({ id, name, page: page || null, words, ask: question?.[0] ?? null, quick: question?.[1] ?? [], elsewhere: where === 'elsewhere' })))
 const BY_ID = new Map(KINDS.map((kind) => [kind.id, kind]))
@@ -178,8 +178,18 @@ export function kindFor(design) {
   if ((!id || (id === 'game-schedule' && !/\b(?:games?|match(?:es)?|season|fixtures?|partidos?|jogos?|matchs|spiel\w*)\b/.test(said))) && inUse('timetable') && WEEKLY.test(said)) return kindById('timetable')
   // ("evening courses for the door: monday 5-6 pottery, wednesday 7-8 chess": nobody called it a schedule, and it is one)
   if (!id && inUse('timetable') && tellsAWeek(design?.words)) return kindById('timetable')
+  // ("sign for our fruit cart, open thu to sat 9 to 2, cash only": when they are open and how to pay is a page like a poster's. "No parking" is none)
+  if (label === 'sign' ? !id || SIGNS.has(id) : SIGNS.has(id)) { if (tellsHours(design?.words) && !BY_THE_ROAD.test(plain(design?.words))) return { ...kindById('poster'), name: 'Sign' } }
   return id ? kindById(voucherOr(id, design?.words)) : null
 }
+const SIGNS = new Set(['shop-sign', 'booth-sign'])
+// (a rule or a way, for a street, a building or a building site: their hours are no opening hours)
+const BY_THE_ROAD = /\b(?:(?:street|road|traffic|warning|construction|wayfinding|directional|building site) signs?|speed limit|wayfinding|no (?:entry|parking|trespassing)|baustelle|(?:betreten|zutritt|parken) verboten|parkverbot|chantier|interdit|prohibido|obras|proibido|vietato|cantiere)\b/
+/** Whether a page is a sign: asked for as one, or of a kind that is one. */
+export const isSign = (kind, design) => kind?.name === 'Sign' || String(design?.label ?? '').toLowerCase() === 'sign' || /-sign$/.test(kind?.id ?? '')
+/** Whether they tell on which days and from when to when something is open. */
+const tellsHours = (words) => daysSaid(String(words ?? ''), { whole: true }).size > 0 && HOURS.test(plain(words))
+const HOURS = /(?<![\d.,:/-])(?:[01]?\d|2[0-4])(?:[:.h]\d\d)?(?: ?(?:am|pm|uhr|h))? ?(?:-|–|to|till?|until|bis|a|as|à|al|tot) ?(?:las? |les )?(?:[01]?\d|2[0-4])(?:[:.h]\d\d)?(?![\d/])/
 // a general name says less than the words around it: "a card for my dad's 70th birthday", "a flyer, lost dog"
 const GENERAL = new Set(['certificate', 'concert-program', 'event-flyer', 'social-post', 'greeting-card', 'party-invitation', 'poster'])
 

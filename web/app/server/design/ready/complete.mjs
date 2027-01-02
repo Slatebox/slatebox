@@ -74,7 +74,7 @@ export function complete(all, { design, kind, family, lang, now, lean = 0, spots
   // (the name of whoever a certificate is for is no thing: Daisy Moon gets no flower for it. And who reads best gets a book)
   const awarded = family === 'certificate' && given(content.who) ? { ...design, words: String(design.words).split(content.who).join(' ') } : design
   const match = matchOf(awarded, thingNamed(content.thing)), drawn = match.sure >= LIKELY ? match.thing : family === 'certificate' && READS.test(words) ? 'book' : null, thing = drawn === 'tree' && /\b(?:christmas|xmas|navidad|natal|noel|weihnacht\w*)\b/.test(words) ? 'pine' : drawn === 'clapper' && !FILMS.test(words) ? 'ticket' : drawn
-  const base = { labels: labelsIn(lang), lang, thing, quiet: quietAsk(design), photo: false }
+  const over = content.tongue ?? lang, base = { labels: labelsIn(over), lang, thing, quiet: quietAsk(design), photo: false }
   const out = { ...base, ...content, thing }
   if (family === 'news') {
     // (a month nobody named as the issue's is none: "June 3" is the meeting's, and today's calendar is not theirs)
@@ -88,13 +88,13 @@ export function complete(all, { design, kind, family, lang, now, lean = 0, spots
     if (bare) out.lead.title = s('headline')
     if (!given(out.lead.body)) out.lead.body = { text: pick(ABOUT, lang), sample: true, asks: pick(STORY, lang) }
     const known = [content.reach2, content.reach].filter(given).flatMap((text) => exactIn(text).found).find((one) => one.kind === 'email' || one.kind === 'phone')
-    const facts = (content.facts ?? []).map(({ about, value }) => ({ about, label: factLabel(about, lang), value }))
+    const facts = (content.facts ?? []).map(({ about, value }) => ({ about, label: factLabel(about, over), value }))
     const asks = facts.find(({ about }) => about === 'ask' || about === 'join')
     // (whom to write to stands in the band already: not in the box and at the foot as well)
     const banded = Boolean(known && given(content.ask) && content.ask.includes(known.said))
     // ("Volunteers" under "Sign up" says who and not where)
     if (known && asks && !banded && given(asks.value) && asks.value.length <= 24 && !/[\d@]/.test(asks.value)) asks.value = `${asks.value}: ${known.said}`
-    else if (known && facts.length && facts.length < 4 && !asks && !banded) facts.push({ about: 'ask', label: factLabel('ask', lang), value: known.said })
+    else if (known && facts.length && facts.length < 4 && !asks && !banded) facts.push({ about: 'ask', label: factLabel('ask', over), value: known.said })
     // (the box asks for a day and a place only where people come to it on a day. A roof that was mended has no box at all)
     // (the day that stands in the story is no day to ask for)
     const comes = comesTo(content, words, kind), told = [...new Set(daysIn([out.lead.title, out.lead.body].filter(given).join('. ')).map(({ said }) => said))], day = told.length === 1 ? told[0] : null
@@ -103,7 +103,7 @@ export function complete(all, { design, kind, family, lang, now, lean = 0, spots
     // ("January" beside "January sledding" says no day yet: that is still to come)
     const month = facts.findIndex(({ about, value }) => about === 'when' && given(value) && MONTH_ONLY(value) && plain(out.lead.title && given(out.lead.title) ? out.lead.title : '').includes(plain(value).split(' ').find((word) => monthSaid(word) != null) ?? '\n'))
     if (comes && month >= 0) facts.splice(month, 1)
-    if (comes) for (const about of there ? ['when'] : ['when', 'where']) if (!facts.some((one) => one.about === about) && (lean < 3 || (about === 'when' && day))) facts.push({ about, label: factLabel(about, lang), value: about === 'when' && day ? day[0].toUpperCase() + day.slice(1) : s(about) })
+    if (comes) for (const about of there ? ['when'] : ['when', 'where']) if (!facts.some((one) => one.about === about) && (lean < 3 || (about === 'when' && day))) facts.push({ about, label: factLabel(about, over), value: about === 'when' && day ? day[0].toUpperCase() + day.slice(1) : s(about) })
     // (nobody comes, and the story says the day: a box for that one line says it twice)
     if (!comes && facts.length === 1 && facts[0].about === 'when' && told.length) facts.length = 0
     out.facts = facts.sort((a, b) => ORDER.indexOf(a.about) - ORDER.indexOf(b.about)).slice(0, 4)
@@ -300,7 +300,7 @@ export function complete(all, { design, kind, family, lang, now, lean = 0, spots
   if (unsaid.length) out.unsaid = unsaid
   // (who gives lessons is asked for a phone, never for a street)
   if (family === 'event' && !comes && out.reach?.sample) out.reach = s('phone')
-  if (family === 'event') out.labels = { ...out.labels, act: actLabel(kind.id, lang) }
+  if (family === 'event') out.labels = { ...out.labels, act: actLabel(kind.id, over) }
   if (family === 'event' && given(out.price) && /\breward\b|recompensa|récompense|finderlohn|belohnung/i.test(out.price)) out.labels = { ...out.labels, price: REWARD[lang] ?? REWARD.en }
   // (a cat is missing since January 8, it does not take place on it)
   if (kind.id === 'lost-pet-flyer' && (isSought(design) || !design.words) && given(out.day) && !/since|desde|depuis|seit|found|encontr|trouv|gefunden/i.test(`${out.day} ${out.title ?? ''}`)) out.labels = { ...out.labels, day: SINCE[lang] ?? SINCE.en }
@@ -310,7 +310,7 @@ export function complete(all, { design, kind, family, lang, now, lean = 0, spots
     const fur = FUR.find(([said]) => said.test(words)); if (fur) out.fur = fur[1]
   }
   // ("Day" over "Ends Sunday" reads as a slip)
-  if (family === 'event' && given(out.day) && SPAN.test(out.day) && !Object.values(SINCE).includes(out.labels?.day)) out.labels = { ...out.labels, day: factLabel('when', lang) }
+  if (family === 'event' && given(out.day) && SPAN.test(out.day) && !Object.values(SINCE).includes(out.labels?.day)) out.labels = { ...out.labels, day: factLabel('when', over) }
   // ("evenings and weekends" with no day over it begins its own line)
   if (family === 'event' && given(out.time) && !out.day) out.time = out.time[0].toUpperCase() + out.time.slice(1)
   if (family === 'invite') { out.who ??= null; const asked = askedThing(design); if (asked) out.asked = asked }

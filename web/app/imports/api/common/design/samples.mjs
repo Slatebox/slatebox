@@ -15,14 +15,26 @@ const LABELS = {
   act: ['What to do', 'Qué hacer', 'O que fazer', 'Que faire', 'Was zu tun ist'], reach: ['Contact', 'Contacto', 'Contato', 'Contact', 'Kontakt'], rsvp: ['RSVP', 'Confirma', 'Confirme', 'RSVP', 'Rückmeldung'],
   dates: ['Dates to remember', 'Fechas para recordar', 'Datas para lembrar', 'Dates à retenir', 'Termine zum Vormerken'], inside: ['More inside', 'Más adentro', 'Mais por dentro', 'La suite à l’intérieur', 'Mehr im Innenteil'], specials: ['Specials', 'Especiales', 'Especiais', 'Suggestions', 'Empfehlungen'],
 }
-export const labelsIn = (lang) => Object.fromEntries(Object.entries(LABELS).map(([key, row]) => [key, pick(row, lang)]))
+/**
+ * A page in a language beyond the five: the words over its facts in Italian and Dutch, and no word at all in any other, since "Price" in English
+ * says less to its readers than "80 €" does by itself. What a page can't do without ("Signature") stays.
+ */
+const BEYOND = {
+  it: { day: 'Giorno', time: 'Ora', place: 'Luogo', price: 'Prezzo', act: 'Partecipa', reach: 'Contatti', rsvp: 'Conferma', when: 'Quando', where: 'Dove', bring: 'Da portare', join: 'Iscrizioni', ask: 'Informazioni', who: 'Per', what: 'Da sapere', program: 'Programma', thanks: 'Grazie', voucher: 'Buono regalo', to: 'Per', from: 'Da', until: 'Valido fino al', number: 'N.', signature: 'Firma', date: 'Data', dates: 'Date da ricordare' },
+  nl: { day: 'Dag', time: 'Tijd', place: 'Plaats', price: 'Prijs', act: 'Doe mee', reach: 'Contact', rsvp: 'Laat het weten', when: 'Wanneer', where: 'Waar', bring: 'Meenemen', join: 'Aanmelden', ask: 'Vragen', who: 'Voor', what: 'Goed om te weten', program: 'Programma', thanks: 'Bedankt', voucher: 'Cadeaubon', to: 'Voor', from: 'Van', until: 'Geldig tot', number: 'Nr.', signature: 'Handtekening', date: 'Datum', dates: 'Data om te onthouden' },
+}
+const SPARE = new Set(['day', 'time', 'place', 'price', 'act', 'reach', 'rsvp', 'when', 'where', 'bring', 'join', 'ask', 'who', 'what'])
+/** Whether a page is in a language these words do not exist in ("it", "pl"): a code of two letters that is none of the five. */
+export const isBeyond = (lang) => /^[a-z]{2}$/.test(lang ?? '') && !LANGS.includes(lang)
+const over = (key, row, lang) => (isBeyond(lang) ? BEYOND[lang]?.[key] ?? (SPARE.has(key) ? '' : row[0]) : pick(row, lang))
+export const labelsIn = (lang) => Object.fromEntries(Object.entries(LABELS).map(([key, row]) => [key, over(key, row, lang)]))
 // "What to do" over "Ask for Marta" says nothing: what a reader does about each kind of page
 const DOING = {
   'hiring-flyer': ['How to apply', 'Cómo postularte', 'Como se candidatar', 'Pour postuler', 'So bewirbst du dich'], 'lost-pet-flyer': ['Seen them?', '¿Los has visto?', 'Você viu?', 'Vous l’avez vu ?', 'Gesehen?'],
   'service-flyer': ['How to reach us', 'Cómo contactarnos', 'Como falar conosco', 'Nous joindre', 'So erreichst du uns'], 'sale-flyer': ['Good to know', 'Bueno saber', 'Bom saber', 'Bon à savoir', 'Gut zu wissen'],
 }
 const JOIN_IN = ['Come along', 'Participa', 'Participe', 'Participez', 'Mach mit']
-export const actLabel = (kindId, lang) => pick(DOING[kindId] ?? JOIN_IN, lang)
+export const actLabel = (kindId, lang) => (isBeyond(lang) ? (DOING[kindId] ? '' : over('act', JOIN_IN, lang)) : pick(DOING[kindId] ?? JOIN_IN, lang))
 /** What a fact in a box is about: the agent names one of these, code writes the word. */
 const FACTS = {
   when: ['When', 'Cuándo', 'Quando', 'Quand', 'Wann'], where: ['Where', 'Dónde', 'Onde', 'Où', 'Wo'], price: ['Price', 'Precio', 'Preço', 'Prix', 'Preis'], bring: ['Bring', 'Trae', 'Traga', 'À apporter', 'Mitbringen'],
@@ -32,7 +44,7 @@ export const FACT_KINDS = Object.freeze(Object.keys(FACTS))
 // the headings of a resume
 const HEADINGS = { about: ['Profile', 'Perfil', 'Perfil', 'Profil', 'Profil'], jobs: ['Experience', 'Experiencia', 'Experiência', 'Expérience', 'Berufserfahrung'], school: ['Education', 'Formación', 'Formação', 'Formation', 'Ausbildung'], skills: ['Skills', 'Habilidades', 'Habilidades', 'Compétences', 'Kenntnisse'], languages: ['Languages', 'Idiomas', 'Idiomas', 'Langues', 'Sprachen'], more: ['More', 'Además', 'Mais', 'Autres', 'Weiteres'], contact: ['Contact', 'Contacto', 'Contato', 'Contact', 'Kontakt'] }
 export const headingsIn = (lang) => Object.fromEntries(Object.entries(HEADINGS).map(([key, row]) => [key, pick(row, lang)]))
-export const factLabel = (kind, lang) => pick(FACTS[kind] ?? FACTS.what, lang)
+export const factLabel = (kind, lang) => over(FACTS[kind] ? kind : 'what', FACTS[kind] ?? FACTS.what, lang)
 
 // ---- whose page it is -----------------------------------------------------------------------------------------------------
 const GROUPS = [
